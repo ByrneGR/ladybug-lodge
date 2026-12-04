@@ -5,6 +5,7 @@ import 'package:flame/components.dart';
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
+import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/layers/dust_motes.dart';
 import 'package:little_critters/scene/layers/glass_shine.dart';
@@ -173,13 +174,13 @@ void main() {
   });
 
   testWithGame<TerrariumGame>(
-    'drags sideways within the jar, then glides',
+    'drags sideways within the jar, then eases back to the middle',
     TerrariumGame.new,
     (game) async {
       await game.ready();
       game.setDevicePixelRatio(3);
       game.onGameResize(Vector2(402, 874));
-      final (min, max) = game.fit!.panLimits;
+      final (min, _) = game.fit!.panLimits;
       expect(min, lessThan(0));
 
       game.dragBy(30); // right: shows the left side
@@ -188,31 +189,49 @@ void main() {
       expect(game.pan, closeTo(min, 1 / 8));
       expect(game.fit!.visible.left, lessThanOrEqualTo(0.5));
 
-      game.releaseDrag(-3000); // flick left
+      game.releaseDrag();
       game.update(0.1);
-      final moving = game.pan;
-      expect(moving, greaterThan(min));
-      for (var i = 0; i < 100; i++) {
+      expect(game.pan, greaterThan(min));
+      expect(game.pan, lessThan(0));
+      for (var i = 0; i < 30; i++) {
         game.update(0.1);
       }
-      expect(game.pan, lessThanOrEqualTo(max));
-      final rest = game.pan;
-      game.update(0.5);
-      expect(game.pan, rest);
+      expect(game.pan, 0);
+      final centered = game.fit!.visible;
+      expect(
+        centered.left,
+        closeTo(TerrariumArt.size.width - centered.right, 1 / 8),
+      );
     },
   );
 
   testWithGame<TerrariumGame>(
-    'no glide with Reduce Motion',
+    'a new drag stops the ease back',
     TerrariumGame.new,
     (game) async {
       await game.ready();
+      game.setDevicePixelRatio(3);
+      game.onGameResize(Vector2(402, 874));
+      game.dragBy(40);
+      game.releaseDrag();
+      game.dragBy(0);
+      final held = game.pan;
+      game.update(0.5);
+      expect(game.pan, held);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'with Reduce Motion it is back in the middle at once',
+    TerrariumGame.new,
+    (game) async {
+      await game.ready();
+      game.setDevicePixelRatio(3);
       game.onGameResize(Vector2(402, 874));
       game.reduceMotion = true;
-      game.releaseDrag(-3000);
-      final before = game.pan;
-      game.update(0.5);
-      expect(game.pan, before);
+      game.dragBy(40);
+      game.releaseDrag();
+      expect(game.pan, 0);
     },
   );
 

@@ -142,25 +142,29 @@ class TerrariumGame extends FlameGame {
   double get pan => fit?.pan ?? _pan;
   double _pan = 0;
 
-  /// Sideways glide after a flick, in art pixels a second.
-  double _glide = 0;
+  /// Whether the view is easing back to the middle after a drag.
+  bool _returning = false;
 
-  /// How quickly a glide slows (its speed shrinks by this share a second).
-  static const glideFriction = 0.004;
+  /// How quickly the view eases back to the middle (the gap shrinks to
+  /// about a third every 1 / [returnRate] seconds).
+  static const returnRate = 5.0;
 
   /// Slides the view by a drag of [dx] logical pixels (a drag to the right
-  /// moves the jar right, showing its left side), stopping any glide.
+  /// moves the jar right, showing its left side).
   void dragBy(double dx) {
-    _glide = 0;
+    _returning = false;
     final zoom = fit?.zoom ?? 1;
     _setPan(_pan - dx / zoom);
   }
 
-  /// Lets go of a drag moving [velocity] logical pixels a second: the view
-  /// glides on and slows to a stop (not with Reduce Motion).
-  void releaseDrag(double velocity) {
-    final zoom = fit?.zoom ?? 1;
-    _glide = reduceMotion ? 0 : -velocity / zoom;
+  /// Lets go of a drag: the view eases back to the middle, so the jar rests
+  /// centered (with Reduce Motion it's back at once).
+  void releaseDrag() {
+    if (reduceMotion) {
+      _setPan(0);
+    } else {
+      _returning = true;
+    }
   }
 
   void _setPan(double value) {
@@ -187,11 +191,11 @@ class TerrariumGame extends FlameGame {
   @override
   void update(double dt) {
     clock.update(dt);
-    if (_glide != 0) {
-      final before = _pan;
-      _setPan(_pan + _glide * dt);
-      _glide *= math.pow(glideFriction, dt);
-      if (_glide.abs() < 2 || _pan == before) _glide = 0;
+    if (_returning) {
+      final next = _pan * math.exp(-returnRate * dt);
+      final scale = fit?.scale ?? 1;
+      _setPan(next.abs() * scale < 0.5 ? 0 : next);
+      if (_pan == 0) _returning = false;
     }
     super.update(dt);
   }
