@@ -49,3 +49,4 @@ app.*.map.json
 
 # Agent worktrees
 /.claude/worktrees/
+.venv/
