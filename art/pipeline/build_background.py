@@ -49,7 +49,15 @@ PALETTE_SIZE = 48
 SEED = 7
 
 # Window geometry in the art (native pixels), measured from the snapped art.
-WINDOW_LEFT, WINDOW_RIGHT = 18, 172  # outer edges of the frame
+# The painting has the window a little right of the jar's middle; it's
+# moved left by WINDOW_SHIFT so both are centered (`center_window`).
+SOURCE_WINDOW_LEFT, SOURCE_WINDOW_RIGHT = 18, 172  # outer edges of the frame
+WINDOW_SHIFT = 7
+WINDOW_LEFT, WINDOW_RIGHT = SOURCE_WINDOW_LEFT - WINDOW_SHIFT, SOURCE_WINDOW_RIGHT - WINDOW_SHIFT
+# The glass outline's colors, and how near its edge they're looked for;
+# those pixels stay put when the window moves.
+GLASS_OUTLINE = [(180, 127, 101), (163, 113, 94), (206, 140, 105)]
+GLASS_EDGE = 3
 CROSSBAR = (42, 57)  # rows of the window's middle crossbar
 WINDOW_BOTTOM = 126  # first row below the window's bottom rail
 SHELF_TOP = 258  # first row of the shelf surface under the jar
@@ -195,6 +203,40 @@ def inside_glass(x: float, y: float) -> bool:
     return True
 
 
+def center_window(art: np.ndarray) -> np.ndarray:
+    """Moves the window (everything above WINDOW_BOTTOM but the glass's own
+    outline) left by WINDOW_SHIFT, so it's centered over the jar like the jar
+    is on screen. The strip it leaves on the right gets the left wall's
+    columns, mirrored."""
+    glass_colors = {tuple(int(v) for v in c) for c in GLASS_OUTLINE}
+
+    def outline(x: int, y: int) -> bool:
+        """One of the glass outline's pixels: its colors, near its edge."""
+        if tuple(int(v) for v in art[y, x]) not in glass_colors:
+            return False
+        cx, cy = x + 0.5, y + 0.5
+        here = inside_glass(cx, cy)
+        return any(
+            inside_glass(cx + dx * r, cy + dy * r) != here
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
+            for r in range(1, GLASS_EDGE + 1)
+        )
+
+    out = art.copy()
+    for y in range(WINDOW_BOTTOM):
+        for x in range(WINDOW_LEFT, ART_W):
+            if outline(x, y):
+                continue
+            if x < WINDOW_RIGHT:
+                src, step = x + WINDOW_SHIFT, -1
+            else:
+                src, step = ART_W - 1 - x, 1  # the left wall, mirrored
+            while outline(src, y):
+                src += step
+            out[y, x] = art[y, src]
+    return out
+
+
 def cut_outside(art: np.ndarray) -> np.ndarray:
     """RGBA art, clear outside the glass, so the room's wall shows there.
     The window frame and the shelf under the jar stay."""
@@ -292,7 +334,7 @@ def main() -> None:
     raw = snap(src)
     named = build_palette(raw)
     palette = np.array([c for _, c in named])
-    art = lock(raw, palette)
+    art = center_window(lock(raw, palette))
     room = lock(draw_room(art, dict(named)), palette)
     OUT_ART.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(cut_outside(art)).save(OUT_ART, optimize=True)

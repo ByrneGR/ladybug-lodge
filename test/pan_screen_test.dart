@@ -9,7 +9,7 @@ import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('a swipe slides the view, then it eases back to the window', (
+  testWidgets('a swipe slides the view, then it eases back to the middle', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1206, 2622);
@@ -42,12 +42,10 @@ void main() {
       const Offset(200, 0),
     );
     await tester.pump();
-    final rest = game.fit!.restPan;
-    expect(rest, greaterThan(0));
-    expect(game.pan, isNot(rest));
+    expect(game.pan, isNot(0));
     for (var i = 0; i < 120; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(game.pan, rest);
+    expect(game.pan, 0);
   });
 }
