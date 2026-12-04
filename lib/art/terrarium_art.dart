@@ -56,6 +56,11 @@ abstract final class TerrariumArt {
   /// jar's sides beyond it are reached by sliding sideways.
   static const core = Rect.fromLTRB(14, 0, 162, 264);
 
+  /// The middle of the window frame (the pipeline's WINDOW_LEFT/RIGHT,
+  /// 18 to 172). It's a little right of the jar's middle; the view rests
+  /// centered on it, so the window looks even.
+  static const windowCenterX = 95.0;
+
   /// How far past the art's sides the view may slide (a little wall).
   static const panMargin = 4.0;
 

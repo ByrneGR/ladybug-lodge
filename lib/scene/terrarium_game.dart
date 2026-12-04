@@ -142,26 +142,32 @@ class TerrariumGame extends FlameGame {
   double get pan => fit?.pan ?? _pan;
   double _pan = 0;
 
-  /// Whether the view is easing back to the middle after a drag.
+  /// Whether the view is easing back to rest after a drag.
   bool _returning = false;
 
-  /// How quickly the view eases back to the middle (the gap shrinks to
-  /// about a third every 1 / [returnRate] seconds).
+  /// Whether the view is at rest ([PixelFit.restPan]), so it stays there
+  /// when the screen changes size.
+  bool _atRest = true;
+
+  /// How quickly the view eases back to rest (the gap shrinks to about a
+  /// third every 1 / [returnRate] seconds).
   static const returnRate = 5.0;
 
   /// Slides the view by a drag of [dx] logical pixels (a drag to the right
   /// moves the jar right, showing its left side).
   void dragBy(double dx) {
     _returning = false;
+    _atRest = false;
     final zoom = fit?.zoom ?? 1;
     _setPan(_pan - dx / zoom);
   }
 
-  /// Lets go of a drag: the view eases back to the middle, so the jar rests
-  /// centered (with Reduce Motion it's back at once).
+  /// Lets go of a drag: the view eases back to rest, centered on the window
+  /// (with Reduce Motion it's back at once).
   void releaseDrag() {
     if (reduceMotion) {
-      _setPan(0);
+      _atRest = true;
+      _applyFit();
     } else {
       _returning = true;
     }
@@ -175,11 +181,19 @@ class TerrariumGame extends FlameGame {
 
   void _applyFit() {
     if (!hasLayout) return;
-    final f = fit = PixelFit.of(
+    var f = fit = PixelFit.of(
       ui.Size(size.x, size.y),
       devicePixelRatio,
       pan: _pan,
     );
+    if (_atRest && _pan != f.restPan) {
+      _pan = f.restPan;
+      fit = f = PixelFit.of(
+        ui.Size(size.x, size.y),
+        devicePixelRatio,
+        pan: _pan,
+      );
+    }
     _pan = _pan.clamp(f.panLimits.$1, f.panLimits.$2);
     camera.viewfinder.zoom = f.zoom;
     camera.viewfinder.position = Vector2(
@@ -191,11 +205,16 @@ class TerrariumGame extends FlameGame {
   @override
   void update(double dt) {
     clock.update(dt);
-    if (_returning) {
-      final next = _pan * math.exp(-returnRate * dt);
-      final scale = fit?.scale ?? 1;
-      _setPan(next.abs() * scale < 0.5 ? 0 : next);
-      if (_pan == 0) _returning = false;
+    if (_returning && fit != null) {
+      final rest = fit!.restPan;
+      final next = rest + (_pan - rest) * math.exp(-returnRate * dt);
+      if ((next - rest).abs() * fit!.scale < 0.5) {
+        _returning = false;
+        _atRest = true;
+        _applyFit();
+      } else {
+        _setPan(next);
+      }
     }
     super.update(dt);
   }

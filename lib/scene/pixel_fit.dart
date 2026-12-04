@@ -73,6 +73,15 @@ class PixelFit {
   /// How far [pan] may go each way, in art pixels.
   final (double, double) panLimits;
 
+  /// Where the view rests when nobody is dragging: centered on the window
+  /// ([TerrariumArt.windowCenterX]) as far as [panLimits] allow, on a whole
+  /// physical pixel.
+  double get restPan {
+    final want = TerrariumArt.windowCenterX - TerrariumArt.size.width / 2;
+    return (want.clamp(panLimits.$1, panLimits.$2) * scale).roundToDouble() /
+        scale;
+  }
+
   /// Logical pixels per art pixel: the camera's zoom.
   double get zoom => scale / devicePixelRatio;
 
