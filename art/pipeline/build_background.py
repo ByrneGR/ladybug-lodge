@@ -51,6 +51,7 @@ SEED = 7
 # Window geometry in the art (native pixels), measured from the snapped art.
 WINDOW_LEFT, WINDOW_RIGHT = 18, 172  # outer edges of the frame
 CROSSBAR = (42, 57)  # rows of the window's middle crossbar
+WINDOW_BOTTOM = 126  # first row below the window's bottom rail
 SHELF_TOP = 258  # first row of the shelf surface under the jar
 
 
@@ -176,6 +177,36 @@ def draw_room(art: np.ndarray, colors: dict[str, tuple[int, int, int]]) -> np.nd
     return room
 
 
+def inside_glass(x: float, y: float) -> bool:
+    """Whether a pixel center is inside the jar's glass. Keep in step with
+    `TerrariumArt.glass`."""
+    left, top, right, bottom = 1.5, -1.0, 174.5, 257.5
+    corners = [  # (corner center x, y, radius x, y, which side)
+        (left + 18, top + 31, 18, 31, x < left + 18 and y < top + 31),
+        (right - 19, top + 31, 19, 31, x > right - 19 and y < top + 31),
+        (left + 26, bottom - 21, 26, 21, x < left + 26 and y > bottom - 21),
+        (right - 26, bottom - 21, 26, 21, x > right - 26 and y > bottom - 21),
+    ]
+    if not (left <= x <= right and top <= y <= bottom):
+        return False
+    for cx, cy, rx, ry, here in corners:
+        if here:
+            return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1
+    return True
+
+
+def cut_outside(art: np.ndarray) -> np.ndarray:
+    """RGBA art, clear outside the glass, so the room's wall shows there.
+    The window frame and the shelf under the jar stay."""
+    alpha = np.full(art.shape[:2], 255, np.uint8)
+    for y in range(ART_H):
+        for x in range(ART_W):
+            in_window = WINDOW_LEFT <= x < WINDOW_RIGHT and y < WINDOW_BOTTOM
+            if y < SHELF_TOP - 4 and not in_window and not inside_glass(x + 0.5, y + 0.5):
+                alpha[y, x] = 0
+    return np.dstack([art, alpha])
+
+
 def write_palette(named) -> None:
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(
@@ -240,7 +271,8 @@ def check() -> bool:
     palette = {tuple(c) for c in load_palette().tolist()}
     ok = True
     for path in (OUT_ART, OUT_ROOM):
-        px = np.asarray(Image.open(path).convert("RGB")).reshape(-1, 3)
+        rgba = np.asarray(Image.open(path).convert("RGBA")).reshape(-1, 4)
+        px = rgba[rgba[:, 3] > 0][:, :3]
         stray = {tuple(p) for p in np.unique(px, axis=0).tolist()} - palette
         if stray:
             ok = False
@@ -263,7 +295,7 @@ def main() -> None:
     art = lock(raw, palette)
     room = lock(draw_room(art, dict(named)), palette)
     OUT_ART.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(art).save(OUT_ART, optimize=True)
+    Image.fromarray(cut_outside(art)).save(OUT_ART, optimize=True)
     Image.fromarray(room).save(OUT_ROOM, optimize=True)
     write_palette(named)
     print(f"wrote {OUT_ART.name} {ART_W}x{ART_H}, {OUT_ROOM.name} {ROOM_W}x{ROOM_H}, {len(named)} colors")
