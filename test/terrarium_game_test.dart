@@ -168,9 +168,53 @@ void main() {
     await game.ready();
     game.setDevicePixelRatio(3);
     game.onGameResize(Vector2(402, 874));
-    expect(game.fit!.scale, 6);
-    expect(game.camera.viewfinder.zoom, closeTo(2, 1e-9));
+    expect(game.fit!.scale, 8);
+    expect(game.camera.viewfinder.zoom, closeTo(8 / 3, 1e-6));
   });
+
+  testWithGame<TerrariumGame>(
+    'drags sideways within the jar, then glides',
+    TerrariumGame.new,
+    (game) async {
+      await game.ready();
+      game.setDevicePixelRatio(3);
+      game.onGameResize(Vector2(402, 874));
+      final (min, max) = game.fit!.panLimits;
+      expect(min, lessThan(0));
+
+      game.dragBy(30); // right: shows the left side
+      expect(game.pan, lessThan(0));
+      game.dragBy(10000);
+      expect(game.pan, closeTo(min, 1 / 8));
+      expect(game.fit!.visible.left, lessThanOrEqualTo(0.5));
+
+      game.releaseDrag(-3000); // flick left
+      game.update(0.1);
+      final moving = game.pan;
+      expect(moving, greaterThan(min));
+      for (var i = 0; i < 100; i++) {
+        game.update(0.1);
+      }
+      expect(game.pan, lessThanOrEqualTo(max));
+      final rest = game.pan;
+      game.update(0.5);
+      expect(game.pan, rest);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'no glide with Reduce Motion',
+    TerrariumGame.new,
+    (game) async {
+      await game.ready();
+      game.onGameResize(Vector2(402, 874));
+      game.reduceMotion = true;
+      game.releaseDrag(-3000);
+      final before = game.pan;
+      game.update(0.5);
+      expect(game.pan, before);
+    },
+  );
 
   test('OccluderCut keeps only moss inside the outline', () {
     final hill = TerrariumGameTestData.square;

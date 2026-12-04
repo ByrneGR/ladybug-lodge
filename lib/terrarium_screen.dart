@@ -39,7 +39,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          GameWidget(game: game),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragUpdate: (d) => game.dragBy(d.delta.dx),
+            onHorizontalDragEnd: (d) =>
+                game.releaseDrag(d.velocity.pixelsPerSecond.dx),
+            child: GameWidget(game: game),
+          ),
           if (kDebugMode)
             Positioned(
               top: MediaQuery.paddingOf(context).top + 6,

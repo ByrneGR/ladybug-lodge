@@ -16,4 +16,4 @@ The terrarium is empty for now: the background, its light and the map that plant
 
 ## Art
 
-Cozy pixel art on one 48-color palette, drawn at 176 × 264 and shown at a whole-number scale with no smoothing. See `art/README.md`.
+Cozy pixel art on one 48-color palette, drawn at 176 × 264 and shown at a whole-number scale with no smoothing. The jar fills most of the screen; drag sideways to see its edges. See `art/README.md`.

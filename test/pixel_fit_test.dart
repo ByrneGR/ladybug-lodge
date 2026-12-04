@@ -32,44 +32,67 @@ void main() {
       }
     });
 
-    test('shows the whole art, as big as it can', () {
+    test('keeps the core on screen, as big as it can', () {
       for (final MapEntry(key: name, value: (size, dpr)) in devices.entries) {
         final fit = PixelFit.of(size, dpr);
-        final art = Offset.zero & TerrariumArt.size;
-        expect(fit.visible.contains(art.topLeft), isTrue, reason: name);
+        final v = fit.visible.inflate(1e-6);
+        expect(v.left, lessThanOrEqualTo(TerrariumArt.core.left), reason: name);
         expect(
-          fit.visible.inflate(1e-6).contains(art.bottomRight),
-          isTrue,
+          v.right,
+          greaterThanOrEqualTo(TerrariumArt.core.right),
           reason: name,
         );
-        final bigger = PixelFit(
-          scale: fit.scale + 1,
-          devicePixelRatio: dpr,
-          artOrigin: Offset.zero,
-          screen: size,
+        expect(v.top, lessThanOrEqualTo(0), reason: name);
+        expect(
+          v.bottom,
+          greaterThanOrEqualTo(TerrariumArt.size.height),
+          reason: name,
         );
+        final up = fit.scale + 1;
         final tooBig =
-            TerrariumArt.size.width * bigger.zoom > size.width + 1e-6 ||
-            TerrariumArt.size.height * bigger.zoom > size.height + 1e-6;
+            TerrariumArt.core.width * up > size.width * dpr + 1e-6 ||
+            TerrariumArt.size.height * up > size.height * dpr + 1e-6;
         expect(tooBig, isTrue, reason: '$name could scale up');
       }
     });
 
-    test('the room fills every screen around the jar', () {
+    test('slides to the jar edges and no further', () {
       for (final MapEntry(key: name, value: (size, dpr)) in devices.entries) {
-        final visible = PixelFit.of(size, dpr).visible;
+        final (min, max) = PixelFit.of(size, dpr).panLimits;
+        final left = PixelFit.of(size, dpr, pan: -1000);
+        final right = PixelFit.of(size, dpr, pan: 1000);
+        expect(left.pan, closeTo(min, 1 / left.scale), reason: name);
+        expect(right.pan, closeTo(max, 1 / right.scale), reason: name);
         expect(
-          TerrariumArt.roomRect.inflate(1e-6).contains(visible.topLeft) &&
-              TerrariumArt.roomRect.inflate(1e-6).contains(visible.bottomRight),
-          isTrue,
-          reason: '$name sees $visible, room is ${TerrariumArt.roomRect}',
+          left.visible.left,
+          lessThanOrEqualTo(0.5),
+          reason: '$name hides the left edge',
         );
+        expect(
+          right.visible.right,
+          greaterThanOrEqualTo(TerrariumArt.size.width - 0.5),
+          reason: '$name hides the right edge',
+        );
+        if (max > 0) {
+          expect(
+            left.visible.left,
+            greaterThanOrEqualTo(-TerrariumArt.panMargin - 1),
+            reason: '$name slides too far',
+          );
+        }
       }
     });
 
-    test('iPhone 17 shows the art at 6x', () {
+    test('slides by whole physical pixels', () {
+      final fit = PixelFit.of(const Size(402, 874), 3, pan: 3.37);
+      final x = fit.artOrigin.dx * 3;
+      expect(x, closeTo(x.roundToDouble(), 1e-6));
+      expect(fit.pan * fit.scale, closeTo((fit.pan * fit.scale).round(), 1e-9));
+    });
+
+    test('iPhone 17 shows the art at 8x', () {
       final fit = PixelFit.of(const Size(402, 874), 3);
-      expect(fit.scale, 6);
+      expect(fit.scale, 8);
       expect(fit.toArt(fit.artOrigin), Offset.zero);
     });
   });

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
@@ -136,9 +137,46 @@ class TerrariumGame extends FlameGame {
     _applyFit();
   }
 
+  /// How far the view is slid sideways, in art pixels (positive looks
+  /// right). Kept within the fit's limits.
+  double get pan => fit?.pan ?? _pan;
+  double _pan = 0;
+
+  /// Sideways glide after a flick, in art pixels a second.
+  double _glide = 0;
+
+  /// How quickly a glide slows (its speed shrinks by this share a second).
+  static const glideFriction = 0.004;
+
+  /// Slides the view by a drag of [dx] logical pixels (a drag to the right
+  /// moves the jar right, showing its left side), stopping any glide.
+  void dragBy(double dx) {
+    _glide = 0;
+    final zoom = fit?.zoom ?? 1;
+    _setPan(_pan - dx / zoom);
+  }
+
+  /// Lets go of a drag moving [velocity] logical pixels a second: the view
+  /// glides on and slows to a stop (not with Reduce Motion).
+  void releaseDrag(double velocity) {
+    final zoom = fit?.zoom ?? 1;
+    _glide = reduceMotion ? 0 : -velocity / zoom;
+  }
+
+  void _setPan(double value) {
+    final (min, max) = fit?.panLimits ?? (0.0, 0.0);
+    _pan = value.clamp(min, max);
+    _applyFit();
+  }
+
   void _applyFit() {
     if (!hasLayout) return;
-    final f = fit = PixelFit.of(ui.Size(size.x, size.y), devicePixelRatio);
+    final f = fit = PixelFit.of(
+      ui.Size(size.x, size.y),
+      devicePixelRatio,
+      pan: _pan,
+    );
+    _pan = _pan.clamp(f.panLimits.$1, f.panLimits.$2);
     camera.viewfinder.zoom = f.zoom;
     camera.viewfinder.position = Vector2(
       f.cameraTopLeft.dx,
@@ -149,6 +187,12 @@ class TerrariumGame extends FlameGame {
   @override
   void update(double dt) {
     clock.update(dt);
+    if (_glide != 0) {
+      final before = _pan;
+      _setPan(_pan + _glide * dt);
+      _glide *= math.pow(glideFriction, dt);
+      if (_glide.abs() < 2 || _pan == before) _glide = 0;
+    }
     super.update(dt);
   }
 }
