@@ -1,0 +1,34 @@
+import 'package:flame/components.dart';
+
+/// Draw order in the terrarium's world.
+///
+/// Fixed layers sit below and above a depth-sorted band, where anything
+/// standing on the ground (hill fronts, rocks, later plants and critters) is
+/// ordered by the art row its foot rests on: lower on screen draws in front.
+abstract final class Depth {
+  static const room = 0;
+  static const art = 1;
+
+  /// The depth-sorted band starts here.
+  static const ground = 1000;
+
+  /// Lighting, dust and glass, over everything on the ground.
+  static const sunGlow = 100000;
+  static const beams = 100010;
+  static const townGlow = 100020;
+  static const dust = 100030;
+  static const glass = 100040;
+  static const debug = 200000;
+
+  /// Sixteen steps per art pixel, so sub-pixel feet still sort.
+  static int of(double footY) => ground + (footY * 16).round();
+}
+
+/// A component in the depth-sorted band. Call [updateDepth] whenever [footY]
+/// changes (a walking critter: every update).
+mixin DepthSorted on Component {
+  /// The art row this thing stands on.
+  double get footY;
+
+  void updateDepth() => priority = Depth.of(footY);
+}

@@ -1,17 +1,19 @@
-# little_critters
+# Little Critters
 
-A new Flutter project.
+A cozy pixel-art bug nursery for iOS and Android. Raise named bugs (ladybug, ant, caterpillar, bee, butterfly) in a glass terrarium. Dewdrops are the only currency, and nothing dies or gets punished for missed visits.
 
-## Getting Started
+This is v2: new art style, new rules. v1 lives at ByrneGR/little-critters and is used only as a parts bin.
 
-This project is a starting point for a Flutter application.
+## Running
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+flutter pub get
+flutter run                       # phone or simulator
+flutter analyze && flutter test   # before every commit
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+The terrarium is empty for now: the background, its light and the map that plants and critters will use. In debug builds the layers button (top right) shows the walk paths, planting spots and hill fronts, with a probe walking the paths.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Art
+
+Cozy pixel art on one 48-color palette, drawn at 176 × 264 and shown at a whole-number scale with no smoothing. See `art/README.md`.
