@@ -22,6 +22,13 @@
 // pixel is where it sits against a hill, rock or pebble. They're added to
 // the light's own steps, so shaded pixels stay on their ramps too.
 //
+// Aerial perspective (depth haze) comes from the depth map (uDepth,
+// `depth` in build_lighting.py): how far back each pixel of the ground is.
+// Far pixels step up their ramps (darker colors more, so they flatten
+// toward uHazePivot), their light and contact shadows soften, and the
+// light's tint gives way to the haze's (uHazeTint), so the back hills read
+// as further off while staying on their ramps.
+//
 // Keep in step with `SceneLight` (lib/scene/scene_light.dart), which sets
 // the uniforms in this order, and `art/pipeline/light_model.py`.
 
@@ -52,6 +59,12 @@ uniform vec3 uBeamFrom;     // unit vector toward where the beams come from
 uniform vec2 uBeamAcross;   // unit vector across the beams
 uniform float uBeamTop;     // the row the beams' x is measured on
 uniform float uBeamCount;
+uniform vec3 uHazeTint;     // the haze's tint where it's full
+uniform float uHaze;        // how much haze the furthest ground gets
+uniform float uHazeLift;    // steps up there
+uniform float uHazeFlatten; // more steps per unit darker than the pivot
+uniform float uHazePivot;   // painted luminance the haze flattens toward
+uniform float uHazeSoften;  // share of the light's steps it takes away
 // The town's windows, two to a vec4 (xy, then zw). Last, and vec4s, because
 // Impeller pads smaller array elements and would shift what follows.
 uniform vec4 uTownAt[5];
@@ -66,6 +79,7 @@ uniform sampler2D uAlbedo;
 uniform sampler2D uNormal;
 uniform sampler2D uRamps;   // column: palette color; row: steps of light
 uniform sampler2D uOcclusion; // gray: share of uShadeSteps darker
+uniform sampler2D uDepth;     // gray: how far back, 0 front .. 1 back
 
 out vec4 fragColor;
 
@@ -99,6 +113,7 @@ void main() {
   vec4 map = texture(uNormal, uv);
   float response = map.b;
   float shade = texture(uOcclusion, uv).r * uShadeSteps;
+  float haze = texture(uDepth, uv).r * uHaze;
   if (albedo.a == 0.0 || response == 0.0) {
     fragColor = albedo;
     return;
@@ -133,6 +148,11 @@ void main() {
   light = clamp(light / uNeutral, uLightMin, uLightMax);
   float bright = dot(light, vec3(0.2126, 0.7152, 0.0722));
   vec3 tint = 1.0 + (light / bright - 1.0) * (uTint * response);
+  tint = mix(tint, uHazeTint, haze);
+  float painted = dot(albedo.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float hazeSteps = haze * (uHazeLift + uHazeFlatten * (uHazePivot - painted));
+  float steps = ((bright - 1.0) * uRampSpan * response - shade) *
+                    (1.0 - haze * uHazeSoften) + hazeSteps;
 
   // Which palette color this is (opaque pixels only: premultiplied).
   float rows = 2.0 * uRampSteps + 1.0;
@@ -151,15 +171,13 @@ void main() {
 
   vec3 rgb;
   if (found >= 0.0) {
-    float shift =
-        clamp(floor((bright - 1.0) * uRampSpan * response - shade + 0.5),
-              -uRampSteps, uRampSteps);
+    float shift = clamp(floor(steps + 0.5), -uRampSteps, uRampSteps);
     vec2 at = vec2((found + 0.5) / uPaletteSize,
                    (uRampSteps + shift + 0.5) / rows);
     rgb = texture(uRamps, at).rgb;
   } else {
     rgb = albedo.rgb * (1.0 + (light - 1.0) * response) *
-          (1.0 - shade / uRampSpan);
+          (1.0 + (hazeSteps - shade) / uRampSpan);
   }
 
   // Premultiplied in, premultiplied out.

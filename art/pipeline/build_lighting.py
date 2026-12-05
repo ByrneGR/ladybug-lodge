@@ -1,7 +1,7 @@
-"""Builds what the light shader needs: the art's normal map and the
-palette's light ramps.
+"""Builds what the light shader needs: the art's normal map, its occlusion
+and depth maps, and the palette's light ramps.
 
-    python art/pipeline/build_lighting.py                    # write both
+    python art/pipeline/build_lighting.py                    # write them all
     python art/pipeline/build_lighting.py --preview <dir>    # also lit previews
 
 Light ramps (`assets/images/light_ramps.png`): pixel art is lit by stepping
@@ -32,6 +32,15 @@ The shapes are data, not guesses from the colors:
   viewer.
 Fine bumps come from the art's own light and dark, so moss tufts and wood
 grain catch the light. Rerun after `build_background.py`.
+
+Occlusion map (`assets/images/terrarium_occlusion.png`): contact shadows,
+in light-ramp steps darker (`occlusion`).
+
+Depth map (`assets/images/terrarium_depth.png`): how far back each pixel of
+the ground is, 0 at the front hills to 1 at the furthest back, from each
+hill's and rock's `baseY` and the floor's own row (`depth`). The shader
+hazes far pixels by it (aerial perspective): lighter, flatter, softer lit
+and tinted toward the air's color, still stepped along the light ramps.
 """
 
 from __future__ import annotations
@@ -49,6 +58,7 @@ ART = ROOT / "assets/images/terrarium.png"
 OUT = ROOT / "assets/images/terrarium_normal.png"
 OUT_RAMPS = ROOT / "assets/images/light_ramps.png"
 OUT_OCCLUSION = ROOT / "assets/images/terrarium_occlusion.png"
+OUT_DEPTH = ROOT / "assets/images/terrarium_depth.png"
 # Steps of light each way. Keep in step with `SceneLight.rampSteps`.
 RAMP_STEPS = 4
 # How much lighter or darker one step must be (luminance, 0..1).
@@ -85,6 +95,11 @@ ROCK_REACH_AO, ROCK_STEPS = (3.0, 2.5, 4.0), 1.8
 FOOT_REACH, FOOT_STEPS = (0.0, 2.5, 2.0), 1.3
 PEBBLE_GAP_REACH, PEBBLE_GAP_STEPS = (3.0, 3.0, 3.0), 2.0
 PEBBLE_FOOT_REACH, PEBBLE_FOOT_STEPS = (0.0, 2.5, 1.5), 1.0
+
+# Depth for the haze (`depth`): the row a hill's foot is on (its `baseY`)
+# at which it's at the front (no haze) and at the back (full haze), and how
+# the rows between are eased (above 1 keeps the middle hills clearer).
+DEPTH_FRONT, DEPTH_BACK, DEPTH_EASE = 193.0, 153.0, 1.0
 
 
 def occluders() -> list[tuple[str, list[tuple[float, float]], float]]:
@@ -255,7 +270,7 @@ def build() -> tuple[np.ndarray, np.ndarray, dict]:
     response = np.vectorize(RESPONSE.get)(kind).astype(float) * opaque
     for l, t, r, b in PANES:
         response[t:b, l:r] = 0
-    return n, response, {"kind": kind, "pebbles": peb, "opaque": opaque}
+    return n, response, {"kind": kind, "pebbles": peb, "opaque": opaque, "label": label, "occluders": occ}
 
 
 def _kernel(up: float, down: float, side: float) -> np.ndarray:
@@ -330,10 +345,41 @@ def occlusion(surf: dict) -> np.ndarray:
     return np.clip(out, 0, SHADE_MAX) * opaque
 
 
+def depth(surf: dict) -> np.ndarray:
+    """How far back each pixel of the ground is, for the haze (aerial
+    perspective): 0 at the front hills (and everywhere off the ground), 1 at
+    the furthest-back hill.
+    - every moss pixel of a hill, and every pixel of a rock, is as far back
+      as its outline's `baseY` (the row its foot is on, like `Depth.of`), so
+      each hill reads as one distance and stands apart from the one behind;
+    - the bare floor between them (the paths) and loose moss are as far back
+      as their own row;
+    - the wall, window, soil and pebbles get none: they're the jar's front
+      and the room, not the far side of the moss.
+    Rows are mapped from DEPTH_FRONT (0) to DEPTH_BACK (1), then eased with
+    DEPTH_EASE so the middle hills keep most of their color."""
+    kind, label, occ = surf["kind"], surf["label"], surf["occluders"]
+    h, w = kind.shape
+    rows = np.arange(h)[:, None] + 0.5 * np.ones((1, w))
+    foot = np.full((h, w), np.inf)
+    for k, (_, _, base) in enumerate(occ):
+        foot[(label == k) & ((kind == "moss") | (kind == "rock"))] = base
+    loose = np.isinf(foot) & ((kind == "moss") | (kind == "ground"))
+    foot[loose] = rows[loose]
+    t = np.clip((DEPTH_FRONT - foot) / (DEPTH_FRONT - DEPTH_BACK), 0, 1)
+    return np.where(np.isinf(foot), 0, t ** DEPTH_EASE) * surf["opaque"]
+
+
+def encode_gray(v: np.ndarray) -> Image.Image:
+    """Opaque gray: v (0..1) in every channel (Flutter premultiplies alpha,
+    so nothing is stored there)."""
+    g = np.round(np.clip(v, 0, 1) * 255).astype(np.uint8)
+    return Image.fromarray(np.dstack([g, g, g, np.full(g.shape, 255, np.uint8)]))
+
+
 def encode_occlusion(steps: np.ndarray) -> Image.Image:
     """Opaque gray: steps / SHADE_MAX in every channel."""
-    v = np.round(np.clip(steps / SHADE_MAX, 0, 1) * 255).astype(np.uint8)
-    return Image.fromarray(np.dstack([v, v, v, np.full(v.shape, 255, np.uint8)]))
+    return encode_gray(steps / SHADE_MAX)
 
 
 def encode(n: np.ndarray, response: np.ndarray) -> Image.Image:
@@ -344,15 +390,16 @@ def encode(n: np.ndarray, response: np.ndarray) -> Image.Image:
     return Image.fromarray(np.dstack([xy, b, a]))
 
 
-def preview(n: np.ndarray, response: np.ndarray, shade: np.ndarray, out_dir: Path) -> None:
-    """Lit previews with the shader's sunset math (`shaders/light.frag`)."""
+def preview(n: np.ndarray, response: np.ndarray, shade: np.ndarray, far: np.ndarray, out_dir: Path) -> None:
+    """Lit previews with the shader's sunset math (`shaders/light.frag`):
+    before.png without the newest layer (the haze), after.png with it."""
     sys.path.insert(0, str(Path(__file__).parent))
     from light_model import light
 
     art = np.asarray(Image.open(ART).convert("RGBA")).astype(float) / 255
     ramps = light_ramps() / 255
-    plain = light(art, n, response, ramps)
-    out = light(art, n, response, ramps, shade)
+    plain = light(art, n, response, ramps, shade)
+    out = light(art, n, response, ramps, shade, far)
     out_dir.mkdir(parents=True, exist_ok=True)
     s = 4
     def save(a, name):
@@ -365,6 +412,7 @@ def preview(n: np.ndarray, response: np.ndarray, shade: np.ndarray, out_dir: Pat
     save(out, "after.png")
     save(np.dstack([np.repeat(1 - shade[..., None] / SHADE_MAX, 3, 2), art[..., 3:]]), "occlusion.png")
     save(np.dstack([n * 0.5 + 0.5, art[..., 3:]]), "normals.png")
+    save(np.dstack([np.repeat(far[..., None], 3, 2), art[..., 3:]]), "depth.png")
     ramps = light_ramps().astype(np.uint8)
     Image.fromarray(ramps).resize((ramps.shape[1] * 12, ramps.shape[0] * 12), Image.NEAREST).save(out_dir / "ramps.png")
 
@@ -372,14 +420,17 @@ def preview(n: np.ndarray, response: np.ndarray, shade: np.ndarray, out_dir: Pat
 def main() -> None:
     n, response, surf = build()
     shade = occlusion(surf)
+    far = depth(surf)
     encode(n, response).save(OUT, optimize=True)
     encode_occlusion(shade).save(OUT_OCCLUSION, optimize=True)
+    encode_gray(far).save(OUT_DEPTH, optimize=True)
     ramps = light_ramps().astype(np.uint8)
     Image.fromarray(np.dstack([ramps, np.full(ramps.shape[:2], 255, np.uint8)])).save(OUT_RAMPS, optimize=True)
-    print(f"wrote {OUT.relative_to(ROOT)}, {OUT_OCCLUSION.relative_to(ROOT)}, {OUT_RAMPS.relative_to(ROOT)}")
+    outs = [OUT, OUT_OCCLUSION, OUT_DEPTH, OUT_RAMPS]
+    print("wrote " + ", ".join(str(o.relative_to(ROOT)) for o in outs))
     if "--preview" in sys.argv:
         out_dir = Path(sys.argv[sys.argv.index("--preview") + 1])
-        preview(n, response, shade, out_dir)
+        preview(n, response, shade, far, out_dir)
         print(f"previews in {out_dir}")
 
 

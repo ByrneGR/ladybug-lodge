@@ -132,6 +132,7 @@ void main() {
       final map = await bytesOf(lit.normal);
       final ramps = await bytesOf(lit.ramps);
       final occlusion = await bytesOf(lit.occlusion);
+      final depth = await bytesOf(lit.depth);
       final out = await bytesOf(lit.image);
       final palette = {
         for (var c = 0; c < Palette.all.length; c++)
@@ -142,7 +143,7 @@ void main() {
         return ramps.sublist(i, i + 3);
       }
 
-      var checked = 0, stepped = 0, inBeams = 0, shaded = 0;
+      var checked = 0, stepped = 0, inBeams = 0, shaded = 0, hazed = 0;
       for (var y = 2; y < lit.albedo.height; y += 5) {
         for (var x = 3; x < w; x += 4) {
           final i = (y * w + x) * 4;
@@ -157,14 +158,27 @@ void main() {
           if (beam > 0) inBeams++;
           final shade = occlusion[i] / 255;
           if (shade * sunset.shadeSteps >= 1) shaded++;
+          final far = depth[i] / 255;
+          if (far >= 0.5) hazed++;
+          final painted =
+              (0.2126 * art[i] + 0.7152 * art[i + 1] + 0.0722 * art[i + 2]) /
+              255;
           final shift = sunset.rampShiftAt(
             p,
             n,
             response: response,
             beam: beam,
             shade: shade,
+            depth: far,
+            painted: painted,
           );
-          final t = sunset.tintAt(p, n, response: response, beam: beam);
+          final t = sunset.tintAt(
+            p,
+            n,
+            response: response,
+            beam: beam,
+            depth: far,
+          );
           final tint = [t.$1, t.$2, t.$3];
           bool matches(int s) {
             final want = rampColor(col, s.clamp(-steps, steps));
@@ -190,6 +204,7 @@ void main() {
       expect(stepped, greaterThan(checked ~/ 4), reason: 'the light shows');
       expect(inBeams, greaterThan(20), reason: 'some lie in the beams');
       expect(shaded, greaterThan(10), reason: 'some sit in contact shadow');
+      expect(hazed, greaterThan(20), reason: 'some lie far back, in haze');
 
       // The sky glows on its own: untouched.
       final sky = (20 * w + 40) * 4;

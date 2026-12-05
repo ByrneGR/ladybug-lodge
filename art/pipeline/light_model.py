@@ -66,22 +66,36 @@ LIGHT_MIN, LIGHT_MAX = 0.55, 1.35
 RAMP_SPAN = 5.0
 RAMP_STEPS = 4
 TINT = 0.35
+# The haze over the far hills (aerial perspective), by the depth map: its
+# color (hue only), strength, ramp steps up at the back, more steps per unit
+# darker than the pivot, the share of the light's steps it takes away and
+# how strongly it tints. Keep in step with `SceneLight.sunset`.
+HAZE_COLOR = np.array([0.84, 0.94, 1.3])
+HAZE_STRENGTH, HAZE_LIFT, HAZE_FLATTEN, HAZE_PIVOT = 1.0, 1.0, 2.5, 0.55
+HAZE_SOFTEN, HAZE_TINT = 0.5, 1.0
 
 
 def _lum(c):
     return c[..., 0] * 0.2126 + c[..., 1] * 0.7152 + c[..., 2] * 0.0722
 
 
-def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarray, shade=None) -> np.ndarray:
+def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarray, shade=None, depth=None) -> np.ndarray:
     """Steps each palette color along its light ramp, then tints it. [shade]
-    is the occlusion map in ramp steps darker (`build_lighting.occlusion`)."""
+    is the occlusion map in ramp steps darker (`build_lighting.occlusion`),
+    [depth] the depth map, 0..1 (`build_lighting.depth`)."""
     if shade is None:
         shade = np.zeros(n.shape[:2])
+    if depth is None:
+        depth = np.zeros(n.shape[:2])
     h, w = n.shape[:2]
     py, px = np.mgrid[0:h, 0:w].astype(float) + 0.5
     l = np.clip(rig(n, px, py) / neutral(), LIGHT_MIN, LIGHT_MAX)
     ll = _lum(l)
-    shift = np.clip(np.floor((ll - 1) * RAMP_SPAN * response - shade + 0.5), -RAMP_STEPS, RAMP_STEPS).astype(int)
+    haze = depth * HAZE_STRENGTH
+    painted = _lum(art[..., :3])
+    haze_steps = haze * (HAZE_LIFT + HAZE_FLATTEN * (HAZE_PIVOT - painted))
+    steps = ((ll - 1) * RAMP_SPAN * response - shade) * (1 - haze * HAZE_SOFTEN) + haze_steps
+    shift = np.clip(np.floor(steps + 0.5), -RAMP_STEPS, RAMP_STEPS).astype(int)
     pal = ramps[RAMP_STEPS]
     rgb = art[..., :3]
     d = np.abs(rgb[..., None, :] - pal[None, None]).sum(-1)
@@ -89,8 +103,10 @@ def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarra
     found = d.min(-1) < 2 / 255
     stepped = ramps[RAMP_STEPS + shift, idx]
     tint = 1 + (l / ll[..., None] - 1) * (TINT * response)[..., None]
+    haze_tint = 1 + (HAZE_COLOR / _lum(HAZE_COLOR) - 1) * HAZE_TINT
+    tint = tint + (haze_tint - tint) * haze[..., None]
     out = art.copy()
-    dim = (1 - shade / RAMP_SPAN)[..., None]
+    dim = (1 + (haze_steps - shade) / RAMP_SPAN)[..., None]
     lit = np.where(found[..., None], stepped, rgb * (1 + (l - 1) * response[..., None]) * dim)
     out[..., :3] = np.where((response > 0)[..., None], np.clip(lit * tint, 0, 1), rgb)
     return out

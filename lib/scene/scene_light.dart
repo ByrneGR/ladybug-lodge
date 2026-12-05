@@ -32,6 +32,12 @@ class SceneLight {
     this.rampSpan = 5,
     this.tint = 0.35,
     this.shadeSteps = 3,
+    required this.hazeColor,
+    required this.hazeStrength,
+    required this.hazeLift,
+    required this.hazeFlatten,
+    this.hazeSoften = 0.5,
+    this.hazeTint = 1,
   });
 
   /// The warm sun, coming in through the window from the upper left.
@@ -78,6 +84,41 @@ class SceneLight {
   /// to.
   final double shadeSteps;
 
+  /// Aerial perspective: the haze over the far side of the moss, by the
+  /// depth map (`terrarium_depth.png`: 0 at the front hills, 1 at the
+  /// furthest back). Its color, which tints far pixels in place of the
+  /// light's own tint (only the hue counts, not how bright it is).
+  final (double, double, double) hazeColor;
+
+  /// How much haze the furthest ground gets (0 for none).
+  final double hazeStrength;
+
+  /// How many ramp steps lighter the haze makes the furthest ground...
+  final double hazeLift;
+
+  /// ...plus this many more per unit darker than [hazePivot] the painted
+  /// color is (fewer, or down, for lighter ones), so far colors flatten
+  /// together: lower contrast.
+  final double hazeFlatten;
+
+  /// The share of the light's steps (and the contact shadows') the haze
+  /// takes away from the furthest ground: softer modelling far off.
+  final double hazeSoften;
+
+  /// How strongly [hazeColor] tints the furthest ground.
+  final double hazeTint;
+
+  /// The painted luminance (0..1) the haze flattens colors toward.
+  static const hazePivot = 0.55;
+
+  /// The tint the haze gives where it's full: [hazeColor] relative to its
+  /// own brightness, by [hazeTint].
+  (double, double, double) get hazeTintFull {
+    final l = _lum(hazeColor);
+    double f(double v) => 1 + (v / l - 1) * hazeTint;
+    return (f(hazeColor.$1), f(hazeColor.$2), f(hazeColor.$3));
+  }
+
   /// The sunbeams ([LightBeams]) as light on surfaces: brightest on what
   /// faces up the slant they come down, toward the window.
   final (double, double, double) beamColor;
@@ -111,6 +152,11 @@ class SceneLight {
     townStrength: 0.35,
     beamColor: (1, 0.80, 0.52),
     beamStrength: 0.6,
+    // A cool blue dusk air: the far moss goes a little greener and paler.
+    hazeColor: (0.84, 0.94, 1.3),
+    hazeStrength: 1,
+    hazeLift: 1,
+    hazeFlatten: 2.5,
   );
 
   /// Draft: a pinker, lower sun and a paler sky.
@@ -127,6 +173,11 @@ class SceneLight {
     townStrength: 0.1,
     beamColor: (1, 0.86, 0.80),
     beamStrength: 0.3,
+    // Morning mist: paler, and a touch pinker.
+    hazeColor: (0.96, 0.9, 1.15),
+    hazeStrength: 1,
+    hazeLift: 1.4,
+    hazeFlatten: 2.5,
   );
 
   /// Draft: no sun, a dark blue sky and the town's windows lit.
@@ -143,6 +194,11 @@ class SceneLight {
     townStrength: 1.4,
     beamColor: (0.72, 0.78, 1),
     beamStrength: 0.05,
+    // Night air: bluer and flatter far off, hardly lighter.
+    hazeColor: (0.62, 0.72, 1.25),
+    hazeStrength: 0.8,
+    hazeLift: 0.3,
+    hazeFlatten: 2,
   );
 
   /// What a flat surface facing the viewer in the jar's middle gets at
@@ -215,36 +271,58 @@ class SceneLight {
   }
 
   /// How many steps along its light ramp a palette color facing [n] at [p]
-  /// goes, with [response] (the normal map's blue) scaling it, and [shade]
-  /// (the occlusion map's gray, 0..1) stepping it darker.
+  /// goes, with [response] (the normal map's blue) scaling it, [shade]
+  /// (the occlusion map's gray, 0..1) stepping it darker, and [depth] (the
+  /// depth map's gray, 0..1) hazing it: [painted] is the painted color's
+  /// luminance (0..1).
   int rampShiftAt(
     Offset p,
     (double, double, double) n, {
     double response = 1,
     double beam = 0,
     double shade = 0,
+    double depth = 0,
+    double painted = hazePivot,
   }) {
     final light = _lum(relativeAt(p, n, beam: beam));
-    final steps = (light - 1) * rampSpan * response - shade * shadeSteps;
+    final haze = depth * hazeStrength;
+    final steps =
+        ((light - 1) * rampSpan * response - shade * shadeSteps) *
+            (1 - haze * hazeSoften) +
+        hazeStepsAt(depth, painted);
     final shift = (steps + 0.5).floor();
     return shift.clamp(-rampSteps, rampSteps);
   }
 
-  /// The tint the light's own color gives a surface facing [n] at [p].
+  /// How many ramp steps the haze alone moves a color of [painted]
+  /// luminance at [depth] (both 0..1): up far off, more for dark colors.
+  double hazeStepsAt(double depth, double painted) =>
+      depth * hazeStrength * (hazeLift + hazeFlatten * (hazePivot - painted));
+
+  /// The tint the light's own color gives a surface facing [n] at [p],
+  /// giving way to the haze's ([hazeTintFull]) with [depth].
   (double, double, double) tintAt(
     Offset p,
     (double, double, double) n, {
     double response = 1,
     double beam = 0,
+    double depth = 0,
   }) {
     final l = relativeAt(p, n, beam: beam);
     final bright = _lum(l);
-    double f(double v) => 1 + (v / bright - 1) * tint * response;
-    return (f(l.$1), f(l.$2), f(l.$3));
+    final haze = depth * hazeStrength;
+    final h = hazeTintFull;
+    double f(double v, double hv) {
+      final t = 1 + (v / bright - 1) * tint * response;
+      return t + (hv - t) * haze;
+    }
+
+    return (f(l.$1, h.$1), f(l.$2, h.$2), f(l.$3, h.$3));
   }
 
   /// Sets the shader's uniforms (in its order) for an image of [size] art
-  /// pixels whose top-left sits at [offset] in the jar, with the sunbeams
+  /// pixels whose top-left sits at [offset] in the jar, through its normal,
+  /// occlusion and depth maps, with the sunbeams
   /// as they are now ([LightBeams.lights]).
   void apply(
     FragmentShader shader, {
@@ -254,6 +332,7 @@ class SceneLight {
     required Image normal,
     required Image ramps,
     required Image occlusion,
+    required Image depth,
     List<BeamLight> beams = const [],
   }) {
     var i = 0;
@@ -295,6 +374,12 @@ class SceneLight {
     put(LightBeams.top);
     final shown = beams.take(maxBeams).toList();
     put(shown.length.toDouble());
+    put3(hazeTintFull);
+    put(hazeStrength);
+    put(hazeLift);
+    put(hazeFlatten);
+    put(hazePivot);
+    put(hazeSoften);
     for (var w = 0; w < maxTownWindows; w++) {
       final at = w < windows.length ? windows[w] : Offset.zero;
       put(at.dx);
@@ -317,7 +402,8 @@ class SceneLight {
       ..setImageSampler(0, albedo)
       ..setImageSampler(1, normal)
       ..setImageSampler(2, ramps)
-      ..setImageSampler(3, occlusion);
+      ..setImageSampler(3, occlusion)
+      ..setImageSampler(4, depth);
   }
 
   /// The shader's room for town windows and beams.
@@ -357,6 +443,12 @@ class SceneLight {
     beamColor: _mix3(a.beamColor, b.beamColor, t),
     beamStrength: _mix(a.beamStrength, b.beamStrength, t),
     beamZ: _mix(a.beamZ, b.beamZ, t),
+    hazeColor: _mix3(a.hazeColor, b.hazeColor, t),
+    hazeStrength: _mix(a.hazeStrength, b.hazeStrength, t),
+    hazeLift: _mix(a.hazeLift, b.hazeLift, t),
+    hazeFlatten: _mix(a.hazeFlatten, b.hazeFlatten, t),
+    hazeSoften: _mix(a.hazeSoften, b.hazeSoften, t),
+    hazeTint: _mix(a.hazeTint, b.hazeTint, t),
   );
 }
 

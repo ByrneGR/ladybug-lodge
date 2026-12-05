@@ -18,6 +18,11 @@ abstract final class TerrariumArt {
   /// (`build_lighting.py`, `SceneLight.shadeSteps`).
   static const occlusionFile = 'terrarium_occlusion.png';
 
+  /// How far back each pixel of the ground is, for the haze over the far
+  /// hills (aerial perspective): 0 at the front hills, 1 at the furthest
+  /// back (`build_lighting.py`, `SceneLight.hazeStrength`).
+  static const depthFile = 'terrarium_depth.png';
+
   /// The background's true pixel size.
   static const size = Size(176, 264);
 
