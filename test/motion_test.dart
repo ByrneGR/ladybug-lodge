@@ -154,16 +154,32 @@ void main() {
         CritterPose.flyKick,
         CritterPose.flyReach,
       ]) {
-        final up = CritterSprite.riseOf(set[2], scale);
-        final down = CritterSprite.riseOf(set[0], scale);
+        final i = CritterPose.fly.indexOf;
+        final up = CritterSprite.riseOf(
+          set[i(CritterPose.downstroke.last)],
+          scale,
+        );
+        final down = CritterSprite.riseOf(set[i(CritterPose.wingsUp)], scale);
         expect(up, greaterThan(0));
         expect(up * scale, (up * scale).roundToDouble());
         expect(up, closeTo(CritterSprite.wingLift, 0.5 / scale + 1e-9));
         expect(down, lessThan(0));
         expect(-down, lessThanOrEqualTo(up));
-        expect(CritterSprite.riseOf(set[1], scale), 0);
+        for (final pose in CritterPose.fly) {
+          if (pose == CritterPose.wingsUp) continue;
+          final rise = CritterSprite.riseOf(set[i(pose)], scale);
+          expect(
+            CritterPose.downstroke.contains(pose) ? rise == up : rise == 0,
+            isTrue,
+            reason: '$pose',
+          );
+        }
         expect(
-          CritterSprite.riseOf(set[2], scale, reduceMotion: true),
+          CritterSprite.riseOf(
+            set[i(CritterPose.downstroke.last)],
+            scale,
+            reduceMotion: true,
+          ),
           0,
           reason: 'with Reduce Motion it does not fly anyway',
         );

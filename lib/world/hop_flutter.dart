@@ -65,9 +65,9 @@ class HopFlutter {
     if (_t < crack) return CritterPose.liftoff0;
     if (_t < _buzzFrom) return CritterPose.liftoff1;
     if (_t < _buzzTo) {
-      final beat = ((_t - _buzzFrom) * beatRate * CritterPose.fly.length)
+      final beat = ((_t - _buzzFrom) * beatRate * CritterPose.buzz.length)
           .floor();
-      return CritterPose.fly[beat % CritterPose.fly.length];
+      return CritterPose.buzz[beat % CritterPose.buzz.length];
     }
     if (_t < _buzzTo + bump) return CritterPose.breathe;
     if (_t < _buzzTo + bump + tuck) return CritterPose.liftoff1;
