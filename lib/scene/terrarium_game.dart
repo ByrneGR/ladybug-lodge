@@ -7,8 +7,10 @@ import 'package:flame/game.dart';
 
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
+import '../world/critters.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
+import 'critter_sprite.dart';
 import 'depth.dart';
 import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
@@ -31,13 +33,14 @@ import 'scene_light.dart';
 /// physical pixels ([PixelFit]) so the art stays crisp.
 ///
 /// Layers, back to front ([Depth]): the room, the art, the depth-sorted
-/// ground band (hill fronts, rocks and plants now; critters later), then
+/// ground band (hill fronts, rocks, plants and critters), then
 /// the light: glow and shade, beams, town lights, dust and the glass.
 class TerrariumGame extends FlameGame {
   TerrariumGame({
     this.map = TerrariumMap.sunsetJar,
     TimeOfDay time = TimeOfDay.sunset,
     this.plants = startingPlants,
+    this.critters = startingCritters,
   }) : clock = LightingClock(time);
 
   final TerrariumMap map;
@@ -49,6 +52,15 @@ class TerrariumGame extends FlameGame {
   /// mushroom cluster in the middle.
   static const startingPlants = [
     Plant(PlantType.mushroomCluster, spot: 'center'),
+  ];
+
+  /// The critters in the jar, each standing on a path node.
+  final List<Critter> critters;
+
+  /// Who lives in the jar before there are rules for raising critters: a
+  /// ladybug on the path by the mushroom.
+  static const startingCritters = [
+    Critter(CritterType.ladybug, node: 'middleWest'),
   ];
   final LightingClock clock;
 
@@ -88,6 +100,7 @@ class TerrariumGame extends FlameGame {
   final occluderSprites = <OccluderSprite>[];
   final plantSprites = <PlantSprite>[];
   final soilPatches = <SoilPatchSprite>[];
+  final critterSprites = <CritterSprite>[];
 
   static final crisp = ui.Paint()
     ..filterQuality = ui.FilterQuality.none
@@ -101,13 +114,15 @@ class TerrariumGame extends FlameGame {
     final art = await images.load(TerrariumArt.artFile);
     final normal = await images.load(TerrariumArt.normalFile);
     final ramps = await images.load(TerrariumArt.rampsFile);
-    // The plants' shadows on the ground are drawn into the art's own
+    // The plants' and critters' shadows on the ground are drawn into the art's own
     // contact shadows, so the moss under them steps darker on its ramps.
     final occlusion = await withFootShadows(
       await images.load(TerrariumArt.occlusionFile),
       [
         for (final plant in plants)
           (plant.type.shadow, map.spot(plant.spot).at),
+        for (final critter in critters)
+          (critter.type.shadow, map.node(critter.node).at),
       ],
     );
     final depth = await images.load(TerrariumArt.depthFile);
@@ -192,6 +207,22 @@ class TerrariumGame extends FlameGame {
     }
     world.addAll(soilPatches);
     world.addAll(plantSprites);
+
+    for (final critter in critters) {
+      critterSprites.add(
+        CritterSprite(
+          critter: critter,
+          map: map,
+          albedo: await images.load(critter.type.look.sprite),
+          normal: await images.load(critter.type.look.normal),
+          occlusion: await images.load(critter.type.look.occlusion),
+          haze: await images.load(critter.type.look.haze),
+          ramps: spriteRamps,
+          program: program,
+        ),
+      );
+    }
+    world.addAll(critterSprites);
 
     world.addAll([
       SunGlow(),

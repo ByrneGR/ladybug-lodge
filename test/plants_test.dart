@@ -517,7 +517,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'the mushroom\'s shadow is drawn into the art\'s contact shadows',
-    TerrariumGame.new,
+    () => TerrariumGame(critters: const []),
     (game) async {
       await game.ready();
       final file = await bytesOf(await decode(TerrariumArt.occlusionFile));

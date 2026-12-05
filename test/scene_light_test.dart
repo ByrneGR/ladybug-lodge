@@ -150,10 +150,10 @@ void main() {
         for (final c in Palette.ramps['cream']!) c.toARGB32() & 0xFFFFFF,
       };
       expect(cream, hasLength(4));
-      // The other sprite-only ramps, blush and coral, may light into cream.
+      // The other sprite-only ramps may light into cream.
       final spriteOnly = {
         ...cream,
-        for (final f in ['blush', 'coral'])
+        for (final f in ['blush', 'coral', 'shell', 'chitin'])
           for (final c in Palette.ramps[f]!) c.toARGB32() & 0xFFFFFF,
       };
       for (var c = 0; c < ramps.width; c++) {
@@ -171,6 +171,44 @@ void main() {
       final first = Palette.all.indexOf(Palette.ramps['cream']!.first);
       final top = ((ramps.height - 1) * ramps.width + first) * 4;
       expect((px[top] << 16) | (px[top + 1] << 8) | px[top + 2], palest);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'nothing in the art lights into a bug\'s shell or chitin',
+    TerrariumGame.new,
+    (game) async {
+      await game.ready();
+      final ramps = game.litArt.ramps;
+      final px = await bytesOf(ramps);
+      int hex(ui.Color c) => c.toARGB32() & 0xFFFFFF;
+      final bug = {
+        for (final f in ['shell', 'chitin'])
+          for (final c in Palette.ramps[f]!) hex(c),
+      };
+      expect(bug, hasLength(9));
+      // The background's own colors and the town's ink, placed by the
+      // pipeline, never step into a sprite's colors.
+      final sprite = {
+        for (final f in ['cream', 'blush', 'coral', 'shell', 'chitin'])
+          for (final c in Palette.ramps[f]!) hex(c),
+      };
+      for (var c = 0; c < ramps.width; c++) {
+        if (sprite.contains(hex(Palette.all[c]))) continue;
+        for (var r = 0; r < ramps.height; r++) {
+          final i = (r * ramps.width + c) * 4;
+          final rgb = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2];
+          expect(bug, isNot(contains(rgb)), reason: 'column $c, row $r');
+        }
+      }
+      // The shell stays red as it shades: its darkest steps down into the
+      // chitin, never into the background's browns.
+      final shell0 = Palette.all.indexOf(Palette.shell0);
+      for (var r = 0; r < ramps.height ~/ 2; r++) {
+        final i = (r * ramps.width + shell0) * 4;
+        final rgb = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2];
+        expect(bug, contains(rgb), reason: 'row $r');
+      }
     },
   );
 

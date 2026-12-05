@@ -163,7 +163,7 @@ void main() {
   float rows = 2.0 * uRampSteps + 1.0;
   float found = -1.0;
   if (albedo.a == 1.0) {
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < 128; i++) {  // SceneLight.maxPaletteSize
       if (float(i) >= uPaletteSize) break;
       vec2 at = vec2((float(i) + 0.5) / uPaletteSize, (uRampSteps + 0.5) / rows);
       vec3 c = texture(uRamps, at).rgb;

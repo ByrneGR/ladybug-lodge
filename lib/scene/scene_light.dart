@@ -462,6 +462,11 @@ class SceneLight {
       ..setImageSampler(4, depth);
   }
 
+  /// The most palette colors the shader looks a pixel's color up among
+  /// (its loop in light.frag): a color past it isn't found and isn't
+  /// stepped along its ramp.
+  static const maxPaletteSize = 128;
+
   /// The shader's room for town windows and beams.
   static const maxTownWindows = 12; // uTownAt[6] in light.frag
   static const maxBeams = 8;
