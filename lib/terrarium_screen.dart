@@ -22,7 +22,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     super.didChangeDependencies();
     game
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
-      ..reduceMotion = MediaQuery.disableAnimationsOf(context);
+      // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations
+      // is `disableAnimations`. Either holds the scene still.
+      ..reduceMotion =
+          MediaQuery.reduceMotionOf(context) ||
+          MediaQuery.disableAnimationsOf(context);
   }
 
   @override

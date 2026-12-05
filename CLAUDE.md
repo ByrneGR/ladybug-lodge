@@ -40,7 +40,7 @@ flutter test
 - **Pixels stay crisp.** Sprites draw with `FilterQuality.none`; anything pixel-art (dust, glass highlights) snaps to whole art pixels. Soft light (glow, beams) may be smooth.
 - **Blend modes:** use `screen` to add light and `multiply` for shade. Give every multi-color gradient explicit stops: a `Gradient` that throws mid-render leaves the canvas unbalanced and silently hides every later layer.
 - **Data, not art:** paths, spots, hill fronts and light sources are data, so they can move and animate.
-- **Reduce Motion** (`MediaQuery.disableAnimationsOf`): the light holds still and the dust doesn't drift.
+- **Reduce Motion** (`MediaQuery.reduceMotionOf`, iOS's Reduce Motion, or `MediaQuery.disableAnimationsOf`, Android's Remove animations; iOS doesn't set the second): the light holds still and the dust doesn't drift.
 - User-facing text: short, plain, cozy.
 
 ## Git
