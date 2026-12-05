@@ -374,6 +374,9 @@ class SceneLight {
     put(LightBeams.top);
     final shown = beams.take(maxBeams).toList();
     put(shown.length.toDouble());
+    // uHazeTint (a vec4: the tint, then the strength) and uHazeShape (lift,
+    // flatten, pivot, soften): packed, because Metal has only 31 uniform
+    // slots (see light.frag).
     put3(hazeTintFull);
     put(hazeStrength);
     put(hazeLift);

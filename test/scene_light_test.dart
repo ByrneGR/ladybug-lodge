@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -25,6 +26,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const sunset = SceneLight.sunset;
   const steps = SceneLight.rampSteps;
+
+  test('the light shader fits in Metal\'s 31 uniform slots', () {
+    // Impeller on Metal gives each uniform declaration (samplers aside) its
+    // own buffer slot, 0 to 30; past that the shader fails to build on iOS
+    // and the art isn't drawn. Tests run on Skia, which has no such limit.
+    final source = File('shaders/light.frag').readAsLinesSync();
+    final uniforms = source
+        .map((l) => l.trim())
+        .where((l) => l.startsWith('uniform ') && !l.contains('sampler2D'));
+    expect(uniforms.length, lessThanOrEqualTo(31));
+  });
 
   test('a flat surface in the middle keeps its painted colors', () {
     const p = SceneLight.neutralAt;

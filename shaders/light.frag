@@ -25,8 +25,8 @@
 // Aerial perspective (depth haze) comes from the depth map (uDepth,
 // `depth` in build_lighting.py): how far back each pixel of the ground is.
 // Far pixels step up their ramps (darker colors more, so they flatten
-// toward uHazePivot), their light and contact shadows soften, and the
-// light's tint gives way to the haze's (uHazeTint), so the back hills read
+// toward the pivot, uHazeShape.z), their light and contact shadows soften,
+// and the light's tint gives way to the haze's (uHazeTint), so the back hills read
 // as further off while staying on their ramps.
 //
 // Keep in step with `SceneLight` (lib/scene/scene_light.dart), which sets
@@ -59,12 +59,17 @@ uniform vec3 uBeamFrom;     // unit vector toward where the beams come from
 uniform vec2 uBeamAcross;   // unit vector across the beams
 uniform float uBeamTop;     // the row the beams' x is measured on
 uniform float uBeamCount;
-uniform vec3 uHazeTint;     // the haze's tint where it's full
-uniform float uHaze;        // how much haze the furthest ground gets
-uniform float uHazeLift;    // steps up there
-uniform float uHazeFlatten; // more steps per unit darker than the pivot
-uniform float uHazePivot;   // painted luminance the haze flattens toward
-uniform float uHazeSoften;  // share of the light's steps it takes away
+// On Metal, Impeller gives every uniform declaration its own buffer slot,
+// and there are only 31 (0..30): pack new values into vec4s rather than
+// adding loose floats, or the shader fails to build on iOS and the art
+// isn't drawn (tests run on Skia and won't catch it).
+// The haze: its tint where it's full (xyz), and how much haze the furthest
+// ground gets (w).
+uniform vec4 uHazeTint;
+// Steps up where the haze is full (x), more steps per unit darker than the
+// pivot (y), the painted luminance it flattens toward (z), and the share of
+// the light's steps it takes away (w).
+uniform vec4 uHazeShape;
 // The town's windows, two to a vec4 (xy, then zw). Last, and vec4s, because
 // Impeller pads smaller array elements and would shift what follows.
 uniform vec4 uTownAt[5];
@@ -113,7 +118,7 @@ void main() {
   vec4 map = texture(uNormal, uv);
   float response = map.b;
   float shade = texture(uOcclusion, uv).r * uShadeSteps;
-  float haze = texture(uDepth, uv).r * uHaze;
+  float haze = texture(uDepth, uv).r * uHazeTint.w;
   if (albedo.a == 0.0 || response == 0.0) {
     fragColor = albedo;
     return;
@@ -148,11 +153,11 @@ void main() {
   light = clamp(light / uNeutral, uLightMin, uLightMax);
   float bright = dot(light, vec3(0.2126, 0.7152, 0.0722));
   vec3 tint = 1.0 + (light / bright - 1.0) * (uTint * response);
-  tint = mix(tint, uHazeTint, haze);
+  tint = mix(tint, uHazeTint.xyz, haze);
   float painted = dot(albedo.rgb, vec3(0.2126, 0.7152, 0.0722));
-  float hazeSteps = haze * (uHazeLift + uHazeFlatten * (uHazePivot - painted));
+  float hazeSteps = haze * (uHazeShape.x + uHazeShape.y * (uHazeShape.z - painted));
   float steps = ((bright - 1.0) * uRampSpan * response - shade) *
-                    (1.0 - haze * uHazeSoften) + hazeSteps;
+                    (1.0 - haze * uHazeShape.w) + hazeSteps;
 
   // Which palette color this is (opaque pixels only: premultiplied).
   float rows = 2.0 * uRampSteps + 1.0;
