@@ -19,7 +19,7 @@ void main() {
   test('ids are unique and edges join known nodes', () {
     final ids = map.nodes.map((n) => n.id).toList();
     expect(ids.toSet().length, ids.length);
-    expect(map.spots.map((s) => s.id).toSet().length, map.spots.length);
+    expect(map.levels.map((l) => l.id).toSet().length, map.levels.length);
     expect(map.occluders.map((o) => o.id).toSet().length, map.occluders.length);
     for (final e in map.edges) {
       expect(ids, containsAll([e.from, e.to]));
@@ -50,30 +50,10 @@ void main() {
     expect(map.route('back', 'back'), ['back']);
   });
 
-  test('paths and spots lie on the ground, inside the glass', () {
-    for (final p in [
-      for (final n in map.nodes) n.at,
-      for (final s in map.spots) s.at,
-    ]) {
+  test('paths lie on the ground, inside the glass', () {
+    for (final p in [for (final n in map.nodes) n.at]) {
       expect(TerrariumArt.groundBand.contains(p), isTrue, reason: '$p');
       expect(TerrariumArt.glass.contains(p), isTrue, reason: '$p');
-    }
-  });
-
-  test('planting spots keep off the paths', () {
-    for (final s in map.spots) {
-      for (final e in map.edges) {
-        final d = distanceToSegment(
-          s.at,
-          map.node(e.from).at,
-          map.node(e.to).at,
-        );
-        expect(
-          d,
-          greaterThan(s.radius * 0.5),
-          reason: '${s.id} sits on ${e.from}-${e.to}',
-        );
-      }
     }
   });
 

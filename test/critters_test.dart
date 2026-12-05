@@ -510,7 +510,7 @@ void main() {
       final art = await bytesOf(game.litArt.occlusion);
       final aw = game.litArt.occlusion.width;
       final plant = testContent.plant('mushroomCluster').shadow;
-      final spot = map.spot('center').at;
+      final spot = game.plantFeet.single;
       for (var i = 0; i < file.length; i += 4) {
         if (art[i] > file[i]) {
           final p = ui.Offset((i ~/ 4) % aw + 0.5, (i ~/ 4) ~/ aw + 0.5);

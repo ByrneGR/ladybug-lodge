@@ -13,7 +13,11 @@ import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'content_helper.dart';
+
 void main() {
+  final mushroom = testContent.plant('mushroomCluster');
+
   group('StressScene', () {
     test('fills the jar: n ladybugs and three mushrooms per four', () {
       final scene = StressScene.of(40);
@@ -21,21 +25,29 @@ void main() {
       expect(scene.plants, hasLength(30));
     });
 
-    test('every critter is on a node and every plant on a spot', () {
+    test('every critter is on a node and every plant on its own strip', () {
       final scene = StressScene.of(20);
       for (final c in scene.critters) {
         expect(scene.map.node(c.node), isNotNull);
       }
       for (final p in scene.plants) {
-        final at = scene.map.spot(p.spot).at;
+        final at = scene.map.bed.footOf(mushroom, p.cell);
         expect(at.dx, at.dx.roundToDouble(), reason: 'whole pixels');
         expect(at.dx, inInclusiveRange(0, 176));
+        expect(scene.map.bed.level(p.cell.level).hill, isNull);
+        expect(
+          scene.map.bed.canPlace(mushroom, p.cell, const {}),
+          isTrue,
+          reason: 'room for a mushroom',
+        );
       }
-      // The jar's own spots and paths are kept.
+      final strips = {for (final p in scene.plants) p.cell.level};
+      expect(strips, hasLength(scene.plants.length));
+      // The jar's own levels and paths are kept.
       expect(scene.map.nodes, TerrariumMap.sunsetJar.nodes);
       expect(
-        scene.map.spots.take(TerrariumMap.sunsetJar.spots.length),
-        TerrariumMap.sunsetJar.spots,
+        scene.map.levels.take(TerrariumMap.sunsetJar.levels.length),
+        TerrariumMap.sunsetJar.levels,
       );
     });
 
@@ -46,8 +58,8 @@ void main() {
         [for (final c in b.critters) c.node],
       );
       expect(
-        [for (final s in a.map.spots) s.at],
-        [for (final s in b.map.spots) s.at],
+        [for (final p in a.plants) a.map.bed.footOf(mushroom, p.cell)],
+        [for (final p in b.plants) b.map.bed.footOf(mushroom, p.cell)],
       );
     });
   });

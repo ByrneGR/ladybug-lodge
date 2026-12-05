@@ -3,6 +3,7 @@
   "about": "A cluster of rosy toadstools. One stage for now: grown.",
   "size": [20, 20],
   "foot": [10, 20],
+  "span": 2,
   "stages": [
     {
       "name": "mushroom_cluster",

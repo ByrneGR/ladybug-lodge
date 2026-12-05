@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'dart:ui' show Offset;
 
 import 'package:flame/components.dart';
 
@@ -8,7 +9,8 @@ import 'depth.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
 
-/// A plant standing on its planting spot, in the depth-sorted band.
+/// A plant standing on its squares of the moss bed, its foot on [foot]
+/// (`MossBed.footOf`, nudged by `Nestling`), in the depth-sorted band.
 ///
 /// It's lit like the jar's art, through its stage's normal and occlusion
 /// maps with the sprite light ramps, by its kind's [SpriteBatch] (every
@@ -24,11 +26,13 @@ class PlantSprite extends PositionComponent with DepthSorted {
     required this.plant,
     required this.type,
     required TerrariumMap map,
+    required this.foot,
     required this.slot,
-  }) : spot = map.spot(plant.spot),
-       groundRow = map.groundRowAt(map.spot(plant.spot).at),
-       onHill = map.standingOn(map.spot(plant.spot).at) != null {
-    final topLeft = spot.at - type.foot;
+  }) : hill = switch (map.bed.level(plant.cell.level).hill) {
+         final id? => map.occluder(id),
+         null => null,
+       } {
+    final topLeft = foot - type.foot;
     position = Vector2(topLeft.dx, topLeft.dy);
     size = Vector2(type.size.width, type.size.height);
     slot
@@ -40,18 +44,22 @@ class PlantSprite extends PositionComponent with DepthSorted {
 
   final Plant plant;
   final PlantType type;
-  final PlantingSpot spot;
+
+  /// Where its foot stands, in art pixels.
+  final Offset foot;
+
+  /// The hill whose top its level is on, or null on the open floor.
+  final Occluder? hill;
 
   /// Where it's lit, in its kind's batch.
   final SpriteSlot slot;
 
-  /// The row of ground it stands on: the `baseY` of the hill whose top
-  /// its spot is on, or the spot's own row on the open floor
-  /// ([TerrariumMap.groundRowAt]).
-  final double groundRow;
+  /// The row of ground it stands on: the `baseY` of its [hill], or its
+  /// foot's own row on the open floor.
+  double get groundRow => hill?.baseY ?? foot.dy;
 
-  /// Whether its spot is on a hill's top ([TerrariumMap.standingOn]).
-  final bool onHill;
+  /// Whether it's on a hill's top.
+  bool get onHill => hill != null;
 
   /// One step of [Depth.of].
   static const step = 1 / 16;
@@ -59,6 +67,8 @@ class PlantSprite extends PositionComponent with DepthSorted {
   /// On the open floor, its foot's row; on a hill's top, just in front of
   /// that hill (whose front would otherwise cover it), behind anything
   /// standing further forward. Two steps, so its soil patch fits between.
+  /// Plants on one hill tie: the scene adds them back to front by foot, so
+  /// the one in front draws over its neighbor.
   @override
   double get footY => onHill ? groundRow + 2 * step : groundRow;
 
@@ -83,7 +93,7 @@ class PlantSprite extends PositionComponent with DepthSorted {
 class SoilPatchSprite extends PositionComponent with DepthSorted {
   SoilPatchSprite({required this.plant, required this.slot}) {
     final patch = plant.type.patch;
-    final topLeft = plant.spot.at - patch.foot;
+    final topLeft = plant.foot - patch.foot;
     position = Vector2(topLeft.dx, topLeft.dy);
     size = Vector2(patch.size.width, patch.size.height);
     slot
