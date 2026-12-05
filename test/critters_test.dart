@@ -178,7 +178,7 @@ void main() {
     // Kicking or reaching for the ground, only its feet differ from the
     // plain wing beat: under its shell, the wings and all the same.
     for (final set in [CritterPose.flyKick, CritterPose.flyReach]) {
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < CritterPose.fly.length; i++) {
         final moved = {
           for (var y = 0; y < h; y++)
             for (var x = 0; x < w; x++)
@@ -203,6 +203,20 @@ void main() {
       }
       expect(wing, greaterThan(25), reason: '$pose');
     }
+    // Its wing beat is six frames, each one's wings different from the
+    // next's (round to the first), so it never holds or skips back.
+    expect(CritterPose.fly, hasLength(6));
+    for (var i = 0; i < CritterPose.fly.length; i++) {
+      final a = CritterPose.fly[i];
+      final b = CritterPose.fly[(i + 1) % CritterPose.fly.length];
+      var differ = 0;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          if (at(a, x, y) != at(b, x, y)) differ++;
+        }
+      }
+      expect(differ, greaterThan(0), reason: '$a to $b');
+    }
     // Breathing settles its body a pixel lower onto its feet; they stay
     // put.
     for (var y = 1; y < h - legRows; y++) {
@@ -214,7 +228,7 @@ void main() {
     // Its faces change only its face (the cream between its eyes' tops and
     // its chin, inside the hood), and the curious one its antennae too
     // (perked out, up top): the hood, shell and feet stay pixel for pixel.
-    const faceRows = (11, 18), faceColumns = (11, 23);
+    const faceRows = (11, 18), faceColumns = (13, 25);
     bool inFace((int, int) p) =>
         p.$2 >= faceRows.$1 &&
         p.$2 <= faceRows.$2 &&
@@ -435,7 +449,7 @@ void main() {
         expect(lx / hl, lessThan(shellL / sl));
       }
       // Its feet stay on the same spot when it turns.
-      expect(grown.footFacing(Facing.left).dx, grown.size.width - 17);
+      expect(grown.footFacing(Facing.left).dx, grown.size.width - 19);
 
       // Walking left (to leftMid), it shows a left-facing walk frame, lit
       // where it's drawn.

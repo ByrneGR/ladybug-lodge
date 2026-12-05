@@ -34,24 +34,34 @@ enum CritterPose {
   liftoff0,
   liftoff1,
 
-  /// The wing beat, three frames, legs tucked up and the shell held up:
-  /// the wings, hinged at the shell's front, sweep up, back, then down
-  /// over it.
+  /// The wing beat, six frames, legs tucked up and the shell held up: the
+  /// wings, hinged at the shell's front, start up and sweep out and down a
+  /// step a frame (the downstroke: up, high, out, level, down), then come
+  /// back up a little folded (the upstroke) to start over.
   fly0,
   fly1,
   fly2,
+  fly3,
+  fly4,
+  fly5,
 
   /// The wing beat again, its feet paddling: the front one tucked up and
   /// forward, the back one hanging back (a kick now and then in the air).
   flyKick0,
   flyKick1,
   flyKick2,
+  flyKick3,
+  flyKick4,
+  flyKick5,
 
   /// The wing beat again, its feet stretched down and apart to the bottom
   /// row, reaching for the ground (just off it, and coming in to land).
   flyReach0,
   flyReach1,
   flyReach2,
+  flyReach3,
+  flyReach4,
+  flyReach5,
 
   /// Happy: eyes shut in upturned curves, a grin and rosier cheeks (tapped,
   /// or now and then at rest).
@@ -71,12 +81,40 @@ enum CritterPose {
   static const liftoff = [liftoff0, liftoff1];
 
   /// The wing beat, in order.
-  static const fly = [fly0, fly1, fly2];
+  static const fly = [fly0, fly1, fly2, fly3, fly4, fly5];
+
+  /// Its wings up, at the top of the beat (its body dips a touch).
+  static const wingsUp = fly0;
+
+  /// Its wings straight out, gliding (turning round in the air).
+  static const glide = fly2;
+
+  /// Its wings pressing down, the end of the downstroke (its body heaves
+  /// up).
+  static const downstroke = [fly3, fly4];
+
+  /// A quick buzz of the beat, every other frame (an adolescent's
+  /// hop-flutter, too fast to show them all).
+  static const buzz = [fly0, fly2, fly4];
 
   /// The wing beat with its feet kicking, and reaching for the ground, in
   /// the same order: each frame's wings are [fly]'s.
-  static const flyKick = [flyKick0, flyKick1, flyKick2];
-  static const flyReach = [flyReach0, flyReach1, flyReach2];
+  static const flyKick = [
+    flyKick0,
+    flyKick1,
+    flyKick2,
+    flyKick3,
+    flyKick4,
+    flyKick5,
+  ];
+  static const flyReach = [
+    flyReach0,
+    flyReach1,
+    flyReach2,
+    flyReach3,
+    flyReach4,
+    flyReach5,
+  ];
 
   /// Every frame of the wing beat, whatever its feet are doing.
   static const inFlight = [...fly, ...flyKick, ...flyReach];

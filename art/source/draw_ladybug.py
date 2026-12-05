@@ -4,9 +4,9 @@
 
 From `art/source/ladybug_upright_reference.webp`: a chibi ladybug standing
 upright, facing the viewer and turned a little to the right. The bug is
-24 x 32 on a 34 x 32 canvas (its wings unfold to the sides), feet at
-(17, 32). Frames in `CritterPose` order: rest, breathe, blink, twitch,
-walk0-3, liftoff0-1, fly0-2, flyKick0-2, flyReach0-2, happy, curious,
+24 x 32 on a 38 x 32 canvas (its wings unfold to the sides), feet at
+(19, 32). Frames in `CritterPose` order: rest, breathe, blink, twitch,
+walk0-3, liftoff0-1, fly0-5, flyKick0-5, flyReach0-5, happy, curious,
 sleepy. Writes each of its
 forms ([FORMS]) into `art/source/`: the grown ladybug as `ladybug.png`, the
 adolescent as `ladybug_adolescent.png` (no spots yet, a shell a column in
@@ -34,8 +34,8 @@ KEY = {
     "w": "wood2", "W": "wood4",
     "b": "blush0", "B": "blush1", "m": "coral0", "M": "coral1",
 }
-W, H = 34, 32
-OX = 7  # the bug's left column on the canvas (it's 20 wide)
+W, H = 38, 32
+OX = 9  # the bug's left column on the canvas (it's 20 wide)
 LIGHT = (-0.55, -0.65, 0.52)
 
 
@@ -311,8 +311,11 @@ def frame(*, face="rest", twitch=False, step=None, sway=(0, 0), wings=None, open
     return g
 
 
-# The wing beat's three frames (length, angle): up, out, down.
-BEAT = [(9, 55), (9, 20), (8, -20)]
+# The wing beat's six frames (length, angle): from up, the downstroke
+# sweeps them out and down a step a frame, then the upstroke brings them
+# back up a little folded (shorter, so it isn't the downstroke's frame
+# again) to start over: no frame jumps further than the next.
+BEAT = [(9, 55), (9, 38), (9, 20), (9, 0), (8, -20), (7, 22)]
 # Its feet in the air: kicking, the front one tucked up two rows and a
 # pixel forward while the back one hangs a pixel back; reaching for the
 # ground, both stretched down to the ground row, a pixel apart further.
@@ -337,7 +340,7 @@ def frames():
         # part at the seam as the wings open
         frame(wings=(4, -25)),
         frame(wings=(7, 5), open_=1),
-        # fly: shell open, wings up, out, down, feet hanging
+        # fly: shell open, the wings' beat, feet hanging
         *[frame(wings=w, open_=1, airborne=True) for w in BEAT],
         # flyKick: the same beat, its feet paddling (one tucked up and
         # forward, the other back)

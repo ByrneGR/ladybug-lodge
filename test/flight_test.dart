@@ -232,7 +232,7 @@ void main() {
       while (!f.done) {
         f.update(dt);
         if (f.turning) {
-          expect(f.pose.wings, CritterPose.fly1, reason: 'gliding round');
+          expect(f.pose.wings, CritterPose.glide, reason: 'gliding round');
           beat += dt;
         } else if (wasTurning) {
           expect(beat, closeTo(Flight.turnTime, 2 * dt), reason: why);

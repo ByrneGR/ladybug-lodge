@@ -120,8 +120,9 @@ class CritterSprite extends PositionComponent
   static const gentleRisePixels = 1;
 
   /// Flying, its body heaves with its wings: up [wingLift] art pixels on
-  /// the downstroke (wings down, [CritterPose.fly2] and its kick and reach
-  /// frames) and down [wingDip] with its wings up ([CritterPose.fly0]),
+  /// the downstroke (wings level and down, [CritterPose.downstroke] and its
+  /// kick and reach frames) and down [wingDip] with its wings up
+  /// ([CritterPose.wingsUp]),
   /// each to whole physical pixels and at least one.
   static const wingLift = 0.25;
   static const wingDip = 0.125;
@@ -142,10 +143,10 @@ class CritterSprite extends PositionComponent
     if (reduceMotion) {
       return bobPoses.contains(pose) ? gentleRisePixels / scale : 0;
     }
-    if (pose.wings == CritterPose.fly2) {
+    if (CritterPose.downstroke.contains(pose.wings)) {
       return math.max(1, (wingLift * scale).round()) / scale;
     }
-    if (pose.wings == CritterPose.fly0) {
+    if (pose.wings == CritterPose.wingsUp) {
       return -math.max(1, (wingDip * scale).round()) / scale;
     }
     if (bobPoses.contains(pose)) return (stepRise * scale).round() / scale;
@@ -177,8 +178,9 @@ class CritterSprite extends PositionComponent
   static const minTapSize = 44.0;
 
   /// The share of its canvas's width that's the critter itself (the rest
-  /// is room for its wings): a tap there counts.
-  static const bodyShare = 0.7;
+  /// is room for its wings): a tap there counts. The ladybug's body is
+  /// about 24 of its canvas's 38 columns.
+  static const bodyShare = 0.625;
 
   /// Where a tap counts as on it, in art pixels: its frame where it's drawn
   /// now, narrowed to its body ([bodyShare]), but at least [minTapSize]

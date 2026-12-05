@@ -88,7 +88,12 @@ void main() {
     });
 
     test('a stage flies if it has wings, unless it only flutters', () {
-      final flight = ['rest', 'liftoff0', 'liftoff1', 'fly0', 'fly1', 'fly2'];
+      final flight = [
+        'rest',
+        'liftoff0',
+        'liftoff1',
+        ...[for (var i = 0; i < 6; i++) 'fly$i'],
+      ];
       Map<String, Object?> with_(String? f, List<String> poses) =>
           stage('grown', poses: poses)..['flight'] = f;
       expect(kind([stage('grown', poses: flight)]).grown.flies, isTrue);

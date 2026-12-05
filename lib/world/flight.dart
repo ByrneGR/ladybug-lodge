@@ -41,7 +41,7 @@ import 'wander.dart';
 ///
 /// **Turning.** It faces the way it's going sideways. Where its way turns
 /// plainly the other way ([turnShare]), it turns round in the air in a beat
-/// ([turnTime], gliding with its wings out, [CritterPose.fly1], facing the
+/// ([turnTime], gliding with its wings out, [CritterPose.glide], facing the
 /// new way halfway: [turning]), never sooner than [turnGap] after the last.
 ///
 /// It dawdles: about every [dawdleEvery] seconds of crossing it slows to
@@ -490,7 +490,7 @@ class Flight {
         : kicking
         ? CritterPose.flyKick
         : CritterPose.fly;
-    if (turning) return feet[1];
+    if (turning) return feet[CritterPose.fly.indexOf(CritterPose.glide)];
     final beat = (_air * beatRate * feet.length).floor();
     return feet[beat % feet.length];
   }
