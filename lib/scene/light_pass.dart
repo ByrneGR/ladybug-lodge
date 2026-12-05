@@ -16,8 +16,8 @@ class LightPass {
     required this.normal,
     required this.ramps,
     required this.occlusion,
-    required this.depth,
-    this.offset = ui.Offset.zero,
+    required this._depth,
+    this._offset = ui.Offset.zero,
     this.sprite = false,
     ui.FragmentProgram? program,
   }) : _shader = program?.fragmentShader();
@@ -34,12 +34,29 @@ class LightPass {
   final ui.Image occlusion;
 
   /// How far back each pixel is, for the haze (any size: it's sampled by
-  /// the albedo's coordinates, so a 1 × 1 image is one depth for all).
-  final ui.Image depth;
+  /// the albedo's coordinates, so a 1 × 1 image is one depth for all). A
+  /// new one (something walking forward or back) relights at the next
+  /// [update]; the caller owns and disposes it.
+  ui.Image get depth => _depth;
+  ui.Image _depth;
+  set depth(ui.Image value) {
+    if (identical(value, _depth)) return;
+    _depth = value;
+    _moved = true;
+  }
 
   /// Where the image's top-left sits in the jar, in art pixels, so each
-  /// pixel is lit where it is.
-  final ui.Offset offset;
+  /// pixel is lit where it is. Moving it relights at the next [update].
+  ui.Offset get offset => _offset;
+  ui.Offset _offset;
+  set offset(ui.Offset value) {
+    if (value == _offset) return;
+    _offset = value;
+    _moved = true;
+  }
+
+  /// Moved, or a new depth, since it was last lit.
+  bool _moved = false;
 
   /// Lit as a sprite ([SceneLight.forSprites]): a gentler haze tint.
   final bool sprite;
@@ -70,18 +87,20 @@ class LightPass {
   /// new time of day still relights at once.
   static const devRelightRate = 10.0;
 
-  /// Relights if the light or the beams changed since the last time.
+  /// Relights if the light or the beams changed since the last time, or
+  /// it moved ([offset], [depth]).
   void update(TerrariumGame game, double dt) {
     _sinceRelight += dt;
     final shader = _shader;
     if (shader == null) return;
     final light = game.lighting.scene;
     final beams = game.beamLights;
-    if (identical(light, _litWith)) {
+    if (identical(light, _litWith) && !_moved) {
       if (_sameBeams(beams, _litBeams)) return;
       if (game.devSimulator && _sinceRelight < 1 / devRelightRate) return;
     }
     _sinceRelight = 0;
+    _moved = false;
     _litWith = light;
     _litBeams = beams;
     final size = ui.Size(albedo.width.toDouble(), albedo.height.toDouble());

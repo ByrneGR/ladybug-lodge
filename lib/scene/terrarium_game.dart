@@ -41,6 +41,7 @@ class TerrariumGame extends FlameGame {
     TimeOfDay time = TimeOfDay.sunset,
     this.plants = startingPlants,
     this.critters = startingCritters,
+    this.random,
   }) : clock = LightingClock(time);
 
   final TerrariumMap map;
@@ -56,6 +57,9 @@ class TerrariumGame extends FlameGame {
 
   /// The critters in the jar, each standing on a path node.
   final List<Critter> critters;
+
+  /// Where critters' choices come from (seeded in tests).
+  final math.Random? random;
 
   /// Who lives in the jar before there are rules for raising critters: a
   /// ladybug on the path by the mushroom.
@@ -101,6 +105,7 @@ class TerrariumGame extends FlameGame {
   final plantSprites = <PlantSprite>[];
   final soilPatches = <SoilPatchSprite>[];
   final critterSprites = <CritterSprite>[];
+  final critterShadows = <CritterShadow>[];
 
   static final crisp = ui.Paint()
     ..filterQuality = ui.FilterQuality.none
@@ -114,15 +119,13 @@ class TerrariumGame extends FlameGame {
     final art = await images.load(TerrariumArt.artFile);
     final normal = await images.load(TerrariumArt.normalFile);
     final ramps = await images.load(TerrariumArt.rampsFile);
-    // The plants' and critters' shadows on the ground are drawn into the art's own
+    // The plants' shadows on the ground are drawn into the art's own
     // contact shadows, so the moss under them steps darker on its ramps.
     final occlusion = await withFootShadows(
       await images.load(TerrariumArt.occlusionFile),
       [
         for (final plant in plants)
           (plant.type.shadow, map.spot(plant.spot).at),
-        for (final critter in critters)
-          (critter.type.shadow, map.node(critter.node).at),
       ],
     );
     final depth = await images.load(TerrariumArt.depthFile);
@@ -213,16 +216,24 @@ class TerrariumGame extends FlameGame {
         CritterSprite(
           critter: critter,
           map: map,
-          albedo: await images.load(critter.type.look.sprite),
-          normal: await images.load(critter.type.look.normal),
-          occlusion: await images.load(critter.type.look.occlusion),
-          haze: await images.load(critter.type.look.haze),
+          sheets: {
+            for (final facing in Facing.values)
+              facing: await _sheets(critter.type.look.facing(facing)),
+          },
           ramps: spriteRamps,
           program: program,
+          random: random,
         ),
       );
     }
     world.addAll(critterSprites);
+    // Critters' shadows move with them, so they're lit patches of the art
+    // of their own rather than drawn into its contact shadows.
+    critterShadows.addAll([
+      for (final sprite in critterSprites)
+        CritterShadow(critter: sprite, art: litArt, program: program),
+    ]);
+    world.addAll(critterShadows);
 
     world.addAll([
       SunGlow(),
@@ -235,6 +246,13 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The light shader, or null if it can't load (the art is drawn unlit).
+  Future<CritterSheets> _sheets(CritterLook look) async => (
+    albedo: await images.load(look.sprite),
+    normal: await images.load(look.normal),
+    occlusion: await images.load(look.occlusion),
+    haze: await images.load(look.haze),
+  );
+
   static Future<ui.FragmentProgram?> _program() async {
     try {
       return await ui.FragmentProgram.fromAsset(shaderAsset);
