@@ -17,6 +17,11 @@
 // it a little with the light's own color. Colors not on the palette are
 // scaled instead.
 //
+// Contact shadows and ambient occlusion come from the occlusion map
+// (uOcclusion, `occlusion` in build_lighting.py): how many steps darker a
+// pixel is where it sits against a hill, rock or pebble. They're added to
+// the light's own steps, so shaded pixels stay on their ramps too.
+//
 // Keep in step with `SceneLight` (lib/scene/scene_light.dart), which sets
 // the uniforms in this order, and `art/pipeline/light_model.py`.
 
@@ -41,6 +46,7 @@ uniform float uRampSpan;    // ramp steps per unit of light
 uniform float uRampSteps;   // steps each way in uRamps
 uniform float uTint;        // how much the light's color tints
 uniform float uPaletteSize; // uRamps' width
+uniform float uShadeSteps;  // steps darker where the occlusion map is white
 uniform vec3 uBeam;         // the beams' color times strength
 uniform vec3 uBeamFrom;     // unit vector toward where the beams come from
 uniform vec2 uBeamAcross;   // unit vector across the beams
@@ -59,6 +65,7 @@ uniform vec4 uBeamFade[3];
 uniform sampler2D uAlbedo;
 uniform sampler2D uNormal;
 uniform sampler2D uRamps;   // column: palette color; row: steps of light
+uniform sampler2D uOcclusion; // gray: share of uShadeSteps darker
 
 out vec4 fragColor;
 
@@ -91,6 +98,7 @@ void main() {
   vec4 albedo = texture(uAlbedo, uv);
   vec4 map = texture(uNormal, uv);
   float response = map.b;
+  float shade = texture(uOcclusion, uv).r * uShadeSteps;
   if (albedo.a == 0.0 || response == 0.0) {
     fragColor = albedo;
     return;
@@ -143,13 +151,15 @@ void main() {
 
   vec3 rgb;
   if (found >= 0.0) {
-    float shift = clamp(floor((bright - 1.0) * uRampSpan * response + 0.5),
-                        -uRampSteps, uRampSteps);
+    float shift =
+        clamp(floor((bright - 1.0) * uRampSpan * response - shade + 0.5),
+              -uRampSteps, uRampSteps);
     vec2 at = vec2((found + 0.5) / uPaletteSize,
                    (uRampSteps + shift + 0.5) / rows);
     rgb = texture(uRamps, at).rgb;
   } else {
-    rgb = albedo.rgb * (1.0 + (light - 1.0) * response);
+    rgb = albedo.rgb * (1.0 + (light - 1.0) * response) *
+          (1.0 - shade / uRampSpan);
   }
 
   // Premultiplied in, premultiplied out.

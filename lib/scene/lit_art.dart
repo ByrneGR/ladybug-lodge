@@ -7,7 +7,8 @@ import 'scene_light.dart';
 import 'terrarium_game.dart';
 
 /// The jar's art, lit by the scene's lights through its normal map
-/// (`shaders/light.frag`, [SceneLight]).
+/// (`shaders/light.frag`, [SceneLight]), with its contact shadows from the
+/// occlusion map.
 ///
 /// The light is worked out at the art's own size into [image], one shader
 /// fragment per art pixel, and that image is drawn crisp, so the light stays
@@ -19,6 +20,7 @@ class LitArt extends Component with HasGameReference<TerrariumGame> {
     required this.albedo,
     required this.normal,
     required this.ramps,
+    required this.occlusion,
     this.program,
   }) : super(priority: Depth.art);
 
@@ -30,6 +32,9 @@ class LitArt extends Component with HasGameReference<TerrariumGame> {
 
   /// The palette's light ramps (`light_ramps.png`).
   final ui.Image ramps;
+
+  /// Its contact shadows and ambient occlusion (`build_lighting.py`).
+  final ui.Image occlusion;
 
   /// The light shader, or null to draw the art unlit.
   final ui.FragmentProgram? program;
@@ -72,6 +77,7 @@ class LitArt extends Component with HasGameReference<TerrariumGame> {
       albedo: albedo,
       normal: normal,
       ramps: ramps,
+      occlusion: occlusion,
       beams: beams,
     );
     final recorder = ui.PictureRecorder();

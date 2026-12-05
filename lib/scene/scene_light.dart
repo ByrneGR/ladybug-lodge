@@ -31,6 +31,7 @@ class SceneLight {
     this.lightMax = 1.35,
     this.rampSpan = 5,
     this.tint = 0.35,
+    this.shadeSteps = 3,
   });
 
   /// The warm sun, coming in through the window from the upper left.
@@ -69,6 +70,13 @@ class SceneLight {
 
   /// How much the light's own color tints what it lights.
   final double tint;
+
+  /// How many ramp steps darker a pixel is where the occlusion map
+  /// (`terrarium_occlusion.png`) is white: the contact shadows where hills,
+  /// rocks and pebbles meet the ground. Keep the default in step with
+  /// `SHADE_MAX` in `build_lighting.py`, so the map means what it was built
+  /// to.
+  final double shadeSteps;
 
   /// The sunbeams ([LightBeams]) as light on surfaces: brightest on what
   /// faces up the slant they come down, toward the window.
@@ -207,15 +215,18 @@ class SceneLight {
   }
 
   /// How many steps along its light ramp a palette color facing [n] at [p]
-  /// goes, with [response] (the normal map's blue) scaling it.
+  /// goes, with [response] (the normal map's blue) scaling it, and [shade]
+  /// (the occlusion map's gray, 0..1) stepping it darker.
   int rampShiftAt(
     Offset p,
     (double, double, double) n, {
     double response = 1,
     double beam = 0,
+    double shade = 0,
   }) {
     final light = _lum(relativeAt(p, n, beam: beam));
-    final shift = ((light - 1) * rampSpan * response).round();
+    final steps = (light - 1) * rampSpan * response - shade * shadeSteps;
+    final shift = (steps + 0.5).floor();
     return shift.clamp(-rampSteps, rampSteps);
   }
 
@@ -242,6 +253,7 @@ class SceneLight {
     required Image albedo,
     required Image normal,
     required Image ramps,
+    required Image occlusion,
     List<BeamLight> beams = const [],
   }) {
     var i = 0;
@@ -274,6 +286,7 @@ class SceneLight {
     put(rampSteps.toDouble());
     put(tint);
     put(ramps.width.toDouble());
+    put(shadeSteps);
     put3(beamColor, beamStrength);
     put3(beamFrom);
     final across = LightBeams.across;
@@ -303,7 +316,8 @@ class SceneLight {
     shader
       ..setImageSampler(0, albedo)
       ..setImageSampler(1, normal)
-      ..setImageSampler(2, ramps);
+      ..setImageSampler(2, ramps)
+      ..setImageSampler(3, occlusion);
   }
 
   /// The shader's room for town windows and beams.
@@ -339,6 +353,7 @@ class SceneLight {
     lightMax: _mix(a.lightMax, b.lightMax, t),
     rampSpan: _mix(a.rampSpan, b.rampSpan, t),
     tint: _mix(a.tint, b.tint, t),
+    shadeSteps: _mix(a.shadeSteps, b.shadeSteps, t),
     beamColor: _mix3(a.beamColor, b.beamColor, t),
     beamStrength: _mix(a.beamStrength, b.beamStrength, t),
     beamZ: _mix(a.beamZ, b.beamZ, t),

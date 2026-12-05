@@ -10,6 +10,6 @@ Cozy pixel art on one shared palette.
 
 Setup: `python3 -m venv .venv && .venv/bin/pip install -r art/pipeline/requirements.txt`.
 
-- `build_lighting.py` writes what the light shader needs: the art's normal map (`assets/images/terrarium_normal.png`) and the palette's light ramps (`assets/images/light_ramps.png`: each color stepped lighter and darker along palette colors of the same hue). `--preview <dir>` writes before/after images using `light_model.py`, which mirrors the shader. Rerun it after `build_background.py`.
+- `build_lighting.py` writes what the light shader needs: the art's normal map (`assets/images/terrarium_normal.png`), its contact shadows and ambient occlusion (`assets/images/terrarium_occlusion.png`: light-ramp steps darker where the hills, rocks and pebbles meet the ground, from the outlines in `terrarium_map.dart`) and the palette's light ramps (`assets/images/light_ramps.png`: each color stepped lighter and darker along palette colors of the same hue). `--preview <dir>` writes before/after images using `light_model.py`, which mirrors the shader. Rerun it after `build_background.py`.
 
 Light rays, dust and glass shine are not in the art: the game draws them as animated layers. The sun, rim, town and beam light on the art come from the light shader (`shaders/light.frag`).

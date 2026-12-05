@@ -66,6 +66,7 @@ class TerrariumGame extends FlameGame {
     final art = await images.load(TerrariumArt.artFile);
     final normal = await images.load(TerrariumArt.normalFile);
     final ramps = await images.load(TerrariumArt.rampsFile);
+    final occlusion = await images.load(TerrariumArt.occlusionFile);
     final room = await images.load(TerrariumArt.roomFile);
     camera.viewfinder.anchor = Anchor.topLeft;
     camera.postProcess = GlowAndGrade(this);
@@ -87,6 +88,7 @@ class TerrariumGame extends FlameGame {
         albedo: art,
         normal: normal,
         ramps: ramps,
+        occlusion: occlusion,
         program: await _program(),
       ),
     );

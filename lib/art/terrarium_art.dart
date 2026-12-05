@@ -13,6 +13,11 @@ abstract final class TerrariumArt {
   static const normalFile = 'terrarium_normal.png';
   static const rampsFile = 'light_ramps.png';
 
+  /// The art's contact shadows and ambient occlusion: how many light-ramp
+  /// steps darker each pixel is where it meets a hill, rock or pebble
+  /// (`build_lighting.py`, `SceneLight.shadeSteps`).
+  static const occlusionFile = 'terrarium_occlusion.png';
+
   /// The background's true pixel size.
   static const size = Size(176, 264);
 

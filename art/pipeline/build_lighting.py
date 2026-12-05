@@ -48,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / "assets/images/terrarium.png"
 OUT = ROOT / "assets/images/terrarium_normal.png"
 OUT_RAMPS = ROOT / "assets/images/light_ramps.png"
+OUT_OCCLUSION = ROOT / "assets/images/terrarium_occlusion.png"
 # Steps of light each way. Keep in step with `SceneLight.rampSteps`.
 RAMP_STEPS = 4
 # How much lighter or darker one step must be (luminance, 0..1).
@@ -73,6 +74,17 @@ DETAIL = {"moss": 1.3, "rock": 0.6, "pebble": 0.5, "ground": 0.5, "flat": 0.35}
 GROUND_TILT = 0.55
 # How much the light changes each kind of surface (the normal map's alpha).
 RESPONSE = {"moss": 1.0, "rock": 1.0, "ground": 1.0, "pebble": 0.8, "flat": 0.45}
+
+# Contact shadows and ambient occlusion (`occlusion`): how far each reaches
+# (rows up, rows down, columns to the side) and how many light-ramp steps
+# darker it makes a pixel at most. Soft and shallow: the jar stays cozy.
+# The most steps the map can hold. Keep in step with `SceneLight.shadeSteps`.
+SHADE_MAX = 3.0
+CONTACT_REACH, CONTACT_STEPS, CONTACT_EASE = (4.5, 0.0, 5.0), 2.2, 1.2
+ROCK_REACH_AO, ROCK_STEPS = (3.0, 2.5, 4.0), 1.8
+FOOT_REACH, FOOT_STEPS = (0.0, 2.5, 2.0), 1.3
+PEBBLE_GAP_REACH, PEBBLE_GAP_STEPS = (3.0, 3.0, 3.0), 2.0
+PEBBLE_FOOT_REACH, PEBBLE_FOOT_STEPS = (0.0, 2.5, 1.5), 1.0
 
 
 def occluders() -> list[tuple[str, list[tuple[float, float]], float]]:
@@ -161,7 +173,7 @@ def mound(mask: np.ndarray, reach: float, height: float) -> np.ndarray:
     return height * np.sin(t * np.pi / 2)
 
 
-def build() -> tuple[np.ndarray, np.ndarray]:
+def build() -> tuple[np.ndarray, np.ndarray, dict]:
     rgba = np.asarray(Image.open(ART).convert("RGBA"))
     h, w = rgba.shape[:2]
     rgb = rgba[..., :3]
@@ -243,7 +255,85 @@ def build() -> tuple[np.ndarray, np.ndarray]:
     response = np.vectorize(RESPONSE.get)(kind).astype(float) * opaque
     for l, t, r, b in PANES:
         response[t:b, l:r] = 0
-    return n, response
+    return n, response, {"kind": kind, "pebbles": peb, "opaque": opaque}
+
+
+def _kernel(up: float, down: float, side: float) -> np.ndarray:
+    """Weights of the pixels around a receiver, falling off to nothing at
+    [up] rows above, [down] rows below and [side] columns to either side
+    (its own pixel is 0). Correlated with a mask, it's how much of the
+    receiver's surroundings that mask fills: roughly how much of the sky it
+    hides."""
+    r = int(np.ceil(max(up, down, side)))
+    dy, dx = np.mgrid[-r : r + 1, -r : r + 1].astype(float)
+    reach = np.where(dy < 0, up, down)
+    reach = np.where(reach > 0, reach, 1e-6)
+    w = np.clip(1 - np.hypot(dx / side, dy / reach), 0, 1)
+    w[r, r] = 0
+    return w
+
+
+def _cover(mask: np.ndarray, kernel: np.ndarray, full: np.ndarray) -> np.ndarray:
+    """How much of [kernel] [mask] fills around each pixel, as a share of
+    how much [full] (a straight edge, the reference) fills: 1 right against
+    a straight edge, more in a corner."""
+    k = kernel / kernel[full].sum()
+    return ndimage.correlate(mask.astype(float), k, mode="constant", cval=0)
+
+
+def occlusion(surf: dict) -> np.ndarray:
+    """How many light-ramp steps darker each pixel is for the things it sits
+    against (0 for most), so the hills, rocks and pebbles sit in the jar:
+    - the ground (paths and the soil under the front lip) is shaded where a
+      hill or rock stands just above it, most right at the seam, fading
+      over a few rows, more in the corners where a hill's end meets it;
+    - the foot of each hill and rock, along its seam with the ground, steps
+      down a little too;
+    - the gaps between the pebbles are shaded by how closed in they are, and
+      each pebble's underside a little.
+    Built from the hill and rock outlines and the pebbles found in `build`
+    (not from the colors), so it moves when they move. The shader adds it
+    to the light's own steps, so shaded pixels stay on the palette."""
+    kind, peb, opaque = surf["kind"], surf["pebbles"], surf["opaque"]
+    h, w = kind.shape
+    rows = np.arange(h)[:, None] * np.ones((1, w), int)
+    moss, rock = kind == "moss", kind == "rock"
+    stands = moss | rock
+    out = np.zeros((h, w))
+
+    def shade(receivers, mask, kernel, side_of, steps, ease=1.0):
+        r = kernel.shape[0] // 2
+        full = np.zeros_like(kernel, bool)
+        full[: r] = side_of == "above"
+        full[r + 1 :] = side_of == "below"
+        c = np.clip(_cover(mask, kernel, full), 0, 1) ** ease
+        return np.where(receivers, steps * c, 0)
+
+    # Ground under the hills and rocks: what stands above it hides the sky.
+    # Floor only (the paths, and the soil under the front lip), not the wall
+    # behind the back hills.
+    soil = (rows >= GROUND_BOTTOM) & (rows < PEBBLES_TOP) & opaque & ~stands
+    ground = (kind == "ground") | soil
+    contact = shade(ground, stands, _kernel(*CONTACT_REACH), "above", CONTACT_STEPS, CONTACT_EASE)
+    # The rocks are rounder and heavier: shade all round their base too.
+    around = shade(ground | moss, rock, _kernel(*ROCK_REACH_AO), "above", ROCK_STEPS, CONTACT_EASE)
+    out = np.maximum(out, np.maximum(contact, around))
+    # The foot of each hill and rock, where the ground meets it below.
+    foot = shade(stands, ground, _kernel(*FOOT_REACH), "below", FOOT_STEPS)
+    out = np.maximum(out, foot)
+    # Pebbles: the gaps between them, and their undersides.
+    bottom = rows >= PEBBLES_TOP - 2
+    gaps = opaque & ~peb & bottom
+    out = np.maximum(out, shade(gaps, peb, _kernel(*PEBBLE_GAP_REACH), "above", PEBBLE_GAP_STEPS))
+    under = shade(peb, gaps, _kernel(*PEBBLE_FOOT_REACH), "below", PEBBLE_FOOT_STEPS)
+    out = np.maximum(out, under)
+    return np.clip(out, 0, SHADE_MAX) * opaque
+
+
+def encode_occlusion(steps: np.ndarray) -> Image.Image:
+    """Opaque gray: steps / SHADE_MAX in every channel."""
+    v = np.round(np.clip(steps / SHADE_MAX, 0, 1) * 255).astype(np.uint8)
+    return Image.fromarray(np.dstack([v, v, v, np.full(v.shape, 255, np.uint8)]))
 
 
 def encode(n: np.ndarray, response: np.ndarray) -> Image.Image:
@@ -254,13 +344,15 @@ def encode(n: np.ndarray, response: np.ndarray) -> Image.Image:
     return Image.fromarray(np.dstack([xy, b, a]))
 
 
-def preview(n: np.ndarray, response: np.ndarray, out_dir: Path) -> None:
+def preview(n: np.ndarray, response: np.ndarray, shade: np.ndarray, out_dir: Path) -> None:
     """Lit previews with the shader's sunset math (`shaders/light.frag`)."""
     sys.path.insert(0, str(Path(__file__).parent))
     from light_model import light
 
     art = np.asarray(Image.open(ART).convert("RGBA")).astype(float) / 255
-    out = light(art, n, response, light_ramps() / 255)
+    ramps = light_ramps() / 255
+    plain = light(art, n, response, ramps)
+    out = light(art, n, response, ramps, shade)
     out_dir.mkdir(parents=True, exist_ok=True)
     s = 4
     def save(a, name):
@@ -268,22 +360,26 @@ def preview(n: np.ndarray, response: np.ndarray, out_dir: Path) -> None:
         bg = Image.new("RGBA", im.size, (40, 30, 26, 255))
         bg.alpha_composite(im.convert("RGBA"))
         bg.resize((im.width * s, im.height * s), Image.NEAREST).save(out_dir / name)
-    save(art, "before.png")
+    save(art, "painted.png")
+    save(plain, "before.png")
     save(out, "after.png")
+    save(np.dstack([np.repeat(1 - shade[..., None] / SHADE_MAX, 3, 2), art[..., 3:]]), "occlusion.png")
     save(np.dstack([n * 0.5 + 0.5, art[..., 3:]]), "normals.png")
     ramps = light_ramps().astype(np.uint8)
     Image.fromarray(ramps).resize((ramps.shape[1] * 12, ramps.shape[0] * 12), Image.NEAREST).save(out_dir / "ramps.png")
 
 
 def main() -> None:
-    n, response = build()
+    n, response, surf = build()
+    shade = occlusion(surf)
     encode(n, response).save(OUT, optimize=True)
+    encode_occlusion(shade).save(OUT_OCCLUSION, optimize=True)
     ramps = light_ramps().astype(np.uint8)
     Image.fromarray(np.dstack([ramps, np.full(ramps.shape[:2], 255, np.uint8)])).save(OUT_RAMPS, optimize=True)
-    print(f"wrote {OUT.relative_to(ROOT)}, {OUT_RAMPS.relative_to(ROOT)}")
+    print(f"wrote {OUT.relative_to(ROOT)}, {OUT_OCCLUSION.relative_to(ROOT)}, {OUT_RAMPS.relative_to(ROOT)}")
     if "--preview" in sys.argv:
         out_dir = Path(sys.argv[sys.argv.index("--preview") + 1])
-        preview(n, response, out_dir)
+        preview(n, response, shade, out_dir)
         print(f"previews in {out_dir}")
 
 

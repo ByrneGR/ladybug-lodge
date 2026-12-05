@@ -72,13 +72,16 @@ def _lum(c):
     return c[..., 0] * 0.2126 + c[..., 1] * 0.7152 + c[..., 2] * 0.0722
 
 
-def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarray) -> np.ndarray:
-    """Steps each palette color along its light ramp, then tints it."""
+def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarray, shade=None) -> np.ndarray:
+    """Steps each palette color along its light ramp, then tints it. [shade]
+    is the occlusion map in ramp steps darker (`build_lighting.occlusion`)."""
+    if shade is None:
+        shade = np.zeros(n.shape[:2])
     h, w = n.shape[:2]
     py, px = np.mgrid[0:h, 0:w].astype(float) + 0.5
     l = np.clip(rig(n, px, py) / neutral(), LIGHT_MIN, LIGHT_MAX)
     ll = _lum(l)
-    shift = np.clip(np.round((ll - 1) * RAMP_SPAN * response), -RAMP_STEPS, RAMP_STEPS).astype(int)
+    shift = np.clip(np.floor((ll - 1) * RAMP_SPAN * response - shade + 0.5), -RAMP_STEPS, RAMP_STEPS).astype(int)
     pal = ramps[RAMP_STEPS]
     rgb = art[..., :3]
     d = np.abs(rgb[..., None, :] - pal[None, None]).sum(-1)
@@ -87,6 +90,7 @@ def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarra
     stepped = ramps[RAMP_STEPS + shift, idx]
     tint = 1 + (l / ll[..., None] - 1) * (TINT * response)[..., None]
     out = art.copy()
-    lit = np.where(found[..., None], stepped, rgb * (1 + (l - 1) * response[..., None]))
+    dim = (1 - shade / RAMP_SPAN)[..., None]
+    lit = np.where(found[..., None], stepped, rgb * (1 + (l - 1) * response[..., None]) * dim)
     out[..., :3] = np.where((response > 0)[..., None], np.clip(lit * tint, 0, 1), rgb)
     return out

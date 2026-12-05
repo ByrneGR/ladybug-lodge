@@ -48,6 +48,20 @@ void main() {
     expect(r, greaterThan(b), reason: 'warm: more red than blue');
   });
 
+  test('the occlusion map steps a color darker, on its ramp', () {
+    const p = SceneLight.neutralAt, n = (0.0, 0.0, 1.0);
+    expect(sunset.rampShiftAt(p, n), 0);
+    expect(sunset.rampShiftAt(p, n, shade: 1 / 3), -1);
+    expect(sunset.rampShiftAt(p, n, shade: 2 / 3), -2);
+    expect(sunset.rampShiftAt(p, n, shade: 1), -sunset.shadeSteps.round());
+    // Shade doesn't care how much the light changes a surface: the soil and
+    // the wall (low response) sit in contact shadow too.
+    expect(sunset.rampShiftAt(p, n, response: 0.45, shade: 1 / 3), -1);
+    // It still can't step off the ramps.
+    final dark = sunset.rampShiftAt(p, unit(1, 1, 0.2), shade: 1);
+    expect(dark, greaterThanOrEqualTo(-steps));
+  });
+
   test('ramp steps stay within the ramps', () {
     for (final n in [unit(0, 0, 1), unit(-1, -1, 0.2), unit(1, 1, 0.1)]) {
       for (final p in const [ui.Offset(0, 120), ui.Offset(170, 250)]) {
@@ -117,6 +131,7 @@ void main() {
       final art = await bytesOf(lit.albedo);
       final map = await bytesOf(lit.normal);
       final ramps = await bytesOf(lit.ramps);
+      final occlusion = await bytesOf(lit.occlusion);
       final out = await bytesOf(lit.image);
       final palette = {
         for (var c = 0; c < Palette.all.length; c++)
@@ -127,7 +142,7 @@ void main() {
         return ramps.sublist(i, i + 3);
       }
 
-      var checked = 0, stepped = 0, inBeams = 0;
+      var checked = 0, stepped = 0, inBeams = 0, shaded = 0;
       for (var y = 2; y < lit.albedo.height; y += 5) {
         for (var x = 3; x < w; x += 4) {
           final i = (y * w + x) * 4;
@@ -140,11 +155,14 @@ void main() {
           final p = ui.Offset(x + 0.5, y + 0.5);
           final beam = game.beams.intensityAt(p);
           if (beam > 0) inBeams++;
+          final shade = occlusion[i] / 255;
+          if (shade * sunset.shadeSteps >= 1) shaded++;
           final shift = sunset.rampShiftAt(
             p,
             n,
             response: response,
             beam: beam,
+            shade: shade,
           );
           final t = sunset.tintAt(p, n, response: response, beam: beam);
           final tint = [t.$1, t.$2, t.$3];
@@ -171,6 +189,7 @@ void main() {
       expect(checked, greaterThan(400));
       expect(stepped, greaterThan(checked ~/ 4), reason: 'the light shows');
       expect(inBeams, greaterThan(20), reason: 'some lie in the beams');
+      expect(shaded, greaterThan(10), reason: 'some sit in contact shadow');
 
       // The sky glows on its own: untouched.
       final sky = (20 * w + 40) * 4;
