@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dev_simulator.dart';
 import 'frame_stats.dart';
+import 'save/save_store.dart';
 import 'scene/offscreen.dart';
 import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
 import 'settings.dart';
+import 'world/garden.dart';
 
 /// The terrarium, full screen.
 class TerrariumScreen extends ConsumerStatefulWidget {
@@ -19,7 +21,7 @@ class TerrariumScreen extends ConsumerStatefulWidget {
 }
 
 class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
-  TerrariumGame game = TerrariumGame();
+  late TerrariumGame game;
   bool _devSimulator = false;
 
   /// Debug: which of [StressScene.levels] is showing, or null for the jar
@@ -36,6 +38,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (!kReleaseMode && _startStress >= 0) {
       _stress = _startStress;
       game = _stressGame(_startStress);
+    } else {
+      game = _jarGame();
     }
     _logLoad();
     isDebugInIosSimulator().then((on) {
@@ -75,8 +79,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     });
   }
 
-  static TerrariumGame _stressGame(int bugs) {
-    if (bugs == 0) return TerrariumGame();
+  /// The jar, with its garden as saved, saving it as it grows.
+  TerrariumGame _jarGame() {
+    final store = ref.read(saveStoreProvider);
+    return TerrariumGame(
+      plants: Garden.fromJson(store.read(Garden.section))?.plants,
+      onGardenChanged: (garden) => store.write(Garden.section, garden.toJson()),
+    );
+  }
+
+  /// Debug: moves the jar's clock an hour on, so the plants grow.
+  void _skipHour() {
+    game.skipAhead(const Duration(hours: 1));
+    setState(() {});
+  }
+
+  TerrariumGame _stressGame(int bugs) {
+    if (bugs == 0) return _jarGame();
     final scene = StressScene.of(bugs);
     return TerrariumGame(
       map: scene.map,
@@ -134,6 +153,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               top: MediaQuery.paddingOf(context).top + 6,
               right: kDebugMode ? 52 : 10,
               child: _StressToggle(level: _stress, onTap: _nextStress),
+            ),
+          if (!kReleaseMode)
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 6,
+              right: kDebugMode ? 94 : 52,
+              child: _ClockSkip(hours: game.skipped.inHours, onTap: _skipHour),
             ),
           if (_stress != null)
             Positioned(
@@ -215,6 +240,51 @@ class _StressToggle extends StatelessWidget {
                       Icons.speed,
                       size: 20,
                       color: Colors.white.withValues(alpha: on ? 1 : 0.7),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Debug: moves the jar's clock an hour on each tap, so the plants'
+/// stages can be checked without waiting. Shows the hours skipped.
+class _ClockSkip extends StatelessWidget {
+  const _ClockSkip({required this.hours, required this.onTap});
+  final int hours;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = hours > 0;
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: on ? 'Clock: ${hours}h ahead' : 'Move the clock an hour on',
+      child: Material(
+        color: Colors.black.withValues(alpha: on ? 0.55 : 0.3),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: 36,
+            child: Center(
+              child: on
+                  ? Text(
+                      '+${hours}h',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    )
+                  : Icon(
+                      Icons.schedule,
+                      size: 20,
+                      color: Colors.white.withValues(alpha: 0.7),
                     ),
             ),
           ),

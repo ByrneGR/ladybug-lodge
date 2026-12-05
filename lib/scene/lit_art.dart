@@ -28,10 +28,11 @@ class LitArt extends Component {
     required this.index,
     required this.normal,
     required this.ramps,
-    required this.occlusion,
+    required ui.Image occlusion,
     required this.depth,
     this.program,
-  }) : _pass = LightPass(
+  }) : _occlusion = occlusion,
+       _pass = LightPass(
          albedo: index,
          normal: normal,
          ramps: ramps,
@@ -54,8 +55,19 @@ class LitArt extends Component {
   final ui.Image ramps;
 
   /// Its contact shadows and ambient occlusion (`build_lighting.py`), with
-  /// the plants' shadows: without the critters'.
-  final ui.Image occlusion;
+  /// the plants' shadows: without the critters'. Set anew when a plant
+  /// grows (its shadow changes); the critters' shadows are added over it
+  /// again at the next [relight]. Whoever sets it owns the old one.
+  ui.Image get occlusion => _occlusion;
+  ui.Image _occlusion;
+  set occlusion(ui.Image image) {
+    if (identical(image, _occlusion)) return;
+    final composed = _pass.occlusion;
+    if (!identical(composed, _occlusion)) composed.dispose();
+    _occlusion = image;
+    _pass.occlusion = image;
+    _shadowKeys = null;
+  }
 
   /// How far back each pixel of the ground is, for the haze
   /// (`build_lighting.py`).
@@ -80,7 +92,8 @@ class LitArt extends Component {
   /// See [LightPass.devRelightRate].
   static const devRelightRate = LightPass.devRelightRate;
 
-  List<(ui.Offset, double, bool, int)> _shadowKeys = const [];
+  /// The critters' shadows as last added, or null to add them again.
+  List<(ui.Offset, double, bool, int)>? _shadowKeys = const [];
 
   /// Adds the critters' [casts] to the contact shadows if any moved, then
   /// relights if anything changed. [occluders] cut each shadow where they're
@@ -92,7 +105,8 @@ class LitArt extends Component {
     List<OccluderSprite> occluders = const [],
   }) {
     final keys = [for (final c in casts) c.look];
-    if (!_sameKeys(keys, _shadowKeys)) {
+    final last = _shadowKeys;
+    if (last == null || !_sameKeys(keys, last)) {
       _shadowKeys = keys;
       final old = _pass.occlusion;
       _pass.occlusion = casts.isEmpty

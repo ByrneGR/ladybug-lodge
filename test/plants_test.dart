@@ -14,6 +14,7 @@ import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/scene_light.dart';
 import 'package:little_critters/scene/sprite_batch.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 
@@ -291,10 +292,7 @@ void main() {
       await game.ready();
       final plant = game.plantSprites.single;
       final mushroom = testContent.plant('mushroom');
-      final foot = map.bed.footOf(
-        mushroom,
-        TerrariumGame.startingPlants.single.cell,
-      );
+      final foot = map.bed.footOf(mushroom, Garden.startingCell);
       // On its own, nothing nestles it: its foot is on its squares.
       expect(game.plantFeet.single, foot);
       expect(plant.foot, foot);
@@ -320,7 +318,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'the lit mushroom steps along its light ramps, as the rig works it out',
-    TerrariumGame.new,
+    () => TerrariumGame(plants: grownMushroom),
     (game) async {
       game.reduceMotion = true;
       await game.ready();
@@ -585,7 +583,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'the mushroom\'s shadow is drawn into the art\'s contact shadows',
-    () => TerrariumGame(critters: const []),
+    () => TerrariumGame(critters: const [], plants: grownMushroom),
     (game) async {
       await game.ready();
       final file = await bytesOf(await decode(TerrariumArt.occlusionFile));

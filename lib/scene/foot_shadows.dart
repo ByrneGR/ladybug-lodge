@@ -43,19 +43,35 @@ Future<ui.Image> withFootShadows(
   Iterable<(FootShadow, ui.Offset)> shadows,
 ) async {
   if (shadows.isEmpty) return occlusion;
-  final data = await occlusion.toByteData(format: ui.ImageByteFormat.rawRgba);
-  final bytes = Uint8List.fromList(data!.buffer.asUint8List());
+  return footShadowsOver(await rgbaOf(occlusion), occlusion.width, shadows);
+}
+
+/// [image]'s raw RGBA bytes.
+Future<Uint8List> rgbaOf(ui.Image image) async {
+  final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  return data!.buffer.asUint8List();
+}
+
+/// A new image of an occlusion map's raw RGBA bytes ([base], [width] wide,
+/// left as they are) with [shadows] drawn in ([addFootShadows]): how the
+/// plants' shadows are redrawn on the ground when one grows.
+Future<ui.Image> footShadowsOver(
+  Uint8List base,
+  int width,
+  Iterable<(FootShadow, ui.Offset)> shadows,
+) {
+  final bytes = Uint8List.fromList(base);
   addFootShadows(
     bytes,
-    occlusion.width,
+    width,
     shadows,
     shadeSteps: SceneLight.sunset.shadeSteps,
   );
   final done = Completer<ui.Image>();
   ui.decodeImageFromPixels(
     bytes,
-    occlusion.width,
-    occlusion.height,
+    width,
+    bytes.length ~/ (4 * width),
     ui.PixelFormat.rgba8888,
     done.complete,
   );

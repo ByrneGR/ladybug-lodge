@@ -1,5 +1,6 @@
 import 'dart:async' as async;
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
@@ -11,6 +12,7 @@ import '../content/content.dart';
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/critters.dart';
+import '../world/garden.dart';
 import '../world/moss_bed.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
@@ -52,11 +54,14 @@ class TerrariumGame extends FlameGame {
   TerrariumGame({
     this.map = TerrariumMap.sunsetJar,
     TimeOfDay time = TimeOfDay.sunset,
-    this.plants = startingPlants,
+    List<Plant>? plants,
     this.critters = startingCritters,
     this.random,
     ContentRegistry? content,
-  }) : _givenContent = content,
+    this.now = DateTime.now,
+    this.onGardenChanged,
+  }) : _givenPlants = plants,
+       _givenContent = content,
        clock = LightingClock(time);
 
   final ContentRegistry? _givenContent;
@@ -67,15 +72,45 @@ class TerrariumGame extends FlameGame {
 
   final TerrariumMap map;
 
-  /// The plants in the jar, each on its squares of the moss bed
-  /// ([TerrariumMap.bed]).
-  final List<Plant> plants;
+  /// The plants the jar was given (the saved garden), or null for a first
+  /// jar ([Garden.starting]).
+  final List<Plant>? _givenPlants;
 
-  /// What grows in the jar before there are rules for planting: a grown
-  /// mushroom on the middle hill.
-  static const startingPlants = [
-    Plant('mushroom', cell: (level: 'centerBack', column: 1), stage: 3),
-  ];
+  /// The plants in the jar now, each on its squares of the moss bed
+  /// ([TerrariumMap.bed]) at the stage it's grown to: the garden it was
+  /// given, settled onto the bed at load ([Garden.settled]; a first jar, or
+  /// a garden none of whose plants fit, is [Garden.starting]). Empty
+  /// before load.
+  List<Plant> get plants => [for (final s in plantSprites) s.plant];
+
+  /// The wall clock, for the plants' growth (tests move it on).
+  final DateTime Function() now;
+
+  /// Called with the garden whenever it changes: once it's settled at load
+  /// (so a first jar's planting time is kept), and when a plant grows.
+  final void Function(Garden garden)? onGardenChanged;
+
+  /// Debug: how far the jar's clock has been moved ahead ([skipAhead]).
+  Duration get skipped => _skipped;
+  Duration _skipped = Duration.zero;
+
+  /// The time the plants grow by: [now], plus any time [skipped].
+  DateTime get gardenTime => now().add(_skipped);
+
+  /// Debug: moves the jar's clock on by [by] (an hour a tap of the clock
+  /// button), and grows the plants to it.
+  Future<void> skipAhead(Duration by) {
+    _skipped += by;
+    return grow();
+  }
+
+  /// How often the open jar checks whether its plants have grown.
+  static const growCheckEvery = 5.0;
+  double _sinceGrowCheck = 0;
+
+  /// The open jar's last check on its plants ([grow]): done once any
+  /// growth's shadows are redrawn.
+  Future<void> growing = Future.value();
 
   /// Where each of [plants] is drawn, in order: on its squares, nestled
   /// toward its neighbors ([Nestling]). Set at load.
@@ -154,6 +189,12 @@ class TerrariumGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     content = _givenContent ?? await ContentRegistry.load(rootBundle);
+    final opened = gardenTime;
+    final garden = _settle(opened);
+    final plants = [
+      for (final p in garden.plants)
+        p.copyWith(stage: p.stageAt(content.plant(p.type), opened)),
+    ];
     plantFeet = Nestling.feet(map.bed, [
       for (final p in plants) (cell: p.cell, footprint: content.plant(p.type)),
     ]);
@@ -162,16 +203,13 @@ class TerrariumGame extends FlameGame {
     final ramps = await images.load(TerrariumArt.rampsFile);
     // The plants' shadows on the ground are drawn into the art's own
     // contact shadows, so the moss under them steps darker on its ramps.
-    final occlusion = await withFootShadows(
-      await images.load(TerrariumArt.occlusionFile),
-      [
-        for (var i = 0; i < plants.length; i++)
-          (
-            content.plant(plants[i].type).shadowAt(plants[i].stage),
-            plantFeet[i],
-          ),
-      ],
-    );
+    final ground = await images.load(TerrariumArt.occlusionFile);
+    _groundWidth = ground.width;
+    _ground = await rgbaOf(ground);
+    final occlusion = await footShadowsOver(_ground, _groundWidth, [
+      for (var i = 0; i < plants.length; i++)
+        (content.plant(plants[i].type).shadowAt(plants[i].stage), plantFeet[i]),
+    ]);
     final depth = await images.load(TerrariumArt.depthFile);
     final room = await images.load(TerrariumArt.roomFile);
     final program = _program = await _loadProgram();
@@ -236,9 +274,7 @@ class TerrariumGame extends FlameGame {
     _spriteRamps = await images.load(LightPass.spriteRampsFile);
     // Back to front by foot, so where neighbors on one hill tie in depth,
     // the one in front draws over the other.
-    final order = [for (var i = 0; i < plants.length; i++) i]
-      ..sort((a, b) => plantFeet[a].dy.compareTo(plantFeet[b].dy));
-    for (final i in order) {
+    for (var i = 0; i < plants.length; i++) {
       final plant = plants[i];
       final type = content.plant(plant.type);
       final sprite = PlantSprite(
@@ -250,14 +286,14 @@ class TerrariumGame extends FlameGame {
       );
       plantSprites.add(sprite);
       soilPatches.add(
-        SoilPatchSprite(
-          plant: sprite,
-          slot: (await _patchBatch(type, plant.stage)).add(),
-        ),
+        SoilPatchSprite(plant: sprite, slot: (await _patchBatch(type)).add()),
       );
     }
-    world.addAll(soilPatches);
-    world.addAll(plantSprites);
+    final order = [for (var i = 0; i < plants.length; i++) i]
+      ..sort((a, b) => plantFeet[a].dy.compareTo(plantFeet[b].dy));
+    world.addAll([for (final i in order) soilPatches[i]]);
+    world.addAll([for (final i in order) plantSprites[i]]);
+    onGardenChanged?.call(Garden(this.plants));
 
     for (final critter in critters) {
       final type = content.critter(critter.type);
@@ -324,25 +360,96 @@ class TerrariumGame extends FlameGame {
         );
       });
 
-  /// A plant kind's soil patch, with its shadow at [stage] drawn in.
-  Future<SpriteBatch> _patchBatch(PlantType type, int stage) =>
-      _batch('patch:${type.patch.id}:${type.id}:$stage', () async {
-        final patch = type.patch;
-        final colors = await images.load(patch.maps.sprite);
-        return SpriteSheet(
-          colors: colors,
-          index: await PaletteIndex.of(colors),
-          normal: await images.load(patch.maps.normal),
-          // The plant's shadow falls on its own soil too.
-          occlusion: await withFootShadows(
-            await images.load(patch.maps.occlusion),
-            [(type.shadowAt(stage), patch.foot)],
-          ),
-          haze: await images.load(patch.maps.haze),
-          cell: patch.size,
-          columns: 1,
-        );
-      });
+  /// A plant kind's soil patch, a cell per stage of the plant, side by
+  /// side, each with the plant's shadow at that stage drawn in.
+  Future<SpriteBatch> _patchBatch(PlantType type) => _batch(
+    'patch:${type.patch.id}:${type.id}',
+    () async {
+      final patch = type.patch;
+      final stages = type.stages.length;
+      Future<ui.Image> row(String file) async {
+        final image = await images.load(file);
+        return _sideBySide([for (var i = 0; i < stages; i++) image]);
+      }
+
+      final colors = await row(patch.maps.sprite);
+      final occlusion = await images.load(patch.maps.occlusion);
+      return SpriteSheet(
+        colors: colors,
+        index: await PaletteIndex.of(colors),
+        normal: await row(patch.maps.normal),
+        // The plant's shadow falls on its own soil too.
+        occlusion: _sideBySide([
+          for (var i = 0; i < stages; i++)
+            await withFootShadows(occlusion, [(type.shadowAt(i), patch.foot)]),
+        ]),
+        haze: await row(patch.maps.haze),
+        cell: patch.size,
+        columns: stages,
+      );
+    },
+  );
+
+  /// The garden as given (or a first jar's), settled onto the bed: a
+  /// garden none of whose plants fit starts over as a first jar's.
+  Garden _settle(DateTime opened) {
+    PlantType? kindOf(String id) =>
+        content.plants.where((p) => p.id == id).firstOrNull;
+    final given = _givenPlants;
+    if (given != null) {
+      final settled = Garden(given).settled(map.bed, kindOf);
+      if (settled.plants.isNotEmpty || given.isEmpty) return settled;
+    }
+    return Garden.starting(opened).settled(map.bed, kindOf);
+  }
+
+  /// The art's occlusion map as painted (raw RGBA, [_groundWidth] wide):
+  /// the plants' shadows are drawn over a copy of it.
+  late final Uint8List _ground;
+  late final int _groundWidth;
+
+  /// Bumped each time the ground's shadows are redrawn, so an older redraw
+  /// that finishes late is dropped.
+  int _groundDraws = 0;
+
+  /// Redraws the plants' shadows on the ground (at their stages now) into
+  /// the art's contact shadows. Only when a plant grows, never per frame.
+  Future<void> _redrawGround() async {
+    final draw = ++_groundDraws;
+    final image = await footShadowsOver(_ground, _groundWidth, [
+      for (var i = 0; i < plantSprites.length; i++)
+        (plantSprites[i].type.shadowAt(plantSprites[i].stage), plantFeet[i]),
+    ]);
+    if (draw != _groundDraws || !litArt.isMounted) {
+      image.dispose();
+      return;
+    }
+    final old = litArt.occlusion;
+    litArt.occlusion = image;
+    old.dispose();
+  }
+
+  /// Grows each plant to its stage at [gardenTime] (never back: a plant
+  /// only ever grows). One that grows shows its new stage and pops (not
+  /// with Reduce Motion), its shadow on the ground and its soil patch
+  /// follow, and the garden is saved ([onGardenChanged]). Done when the
+  /// shadows are redrawn.
+  Future<void> grow() async {
+    if (!isLoaded) return;
+    final at = gardenTime;
+    var grew = false;
+    for (var i = 0; i < plantSprites.length; i++) {
+      final sprite = plantSprites[i];
+      final next = sprite.plant.stageAt(sprite.type, at);
+      if (sprite.growTo(next, animate: !reduceMotion)) {
+        soilPatches[i].follow();
+        grew = true;
+      }
+    }
+    if (!grew) return;
+    onGardenChanged?.call(Garden(plants));
+    await _redrawGround();
+  }
 
   /// A critter kind's sheets: every pose facing right, then (a row down)
   /// every pose facing left.
@@ -554,6 +661,12 @@ class TerrariumGame extends FlameGame {
       if (_pan == 0) _returning = false;
     }
     super.update(dt);
+    // After the plants' own update, so a pop starts on this frame.
+    _sinceGrowCheck += dt;
+    if (_sinceGrowCheck >= growCheckEvery) {
+      _sinceGrowCheck = 0;
+      growing = grow();
+    }
     relight(dt);
   }
 

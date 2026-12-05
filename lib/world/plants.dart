@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import '../content/content.dart';
@@ -255,14 +256,41 @@ class PlantType implements Footprint {
 }
 
 /// A plant in the jar: which kind (a [PlantType]'s id), on which square of
-/// the moss bed, at which stage.
+/// the moss bed, when it was planted and how far it has grown.
 class Plant {
-  const Plant(this.type, {required this.cell, this.stage = 0});
+  const Plant(this.type, {required this.cell, this.stage = 0, this.plantedAt});
   final String type;
 
   /// The leftmost square it takes (`TerrariumMap.bed`).
   final PlotCell cell;
 
-  /// Index into [PlantType.stages].
+  /// Index into [PlantType.stages]: the furthest it has grown. Saved, so a
+  /// clock set backwards never shrinks it.
   final int stage;
+
+  /// When it was planted, or null for one that never grows (the stress
+  /// test's).
+  final DateTime? plantedAt;
+
+  /// Its stage at [now]: from its planting time ([PlantType.stageAt]), but
+  /// never less than it has already grown ([stage]). A plant only ever
+  /// grows.
+  int stageAt(PlantType type, DateTime now) {
+    final planted = plantedAt;
+    final last = type.stages.length - 1;
+    final reached = stage.clamp(0, last);
+    if (planted == null) return reached;
+    final age = now.difference(planted);
+    return math.max(
+      reached,
+      type.stageAt(age.isNegative ? Duration.zero : age),
+    );
+  }
+
+  Plant copyWith({PlotCell? cell, int? stage}) => Plant(
+    type,
+    cell: cell ?? this.cell,
+    stage: stage ?? this.stage,
+    plantedAt: plantedAt,
+  );
 }

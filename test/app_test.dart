@@ -30,4 +30,24 @@ void main() {
     expect(find.bySemanticsLabel('Hide map'), findsOneWidget);
     expect(SaveStore(prefs).read('settings'), {'showMap': true});
   });
+
+  testWidgets('the debug clock button moves the jar an hour on a tap', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: const LittleCrittersApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Move the clock an hour on'));
+    await tester.pump();
+    expect(find.bySemanticsLabel('Clock: 1h ahead'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Clock: 1h ahead'));
+    await tester.pump();
+    expect(find.text('+2h'), findsOneWidget);
+  });
 }
