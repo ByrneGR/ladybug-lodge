@@ -12,7 +12,7 @@ flutter run                       # phone or simulator
 flutter analyze && flutter test   # before every commit
 ```
 
-The terrarium is empty for now: the background, its light and the map that plants and critters will use. In debug builds the layers button (top right) shows the walk paths, planting spots and hill fronts, with a probe walking the paths.
+The terrarium is empty for now: the background, its light (a shader lights the art through a normal map, stepping each color along the palette) and the map that plants and critters will use. In debug builds the layers button (top right) shows the walk paths, planting spots and hill fronts, with a probe walking the paths.
 
 ## Art
 

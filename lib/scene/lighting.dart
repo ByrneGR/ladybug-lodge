@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import '../art/palette.dart';
+import 'scene_light.dart';
 
 /// The time of day the jar is lit for. Only [sunset] is shown so far; the
 /// others are drafts for when the sky changes.
@@ -24,6 +25,7 @@ class Lighting {
     required this.skyTintStrength,
     required this.townGlowStrength,
     required this.glassStrength,
+    required this.scene,
   });
 
   /// The warm wash from the upper left.
@@ -52,19 +54,25 @@ class Lighting {
   /// How bright the glass shine is.
   final double glassStrength;
 
+  /// The lights the shader shines on the art (and later plants and
+  /// critters) through their normal maps.
+  final SceneLight scene;
+
   static const sunset = Lighting(
     glow: Palette.glow3,
-    glowStrength: 0.4,
+    // The shader lights the art; this is only the warm haze in the air.
+    glowStrength: 0.16,
     beam: Color(0xFFFFC27A),
     beamStrength: 0.42,
     dust: Color(0xFFFFE1B0),
     dustStrength: 1,
     shade: Color(0xFF2A1410),
-    shadeStrength: 0.55,
+    shadeStrength: 0.4,
     skyTint: Palette.dusk0,
     skyTintStrength: 0,
     townGlowStrength: 0.45,
     glassStrength: 0.8,
+    scene: SceneLight.sunset,
   );
 
   /// Draft: cooler, pinker, softer beams.
@@ -81,6 +89,7 @@ class Lighting {
     skyTintStrength: 0.1,
     townGlowStrength: 0.15,
     glassStrength: 0.8,
+    scene: SceneLight.sunrise,
   );
 
   /// Draft: no sun, a dark blue sky and the town's windows lit.
@@ -97,6 +106,7 @@ class Lighting {
     skyTintStrength: 0.7,
     townGlowStrength: 1,
     glassStrength: 0.5,
+    scene: SceneLight.night,
   );
 
   static Lighting of(TimeOfDay time) => switch (time) {
@@ -120,6 +130,7 @@ class Lighting {
     skyTintStrength: _mix(a.skyTintStrength, b.skyTintStrength, t),
     townGlowStrength: _mix(a.townGlowStrength, b.townGlowStrength, t),
     glassStrength: _mix(a.glassStrength, b.glassStrength, t),
+    scene: SceneLight.lerp(a.scene, b.scene, t),
   );
 }
 

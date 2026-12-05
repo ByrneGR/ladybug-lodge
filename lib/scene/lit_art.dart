@@ -1,0 +1,91 @@
+import 'dart:ui' as ui;
+
+import 'package:flame/components.dart';
+
+import 'depth.dart';
+import 'scene_light.dart';
+import 'terrarium_game.dart';
+
+/// The jar's art, lit by the scene's lights through its normal map
+/// (`shaders/light.frag`, [SceneLight]).
+///
+/// The light is worked out at the art's own size into [image], one shader
+/// fragment per art pixel, and that image is drawn crisp, so the light stays
+/// on the pixel grid. It's relit only when the light changes. Without the
+/// shader (it failed to load) the art is drawn as painted.
+class LitArt extends Component with HasGameReference<TerrariumGame> {
+  LitArt({
+    required this.albedo,
+    required this.normal,
+    required this.ramps,
+    this.program,
+  }) : super(priority: Depth.art);
+
+  /// The art as painted.
+  final ui.Image albedo;
+
+  /// Its normal map (`art/pipeline/build_lighting.py`).
+  final ui.Image normal;
+
+  /// The palette's light ramps (`light_ramps.png`).
+  final ui.Image ramps;
+
+  /// The light shader, or null to draw the art unlit.
+  final ui.FragmentProgram? program;
+
+  ui.FragmentShader? _shader;
+  ui.Image? _lit;
+  SceneLight? _litWith;
+
+  /// The art as lit now (as painted until the first light, or without the
+  /// shader). Occluders cut their pixels from this.
+  ui.Image get image => _lit ?? albedo;
+
+  /// How many times the art has been lit (for tests).
+  int relights = 0;
+
+  @override
+  void onLoad() {
+    _shader = program?.fragmentShader();
+    _relightIfChanged();
+  }
+
+  @override
+  void update(double dt) => _relightIfChanged();
+
+  void _relightIfChanged() {
+    final light = game.lighting.scene;
+    if (identical(light, _litWith) || _shader == null) return;
+    _litWith = light;
+    final shader = _shader!;
+    final size = ui.Size(albedo.width.toDouble(), albedo.height.toDouble());
+    light.apply(
+      shader,
+      size: size,
+      albedo: albedo,
+      normal: normal,
+      ramps: ramps,
+    );
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder)
+        .drawRect(ui.Offset.zero & size, ui.Paint()..shader = shader);
+    final picture = recorder.endRecording();
+    final lit = picture.toImageSync(albedo.width, albedo.height);
+    picture.dispose();
+    _lit?.dispose();
+    _lit = lit;
+    relights++;
+  }
+
+  @override
+  void render(ui.Canvas canvas) =>
+      canvas.drawImage(image, ui.Offset.zero, TerrariumGame.crisp);
+
+  @override
+  void onRemove() {
+    _lit?.dispose();
+    _lit = null;
+    _shader?.dispose();
+    super.onRemove();
+  }
+}

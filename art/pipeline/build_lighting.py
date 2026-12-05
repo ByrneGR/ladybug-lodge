@@ -1,0 +1,291 @@
+"""Builds what the light shader needs: the art's normal map and the
+palette's light ramps.
+
+    python art/pipeline/build_lighting.py                    # write both
+    python art/pipeline/build_lighting.py --preview <dir>    # also lit previews
+
+Light ramps (`assets/images/light_ramps.png`): pixel art is lit by stepping
+each color up or down a ramp of palette colors, not by scaling it (scaling
+pushes saturated colors to neon). For every palette color (a column, in
+`palette.json` order) the rows are it after -RAMP_STEPS .. +RAMP_STEPS steps
+of light: each step is the nearest palette color a little lighter (or
+darker) with the closest hue, so moss stays moss and wood stays wood. Any
+sprite snapped to the palette can be lit with it.
+
+Normal map: writes `assets/images/terrarium_normal.png`, the same size as
+`terrarium.png`, fully opaque (Flutter premultiplies alpha, which would
+spoil anything stored there):
+- R and G: which way the surface faces, x right and y down, mapped from
+  -1..1 to 0..255 (z, toward the viewer, is the rest of the unit length);
+- B: how much the light changes it (`RESPONSE`): full on the ground, less
+  on the wall and soil, none in the sky, which glows on its own.
+
+The shapes are data, not guesses from the colors:
+- each hill is a soft mound inside its outline from
+  `lib/world/terrarium_map.dart` (a moss pixel belongs to the front-most hill
+  whose outline holds it), rising from its edges;
+- the rocks are taller mounds; the pebbles along the bottom are found from
+  their lighter color and domed one by one;
+- bare ground (the dirt paths) faces up, as a floor seen from above and in
+  front does;
+- everything else (wall, window frame, soil seen through the glass) faces the
+  viewer.
+Fine bumps come from the art's own light and dark, so moss tufts and wood
+grain catch the light. Rerun after `build_background.py`.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+ROOT = Path(__file__).resolve().parents[2]
+ART = ROOT / "assets/images/terrarium.png"
+OUT = ROOT / "assets/images/terrarium_normal.png"
+OUT_RAMPS = ROOT / "assets/images/light_ramps.png"
+# Steps of light each way. Keep in step with `SceneLight.rampSteps`.
+RAMP_STEPS = 4
+# How much lighter or darker one step must be (luminance, 0..1).
+RAMP_MIN_GAP = 0.025
+MAP = ROOT / "lib/world/terrarium_map.dart"
+PALETTE = ROOT / "art/palette/palette.json"
+
+# Keep in step with `TerrariumArt.windowPanes` (the sky: unlit).
+PANES = [(17, 0, 79, 42), (93, 0, 160, 42), (17, 57, 79, 119), (93, 57, 160, 119)]
+# Rows of the ground: the moss and paths (`TerrariumArt.groundBand`).
+GROUND_TOP, GROUND_BOTTOM = 124, 214
+# The pebble layer seen through the glass, under the soil.
+PEBBLES_TOP, PEBBLES_BOTTOM = 236, 258
+
+# How far in from its edge each kind of mound reaches its top (art pixels),
+# and how tall it is there. Taller means steeper sides.
+HILL_REACH, HILL_HEIGHT = 9.0, 5.5
+ROCK_REACH, ROCK_HEIGHT = 5.0, 5.0
+PEBBLE_REACH, PEBBLE_HEIGHT = 3.5, 3.0
+# How much the art's own light and dark bumps the surface.
+DETAIL = {"moss": 1.3, "rock": 0.6, "pebble": 0.5, "ground": 0.5, "flat": 0.35}
+# How far a floor tips up toward the back (0 faces the viewer, 1 faces up).
+GROUND_TILT = 0.55
+# How much the light changes each kind of surface (the normal map's alpha).
+RESPONSE = {"moss": 1.0, "rock": 1.0, "ground": 1.0, "pebble": 0.8, "flat": 0.45}
+
+
+def occluders() -> list[tuple[str, list[tuple[float, float]], float]]:
+    """The hill fronts and rocks from the Dart map: id, outline, baseY."""
+    src = MAP.read_text()
+    out = []
+    for m in re.finditer(r"Occluder\('(\w+)', \[(.*?)\], baseY: ([\d.]+)\)", src, re.S):
+        pts = [(float(x), float(y)) for x, y in re.findall(r"Offset\(([\d.]+), ([\d.]+)\)", m.group(2))]
+        out.append((m.group(1), pts, float(m.group(3))))
+    if not out:
+        sys.exit("found no occluders in terrarium_map.dart")
+    return out
+
+
+def inside(poly, x: float, y: float) -> bool:
+    hit = False
+    j = len(poly) - 1
+    for i in range(len(poly)):
+        (ax, ay), (bx, by) = poly[i], poly[j]
+        if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+            hit = not hit
+        j = i
+    return hit
+
+
+def families() -> dict[tuple[int, int, int], str]:
+    import json
+
+    data = json.loads(PALETTE.read_text())
+    return {
+        tuple(int(c["hex"][i : i + 2], 16) for i in (1, 3, 5)): re.sub(r"\d+$", "", c["name"])
+        for c in data["colors"]
+    }
+
+
+def palette_colors() -> np.ndarray:
+    import json
+
+    data = json.loads(PALETTE.read_text())
+    return np.array([[int(c["hex"][i : i + 2], 16) for i in (1, 3, 5)] for c in data["colors"]], float)
+
+
+def lab(rgb: np.ndarray) -> np.ndarray:
+    """sRGB 0..255 to CIELAB."""
+    c = rgb / 255
+    c = np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
+    m = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
+    xyz = c @ m.T / np.array([0.9505, 1.0, 1.089])
+    f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
+    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
+
+
+def light_ramps() -> np.ndarray:
+    """(2 * RAMP_STEPS + 1, palette size, 3): each color stepped by light."""
+    pal = palette_colors()
+    L = lab(pal)
+    lum = (pal @ np.array([0.2126, 0.7152, 0.0722])) / 255
+
+    def step(i: int, up: bool) -> int:
+        best, cost = i, np.inf
+        for j in range(len(pal)):
+            gap = lum[j] - lum[i] if up else lum[i] - lum[j]
+            if gap < RAMP_MIN_GAP:
+                continue
+            # Same hue and chroma first, then the smallest step.
+            c = np.hypot(*(L[j, 1:] - L[i, 1:])) + abs(L[j, 0] - L[i, 0]) * 0.35
+            if c < cost:
+                best, cost = j, c
+        return best
+
+    up = [step(i, True) for i in range(len(pal))]
+    down = [step(i, False) for i in range(len(pal))]
+    rows = np.zeros((2 * RAMP_STEPS + 1, len(pal)), int)
+    for i in range(len(pal)):
+        rows[RAMP_STEPS, i] = i
+        for k in range(1, RAMP_STEPS + 1):
+            rows[RAMP_STEPS + k, i] = up[rows[RAMP_STEPS + k - 1, i]]
+            rows[RAMP_STEPS - k, i] = down[rows[RAMP_STEPS - k + 1, i]]
+    return pal[rows]
+
+
+def mound(mask: np.ndarray, reach: float, height: float) -> np.ndarray:
+    """A soft dome over each region of [mask], rising from its edges."""
+    d = ndimage.distance_transform_edt(mask)
+    t = np.clip(d / reach, 0, 1)
+    return height * np.sin(t * np.pi / 2)
+
+
+def build() -> tuple[np.ndarray, np.ndarray]:
+    rgba = np.asarray(Image.open(ART).convert("RGBA"))
+    h, w = rgba.shape[:2]
+    rgb = rgba[..., :3]
+    fam_of = families()
+    fam = np.empty((h, w), object)
+    for y in range(h):
+        for x in range(w):
+            fam[y, x] = fam_of.get(tuple(int(v) for v in rgb[y, x]), "wood")
+    lum = (0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]) / 255
+    opaque = rgba[..., 3] > 0
+
+    # Which hill or rock each ground pixel belongs to: the front-most outline
+    # (largest baseY) holding it.
+    label = np.full((h, w), -1)
+    occ = sorted(occluders(), key=lambda o: o[2])
+    rocks = set()
+    for k, (oid, poly, _) in enumerate(occ):
+        if oid.endswith("Rock"):
+            rocks.add(k)
+        xs = [p[0] for p in poly]
+        ys = [p[1] for p in poly]
+        for y in range(max(0, int(min(ys))), min(h, int(max(ys)) + 1)):
+            for x in range(max(0, int(min(xs))), min(w, int(max(xs)) + 1)):
+                if inside(poly, x + 0.5, y + 0.5):
+                    label[y, x] = k  # later (further front) wins
+
+    moss = fam == "moss"
+    height = np.zeros((h, w))
+    kind = np.full((h, w), "flat", object)
+    ground = np.zeros((h, w), bool)
+    ground[GROUND_TOP:GROUND_BOTTOM] = True
+
+    for k in range(len(occ)):
+        region = label == k
+        if k in rocks:
+            m = region & ~moss & opaque
+            height = np.where(m, mound(m, ROCK_REACH, ROCK_HEIGHT), height)
+            kind[m] = "rock"
+        else:
+            m = region & moss
+            height = np.where(m, mound(m, HILL_REACH, HILL_HEIGHT), height)
+            kind[m] = "moss"
+    # Moss outside every outline (small tufts) is a low mound too.
+    loose = moss & (kind == "flat") & ground
+    height = np.where(loose, mound(loose, HILL_REACH / 2, HILL_HEIGHT / 2), height)
+    kind[loose] = "moss"
+    # Bare ground between the hills is floor: below the first moss in its
+    # column (above that it's the wall behind the back hills).
+    first_moss = np.where(moss.any(0), moss.argmax(0), h)
+    below = np.arange(h)[:, None] > first_moss[None, :]
+    floor = ground & below & (kind == "flat") & opaque
+    kind[floor] = "ground"
+
+    # Pebbles: the lighter blobs in the bottom layer.
+    band = np.zeros((h, w), bool)
+    band[PEBBLES_TOP:PEBBLES_BOTTOM] = True
+    peb = band & opaque & (lum > np.percentile(lum[band & opaque], 45))
+    peb = ndimage.binary_opening(peb, iterations=1)
+    height = np.where(peb, mound(peb, PEBBLE_REACH, PEBBLE_HEIGHT), height)
+    kind[peb] = "pebble"
+
+    # Fine bumps from the art's light and dark (lighter is a little higher).
+    detail = lum - ndimage.uniform_filter(lum, 3)
+    gain = np.vectorize(DETAIL.get)(kind).astype(float)
+    height = ndimage.gaussian_filter(height, 0.7) + detail * gain * 6
+
+    gy, gx = np.gradient(height)
+    n = np.dstack([-gx, -gy, np.ones_like(height)])
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+
+    # Floors tip up toward the back: rotate about the x axis.
+    tilt = np.where(kind == "ground", GROUND_TILT, np.where(kind == "moss", GROUND_TILT * 0.5, 0.0))
+    a = tilt * np.pi / 2 * 0.6
+    ny = n[..., 1] * np.cos(a) - n[..., 2] * np.sin(a)
+    nz = n[..., 1] * np.sin(a) + n[..., 2] * np.cos(a)
+    n[..., 1], n[..., 2] = ny, nz
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+
+    response = np.vectorize(RESPONSE.get)(kind).astype(float) * opaque
+    for l, t, r, b in PANES:
+        response[t:b, l:r] = 0
+    return n, response
+
+
+def encode(n: np.ndarray, response: np.ndarray) -> Image.Image:
+    xy = np.clip(np.round((n[..., :2] * 0.5 + 0.5) * 255), 0, 255).astype(np.uint8)
+    xy[response == 0] = 128
+    b = np.round(response * 255).astype(np.uint8)
+    a = np.full(b.shape, 255, np.uint8)
+    return Image.fromarray(np.dstack([xy, b, a]))
+
+
+def preview(n: np.ndarray, response: np.ndarray, out_dir: Path) -> None:
+    """Lit previews with the shader's sunset math (`shaders/light.frag`)."""
+    sys.path.insert(0, str(Path(__file__).parent))
+    from light_model import light
+
+    art = np.asarray(Image.open(ART).convert("RGBA")).astype(float) / 255
+    out = light(art, n, response, light_ramps() / 255)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    s = 4
+    def save(a, name):
+        im = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+        bg = Image.new("RGBA", im.size, (40, 30, 26, 255))
+        bg.alpha_composite(im.convert("RGBA"))
+        bg.resize((im.width * s, im.height * s), Image.NEAREST).save(out_dir / name)
+    save(art, "before.png")
+    save(out, "after.png")
+    save(np.dstack([n * 0.5 + 0.5, art[..., 3:]]), "normals.png")
+    ramps = light_ramps().astype(np.uint8)
+    Image.fromarray(ramps).resize((ramps.shape[1] * 12, ramps.shape[0] * 12), Image.NEAREST).save(out_dir / "ramps.png")
+
+
+def main() -> None:
+    n, response = build()
+    encode(n, response).save(OUT, optimize=True)
+    ramps = light_ramps().astype(np.uint8)
+    Image.fromarray(np.dstack([ramps, np.full(ramps.shape[:2], 255, np.uint8)])).save(OUT_RAMPS, optimize=True)
+    print(f"wrote {OUT.relative_to(ROOT)}, {OUT_RAMPS.relative_to(ROOT)}")
+    if "--preview" in sys.argv:
+        out_dir = Path(sys.argv[sys.argv.index("--preview") + 1])
+        preview(n, response, out_dir)
+        print(f"previews in {out_dir}")
+
+
+if __name__ == "__main__":
+    main()

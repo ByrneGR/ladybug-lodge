@@ -8,6 +8,11 @@ abstract final class TerrariumArt {
   static const artFile = 'terrarium.png';
   static const roomFile = 'room.png';
 
+  /// The art's normal map and the palette's light ramps
+  /// (`art/pipeline/build_lighting.py`).
+  static const normalFile = 'terrarium_normal.png';
+  static const rampsFile = 'light_ramps.png';
+
   /// The background's true pixel size.
   static const size = Size(176, 264);
 

@@ -14,6 +14,7 @@ import 'layers/light_beams.dart';
 import 'layers/sun_glow.dart';
 import 'layers/town_glow.dart';
 import 'lighting.dart';
+import 'lit_art.dart';
 import 'map_debug.dart';
 import 'occluders.dart';
 import 'pixel_fit.dart';
@@ -43,6 +44,7 @@ class TerrariumGame extends FlameGame {
   bool reduceMotion = false;
 
   PixelFit? fit;
+  late final LitArt litArt;
   late final LightBeams beams;
   final occluderSprites = <OccluderSprite>[];
 
@@ -56,6 +58,8 @@ class TerrariumGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     final art = await images.load(TerrariumArt.artFile);
+    final normal = await images.load(TerrariumArt.normalFile);
+    final ramps = await images.load(TerrariumArt.rampsFile);
     final room = await images.load(TerrariumArt.roomFile);
     camera.viewfinder.anchor = Anchor.topLeft;
     _applyFit();
@@ -72,7 +76,12 @@ class TerrariumGame extends FlameGame {
       ),
     );
     world.add(
-      SpriteComponent(sprite: Sprite(art), paint: crisp, priority: Depth.art),
+      litArt = LitArt(
+        albedo: art,
+        normal: normal,
+        ramps: ramps,
+        program: await _program(),
+      ),
     );
 
     final rgba = (await art.toByteData(format: ui.ImageByteFormat.rawRgba))!
@@ -90,6 +99,7 @@ class TerrariumGame extends FlameGame {
         o,
         await cut.toImage(),
         position: Vector2(cut.left.toDouble(), cut.top.toDouble()),
+        source: () => litArt.image,
       );
       occluderSprites.add(sprite);
     }
@@ -103,6 +113,17 @@ class TerrariumGame extends FlameGame {
       GlassShine(),
     ]);
   }
+
+  /// The light shader, or null if it can't load (the art is drawn unlit).
+  static Future<ui.FragmentProgram?> _program() async {
+    try {
+      return await ui.FragmentProgram.fromAsset(shaderAsset);
+    } on Object {
+      return null;
+    }
+  }
+
+  static const shaderAsset = 'shaders/light.frag';
 
   bool _showMap = false;
   MapDebug? _mapDebug;

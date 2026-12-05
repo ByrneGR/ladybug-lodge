@@ -75,25 +75,54 @@ class OccluderCut {
   }
 }
 
-/// A hill front or rock in the depth-sorted band: a copy of its art pixels,
-/// drawn over anything standing behind it.
+/// A hill front or rock in the depth-sorted band: its art pixels, drawn over
+/// anything standing behind it.
+///
+/// [image] is its cut ([OccluderCut]). With a [source] (the lit art), the
+/// cut is only a mask: the pixels are taken from [source], so the hill is lit
+/// just like the art around it.
 class OccluderSprite extends PositionComponent with DepthSorted {
-  OccluderSprite(this.occluder, this.image, {required Vector2 position})
-    : super(position: position) {
+  OccluderSprite(
+    this.occluder,
+    this.image, {
+    required Vector2 position,
+    this.source,
+  }) : super(position: position) {
     updateDepth();
   }
 
   final Occluder occluder;
   final ui.Image image;
+  final ui.Image Function()? source;
 
   static final _paint = ui.Paint()
     ..filterQuality = ui.FilterQuality.none
     ..isAntiAlias = false;
+  static final _cutFrom = ui.Paint()
+    ..filterQuality = ui.FilterQuality.none
+    ..isAntiAlias = false
+    ..blendMode = ui.BlendMode.srcIn;
 
   @override
   double get footY => occluder.baseY;
 
   @override
-  void render(ui.Canvas canvas) =>
+  void render(ui.Canvas canvas) {
+    final from = source?.call();
+    if (from == null) {
       canvas.drawImage(image, ui.Offset.zero, _paint);
+      return;
+    }
+    final bounds = ui.Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
+    );
+    canvas
+      ..saveLayer(bounds, ui.Paint())
+      ..drawImage(image, ui.Offset.zero, _paint)
+      ..drawImage(from, ui.Offset(-position.x, -position.y), _cutFrom)
+      ..restore();
+  }
 }
