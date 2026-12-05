@@ -11,7 +11,6 @@ import '../content/content.dart';
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/critters.dart';
-import '../world/moss_bed.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import 'critter_sprite.dart';
@@ -67,19 +66,12 @@ class TerrariumGame extends FlameGame {
 
   final TerrariumMap map;
 
-  /// The plants in the jar, each on its squares of the moss bed
-  /// ([TerrariumMap.bed]).
+  /// The plants in the jar, each on its planting spot.
   final List<Plant> plants;
 
   /// What grows in the jar before there are rules for planting: the
-  /// mushroom cluster on the middle hill.
-  static const startingPlants = [
-    Plant('mushroomCluster', cell: (level: 'centerBack', column: 1)),
-  ];
-
-  /// Where each of [plants] is drawn, in order: on its squares, nestled
-  /// toward its neighbors ([Nestling]). Set at load.
-  late final List<ui.Offset> plantFeet;
+  /// mushroom cluster in the middle.
+  static const startingPlants = [Plant('mushroomCluster', spot: 'center')];
 
   /// The critters in the jar, each standing on a path node.
   final List<Critter> critters;
@@ -154,9 +146,6 @@ class TerrariumGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     content = _givenContent ?? await ContentRegistry.load(rootBundle);
-    plantFeet = Nestling.feet(map.bed, [
-      for (final p in plants) (cell: p.cell, footprint: content.plant(p.type)),
-    ]);
     final art = await images.load(TerrariumArt.artFile);
     final normal = await images.load(TerrariumArt.normalFile);
     final ramps = await images.load(TerrariumArt.rampsFile);
@@ -165,8 +154,8 @@ class TerrariumGame extends FlameGame {
     final occlusion = await withFootShadows(
       await images.load(TerrariumArt.occlusionFile),
       [
-        for (var i = 0; i < plants.length; i++)
-          (content.plant(plants[i].type).shadow, plantFeet[i]),
+        for (final plant in plants)
+          (content.plant(plant.type).shadow, map.spot(plant.spot).at),
       ],
     );
     final depth = await images.load(TerrariumArt.depthFile);
@@ -231,18 +220,12 @@ class TerrariumGame extends FlameGame {
     world.addAll(occluderSprites);
 
     _spriteRamps = await images.load(LightPass.spriteRampsFile);
-    // Back to front by foot, so where neighbors on one hill tie in depth,
-    // the one in front draws over the other.
-    final order = [for (var i = 0; i < plants.length; i++) i]
-      ..sort((a, b) => plantFeet[a].dy.compareTo(plantFeet[b].dy));
-    for (final i in order) {
-      final plant = plants[i];
+    for (final plant in plants) {
       final type = content.plant(plant.type);
       final sprite = PlantSprite(
         plant: plant,
         type: type,
         map: map,
-        foot: plantFeet[i],
         slot: (await _plantBatch(type)).add(),
       );
       plantSprites.add(sprite);

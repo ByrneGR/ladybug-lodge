@@ -80,7 +80,7 @@ class LitArt extends Component {
   /// See [LightPass.devRelightRate].
   static const devRelightRate = LightPass.devRelightRate;
 
-  List<(ui.Offset, double, int)> _shadowKeys = const [];
+  List<(ui.Offset, double, bool, int)> _shadowKeys = const [];
 
   /// Adds the critters' [casts] to the contact shadows if any moved, then
   /// relights if anything changed. [occluders] cut each shadow where they're
@@ -140,8 +140,8 @@ class LitArt extends Component {
   }
 
   static bool _sameKeys(
-    List<(ui.Offset, double, int)> a,
-    List<(ui.Offset, double, int)> b,
+    List<(ui.Offset, double, bool, int)> a,
+    List<(ui.Offset, double, bool, int)> b,
   ) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {

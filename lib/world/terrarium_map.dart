@@ -1,8 +1,6 @@
 import 'dart:collection';
 import 'dart:ui';
 
-import 'moss_bed.dart';
-
 /// A point on the walk paths.
 class PathNode {
   const PathNode(this.id, this.at);
@@ -16,6 +14,16 @@ class PathEdge {
   const PathEdge(this.from, this.to);
   final String from;
   final String to;
+}
+
+/// A spot where a plant can go: [at] is where its base sits on the moss.
+class PlantingSpot {
+  const PlantingSpot(this.id, this.at, {this.radius = 6});
+  final String id;
+  final Offset at;
+
+  /// How far from [at] a plant may spread at its base.
+  final double radius;
 }
 
 /// The front of a hill or rock, cut from the background so things standing
@@ -67,30 +75,25 @@ class Occluder {
   }
 }
 
-/// The terrarium's layout as data, in art pixels: walk paths, the moss bed's
-/// levels (where plants grow) and hill fronts. None of it is baked into the art, so it can be edited,
+/// The terrarium's layout as data, in art pixels: walk paths, planting spots
+/// and hill fronts. None of it is baked into the art, so it can be edited,
 /// drawn for debugging (Settings.showMap) and tested.
 class TerrariumMap {
   const TerrariumMap({
     required this.nodes,
     required this.edges,
-    required this.levels,
+    required this.spots,
     required this.occluders,
   });
 
   final List<PathNode> nodes;
   final List<PathEdge> edges;
-
-  /// Where plants grow: rows of squares along the hills' tops ([MossBed]).
-  final List<MossLevel> levels;
+  final List<PlantingSpot> spots;
   final List<Occluder> occluders;
 
   PathNode node(String id) => nodes.firstWhere((n) => n.id == id);
 
-  /// The planting rules over [levels].
-  MossBed get bed => MossBed(levels);
-
-  Occluder occluder(String id) => occluders.firstWhere((o) => o.id == id);
+  PlantingSpot spot(String id) => spots.firstWhere((s) => s.id == id);
 
   /// The hill or rock whose top [p] stands on: the front-most (largest
   /// `baseY`) whose outline holds it, or null on the open floor. Something
@@ -181,84 +184,15 @@ class TerrariumMap {
       PathEdge('middleSouth', 'front'),
       PathEdge('front', 'frontWest'),
     ],
-    // Traced on the hills' tops, so a plant on any square stands on that
-    // hill's moss, clear of the hills in front. maxHeight keeps the back
-    // rows under the window (its bottom is row 119) and the front rows low.
-    levels: [
-      MossLevel(
-        'backLeft',
-        hill: 'backLeftHill',
-        left: 16,
-        right: 68,
-        y: 143,
-        slope: 0.12,
-        maxHeight: 22,
-      ),
-      MossLevel(
-        'backCenter',
-        hill: 'backCenterHill',
-        left: 98,
-        right: 124,
-        y: 147,
-        maxHeight: 26,
-      ),
-      MossLevel(
-        'backRight',
-        hill: 'backRightHill',
-        left: 136,
-        right: 162,
-        y: 149,
-        maxHeight: 28,
-      ),
-      MossLevel(
-        'centerBack',
-        hill: 'centerHill',
-        left: 72,
-        right: 150,
-        y: 165,
-        maxHeight: 40,
-      ),
-      MossLevel(
-        'centerFront',
-        hill: 'centerHill',
-        left: 62,
-        right: 114,
-        y: 173,
-        maxHeight: 32,
-      ),
-      MossLevel(
-        'leftMid',
-        hill: 'leftMidHill',
-        left: 14,
-        right: 53,
-        y: 180,
-        slope: 0.2,
-        maxHeight: 32,
-      ),
-      MossLevel(
-        'rightMid',
-        hill: 'rightMidHill',
-        left: 142,
-        right: 168,
-        y: 184,
-        maxHeight: 32,
-      ),
-      MossLevel(
-        'frontLeft',
-        hill: 'frontLeftHill',
-        left: 14,
-        right: 66,
-        y: 200,
-        maxHeight: 24,
-      ),
-      MossLevel(
-        'frontRight',
-        hill: 'frontRightHill',
-        left: 106,
-        right: 158,
-        y: 203,
-        maxHeight: 24,
-      ),
+    spots: [
+      PlantingSpot('backLeft', Offset(34, 142)),
+      PlantingSpot('backCenter', Offset(112, 146)),
+      PlantingSpot('backRight', Offset(156, 146)),
+      PlantingSpot('center', Offset(100, 166), radius: 8),
+      PlantingSpot('leftMid', Offset(28, 182), radius: 8),
+      PlantingSpot('rightMid', Offset(163, 184)),
+      PlantingSpot('frontLeft', Offset(36, 200)),
+      PlantingSpot('frontRight', Offset(140, 202), radius: 8),
     ],
     occluders: [
       Occluder('backCenterHill', [

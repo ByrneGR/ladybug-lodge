@@ -1,7 +1,6 @@
 import 'dart:ui';
 
 import '../content/content.dart';
-import 'moss_bed.dart';
 
 /// One stage of a plant's growth: its sprite and the maps the light shader
 /// reads, as image files under `assets/images/` (written by
@@ -145,13 +144,12 @@ class SoilPatch {
 
 /// A kind of plant: its growth stages, first to last, all drawn on one
 /// canvas of [size] art pixels with the foot at [foot], so a plant stays put
-/// on its squares as it grows.
-class PlantType implements Footprint {
+/// on its spot as it grows.
+class PlantType {
   const PlantType({
     required this.id,
     required this.size,
     required this.foot,
-    required this.span,
     required this.stages,
     required this.shadow,
     required this.patch,
@@ -169,7 +167,6 @@ class PlantType implements Footprint {
       id: json.string('id'),
       size: json.size('size'),
       foot: json.offset('foot'),
-      span: json.number('span').toInt(),
       stages: [
         for (final s in json.list('stages'))
           PlantStage.named(Json(s! as Map<String, Object?>).string('name')),
@@ -186,17 +183,8 @@ class PlantType implements Footprint {
   final Size size;
 
   /// Where the plant meets the ground on the canvas, in art pixels from its
-  /// top-left: on the moss bed, this lands on its squares' foot
-  /// (`MossBed.footOf`, nudged by `Nestling`).
+  /// top-left: on a planting spot, this lands on the spot's `at`.
   final Offset foot;
-
-  /// How many of the moss bed's squares it takes side by side.
-  @override
-  final int span;
-
-  /// How far it reaches above its foot: its canvas above the foot.
-  @override
-  double get height => foot.dy;
 
   final List<PlantStage> stages;
 
@@ -207,14 +195,14 @@ class PlantType implements Footprint {
   final SoilPatch patch;
 }
 
-/// A plant in the jar: which kind (a [PlantType]'s id), on which square of
-/// the moss bed, at which stage.
+/// A plant in the jar: which kind (a [PlantType]'s id), on which planting
+/// spot, at which stage.
 class Plant {
-  const Plant(this.type, {required this.cell, this.stage = 0});
+  const Plant(this.type, {required this.spot, this.stage = 0});
   final String type;
 
-  /// The leftmost square it takes (`TerrariumMap.bed`).
-  final PlotCell cell;
+  /// The planting spot's id (`TerrariumMap.spots`).
+  final String spot;
 
   /// Index into [PlantType.stages].
   final int stage;

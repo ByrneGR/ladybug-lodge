@@ -4,12 +4,11 @@ import 'dart:ui';
 import 'package:flame/components.dart';
 import 'package:flutter/painting.dart' show TextStyle;
 
-import '../world/moss_bed.dart';
 import '../world/terrarium_map.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
 
-/// Debug: draws the map's paths (cyan), the moss bed's levels (green) and hill
+/// Debug: draws the map's paths (cyan), planting spots (green) and hill
 /// fronts (pink, with their base row dashed).
 class MapDebug extends Component with HasGameReference<TerrariumGame> {
   MapDebug() : super(priority: Depth.debug);
@@ -57,17 +56,18 @@ class MapDebug extends Component with HasGameReference<TerrariumGame> {
     line
       ..color = spot
       ..strokeWidth = 0.6;
-    // The moss bed: each level's line of feet, a tick between squares.
-    for (final l in map.levels) {
-      canvas.drawLine(l.footAt(l.left), l.footAt(l.right), line);
-      for (var c = 0; c <= l.columns; c++) {
-        final at = l.footAt(l.left + MossBed.square * c);
-        canvas.drawLine(
-          at - const Offset(0, 1.5),
-          at + const Offset(0, 1.5),
-          line,
-        );
-      }
+    for (final s in map.spots) {
+      canvas.drawCircle(s.at, s.radius, line);
+      canvas.drawLine(
+        s.at - const Offset(1.5, 0),
+        s.at + const Offset(1.5, 0),
+        line,
+      );
+      canvas.drawLine(
+        s.at - const Offset(0, 1.5),
+        s.at + const Offset(0, 1.5),
+        line,
+      );
     }
   }
 }

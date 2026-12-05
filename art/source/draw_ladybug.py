@@ -1,0 +1,322 @@
+"""Draws the upright ladybug's sheet from data, on the palette.
+
+    .venv/bin/python art/source/draw_ladybug.py [out.png] [--big preview.png]
+
+From `art/source/ladybug_upright_reference.webp`: a chibi ladybug standing
+upright, facing the viewer and turned a little to the right. The bug is
+24 x 32 on a 34 x 32 canvas (its wings unfold to the sides), feet at
+(17, 32). Frames in `CritterPose` order: rest, breathe, blink, twitch,
+walk0-3, liftoff0-1, fly0-2. Writes `art/source/ladybug.png` by default,
+and beside it `ladybug_parts.png`, the parts sheet the pipeline shapes the
+light from (`art/pipeline/parts.py`), since every pixel here knows its part.
+Rerun it, then `art/pipeline/build_critters.py`, after changing the bug.
+"""
+
+import json
+import math
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
+KEY = {
+    "K": "chitin0", "k": "chitin1", "h": "chitin2", "H": "chitin3",
+    "r": "shell0", "s": "shell1", "S": "shell2", "R": "shell3", "L": "shell4",
+    "c": "cream0", "C": "cream1", "f": "cream2", "F": "cream3",
+    "w": "wood7", "W": "wood9",
+    "b": "blush0", "B": "blush1", "m": "coral0", "M": "coral1",
+}
+W, H = 34, 32
+OX = 7  # the bug's left column on the canvas (it's 20 wide)
+LIGHT = (-0.55, -0.65, 0.52)
+
+
+def rgba(ch):
+    h = PAL[KEY[ch]].lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+
+
+def shade(nx, ny, ramp):
+    nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
+    d = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]
+    i = int(round((d + 0.15) / 1.15 * (len(ramp) - 1)))
+    return ramp[max(0, min(len(ramp) - 1, i))]
+
+
+# The head, in the bug's columns: per row, runs of (first, last, color).
+HEAD = {
+    5: [(6, 13, "K")],
+    6: [(4, 5, "K"), (6, 9, "H"), (10, 13, "h"), (14, 15, "K")],
+    7: [(3, 3, "K"), (4, 4, "h"), (5, 8, "H"), (9, 15, "h"), (16, 16, "K")],
+    8: [(2, 2, "K"), (3, 3, "h"), (4, 6, "H"), (7, 16, "h"), (17, 17, "K")],
+    9: [(1, 1, "K"), (2, 3, "h"), (4, 4, "H"), (5, 16, "h"), (17, 17, "k"), (18, 18, "K")],
+    10: [(1, 1, "K"), (2, 5, "h"), (6, 14, "C"), (15, 16, "h"), (17, 17, "k"), (18, 18, "K")],
+    11: [(1, 1, "K"), (2, 3, "h"), (4, 16, "C"), (17, 17, "k"), (18, 18, "K")],
+    12: [(1, 1, "K"), (2, 3, "h"), (4, 16, "C"), (17, 17, "k"), (18, 18, "K")],
+    13: [(1, 1, "K"), (2, 3, "h"), (4, 16, "C"), (17, 17, "k"), (18, 18, "K")],
+    14: [(1, 1, "K"), (2, 3, "h"), (4, 16, "C"), (17, 17, "k"), (18, 18, "K")],
+    15: [(1, 1, "K"), (2, 3, "h"), (4, 15, "C"), (16, 16, "c"), (17, 17, "k"), (18, 18, "K")],
+    16: [(1, 1, "K"), (2, 3, "h"), (4, 15, "C"), (16, 16, "c"), (17, 17, "k"), (18, 18, "K")],
+    17: [(2, 2, "K"), (3, 3, "h"), (4, 15, "C"), (16, 16, "c"), (17, 17, "K")],
+    18: [(3, 4, "K"), (5, 14, "c"), (15, 16, "K")],
+    19: [(5, 14, "K")],
+}
+FACE_LIGHT = [(5, 11, "f"), (6, 11, "f"), (7, 11, "f"), (5, 12, "f")]  # forehead's lit corner
+EYE = [".KK.", "KFKK", "KKKK", "KsSK", ".KK."]
+EYE_SHUT = ["....", "....", "KKKK", "....", "...."]
+EYES = [(5, 12), (12, 12)]  # top-left corners, bug columns
+MOUTH = (["KKK", ".m."], (9, 16))
+BLUSH = [(["bb"], (4, 17)), (["bb"], (15, 17))]
+# Antennae: a bead (".KK.", "KLRK", ".KK.") and a stalk down to where it
+# meets the hood.
+BEADS = [(1, 0), (15, 0)]  # bead top-left corners
+ROOTS = [(5, 4), (14, 4)]  # where each stalk meets the hood
+
+# The shell: an ellipse over rows 17-28, behind the head, with a seam (in
+# its own darkest red, so it stays one patch) and spots (chitin1, marks).
+SHELL_ROWS = {17: (5, 14), 18: (3, 16), 19: (2, 17), 20: (1, 18), 21: (0, 19), 22: (0, 19),
+              23: (0, 19), 24: (0, 19), 25: (1, 18), 26: (2, 17), 27: (3, 16), 28: (5, 14)}
+SEAM_X = 10
+SPOTS = [(4, 20), (2, 23), (5, 25), (13, 21), (16, 23), (12, 25)]  # 2 x 2 each
+# Two small feet under the shell, stubby, toes turned a little right (the
+# way it faces): a short brown leg, a brown foot (the wood ramp's warm
+# browns, so they read against the moss and the shadow under it) on a black
+# sole on the ground row. Drawn first, behind. Each is (x, row) -> color, in
+# the bug's columns, from each foot's left column ([FEET]).
+GROUND = H - 1
+FOOT = {(1, GROUND - 2): "W",
+        (0, GROUND - 1): "W", (1, GROUND - 1): "W", (2, GROUND - 1): "w",
+        (0, GROUND): "K", (1, GROUND): "K", (2, GROUND): "K", (3, GROUND): "K"}
+FEET = {"left": 5, "right": 12}  # each foot's left column
+
+
+def blank():
+    return [[None] * W for _ in range(H)]
+
+
+def put(g, x, y, ch, part, mark=False):
+    """Sets a pixel's color and its part for the parts sheet (`parts.py`)."""
+    if 0 <= x < W and 0 <= y < H:
+        g[y][x] = (ch, part, mark)
+
+
+def wing(g, joint, side, length, angle):
+    """A wing from the shell's shoulder, outward (side -1 left, +1 right),
+    `angle` degrees up from level: cream, a vein, an outline. Drawn first,
+    so the bug covers its root."""
+    jx, jy = joint
+    a = math.radians(angle)
+    dx, dy = side * math.cos(a), -math.sin(a)
+    cx, cy = jx + dx * length / 2, jy + dy * length / 2
+    ra, rb = length / 2 + 0.6, 3.1 if length > 5 else 2.0
+    inside = set()
+    for y in range(H):
+        for x in range(W):
+            px, py = x + 0.5 - cx, y + 0.5 - cy
+            u = px * dx + py * dy
+            v = -px * dy + py * dx
+            if (u / ra) ** 2 + (v / rb) ** 2 <= 1:
+                inside.add((x, y))
+    for x, y in inside:
+        px, py = x + 0.5 - cx, y + 0.5 - cy
+        u = px * dx + py * dy
+        v = -px * dy + py * dx
+        edge = any((x + ox, y + oy) not in inside for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        if edge:
+            put(g, x, y, "K", "outline")
+        elif abs(v) < 0.5 and u > -ra * 0.5:
+            put(g, x, y, "C", "wing")  # the vein
+        else:
+            put(g, x, y, "F" if v * side < 0 or py < 0 else "f", "wing")
+
+
+def shell(g, open_=0):
+    """The shell: shaded from the upper left, with its seam and spots and
+    an outline. [open_] parts its halves that many pixels each way at the
+    seam (taking off), showing the dark body between them."""
+    cy, ry = 22.9, 6.2
+    cx, rx = 9.5, 10.0
+    cells = {}
+    for y, (a, b) in SHELL_ROWS.items():
+        for x in range(a, b + 1):
+            nx, ny = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+            cells[(x, y)] = shade(nx * 0.85, ny * 0.85, ["r", "s", "S", "R", "R", "L"])
+    if not open_:
+        for y in range(19, 28):
+            cells[(SEAM_X, y)] = "r"
+    for sx, sy in SPOTS:
+        for ox, oy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+            cells[(sx + ox, sy + oy)] = "k"
+    halves = [{p for p in cells if p[0] < SEAM_X}, {p for p in cells if p[0] >= SEAM_X}] if open_ else [set(cells)]
+    if open_:
+        for y in range(19, 28):
+            for x in range(SEAM_X - open_, SEAM_X + open_):
+                put(g, OX + x, y, "h", "flat")
+    for i, half in enumerate(halves):
+        shift = (-open_ if i == 0 else open_) if open_ else 0
+        for x, y in half:
+            edge = any((x + ox, y + oy) not in half for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            ch = "K" if edge else cells[(x, y)]
+            part = "outline" if edge else "dome"
+            put(g, OX + x + shift, y, ch, part, ch == "k" and not edge)
+
+
+def head(g, eyes=EYE):
+    for y, runs in HEAD.items():
+        for a, b, ch in runs:
+            for x in range(a, b + 1):
+                put(g, OX + x, y, ch, "outline" if ch == "K" else "round_dome")
+    for x, y, ch in FACE_LIGHT:
+        put(g, OX + x, y, ch, "round_dome")
+
+    def stamp(rows, at):
+        # the eyes' and mouth's darks are marks: they stay dark in the light
+        for dy, row in enumerate(rows):
+            for dx, ch in enumerate(row):
+                if ch != ".":
+                    put(g, OX + at[0] + dx, at[1] + dy, ch, "round_dome", ch in "Km")
+
+    for at in EYES:
+        if eyes is EYE_SHUT:
+            stamp(["CCCC"] * 5, at)
+        stamp(eyes, at)
+    stamp(*MOUTH)
+    for rows, at in BLUSH:
+        stamp(rows, at)
+
+
+def line(a, b):
+    """The pixels from a to b (Bresenham)."""
+    (x0, y0), (x1, y1) = a, b
+    dx, dy = abs(x1 - x0), -abs(y1 - y0)
+    sx, sy = (1 if x1 > x0 else -1), (1 if y1 > y0 else -1)
+    err, out = dx + dy, []
+    while True:
+        out.append((x0, y0))
+        if (x0, y0) == (x1, y1):
+            return out
+        e2 = 2 * err
+        if e2 >= dy:
+            err += dy
+            x0 += sx
+        if e2 <= dx:
+            err += dx
+            y0 += sy
+
+
+def antennae(g, twitch=False, sway=(0, 0)):
+    """The antennae; [sway] moves each bead sideways (a wobble as it
+    walks), [twitch] the right one out a pixel."""
+    for i, ((bx, by), root) in enumerate(zip(BEADS, ROOTS)):
+        bx += sway[i] + (1 if twitch and i == 1 else 0)
+        for dy, row in enumerate([".KK.", "KLRK", ".KK."]):
+            for dx, ch in enumerate(row):
+                if ch != ".":
+                    put(g, OX + bx + dx, by + dy, ch, "outline" if ch == "K" else "small_dome")
+        start = (bx + 3, 3) if i == 0 else (bx, 3)
+        for x, y in line(start, root):
+            put(g, OX + x, y, "k", "flat")
+
+
+def legs(g, step=None, dangle=False):
+    """The two feet. [step] maps each foot to (dx, lifted): moved dx forward
+    (right), or lifted a row; [dangle] lets them hang under the bug in the
+    air, off the ground row."""
+    for side, left in FEET.items():
+        dx, lifted = (step or {}).get(side, (0, False))
+        up = 1 if lifted or dangle else 0
+        for (x, y), ch in FOOT.items():
+            put(g, OX + left + x + dx, y - up, ch, "flat")
+
+
+def gait(phase):
+    """The walk's feet: one steps forward while the other pushes back, then
+    the back one lifts to pass it."""
+    ahead, behind = ("left", "right") if phase in (0, 1) else ("right", "left")
+    if phase in (0, 2):
+        return {ahead: (1, False), behind: (-1, False)}
+    return {ahead: (0, False), behind: (0, True)}
+
+
+def frame(*, eyes=EYE, twitch=False, step=None, sway=(0, 0), wings=None, open_=0, airborne=False, settle=0):
+    """One frame: the feet, then the body (wings, shell, head, antennae)
+    over them, [settle] rows lower (its feet stay put)."""
+    g = blank()
+    legs(g, step, dangle=airborne)
+    b = blank()
+    if wings:
+        length, angle = wings
+        wing(b, (OX + 1.5 - open_, 20.5), -1, length, angle)
+        wing(b, (OX + 18.5 + open_, 20.5), 1, length, angle)
+    shell(b, open_)
+    head(b, eyes)
+    antennae(b, twitch, sway)
+    for y in range(H):
+        for x in range(W):
+            if b[y][x] and y + settle < H:
+                g[y + settle][x] = b[y][x]
+    return g
+
+
+def frames():
+    return [
+        frame(),
+        # breathe: the body settles a pixel onto its feet
+        frame(settle=1),
+        frame(eyes=EYE_SHUT),
+        frame(twitch=True),
+        # walk: the feet take turns, the antennae wobbling with it (the passing
+        # frames are drawn a pixel higher by the game)
+        frame(step=gait(0), sway=(1, 1)),
+        frame(step=gait(1)),
+        frame(step=gait(2), sway=(-1, -1)),
+        frame(step=gait(3)),
+        # liftoff: wings peek out from under the shell, then its halves
+        # part at the seam as the wings open
+        frame(wings=(4, -25)),
+        frame(wings=(7, 5), open_=1),
+        # fly: shell open, wings up, out, down, feet hanging
+        frame(wings=(9, 55), open_=1, airborne=True),
+        frame(wings=(9, 20), open_=1, airborne=True),
+        frame(wings=(8, -20), open_=1, airborne=True),
+    ]
+
+
+KEYS = {"dome": (255, 0, 0), "round_dome": (255, 128, 0), "small_dome": (255, 255, 0),
+        "flat": (0, 255, 0), "wing": (0, 0, 255), "outline": (0, 0, 0)}
+
+
+def render(fs):
+    """The sprite sheet and its parts sheet (`art/pipeline/parts.py`)."""
+    im = Image.new("RGBA", (W * len(fs), H), (0, 0, 0, 0))
+    parts = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    for i, g in enumerate(fs):
+        for y in range(H):
+            for x in range(W):
+                if g[y][x]:
+                    ch, part, mark = g[y][x]
+                    im.putpixel((i * W + x, y), rgba(ch))
+                    key = KEYS[part]
+                    if mark:
+                        key = tuple((v + 1) // 2 for v in key)
+                    parts.putpixel((i * W + x, y), key + (255,))
+    return im, parts
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    big = None
+    if "--big" in args:
+        big = args[args.index("--big") + 1]
+        del args[args.index("--big"):args.index("--big") + 2]
+    out = Path(args[0]) if args else ROOT / "art/source/ladybug.png"
+    im, parts = render(frames())
+    im.save(out)
+    parts.save(out.with_name(out.stem + "_parts.png"))
+    if big:
+        bg = Image.new("RGBA", im.size, rgba("F"))
+        bg.alpha_composite(im)
+        bg.resize((im.width * 10, im.height * 10), Image.NEAREST).save(big)
+    print(out, im.size)

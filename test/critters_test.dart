@@ -126,21 +126,43 @@ void main() {
     final twitch = changed(CritterPose.twitch);
     expect(twitch, isNotEmpty);
     expect(twitch.every((p) => p.$2 <= top + 4), isTrue);
-    // Walking moves only the feet, in the bottom rows under the shell.
-    const feetRows = 4;
+    // It stands on two small feet on the ground row. Walking, they take
+    // turns: one holds while the other lifts to pass.
+    bool clearAt(CritterPose pose, int x, int y) => at(pose, x, y) & 0xFF == 0;
+    int feet(CritterPose pose) {
+      var count = 0;
+      for (var x = 0; x < w; x++) {
+        final on = !clearAt(pose, x, h - 1);
+        if (on && (x == 0 || clearAt(pose, x - 1, h - 1))) count++;
+      }
+      return count;
+    }
+
+    expect(feet(CritterPose.rest), 2);
+    expect(feet(CritterPose.walk[0]), 2);
+    expect(feet(CritterPose.walk[1]), 1);
+    expect(feet(CritterPose.walk[2]), 2);
+    expect(feet(CritterPose.walk[3]), 1);
+    // Walking moves only its feet, under the shell, and wobbles its
+    // antennae.
+    const legRows = 3;
     for (final pose in CritterPose.walk) {
       expect(changed(pose), isNotEmpty);
-      expect(changed(pose).every((p) => p.$2 >= h - feetRows), isTrue);
+      expect(
+        changed(pose).every((p) => p.$2 >= h - legRows || p.$2 <= top + 4),
+        isTrue,
+        reason: '$pose',
+      );
     }
-    // Taking off and flying, the bug itself holds still: its wings unfold
-    // from behind it, into clear space, and its feet tuck away.
-    bool clearAt(CritterPose pose, int x, int y) => at(pose, x, y) & 0xFF == 0;
+    // Taking off and flying, its head holds still: its wings unfold into
+    // clear space beside it (below, its shell parts and its feet hang).
+    const headRows = 19; // above the shell's shoulders
     for (final pose in [...CritterPose.liftoff, ...CritterPose.fly]) {
       final moved = changed(pose);
       expect(moved, isNotEmpty, reason: '$pose');
       expect(
         moved.where(
-          (p) => p.$2 < h - feetRows && !clearAt(CritterPose.rest, p.$1, p.$2),
+          (p) => p.$2 < headRows && !clearAt(CritterPose.rest, p.$1, p.$2),
         ),
         isEmpty,
         reason: '$pose',
@@ -157,14 +179,14 @@ void main() {
       }
       expect(wing, greaterThan(25), reason: '$pose');
     }
-    // Breathing settles the whole bug a pixel lower.
-    for (var y = 1; y < h; y++) {
+    // Breathing settles its body a pixel lower onto its feet; they stay
+    // put.
+    for (var y = 1; y < h - legRows; y++) {
       for (var x = 0; x < w; x++) {
-        if (y < h - 1) {
-          expect(at(CritterPose.breathe, x, y), at(CritterPose.rest, x, y - 1));
-        }
+        expect(at(CritterPose.breathe, x, y), at(CritterPose.rest, x, y - 1));
       }
     }
+    expect(feet(CritterPose.breathe), 2);
   });
 
   test('the ladybug is drawn on the palette, in its own colors', () async {
@@ -441,9 +463,10 @@ void main() {
           bug.position.y * scale,
           closeTo((bug.position.y * scale).roundToDouble(), 1e-6),
         );
-        // On the walk's passing frames its body bobs up a screen pixel;
-        // the row it sorts by stays where its feet are.
-        final bob = CritterSprite.bobPoses.contains(bug.pose) ? 1 / scale : 0;
+        // On the walk's passing frames its body bounces up (and sinks a
+        // touch on its planted ones); the row it sorts by stays where its
+        // feet are.
+        final bob = CritterSprite.riseOf(bug.pose, scale);
         if (bob > 0) bobs++;
         expect(
           bug.position.y + ladybug.foot.dy,
@@ -487,7 +510,7 @@ void main() {
       final art = await bytesOf(game.litArt.occlusion);
       final aw = game.litArt.occlusion.width;
       final plant = testContent.plant('mushroomCluster').shadow;
-      final spot = game.plantFeet.single;
+      final spot = map.spot('center').at;
       for (var i = 0; i < file.length; i += 4) {
         if (art[i] > file[i]) {
           final p = ui.Offset((i ~/ 4) % aw + 0.5, (i ~/ 4) ~/ aw + 0.5);

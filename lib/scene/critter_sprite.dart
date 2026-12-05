@@ -79,18 +79,54 @@ class CritterSprite extends PositionComponent
     );
   }
 
-  /// How many physical pixels its body lifts on the walk's passing frames
-  /// (one set of legs lifted), so it bobs a little as it steps.
-  static const bobPixels = 1;
-
-  /// The walk's passing frames, drawn [bobPixels] higher.
+  /// The walk's passing frames (one set of legs lifted), when it bounces
+  /// up off its planted feet, [stepRise] art pixels.
   static const bobPoses = {CritterPose.walk1, CritterPose.walk3};
 
-  /// Where its frame's top-left is drawn in the jar.
-  ui.Offset get topLeft {
-    final bob = bobPoses.contains(pose) ? bobPixels / _scale : 0.0;
-    return physicalAt - type.footFacing(facing) - ui.Offset(0, bob);
+  /// The walk's planted frames (every foot down), when it sinks a little,
+  /// [plantDrop] art pixels, as it lands from the bounce.
+  static const plantedPoses = {CritterPose.walk0, CritterPose.walk2};
+
+  /// How far its bounce lifts it on [bobPoses] and sinks it on
+  /// [plantedPoses], in art pixels (each to whole physical pixels).
+  static const stepRise = 1.0;
+  static const plantDrop = 0.25;
+
+  /// With Reduce Motion, a bob of just one physical pixel up, and no sink.
+  static const gentleRisePixels = 1;
+
+  /// Whether Reduce Motion is on (from the game).
+  bool reduceMotion = false;
+
+  /// How far [pose] is drawn above where its feet are, in art pixels, at
+  /// [scale] physical pixels per art pixel (whole physical pixels): up on
+  /// the walk's passing frames, down a touch on its planted ones, 0 on any
+  /// other. It still sorts by its feet.
+  static double riseOf(
+    CritterPose pose,
+    int scale, {
+    bool reduceMotion = false,
+  }) {
+    if (reduceMotion) {
+      return bobPoses.contains(pose) ? gentleRisePixels / scale : 0;
+    }
+    if (bobPoses.contains(pose)) return (stepRise * scale).round() / scale;
+    if (plantedPoses.contains(pose)) {
+      return -(plantDrop * scale).round() / scale;
+    }
+    return 0;
   }
+
+  /// How far it's drawn above its feet now ([riseOf] its pose).
+  double get rise => riseOf(pose, _scale, reduceMotion: reduceMotion);
+
+  /// Whether it's on a walk frame that bounces up ([bobPoses]), with its
+  /// full bounce (not with Reduce Motion): its shadow shrinks a little.
+  bool get stepping => !reduceMotion && bobPoses.contains(pose);
+
+  /// Where its frame's top-left is drawn in the jar.
+  ui.Offset get topLeft =>
+      physicalAt - type.footFacing(facing) - ui.Offset(0, rise);
 
   @override
   double get footY => at.dy;
@@ -123,6 +159,7 @@ class CritterSprite extends PositionComponent
   @override
   void update(double dt) {
     _scale = game.fit?.scale ?? 1;
+    reduceMotion = game.reduceMotion;
     wander
       ..reduceMotion = game.reduceMotion
       ..update(dt);
@@ -148,6 +185,8 @@ class CritterSprite extends PositionComponent
 /// of it, so a hill in front still covers it. Flying, it stays on the
 /// ground under the critter, smaller and fainter the higher it is
 /// ([FootShadow.raised], by whole art pixels of [CritterSprite.lift]).
+/// Walking, it shrinks a little as the critter bounces up off its feet
+/// ([CritterSprite.stepping]), as if raised [stepLift].
 class CritterShadow extends PositionComponent with DepthSorted {
   CritterShadow({required this.critter});
 
@@ -156,8 +195,18 @@ class CritterShadow extends PositionComponent with DepthSorted {
   /// How high the critter is, to the art pixel: the shadow's built for it.
   double get lift => critter.lift.roundToDouble();
 
-  /// Its shadow now: the critter's, raised by its [lift].
-  FootShadow get shadow => critter.type.shadow.raised(lift);
+  /// How high a walk's bounce raises its shadow ([FootShadow.raised]), in
+  /// art pixels: more than the bounce itself, so the shadow visibly
+  /// shrinks a pixel or so on the up steps.
+  static const stepLift = 6.0;
+
+  /// Whether the critter's bouncing up off its feet ([CritterSprite.stepping]).
+  bool get stepping => critter.stepping;
+
+  /// Its shadow now: the critter's, raised by its [lift], and by [stepLift]
+  /// while it's [stepping].
+  FootShadow get shadow =>
+      critter.type.shadow.raised(lift + (stepping ? stepLift : 0));
 
   /// The hill its shadow falls on while the critter flies over it: the
   /// front-most one whose outline holds the ground under the critter
@@ -200,8 +249,9 @@ class CritterShadow extends PositionComponent with DepthSorted {
   ui.Offset get feet =>
       ui.Offset(critter.at.dx.roundToDouble(), critter.at.dy.roundToDouble());
 
-  /// What it looks like now, to tell when it needs redrawing.
-  (ui.Offset, double, int) get look => (feet, lift, priority);
+  /// What it looks like now, to tell when it needs redrawing (the walk's
+  /// bounce changes it, through [stepping]).
+  (ui.Offset, double, bool, int) get look => (feet, lift, stepping, priority);
 
   /// The art pixels it covers now.
   ui.Rect get area => areaAt(shadow, feet);
