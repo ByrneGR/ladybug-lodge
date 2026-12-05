@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../world/critters.dart';
+import '../world/moss_bed.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 
@@ -15,8 +16,9 @@ class StressScene {
   });
 
   /// [critters] ladybugs on random path nodes, and three mushrooms for
-  /// every four of them on spots spread along the paths (the jar has only
-  /// a few real planting spots), seeded so a run can be repeated.
+  /// every four of them spread along the paths, each on a strip of moss
+  /// bed of its own (more than the jar's real levels hold), seeded so a
+  /// run can be repeated.
   factory StressScene.of(
     int critters, {
     TerrariumMap base = TerrariumMap.sunsetJar,
@@ -24,19 +26,22 @@ class StressScene {
   }) {
     final random = math.Random(seed);
     final plantCount = critters * 3 ~/ 4;
-    final spots = [
+    final strips = [
       for (var i = 0; i < plantCount; i++)
-        PlantingSpot('stress$i', _alongPaths(base, random)),
+        _strip('stress$i', _alongPaths(base, random)),
     ];
     final map = TerrariumMap(
       nodes: base.nodes,
       edges: base.edges,
-      spots: [...base.spots, ...spots],
+      levels: [...base.levels, ...strips],
       occluders: base.occluders,
     );
     return StressScene(
       map: map,
-      plants: [for (final s in spots) Plant('mushroomCluster', spot: s.id)],
+      plants: [
+        for (final s in strips)
+          Plant('mushroomCluster', cell: (level: s.id, column: 0)),
+      ],
       critters: [
         for (var i = 0; i < critters; i++)
           Critter(
@@ -54,6 +59,16 @@ class StressScene {
   /// The levels the debug button steps through: 0 is the normal jar (with
   /// the frame stats shown), then this many ladybugs.
   static const levels = [0, 10, 20, 40];
+
+  /// Two squares on the open floor, a two-square plant's foot on [at].
+  static MossLevel _strip(String id, Offset at) => MossLevel(
+    id,
+    hill: null,
+    left: at.dx - MossBed.square,
+    right: at.dx + MossBed.square,
+    y: at.dy,
+    maxHeight: double.infinity,
+  );
 
   /// A whole-pixel point a little to one side of a random path edge.
   static Offset _alongPaths(TerrariumMap map, math.Random random) {

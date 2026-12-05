@@ -205,8 +205,8 @@ void main() {
     expect(at(15, 13).$2, lessThan(-0.2), reason: 'right small cap too');
   });
 
-  test('a spot on a hill\'s top stands on that hill', () {
-    final center = map.spot('center').at;
+  test('a point on a hill\'s top stands on that hill', () {
+    const center = ui.Offset(98, 165); // the mushroom's foot
     expect(map.standingOn(center)?.id, 'centerHill');
     expect(map.groundRowAt(center), 179);
     // On the open floor, a point stands on its own row.
@@ -232,15 +232,22 @@ void main() {
   });
 
   testWithGame<TerrariumGame>(
-    'the mushroom stands on the center spot, sorted with the hills',
+    'the mushroom stands on its squares, sorted with the hills',
     TerrariumGame.new,
     (game) async {
       await game.ready();
       final plant = game.plantSprites.single;
-      final spot = map.spot('center');
-      // Its foot is on the spot.
-      expect(plant.position.x + 10, spot.at.dx);
-      expect(plant.position.y + 20, spot.at.dy);
+      final mushroom = testContent.plant('mushroomCluster');
+      final foot = map.bed.footOf(
+        mushroom,
+        TerrariumGame.startingPlants.single.cell,
+      );
+      // On its own, nothing nestles it: its foot is on its squares.
+      expect(game.plantFeet.single, foot);
+      expect(plant.foot, foot);
+      expect(plant.position.x + 10, foot.dx);
+      expect(plant.position.y + 20, foot.dy);
+      expect(plant.hill?.id, 'centerHill');
       expect(plant.priority, Depth.of(plant.footY));
 
       int hill(String id) =>
@@ -295,9 +302,9 @@ void main() {
       final plant = game.plantSprites.single;
       final patch = game.soilPatches.single;
       final soil = testContent.plant('mushroomCluster').patch;
-      // The plant's foot lands on the patch's foot, on the spot.
-      expect(patch.position.x + soil.foot.dx, map.spot('center').at.dx);
-      expect(patch.position.y + soil.foot.dy, map.spot('center').at.dy);
+      // The plant's foot lands on the patch's foot.
+      expect(patch.position.x + soil.foot.dx, plant.foot.dx);
+      expect(patch.position.y + soil.foot.dy, plant.foot.dy);
       expect(patch.size.x, soil.size.width);
       // Wider than the plant, and mostly in front of its foot.
       expect(patch.x, lessThan(plant.x));
@@ -531,7 +538,7 @@ void main() {
       final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
       final used = await bytesOf(game.litArt.occlusion);
       final w = game.litArt.occlusion.width;
-      final spot = map.spot('center').at;
+      final spot = game.plantFeet.single;
       final shadow = testContent.plant('mushroomCluster').shadow;
       var darker = 0;
       for (var i = 0; i < file.length; i += 4) {
