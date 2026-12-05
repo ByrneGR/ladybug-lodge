@@ -40,6 +40,15 @@ steps up into blush, where the background's ramps would step it into
 orange glow); with neither, the color holds. Steps down are the same.
 Rerun this after `build_lighting.py`.
 
+The soil patch every planted plant stands in (PATCHES; `SoilPatch` in
+`lib/world/plants.dart`) is drawn here from data, not painted: a low oval
+mound of turned earth in the jar's own soil browns (SOIL: the cutaway soil
+under the moss is these colors), lit on top, darker down its front, with a
+few clods. It gets the same four files as a plant stage: its normal map
+faces up on top and toward the viewer down its front; its occlusion map is
+empty (the game draws the plant's foot shadow into it) and its haze map is
+full.
+
 Rerun after drawing or changing a plant's source.
 """
 
@@ -64,6 +73,24 @@ PALETTE = ROOT / "art/palette/palette.json"
 # Every plant stage: its source and the name it's written under. Keep in
 # step with `PlantType`'s stages in `lib/world/plants.dart`.
 PLANTS = {"mushroom_cluster": SOURCE / "mushroom_cluster.png"}
+
+# Soil patches: the canvas (w, h) and the oval of earth on it (its middle
+# and half its width and height, in canvas pixels). Keep in step with
+# `SoilPatch` in `lib/world/plants.dart`. A plant's foot lands three rows
+# down (`SoilPatch.foot`), so in the jar's 3/4 view most of the patch shows
+# in front of the stems; a little wider than the mushroom's caps, so it
+# shows at the sides too, and low enough that the hill still reads.
+PATCHES = {"soil_patch": {"size": (26, 7), "middle": (13.0, 3.5), "half": (13.0, 3.5)}}
+# The patch's colors, from the jar's cutaway soil: its top (most of it,
+# seen from above), the top's nearer part, the front rim, the outline and
+# the clods (light, each with a dark pixel under it), and the crumbs that
+# make it read as turned earth rather than a flat stain (CRUMBS: every
+# few pixels on the top, staggered row to row).
+SOIL = {"top": "wood3", "body": "wood2", "front": "wood1", "edge": "wood0", "clod": "wood7", "pit": "wood0", "crumb": "wood5"}
+# Where the clods sit (canvas pixels): on the top and upper body, off the
+# middle (where the stems stand).
+CLODS = [(4, 2), (21, 2), (7, 4), (18, 4), (12, 5), (15, 3)]
+CRUMBS = 4
 
 # The line art's color.
 OUTLINE = "rose2"
@@ -365,6 +392,44 @@ def preview(name: str, rgba, part, line, n, response, out_dir: Path) -> None:
     save(light(art, n, response, sprite_ramps() / 255, shade, far, offset=(90, 146), haze_tint=sprite), "after")
 
 
+def soil_patch(size, middle, half):
+    """A patch of turned earth: RGBA, normals and response."""
+    w, h = size
+    names = {v: k for k, v in palette_names().items()}
+    ys, xs = np.mgrid[0:h, 0:w].astype(float) + 0.5
+    u = (xs - middle[0]) / half[0]
+    v = (ys - middle[1]) / half[1]
+    inside = u * u + v * v <= 1.0
+    color = np.full((h, w), "", object)
+    color[inside] = SOIL["body"]
+    color[inside & (v < 0.1)] = SOIL["top"]
+    color[inside & (v > 0.6)] = SOIL["front"]
+    # The outline: the oval's ends and its lower edge.
+    edge = inside & ~ndimage.binary_erosion(inside, structure=np.array([[0, 0, 0], [1, 1, 1], [0, 1, 0]]))
+    color[edge] = SOIL["edge"]
+    for y in range(h):
+        for x in range((y * 2) % CRUMBS, w, CRUMBS):
+            if color[y, x] in (SOIL["top"], SOIL["body"]) and not edge[y, x]:
+                color[y, x] = SOIL["crumb"]
+    for x, y in CLODS:
+        if inside[y, x] and not edge[y, x]:
+            color[y, x] = SOIL["clod"]
+            if y + 1 < h and inside[y + 1, x] and not edge[y + 1, x]:
+                color[y + 1, x] = SOIL["pit"]
+    rgba = np.zeros((h, w, 4), np.uint8)
+    for y in range(h):
+        for x in range(w):
+            if color[y, x]:
+                rgba[y, x] = (*names[color[y, x]], 255)
+    # A low mound seen from above and in front: its top faces up, its front
+    # rim toward the viewer, its ends a little out.
+    n = np.dstack([u * 0.45, -0.55 + 0.4 * np.clip(v, -1, 1) ** 3, np.ones_like(u)])
+    n[..., 2] = np.sqrt(np.clip(1 - n[..., 0] ** 2 - n[..., 1] ** 2, 0.05, 1))
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    response = inside.astype(float)
+    return rgba, n, response
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     out_dir = Path(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv else None
@@ -382,6 +447,13 @@ def main() -> None:
         print(f"wrote assets/images/plants/{name}.png and its normal, occlusion and haze maps")
         if out_dir:
             preview(name, rgba, part, line, n, response, out_dir)
+    for name, spec in PATCHES.items():
+        rgba, n, response = soil_patch(spec["size"], spec["middle"], spec["half"])
+        Image.fromarray(rgba).save(OUT / f"{name}.png", optimize=True)
+        encode(n, response).save(OUT / f"{name}_normal.png", optimize=True)
+        encode_gray(np.zeros(response.shape)).save(OUT / f"{name}_occlusion.png", optimize=True)
+        encode_gray(response).save(OUT / f"{name}_haze.png", optimize=True)
+        print(f"wrote assets/images/plants/{name}.png and its normal, occlusion and haze maps")
     if out_dir:
         print(f"previews in {out_dir}")
 

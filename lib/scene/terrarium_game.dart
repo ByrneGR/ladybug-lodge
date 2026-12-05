@@ -87,6 +87,7 @@ class TerrariumGame extends FlameGame {
   List<BeamLight> get beamLights => _beams?.lights ?? const [];
   final occluderSprites = <OccluderSprite>[];
   final plantSprites = <PlantSprite>[];
+  final soilPatches = <SoilPatchSprite>[];
 
   static final crisp = ui.Paint()
     ..filterQuality = ui.FilterQuality.none
@@ -161,19 +162,35 @@ class TerrariumGame extends FlameGame {
 
     final spriteRamps = await images.load(LightPass.spriteRampsFile);
     for (final plant in plants) {
-      plantSprites.add(
-        PlantSprite(
-          plant: plant,
-          map: map,
-          albedo: await images.load(plant.current.sprite),
-          normal: await images.load(plant.current.normal),
-          occlusion: await images.load(plant.current.occlusion),
-          haze: await images.load(plant.current.haze),
+      final sprite = PlantSprite(
+        plant: plant,
+        map: map,
+        albedo: await images.load(plant.current.sprite),
+        normal: await images.load(plant.current.normal),
+        occlusion: await images.load(plant.current.occlusion),
+        haze: await images.load(plant.current.haze),
+        ramps: spriteRamps,
+        program: program,
+      );
+      plantSprites.add(sprite);
+      final patch = plant.type.patch;
+      soilPatches.add(
+        SoilPatchSprite(
+          plant: sprite,
+          albedo: await images.load(patch.maps.sprite),
+          normal: await images.load(patch.maps.normal),
+          // The plant's shadow falls on its own soil too.
+          occlusion: await withFootShadows(
+            await images.load(patch.maps.occlusion),
+            [(plant.type.shadow, patch.foot)],
+          ),
+          haze: await images.load(patch.maps.haze),
           ramps: spriteRamps,
           program: program,
         ),
       );
     }
+    world.addAll(soilPatches);
     world.addAll(plantSprites);
 
     world.addAll([

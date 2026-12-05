@@ -68,6 +68,31 @@ class FootShadow {
   );
 }
 
+/// The patch of turned earth a planted plant stands in, so it reads as
+/// planted: drawn by `art/pipeline/build_plants.py` (`PATCHES`) in the
+/// jar's soil browns, lit like the plant, just behind it. It belongs to the
+/// planting, not a growth stage: every stage stands in the same soil.
+class SoilPatch {
+  const SoilPatch({required this.maps, required this.size, required this.foot});
+
+  /// Its sprite and maps (`PlantStage.named`).
+  final PlantStage maps;
+
+  /// Its canvas, in art pixels.
+  final Size size;
+
+  /// Where the plant's foot lands on it: most of the patch shows in front
+  /// of the stems, and a little at their sides.
+  final Offset foot;
+
+  /// The patch for small plants: a little wider than the mushroom's caps.
+  static const small = SoilPatch(
+    maps: PlantStage.named('soil_patch'),
+    size: Size(26, 7),
+    foot: Offset(13, 3),
+  );
+}
+
 /// A kind of plant: its growth stages, first to last, all drawn on one
 /// canvas of [size] art pixels with the foot at [foot], so a plant stays put
 /// on its spot as it grows.
@@ -78,6 +103,7 @@ class PlantType {
     required this.foot,
     required this.stages,
     required this.shadow,
+    this.patch = SoilPatch.small,
   });
 
   final String id;
@@ -91,8 +117,11 @@ class PlantType {
 
   final List<PlantStage> stages;
 
-  /// The shadow it casts around its foot.
+  /// The shadow it casts around its foot (on the moss and its soil patch).
   final FootShadow shadow;
+
+  /// The soil it's planted in.
+  final SoilPatch patch;
 
   /// A cluster of rosy toadstools. One stage for now: grown.
   static const mushroomCluster = PlantType(

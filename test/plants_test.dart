@@ -26,6 +26,96 @@ Future<ui.Image> decode(String asset) async {
   return (await codec.getNextFrame()).image;
 }
 
+/// Checks every pixel of [pass]'s lit image, set at [topLeft] in the jar
+/// with [hazeDepth] its full haze, against the rig ([SceneLight.forSprites]
+/// at sunset): a palette color from its own sprite ramp, tinted by the
+/// light. Returns how many pixels it checked, stepped, sat in contact
+/// shadow and took less than the full haze.
+Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
+  TerrariumGame game,
+  LightPass pass,
+  ui.Offset topLeft,
+  double hazeDepth,
+) async {
+  const steps = SceneLight.rampSteps;
+  final sunset = SceneLight.sunset.forSprites;
+  final w = pass.albedo.width;
+  final art = await bytesOf(pass.albedo);
+  final normal = await bytesOf(pass.normal);
+  final ramps = await bytesOf(pass.ramps);
+  final occlusion = await bytesOf(pass.occlusion);
+  final depth = await bytesOf(pass.depth);
+  final out = await bytesOf(pass.image);
+  final palette = {
+    for (var c = 0; c < Palette.all.length; c++)
+      Palette.all[c].toARGB32() & 0xFFFFFF: c,
+  };
+  List<int> rampColor(int col, int shift) {
+    final i = ((steps + shift) * Palette.all.length + col) * 4;
+    return ramps.sublist(i, i + 3);
+  }
+
+  var shaded = 0, lessHaze = 0;
+  var checked = 0, stepped = 0;
+  for (var y = 0; y < pass.albedo.height; y++) {
+    for (var x = 0; x < w; x++) {
+      final i = (y * w + x) * 4;
+      if (art[i + 3] == 0) {
+        expect(out[i + 3], 0, reason: 'clear stays clear');
+        continue;
+      }
+      final col = palette[(art[i] << 16) | (art[i + 1] << 8) | art[i + 2]]!;
+      final response = normal[i + 2] / 255;
+      final nx = normal[i] / 255 * 2 - 1, ny = normal[i + 1] / 255 * 2 - 1;
+      final n = (nx, ny, math.sqrt(math.max(0, 1 - nx * nx - ny * ny)));
+      final p = ui.Offset(topLeft.dx + x + 0.5, topLeft.dy + y + 0.5);
+      final beam = game.beams.intensityAt(p);
+      final shade = occlusion[i] / 255;
+      final far = depth[i] / 255;
+      if (shade > 0) shaded++;
+      if (far < hazeDepth - 0.05) lessHaze++;
+      final painted =
+          (0.2126 * art[i] + 0.7152 * art[i + 1] + 0.0722 * art[i + 2]) / 255;
+      final shift = sunset.rampShiftAt(
+        p,
+        n,
+        response: response,
+        beam: beam,
+        shade: shade,
+        depth: far,
+        painted: painted,
+      );
+      final t = sunset.tintAt(p, n, response: response, beam: beam, depth: far);
+      final tint = [t.$1, t.$2, t.$3];
+      // A palette color from its own ramp, tinted by the light: the
+      // same as the jar's art.
+      bool matches(int s) {
+        final want = rampColor(col, s.clamp(-steps, steps));
+        for (var c = 0; c < 3; c++) {
+          if ((out[i + c] - (want[c] * tint[c]).clamp(0, 255)).abs() > 3) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      expect(
+        matches(shift) || matches(shift - 1) || matches(shift + 1),
+        isTrue,
+        reason: '($x, $y) shift $shift: ${out.sublist(i, i + 3)}',
+      );
+      if (shift != 0) stepped++;
+      checked++;
+    }
+  }
+  return (
+    checked: checked,
+    stepped: stepped,
+    shaded: shaded,
+    lessHaze: lessHaze,
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const map = TerrariumMap.sunsetJar;
@@ -177,90 +267,97 @@ void main() {
       final relights = pass.relights;
       game.update(0.1);
       expect(pass.relights, relights, reason: 'still light: no relight');
-
-      final sunset = SceneLight.sunset.forSprites;
-      final w = pass.albedo.width;
-      final art = await bytesOf(pass.albedo);
-      final normal = await bytesOf(pass.normal);
-      final ramps = await bytesOf(pass.ramps);
-      final occlusion = await bytesOf(pass.occlusion);
-      final depth = await bytesOf(pass.depth);
-      final out = await bytesOf(pass.image);
-      final palette = {
-        for (var c = 0; c < Palette.all.length; c++)
-          Palette.all[c].toARGB32() & 0xFFFFFF: c,
-      };
-      List<int> rampColor(int col, int shift) {
-        final i = ((steps + shift) * Palette.all.length + col) * 4;
-        return ramps.sublist(i, i + 3);
-      }
-
-      var shaded = 0, outlineHaze = 0;
-      var checked = 0, stepped = 0;
-      for (var y = 0; y < pass.albedo.height; y++) {
-        for (var x = 0; x < w; x++) {
-          final i = (y * w + x) * 4;
-          if (art[i + 3] == 0) {
-            expect(out[i + 3], 0, reason: 'clear stays clear');
-            continue;
-          }
-          final col = palette[(art[i] << 16) | (art[i + 1] << 8) | art[i + 2]]!;
-          final response = normal[i + 2] / 255;
-          final nx = normal[i] / 255 * 2 - 1, ny = normal[i + 1] / 255 * 2 - 1;
-          final n = (nx, ny, math.sqrt(math.max(0, 1 - nx * nx - ny * ny)));
-          final p = ui.Offset(plant.x + x + 0.5, plant.y + y + 0.5);
-          final beam = game.beams.intensityAt(p);
-          final shade = occlusion[i] / 255;
-          final far = depth[i] / 255;
-          if (shade > 0) shaded++;
-          if (far < plant.hazeDepth - 0.05) outlineHaze++;
-          final painted =
-              (0.2126 * art[i] + 0.7152 * art[i + 1] + 0.0722 * art[i + 2]) /
-              255;
-          final shift = sunset.rampShiftAt(
-            p,
-            n,
-            response: response,
-            beam: beam,
-            shade: shade,
-            depth: far,
-            painted: painted,
-          );
-          final t = sunset.tintAt(
-            p,
-            n,
-            response: response,
-            beam: beam,
-            depth: far,
-          );
-          final tint = [t.$1, t.$2, t.$3];
-          // A palette color from its own ramp, tinted by the light: the
-          // same as the jar's art.
-          bool matches(int s) {
-            final want = rampColor(col, s.clamp(-steps, steps));
-            for (var c = 0; c < 3; c++) {
-              if ((out[i + c] - (want[c] * tint[c]).clamp(0, 255)).abs() > 3) {
-                return false;
-              }
-            }
-            return true;
-          }
-
-          expect(
-            matches(shift) || matches(shift - 1) || matches(shift + 1),
-            isTrue,
-            reason: '($x, $y) shift $shift: ${out.sublist(i, i + 3)}',
-          );
-          if (shift != 0) stepped++;
-          checked++;
-        }
-      }
-      expect(checked, greaterThan(250));
-      expect(stepped, greaterThan(checked ~/ 4), reason: 'the light shows');
-      expect(shaded, greaterThan(8), reason: 'stems sit in contact shadow');
-      expect(outlineHaze, greaterThan(40), reason: 'the outline hazes less');
+      final lit = await checkLit(
+        game,
+        pass,
+        ui.Offset(plant.x, plant.y),
+        plant.hazeDepth,
+      );
+      expect(lit.checked, greaterThan(250));
+      expect(lit.stepped, greaterThan(lit.checked ~/ 4), reason: 'lit');
+      expect(lit.shaded, greaterThan(8), reason: 'stems in contact shadow');
+      expect(lit.lessHaze, greaterThan(40), reason: 'the outline hazes less');
     },
   );
+
+  testWithGame<TerrariumGame>(
+    'the mushroom stands in a lit soil patch, its shadow falling on it',
+    TerrariumGame.new,
+    (game) async {
+      game.reduceMotion = true;
+      await game.ready();
+      final plant = game.plantSprites.single;
+      final patch = game.soilPatches.single;
+      final soil = PlantType.mushroomCluster.patch;
+      // The plant's foot lands on the patch's foot, on the spot.
+      expect(patch.position.x + soil.foot.dx, map.spot('center').at.dx);
+      expect(patch.position.y + soil.foot.dy, map.spot('center').at.dy);
+      expect(patch.size.x, soil.size.width);
+      // Wider than the plant, and mostly in front of its foot.
+      expect(patch.x, lessThan(plant.x));
+      expect(patch.x + patch.width, greaterThan(plant.x + plant.width));
+      expect(soil.size.height - soil.foot.dy, greaterThan(soil.foot.dy));
+
+      // Just behind the plant, in front of the hill it's dug into.
+      int hill(String id) =>
+          game.occluderSprites.firstWhere((o) => o.occluder.id == id).priority;
+      expect(patch.priority, lessThan(plant.priority));
+      expect(patch.priority, greaterThan(hill('centerHill')));
+
+      // The plant's shadow falls on it, most under the foot.
+      final shade = await bytesOf(patch.pass.occlusion);
+      final w = patch.pass.occlusion.width;
+      int at(int x, int y) => shade[(y * w + x) * 4];
+      final fx = soil.foot.dx.floor(), fy = soil.foot.dy.floor();
+      expect(at(fx + 1, fy), greaterThan(at(1, fy)));
+      expect(at(fx + 1, fy), greaterThan(100));
+
+      final lit = await checkLit(
+        game,
+        patch.pass,
+        ui.Offset(patch.x, patch.y),
+        plant.hazeDepth,
+      );
+      expect(lit.checked, greaterThan(120));
+      expect(lit.stepped, greaterThan(lit.checked ~/ 4), reason: 'lit');
+      expect(lit.shaded, greaterThan(20), reason: 'in the plant\'s shadow');
+      expect(lit.lessHaze, 0, reason: 'one haze for the whole patch');
+    },
+  );
+
+  test('the soil patch is turned earth in the jar\'s soil browns', () async {
+    const soil = SoilPatch.small;
+    final sprite = await decode(soil.maps.sprite);
+    expect(sprite.width, soil.size.width);
+    expect(sprite.height, soil.size.height);
+    for (final file in [
+      soil.maps.normal,
+      soil.maps.occlusion,
+      soil.maps.haze,
+    ]) {
+      final image = await decode(file);
+      expect([image.width, image.height], [sprite.width, sprite.height]);
+    }
+    final px = await bytesOf(sprite);
+    final wood = {
+      for (final c in Palette.ramps['wood']!) c.toARGB32() & 0xFFFFFF,
+    };
+    final used = <int>{};
+    var opaque = 0;
+    for (var i = 0; i < px.length; i += 4) {
+      if (px[i + 3] == 0) continue;
+      expect(px[i + 3], 255);
+      final rgb = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2];
+      expect(wood, contains(rgb));
+      used.add(rgb);
+      opaque++;
+    }
+    expect(used.length, greaterThanOrEqualTo(4), reason: 'crumbs and clods');
+    expect(opaque, greaterThan(sprite.width * sprite.height * 0.6));
+    // An oval: its corners are clear.
+    expect(px[3], 0);
+    expect(px[(sprite.width - 1) * 4 + 3], 0);
+  });
 
   test(
     'sprite ramps step up within a color\'s family or its highlights',
