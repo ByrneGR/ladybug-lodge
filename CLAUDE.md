@@ -55,4 +55,4 @@ flutter test
 
 ## Git
 
-Commit in small steps; commit and push only when asked.
+Commit in small steps; commit and push only when asked. A commit the user approves goes straight to `main` and is pushed there, unless they say otherwise (another branch, a PR, or not to push): if you're on a side branch, fast-forward `main` to it (`git push origin HEAD:main`, and update the local `main`). Never force-push `main`; if it can't fast-forward, stop and ask.
