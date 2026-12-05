@@ -25,7 +25,7 @@ KEY = {
     "K": "chitin0", "k": "chitin1", "h": "chitin2", "H": "chitin3",
     "r": "shell0", "s": "shell1", "S": "shell2", "R": "shell3", "L": "shell4",
     "c": "cream0", "C": "cream1", "f": "cream2", "F": "cream3",
-    "w": "wood7", "W": "wood9",
+    "w": "wood2", "W": "wood4",
     "b": "blush0", "B": "blush1", "m": "coral0", "M": "coral1",
 }
 W, H = 34, 32
@@ -81,8 +81,8 @@ SHELL_ROWS = {17: (5, 14), 18: (3, 16), 19: (2, 17), 20: (1, 18), 21: (0, 19), 2
 SEAM_X = 10
 SPOTS = [(4, 20), (2, 23), (5, 25), (13, 21), (16, 23), (12, 25)]  # 2 x 2 each
 # Two small feet under the shell, stubby, toes turned a little right (the
-# way it faces): a short brown leg, a brown foot (the wood ramp's warm
-# browns, so they read against the moss and the shadow under it) on a black
+# way it faces): a short brown leg, a brown foot (the wood ramp's darker
+# browns, so they read against the moss and the path) on a black
 # sole on the ground row. Drawn first, behind. Each is (x, row) -> color, in
 # the bug's columns, from each foot's left column ([FEET]).
 GROUND = H - 1
@@ -228,7 +228,9 @@ def legs(g, step=None, dangle=False):
         dx, lifted = (step or {}).get(side, (0, False))
         up = 1 if lifted or dangle else 0
         for (x, y), ch in FOOT.items():
-            put(g, OX + left + x + dx, y - up, ch, "flat")
+            # A mark (little light, no haze), so they stay as dark as
+            # painted rather than washing out against the path.
+            put(g, OX + left + x + dx, y - up, ch, "flat", mark=True)
 
 
 def gait(phase):
