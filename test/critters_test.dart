@@ -250,6 +250,20 @@ void main() {
     }
 
     expect(blush(CritterPose.happy), greaterThan(blush(CritterPose.rest) * 2));
+    // Resting, each eye sparkles: a catchlight two pixels tall.
+    final shine = Palette.cream3.toARGB32() & 0xFFFFFF;
+    for (final left in [true, false]) {
+      var n = 0;
+      for (var y = faceRows.$1; y <= faceRows.$2; y++) {
+        for (var x = faceColumns.$1; x <= faceColumns.$2; x++) {
+          if ((x < grown.foot.dx) == left &&
+              at(CritterPose.rest, x, y) >> 8 == shine) {
+            n++;
+          }
+        }
+      }
+      expect(n, 2, reason: left ? 'left eye' : 'right eye');
+    }
     // Sleepy is half-lidded: its eyes' upper halves are shut (face cream),
     // the lower halves still dark.
     final sleepy = changed(CritterPose.sleepy).map((p) => p.$2);
