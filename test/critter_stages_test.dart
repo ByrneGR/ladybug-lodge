@@ -1,0 +1,152 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/world/critters.dart';
+
+import 'content_helper.dart';
+
+/// A stage's manifest, with [poses] and optionally [growHours].
+Map<String, Object?> stage(
+  String name, {
+  List<String> poses = const ['rest', 'breathe', 'blink'],
+  num? growHours,
+}) => {
+  'name': name,
+  'sheet': 'bug_$name',
+  'size': [10, 12],
+  'foot': [5, 12],
+  'shadow': {'halfWidth': 3},
+  'poses': poses,
+  'growHours': ?growHours,
+};
+
+CritterType kind(List<Map<String, Object?>> stages) => CritterType.fromJson(
+  jsonDecode(jsonEncode({'id': 'bug', 'stages': stages})),
+);
+
+void main() {
+  final walkAndFly = [for (final p in CritterPose.values) p.name];
+
+  group('a critter manifest\'s stages', () {
+    test('read first to last, each with its own sheet and poses', () {
+      final bug = kind([
+        stage('egg', growHours: 2),
+        stage(
+          'baby',
+          poses: ['rest', 'walk0', 'walk1', 'walk2', 'walk3'],
+          growHours: 12,
+        ),
+        stage('grown', poses: walkAndFly),
+      ]);
+      expect([for (final s in bug.stages) s.name], ['egg', 'baby', 'grown']);
+      expect(bug.grown.name, 'grown');
+      expect(bug.stages.first.look.sprite, 'critters/bug_egg.png');
+      expect(bug.stages.first.growTime, const Duration(hours: 2));
+      expect(bug.grown.growTime, isNull);
+      expect(bug.growTime, const Duration(hours: 14));
+
+      final egg = bug.stages[0], baby = bug.stages[1];
+      expect(egg.walks, isFalse);
+      expect(egg.flies, isFalse);
+      expect(baby.walks, isTrue);
+      expect(baby.flies, isFalse);
+      expect(bug.grown.walks && bug.grown.flies, isTrue);
+    });
+
+    test('a stage\'s frames are its own poses, side by side', () {
+      final baby = kind([
+        stage(
+          'baby',
+          poses: ['rest', 'blink', 'walk0', 'walk1', 'walk2', 'walk3'],
+        ),
+      ]).grown;
+      expect(baby.frameLeft(CritterPose.rest), 0);
+      expect(baby.frameLeft(CritterPose.walk0), 20);
+      expect(baby.cellOf(Facing.right, CritterPose.blink), 1);
+      // Facing left, a row down: after all six facing right.
+      expect(baby.cellOf(Facing.left, CritterPose.blink), 7);
+      expect(baby.has(CritterPose.fly0), isFalse);
+      expect(() => baby.frameLeft(CritterPose.fly0), throwsArgumentError);
+    });
+
+    test('poses must be in order, start with rest, and be whole cycles', () {
+      for (final poses in [
+        <String>[],
+        ['blink', 'rest'],
+        ['rest', 'rest'],
+        ['breathe'],
+        ['rest', 'hop'],
+        ['rest', 'walk0', 'walk1'],
+        ['rest', 'liftoff0', 'liftoff1', 'fly0'],
+      ]) {
+        expect(
+          () => kind([stage('grown', poses: poses)]),
+          throwsFormatException,
+          reason: '$poses',
+        );
+      }
+    });
+
+    test('every stage but the last says how long it takes', () {
+      expect(() => kind([stage('egg'), stage('grown')]), throwsFormatException);
+      expect(
+        () => kind([stage('egg', growHours: 1), stage('grown', growHours: 1)]),
+        throwsFormatException,
+      );
+      expect(() => kind([]), throwsFormatException);
+      expect(
+        () => kind([stage('grown', growHours: 1), stage('grown')]),
+        throwsFormatException,
+      );
+    });
+
+    test('it grows a stage at a time, and stays grown', () {
+      final bug = kind([
+        stage('egg', growHours: 2),
+        stage('baby', growHours: 12),
+        stage('grown'),
+      ]);
+      int at(double hours) =>
+          bug.stageAt(Duration(minutes: (hours * 60).round()));
+      expect(at(0), 0);
+      expect(at(1.9), 0);
+      expect(at(2), 1);
+      expect(at(13.9), 1);
+      expect(at(14), 2);
+      expect(at(1000), 2);
+    });
+  });
+
+  group('the ladybug', () {
+    final ladybug = testContent.critter('ladybug');
+
+    test('is grown, with every pose', () {
+      expect(ladybug.grown.name, 'grown');
+      expect(ladybug.grown.poses, CritterPose.values);
+      expect(ladybug.grown.look.sprite, 'critters/ladybug.png');
+    });
+
+    test('a critter is grown unless it says which stage it\'s at', () {
+      expect(
+        const Critter('ladybug', node: 'middle').stageOf(ladybug),
+        same(ladybug.grown),
+      );
+      expect(
+        const Critter(
+          'ladybug',
+          node: 'middle',
+          stage: 'grown',
+        ).stageOf(ladybug),
+        same(ladybug.grown),
+      );
+      expect(
+        () => const Critter(
+          'ladybug',
+          node: 'middle',
+          stage: 'tadpole',
+        ).stageOf(ladybug),
+        throwsArgumentError,
+      );
+    });
+  });
+}

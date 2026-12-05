@@ -3,7 +3,7 @@
     python art/pipeline/build_critters.py                    # write them all
     python art/pipeline/build_critters.py --preview <dir>    # also lit previews
 
-For each critter (its manifest in `assets/content/critters/`), copies its source (a sheet of its frames
+For each stage of each critter (its manifest in `assets/content/critters/`), copies its source (a sheet of its frames
 side by side, FRAME each, drawn on the palette: checked here) to
 `assets/images/critters/<name>.png` and writes beside it, in
 `build_plants.py`'s formats, with each frame's maps in the same place on
@@ -40,7 +40,7 @@ from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
 from build_plants import encode, encode_gray, load, palette_names  # noqa: E402
-from content import manifests  # noqa: E402
+from content import critter_stages  # noqa: E402
 import parts as P  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,16 +50,16 @@ OUT = ROOT / "assets/images/critters"
 # Every critter, from its manifest (`assets/content/critters/`): its source
 # and the name its sheet is written under. Each source is a sheet of frames
 # side by side, every one on the same canvas (FRAME: width, height) with the
-# feet in the same place (FOOT, facing right), in its manifest's `poses`
+# feet in the same place (FOOT, facing right), in its stage's `poses`
 # order.
-CRITTERS = {m["sheet"]: SOURCE / m["source"] for m in manifests("critters")}
-PARTS_SHEETS = {m["sheet"]: SOURCE / m["parts"] for m in manifests("critters")}
-FRAME = {m["sheet"]: tuple(m["size"]) for m in manifests("critters")}
-FOOT = {m["sheet"]: tuple(m["foot"]) for m in manifests("critters")}
+CRITTERS = {m["sheet"]: SOURCE / m["source"] for m in critter_stages()}
+PARTS_SHEETS = {m["sheet"]: SOURCE / m["parts"] for m in critter_stages()}
+FRAME = {m["sheet"]: tuple(m["size"]) for m in critter_stages()}
+FOOT = {m["sheet"]: tuple(m["foot"]) for m in critter_stages()}
 # The palette families that carry each dome's painted light (a shell's reds
 # and highlight): facing left, they stay lit from the upper left
 # (`face_left`). From each manifest's `paintedLight`.
-PAINTED = {m["sheet"]: tuple(m.get("paintedLight", [])) for m in manifests("critters")}
+PAINTED = {m["sheet"]: tuple(m["paintedLight"]) for m in critter_stages()}
 
 PARTS = P.PARTS
 # How much the light changes each part (the normal map's blue).

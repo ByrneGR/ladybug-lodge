@@ -101,36 +101,70 @@ class CritterLook {
       facing == Facing.right ? this : CritterLook.named('${name}_left');
 }
 
-/// A kind of critter: its look, on a canvas of [size] art pixels with its
-/// feet at [foot], and the shadow it casts on the ground.
-class CritterType {
-  const CritterType({
-    required this.id,
+/// One stage of a critter's growing up (egg, baby, adolescent, grown): its
+/// look, on a canvas of [size] art pixels with its feet at [foot], the
+/// shadow it casts, and the poses its sheet holds ([poses], a subset of
+/// [CritterPose] in that order: an egg has no walk, a baby no flight).
+class CritterStage {
+  const CritterStage({
+    required this.name,
+    required this.look,
     required this.size,
     required this.foot,
-    required this.look,
     required this.shadow,
+    this.poses = CritterPose.values,
+    this.growTime,
   });
 
-  /// From its manifest (`assets/content/critters/<id>.json`). Its `poses`,
-  /// the sheet's frames in order, must be [CritterPose]'s.
-  factory CritterType.fromJson(Map<String, Object?> map) {
+  /// From a manifest's stage: its `name`, `sheet`, `size`, `foot`,
+  /// `shadow`, `poses` and, on all but the last, `growHours`. Its `poses`
+  /// must be in [CritterPose] order, start with `rest`, and hold a whole
+  /// walk cycle and a whole flight if any of either.
+  factory CritterStage.fromJson(Map<String, Object?> map) {
     final json = Json(map);
-    final poses = [for (final p in json.list('poses')) p! as String];
-    final expected = [for (final p in CritterPose.values) p.name];
-    if (poses.join(',') != expected.join(',')) {
-      throw FormatException('poses must be $expected, not $poses');
+    final names = [for (final p in json.list('poses')) p! as String];
+    final byName = {for (final p in CritterPose.values) p.name: p};
+    final poses = [
+      for (final n in names)
+        byName[n] ?? (throw FormatException('no pose "$n"')),
+    ];
+    for (var i = 1; i < poses.length; i++) {
+      if (poses[i].index <= poses[i - 1].index) {
+        throw FormatException(
+          'poses must be in CritterPose order, without repeats: $names',
+        );
+      }
     }
-    return CritterType(
-      id: json.string('id'),
+    if (poses.isEmpty || poses.first != CritterPose.rest) {
+      throw FormatException('poses must start with rest: $names');
+    }
+    for (final (what, set) in [
+      ('walk', CritterPose.walk),
+      ('flight', [...CritterPose.liftoff, ...CritterPose.fly]),
+    ]) {
+      final has = set.where(poses.contains).length;
+      if (has != 0 && has != set.length) {
+        throw FormatException('a $what needs all of $set: $names');
+      }
+    }
+    final hours = map['growHours'] as num?;
+    return CritterStage(
+      name: json.string('name'),
+      look: CritterLook.named(json.string('sheet')),
       size: json.size('size'),
       foot: json.offset('foot'),
-      look: CritterLook.named(json.string('sheet')),
       shadow: FootShadow.fromJson(json.object('shadow').map),
+      poses: poses,
+      growTime: hours == null
+          ? null
+          : Duration(seconds: (hours * Duration.secondsPerHour).round()),
     );
   }
 
-  final String id;
+  /// What the stage is called (`egg`, `baby`, `adolescent`, `grown`).
+  final String name;
+
+  final CritterLook look;
 
   /// One frame's canvas, in art pixels (the sheet is one per pose), with
   /// room around the critter for anything that reaches out of it (the
@@ -141,25 +175,129 @@ class CritterType {
   /// top-left: on a path node, this lands on the node's `at`.
   final Offset foot;
 
-  final CritterLook look;
-
   /// The shadow it casts around its feet.
   final FootShadow shadow;
 
+  /// The frames its sheet holds, in order, side by side.
+  final List<CritterPose> poses;
+
+  /// How long it takes to grow into the next stage; null for the last.
+  final Duration? growTime;
+
+  /// Whether it gets about on foot (it has a walk cycle).
+  bool get walks => poses.contains(CritterPose.walk0);
+
+  /// Whether it can fly (it has its liftoff and wing beat).
+  bool get flies => poses.contains(CritterPose.fly0);
+
+  /// Whether its sheet has a frame for [pose].
+  bool has(CritterPose pose) => poses.contains(pose);
+
   /// Where [pose]'s frame starts on the sheet, in art pixels.
-  double frameLeft(CritterPose pose) => pose.index * size.width;
+  double frameLeft(CritterPose pose) => _column(pose) * size.width;
+
+  /// The cell of its sprite batch showing [pose] facing [facing]: every
+  /// pose facing right, then every one facing left.
+  int cellOf(Facing facing, CritterPose pose) =>
+      facing.index * poses.length + _column(pose);
+
+  int _column(CritterPose pose) {
+    final i = poses.indexOf(pose);
+    if (i < 0) throw ArgumentError.value(pose, 'pose', 'not on $name\'s sheet');
+    return i;
+  }
 
   /// Where its feet are on a frame facing [facing]: mirrored for left.
   Offset footFacing(Facing facing) =>
       facing == Facing.right ? foot : Offset(size.width - foot.dx, foot.dy);
 }
 
-/// A critter in the jar: which kind (a [CritterType]'s id), standing on
-/// which path node.
+/// A kind of critter: the stages it grows through, first to last
+/// ([stages]; [grown] is the last).
+class CritterType {
+  const CritterType({required this.id, required this.stages});
+
+  /// From its manifest (`assets/content/critters/<id>.json`): its `id` and
+  /// its `stages`, first to last.
+  factory CritterType.fromJson(Map<String, Object?> map) {
+    final json = Json(map);
+    final stages = [
+      for (final s in json.list('stages'))
+        CritterStage.fromJson(s! as Map<String, Object?>),
+    ];
+    if (stages.isEmpty) throw const FormatException('no stages');
+    for (final (i, s) in stages.indexed) {
+      final last = i == stages.length - 1;
+      if (last != (s.growTime == null)) {
+        throw FormatException(
+          'every stage but the last needs growHours (${s.name})',
+        );
+      }
+    }
+    final names = {for (final s in stages) s.name};
+    if (names.length != stages.length) {
+      throw const FormatException('two stages share a name');
+    }
+    return CritterType(id: json.string('id'), stages: stages);
+  }
+
+  final String id;
+
+  /// Its stages, first to last.
+  final List<CritterStage> stages;
+
+  /// Its last stage: all grown up.
+  CritterStage get grown => stages.last;
+
+  /// The stage called [name], or null.
+  CritterStage? stageNamed(String name) {
+    for (final s in stages) {
+      if (s.name == name) return s;
+    }
+    return null;
+  }
+
+  /// Which stage (an index into [stages]) a critter that arrived [age] ago
+  /// is at: each stage takes its [CritterStage.growTime], and it stays at
+  /// the last. It only ever grows.
+  int stageAt(Duration age) {
+    var left = age;
+    for (var i = 0; i < stages.length - 1; i++) {
+      final t = stages[i].growTime!;
+      if (left < t) return i;
+      left -= t;
+    }
+    return stages.length - 1;
+  }
+
+  /// How long it takes from its first stage to its last.
+  Duration get growTime => stages.fold(
+    Duration.zero,
+    (sum, s) => sum + (s.growTime ?? Duration.zero),
+  );
+}
+
+/// A critter in the jar: which kind (a [CritterType]'s id), at which of
+/// its stages (by name; null is grown), standing on which path node.
 class Critter {
-  const Critter(this.type, {required this.node});
+  const Critter(this.type, {required this.node, this.stage});
   final String type;
 
   /// The path node's id (`TerrariumMap.nodes`).
   final String node;
+
+  /// Its stage's name ([CritterStage.name]); null for its last.
+  final String? stage;
+
+  /// Its stage of [kind]: the one named [stage], or the last.
+  CritterStage stageOf(CritterType kind) {
+    final name = stage;
+    if (name == null) return kind.grown;
+    return kind.stageNamed(name) ??
+        (throw ArgumentError.value(
+          name,
+          'stage',
+          'no such stage of ${kind.id}',
+        ));
+  }
 }

@@ -99,7 +99,7 @@ void main() {
     // Where the ground under it passes a hill's front, it goes from
     // sorting behind the hill to in front (or back): drawn over the hill's
     // outline there, it would pop through it.
-    final height = testContent.critter('ladybug').size.height;
+    final height = testContent.critter('ladybug').grown.size.height;
     var climbs = 0;
     for (final a in map.nodes) {
       for (final b in map.nodes) {
@@ -284,5 +284,25 @@ void main() {
       was = still.travelling;
     }
     expect(trips, greaterThan(5), reason: 'it still walks');
+  });
+
+  test('a stage without wings never flies, and still walks', () {
+    var trips = 0;
+    for (var seed = 0; seed < 8; seed++) {
+      final w = Wander(
+        map: map,
+        node: 'middleWest',
+        random: math.Random(seed),
+        canFly: false,
+      );
+      var was = false;
+      for (var t = 0.0; t < 120; t += 1 / 30) {
+        w.update(1 / 30);
+        expect(w.flying, isFalse);
+        if (w.travelling && !was) trips++;
+        was = w.travelling;
+      }
+    }
+    expect(trips, greaterThan(10));
   });
 }

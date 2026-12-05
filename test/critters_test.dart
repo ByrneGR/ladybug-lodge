@@ -38,6 +38,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const map = TerrariumMap.sunsetJar;
   final ladybug = testContent.critter('ladybug');
+  final grown = ladybug.grown;
 
   test('the shader steps every palette color', () {
     // An index past 255 wouldn't fit the index image's red channel.
@@ -47,46 +48,52 @@ void main() {
     expect(shader, contains('floor(albedo.r * 255.0 + 0.5)'));
   });
 
-  test('every critter\'s sheet holds one frame per pose', () async {
+  test('every critter stage\'s sheet holds one frame per pose', () async {
     for (final type in testContent.critters) {
-      final look = type.look;
-      final w = type.size.width.toInt(), h = type.size.height.toInt();
-      for (final file in [
-        look.sprite,
-        look.normal,
-        look.occlusion,
-        look.haze,
-      ]) {
-        expect(File('assets/images/$file').existsSync(), isTrue, reason: file);
-        final image = await decode(file);
-        expect(image.width, w * CritterPose.values.length, reason: file);
-        expect(image.height, h, reason: file);
-      }
-      // In every frame on the ground its feet are on the canvas's bottom
-      // row; flying, they're tucked up off it.
-      expect(type.foot.dy, type.size.height);
-      final px = await bytesOf(await decode(look.sprite));
-      final sheet = w * CritterPose.values.length;
-      for (final pose in CritterPose.values) {
-        final left = type.frameLeft(pose).toInt();
-        expect(
-          [
-            for (var x = left; x < left + w; x++)
-              px[((h - 1) * sheet + x) * 4 + 3],
-          ].contains(255),
-          !pose.airborne,
-          reason: '$pose',
-        );
+      for (final stage in type.stages) {
+        final look = stage.look;
+        final w = stage.size.width.toInt(), h = stage.size.height.toInt();
+        final sheet = w * stage.poses.length;
+        for (final file in [
+          look.sprite,
+          look.normal,
+          look.occlusion,
+          look.haze,
+        ]) {
+          expect(
+            File('assets/images/$file').existsSync(),
+            isTrue,
+            reason: file,
+          );
+          final image = await decode(file);
+          expect(image.width, sheet, reason: file);
+          expect(image.height, h, reason: file);
+        }
+        // In every frame on the ground its feet are on the canvas's bottom
+        // row; flying, they're tucked up off it.
+        expect(stage.foot.dy, stage.size.height);
+        final px = await bytesOf(await decode(look.sprite));
+        for (final pose in stage.poses) {
+          final left = stage.frameLeft(pose).toInt();
+          expect(
+            [
+              for (var x = left; x < left + w; x++)
+                px[((h - 1) * sheet + x) * 4 + 3],
+            ].contains(255),
+            !pose.airborne,
+            reason: '${stage.name} $pose',
+          );
+        }
       }
     }
   });
 
   test('the ladybug\'s frames differ only where they move', () async {
-    final px = await bytesOf(await decode(ladybug.look.sprite));
-    final w = ladybug.size.width.toInt(), h = ladybug.size.height.toInt();
+    final px = await bytesOf(await decode(grown.look.sprite));
+    final w = grown.size.width.toInt(), h = grown.size.height.toInt();
     final sheet = w * CritterPose.values.length;
     int at(CritterPose pose, int x, int y) {
-      final i = (y * sheet + ladybug.frameLeft(pose).toInt() + x) * 4;
+      final i = (y * sheet + grown.frameLeft(pose).toInt() + x) * 4;
       return (px[i] << 24) | (px[i + 1] << 16) | (px[i + 2] << 8) | px[i + 3];
     }
 
@@ -102,8 +109,8 @@ void main() {
       blinkRows.reduce(math.max) - blinkRows.reduce(math.min),
       lessThan(5),
     );
-    expect(blink.any((p) => p.$1 < ladybug.foot.dx), isTrue);
-    expect(blink.any((p) => p.$1 > ladybug.foot.dx), isTrue);
+    expect(blink.any((p) => p.$1 < grown.foot.dx), isTrue);
+    expect(blink.any((p) => p.$1 > grown.foot.dx), isTrue);
     // It stands upright, and the canvas has room at its sides for its
     // wings.
     bool opaqueAt(int x) =>
@@ -206,14 +213,14 @@ void main() {
         reason: '$pose',
       );
       // Both eyes change, either side of its middle.
-      expect(moved.any((p) => p.$1 < ladybug.foot.dx && inFace(p)), isTrue);
-      expect(moved.any((p) => p.$1 > ladybug.foot.dx && inFace(p)), isTrue);
+      expect(moved.any((p) => p.$1 < grown.foot.dx && inFace(p)), isTrue);
+      expect(moved.any((p) => p.$1 > grown.foot.dx && inFace(p)), isTrue);
       expect(feet(pose), 2, reason: '$pose');
     }
     // Curious perks both antennae out.
     final perked = changed(CritterPose.curious).where((p) => p.$2 <= top + 4);
-    expect(perked.any((p) => p.$1 < ladybug.foot.dx), isTrue);
-    expect(perked.any((p) => p.$1 > ladybug.foot.dx), isTrue);
+    expect(perked.any((p) => p.$1 < grown.foot.dx), isTrue);
+    expect(perked.any((p) => p.$1 > grown.foot.dx), isTrue);
     // Happy is rosier: more blush than resting.
     int blush(CritterPose pose) {
       var n = 0;
@@ -233,7 +240,7 @@ void main() {
   });
 
   test('the ladybug is drawn on the palette, in its own colors', () async {
-    final px = await bytesOf(await decode(ladybug.look.sprite));
+    final px = await bytesOf(await decode(grown.look.sprite));
     final palette = {for (final c in Palette.all) c.toARGB32() & 0xFFFFFF};
     int hex(ui.Color c) => c.toARGB32() & 0xFFFFFF;
     final shell = {for (final c in Palette.ramps['shell']!) hex(c)};
@@ -253,9 +260,9 @@ void main() {
   });
 
   test('the ladybug\'s spots and eyes stay dark in the light', () async {
-    final px = await bytesOf(await decode(ladybug.look.sprite));
-    final normal = await bytesOf(await decode(ladybug.look.normal));
-    final haze = await bytesOf(await decode(ladybug.look.haze));
+    final px = await bytesOf(await decode(grown.look.sprite));
+    final normal = await bytesOf(await decode(grown.look.normal));
+    final haze = await bytesOf(await decode(grown.look.haze));
     final mark = Palette.chitin1.toARGB32() & 0xFFFFFF;
     final shell = Palette.shell2.toARGB32() & 0xFFFFFF;
     var marks = 0, reds = 0;
@@ -297,8 +304,8 @@ void main() {
       final at = map.node('middleWest').at;
       expect(bug.at, at);
       expect(bug.facing, Facing.right);
-      expect(bug.position.x + ladybug.foot.dx, at.dx);
-      expect(bug.position.y + ladybug.foot.dy, at.dy);
+      expect(bug.position.x + grown.foot.dx, at.dx);
+      expect(bug.position.y + grown.foot.dy, at.dy);
       expect(bug.priority, Depth.of(at.dy));
       // Further forward than the mushroom, so it draws in front.
       expect(bug.priority, greaterThan(game.plantSprites.single.priority));
@@ -331,7 +338,7 @@ void main() {
       await game.ready();
       final bug = game.critterSprites.single;
       final n = CritterPose.values.length;
-      final w = ladybug.size.width.toInt();
+      final w = grown.size.width.toInt();
       int hex(Uint8List b, int i) => (b[i] << 16) | (b[i + 1] << 8) | b[i + 2];
       final shading = {
         for (final f in ['shell', 'blush'])
@@ -397,7 +404,7 @@ void main() {
         expect(lx / hl, lessThan(shellL / sl));
       }
       // Its feet stay on the same spot when it turns.
-      expect(ladybug.footFacing(Facing.left).dx, ladybug.size.width - 17);
+      expect(grown.footFacing(Facing.left).dx, grown.size.width - 17);
 
       // Walking left (to leftMid), it shows a left-facing walk frame, lit
       // where it's drawn.
@@ -407,7 +414,7 @@ void main() {
       expect(CritterPose.walk, contains(bug.pose));
       expect(bug.slot.cell, n + bug.pose.index);
       final tl = bug.topLeft;
-      expect(tl.dx, bug.physicalAt.dx - ladybug.footFacing(Facing.left).dx);
+      expect(tl.dx, bug.physicalAt.dx - grown.footFacing(Facing.left).dx);
       expect(bug.slot.offset, tl);
       expect(bug.position.x, closeTo(tl.dx, 1e-9));
       game.relight(0);
@@ -433,7 +440,7 @@ void main() {
       var up = 0;
       for (var t = 0.0; t < 20 && bug.wander.flying; t += 1 / 30) {
         run(bug, shadow, 1 / 30);
-        final foot = ladybug.footFacing(bug.facing);
+        final foot = grown.footFacing(bug.facing);
         expect(bug.topLeft.dy, closeTo(bug.physicalAt.dy - foot.dy, 1e-9));
         expect(
           bug.physicalAt.dy,
@@ -456,10 +463,10 @@ void main() {
         expect(shadow.lift, bug.lift.roundToDouble());
         expect(
           cast.halfWidth,
-          ladybug.shadow.raised(bug.lift.roundToDouble()).halfWidth,
+          grown.shadow.raised(bug.lift.roundToDouble()).halfWidth,
         );
         if (bug.lift >= FootShadow.raisedFull) {
-          expect(cast.halfWidth, lessThan(ladybug.shadow.halfWidth * 0.6));
+          expect(cast.halfWidth, lessThan(grown.shadow.halfWidth * 0.6));
         }
         expect(
           shadow.feet,
@@ -512,7 +519,7 @@ void main() {
         final bob = CritterSprite.riseOf(bug.pose, scale);
         if (bob > 0) bobs++;
         expect(
-          bug.position.y + ladybug.foot.dy,
+          bug.position.y + grown.foot.dy,
           closeTo(bug.physicalAt.dy - bob, 1e-9),
         );
         expect(bug.priority, Depth.of(bug.at.dy));
@@ -534,7 +541,7 @@ void main() {
       // Its shadow went with it.
       expect(
         shadow.position.x,
-        CritterShadow.areaAt(ladybug.shadow, bug.at).left,
+        CritterShadow.areaAt(grown.shadow, bug.at).left,
       );
     },
   );
@@ -546,7 +553,7 @@ void main() {
       await game.ready();
       final bug = game.critterSprites.single;
       final shadow = game.critterShadows.single;
-      final area = CritterShadow.areaAt(ladybug.shadow, bug.at);
+      final area = CritterShadow.areaAt(grown.shadow, bug.at);
       expect(shadow.area, area);
       // Nothing is baked into the art's contact shadows for it.
       final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
@@ -581,7 +588,7 @@ void main() {
         for (var x = area.left.toInt(); x < area.right; x++) {
           final j = (y * aw + x) * 4;
           final p = ui.Offset(x + 0.5, y + 0.5);
-          final steps = ladybug.shadow.stepsAt(bug.at, p);
+          final steps = grown.shadow.stepsAt(bug.at, p);
           // Never lighter than the art's own contact shadow.
           expect(shades[j], greaterThanOrEqualTo(art[j]), reason: '$p');
           expect(lum(out, j), lessThanOrEqualTo(lum(under, j) + 1));

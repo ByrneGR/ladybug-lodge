@@ -166,7 +166,7 @@ void main() {
       await game.ready();
       final bug = game.critterSprites.single;
       final shadow = game.critterShadows.single;
-      final full = bug.type.shadow.halfWidth;
+      final full = bug.stage.shadow.halfWidth;
       bug.wander.walkTo('back', pauses: false);
       var up = 0, down = 0;
       for (var t = 0.0; t < 20 && bug.wander.walking; t += 1 / 30) {

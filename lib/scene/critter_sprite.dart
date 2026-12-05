@@ -42,26 +42,32 @@ class CritterSprite extends PositionComponent
     required this.slot,
     List<ui.Offset> plants = const [],
     math.Random? random,
-  }) : wander = Wander(
+  }) : stage = critter.stageOf(type),
+       wander = Wander(
          map: map,
          node: critter.node,
          random: random,
          plants: plants,
          windowX: TerrariumArt.windowMiddleX,
+         canFly: critter.stageOf(type).flies,
        ) {
-    size = Vector2(type.size.width, type.size.height);
+    size = Vector2(stage.size.width, stage.size.height);
     _place();
   }
 
   final Critter critter;
   final CritterType type;
+
+  /// Its stage of growing up: its look, size and poses.
+  final CritterStage stage;
+
   final TerrariumMap map;
 
   /// Where it is and what it's doing.
   final Wander wander;
 
-  /// Where it's lit, in its kind's batch: its sheet holds every
-  /// [CritterPose] facing right, then every one facing left.
+  /// Where it's lit, in its stage's batch: its sheet holds every one of the
+  /// stage's poses facing right, then every one facing left.
   final SpriteSlot slot;
 
   /// What it's showing now.
@@ -73,7 +79,7 @@ class CritterSprite extends PositionComponent
   ui.Offset get at => wander.at;
 
   /// The cell of its sheet it's showing: its pose, facing its way.
-  int get cell => facing.index * CritterPose.values.length + pose.index;
+  int get cell => stage.cellOf(facing, pose);
 
   /// Physical pixels per art pixel (`PixelFit.scale`), once it's in the
   /// game.
@@ -139,7 +145,7 @@ class CritterSprite extends PositionComponent
 
   /// Where its frame's top-left is drawn in the jar.
   ui.Offset get topLeft =>
-      physicalAt - type.footFacing(facing) - ui.Offset(0, rise);
+      physicalAt - stage.footFacing(facing) - ui.Offset(0, rise);
 
   @override
   double get footY => at.dy;
@@ -156,7 +162,7 @@ class CritterSprite extends PositionComponent
   /// now, narrowed to its body ([bodyShare]), but at least [minTapSize]
   /// logical pixels each way at [zoom] logical pixels per art pixel.
   ui.Rect hitBox({double zoom = 1}) {
-    final frame = topLeft & type.size;
+    final frame = topLeft & stage.size;
     final least = minTapSize / zoom;
     return ui.Rect.fromCenter(
       center: frame.center,
@@ -217,7 +223,7 @@ class CritterSprite extends PositionComponent
   }
 }
 
-/// A critter's shadow on the ground ([CritterType.shadow]), which moves
+/// A critter's shadow on the ground ([CritterStage.shadow]), which moves
 /// with it. It isn't drawn itself: [LitArt] adds it to the art's contact
 /// shadows each time it moves ([paint]), so the ground under it steps
 /// darker along its own ramps, on the palette, in the one pass that lights
@@ -246,7 +252,7 @@ class CritterShadow extends PositionComponent with DepthSorted {
   /// Its shadow now: the critter's, raised by its [lift], and by [stepLift]
   /// while it's [stepping].
   FootShadow get shadow =>
-      critter.type.shadow.raised(lift + (stepping ? stepLift : 0));
+      critter.stage.shadow.raised(lift + (stepping ? stepLift : 0));
 
   /// The hill its shadow falls on while the critter flies over it: the
   /// front-most one whose outline holds the ground under the critter

@@ -15,3 +15,14 @@ CONTENT = ROOT / "assets/content"
 def manifests(kind: str) -> list[dict]:
     """Every manifest of [kind] (`critters`, `plants`, `soil_patches`), by file name."""
     return [json.loads(p.read_text()) for p in sorted((CONTENT / kind).glob("*.json"))]
+
+
+def critter_stages() -> list[dict]:
+    """Every critter's every stage (its sheet, source, parts, size, foot
+    and poses), first to last, each with its critter's `id` and
+    `paintedLight` added."""
+    return [
+        {"id": m["id"], "paintedLight": m.get("paintedLight", []), **stage}
+        for m in manifests("critters")
+        for stage in m["stages"]
+    ]

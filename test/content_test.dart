@@ -34,10 +34,17 @@ void main() {
       expect(File('assets/images/${patch.maps.sprite}').existsSync(), isTrue);
     }
     for (final critter in testContent.critters) {
-      for (final facing in Facing.values) {
-        final look = critter.look.facing(facing);
-        for (final f in [look.sprite, look.normal, look.occlusion, look.haze]) {
-          expect(File('assets/images/$f').existsSync(), isTrue, reason: f);
+      for (final stage in critter.stages) {
+        for (final facing in Facing.values) {
+          final look = stage.look.facing(facing);
+          for (final f in [
+            look.sprite,
+            look.normal,
+            look.occlusion,
+            look.haze,
+          ]) {
+            expect(File('assets/images/$f').existsSync(), isTrue, reason: f);
+          }
         }
       }
     }

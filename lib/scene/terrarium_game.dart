@@ -302,7 +302,7 @@ class TerrariumGame extends FlameGame {
           critter: critter,
           type: type,
           map: map,
-          slot: (await _critterBatch(type)).add(),
+          slot: (await _critterBatch(critter.stageOf(type))).add(),
           plants: plantFeet,
           random: random,
         ),
@@ -451,11 +451,11 @@ class TerrariumGame extends FlameGame {
     await _redrawGround();
   }
 
-  /// A critter kind's sheets: every pose facing right, then (a row down)
+  /// A critter stage's sheets: every pose facing right, then (a row down)
   /// every pose facing left.
-  Future<SpriteBatch> _critterBatch(CritterType type) =>
-      _batch('critter:${type.id}', () async {
-        final right = type.look, left = type.look.facing(Facing.left);
+  Future<SpriteBatch> _critterBatch(CritterStage stage) =>
+      _batch('critter:${stage.look.name}', () async {
+        final right = stage.look, left = stage.look.facing(Facing.left);
         Future<ui.Image> both(String Function(CritterLook) file) async =>
             _stacked(
               await images.load(file(right)),
@@ -468,8 +468,8 @@ class TerrariumGame extends FlameGame {
           normal: await both((l) => l.normal),
           occlusion: await both((l) => l.occlusion),
           haze: await both((l) => l.haze),
-          cell: type.size,
-          columns: CritterPose.values.length,
+          cell: stage.size,
+          columns: stage.poses.length,
         );
       });
 

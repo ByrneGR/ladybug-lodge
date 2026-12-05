@@ -42,6 +42,7 @@ class Wander {
     this.reduceMotion = false,
     this.plants = const [],
     this.windowX,
+    this.canFly = true,
   }) : _random = random ?? math.Random(),
        _node = node,
        _at = map.node(node).at {
@@ -57,6 +58,10 @@ class Wander {
   /// With Reduce Motion it doesn't fidget while resting or fly; it still
   /// walks.
   bool reduceMotion;
+
+  /// Whether it can fly at all (its stage has wings for it,
+  /// `CritterStage.flies`): if not, it always walks.
+  final bool canFly;
 
   late final IdleAnimation idle;
 
@@ -417,7 +422,9 @@ class Wander {
     final goal = others[_random.nextInt(others.length)];
     final route = map.route(_node, goal)!;
     final length = _lengthOf([for (final id in route) map.node(id).at]);
-    if (!reduceMotion && _random.nextDouble() < flyChanceFor(length)) {
+    if (canFly &&
+        !reduceMotion &&
+        _random.nextDouble() < flyChanceFor(length)) {
       flyTo(goal);
     } else {
       walkTo(goal);
