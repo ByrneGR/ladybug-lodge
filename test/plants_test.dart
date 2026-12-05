@@ -292,7 +292,7 @@ void main() {
       await game.ready();
       final plant = game.plantSprites.single;
       final mushroom = testContent.plant('mushroom');
-      final foot = map.bed.footOf(mushroom, Garden.startingCell);
+      final foot = map.bed.footOf(Garden.startingPlot);
       // On its own, nothing nestles it: its foot is on its squares.
       expect(game.plantFeet.single, foot);
       expect(plant.foot, foot);

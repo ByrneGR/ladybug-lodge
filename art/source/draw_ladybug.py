@@ -57,7 +57,7 @@ HEAD = {
     6: [(4, 5, "K"), (6, 9, "H"), (10, 13, "h"), (14, 15, "K")],
     7: [(3, 3, "K"), (4, 4, "h"), (5, 8, "H"), (9, 15, "h"), (16, 16, "K")],
     8: [(2, 2, "K"), (3, 3, "h"), (4, 6, "H"), (7, 16, "h"), (17, 17, "K")],
-    9: [(1, 1, "K"), (2, 3, "h"), (4, 4, "H"), (5, 16, "h"), (17, 17, "k"), (18, 18, "K")],
+    9: [(1, 1, "K"), (2, 3, "h"), (4, 4, "H"), (5, 7, "h"), (8, 12, "C"), (13, 16, "h"), (17, 17, "k"), (18, 18, "K")],
     10: [(1, 1, "K"), (2, 5, "h"), (6, 14, "C"), (15, 16, "h"), (17, 17, "k"), (18, 18, "K")],
     11: [(1, 1, "K"), (2, 3, "h"), (4, 16, "C"), (17, 17, "k"), (18, 18, "K")],
     12: [(1, 1, "K"), (2, 3, "h"), (4, 16, "C"), (17, 17, "k"), (18, 18, "K")],
@@ -69,20 +69,25 @@ HEAD = {
     18: [(3, 4, "K"), (5, 14, "c"), (15, 16, "K")],
     19: [(5, 14, "K")],
 }
-FACE_LIGHT = [(5, 11, "f"), (6, 11, "f"), (7, 11, "f"), (5, 12, "f")]  # forehead's lit corner
-EYE = [".KK.", "KFKK", "KKKK", "KsSK", ".KK."]
+# The face is an arched window in the hood (like v1's roly-poly's), tall
+# enough that the eyes have room under it, lit at the forehead's upper left.
+FACE_LIGHT = [(8, 9, "f"), (9, 9, "f"), (6, 10, "f"), (7, 10, "f"), (5, 11, "f")]
+# Big dark eyes with a tall catchlight and a red glint low on the other
+# side (v1's roly-poly's sparkly eyes, at this size).
+EYE = [".KK.", "KFKK", "KFKK", "KKSK", ".KK."]
 EYE_SHUT = ["....", "....", "KKKK", "....", "...."]
 # The expressions' eyes: happy shut in upturned curves, sleepy half-lidded
 # (the lid's edge across the middle, the eye's lower half under it).
 EYE_HAPPY = ["....", ".KK.", "K..K", "....", "...."]
 EYE_SLEEPY = ["....", "....", "cccc", "KKKK", ".KK."]
 EYES = [(5, 12), (12, 12)]  # top-left corners, bug columns
-MOUTH = (["KKK", ".m."], (9, 16))
-BLUSH = [(["bb"], (4, 17)), (["bb"], (15, 17))]
+# A little open smile, a row clear of the eyes, and soft cheeks fading toward the middle.
+MOUTH = (["KmK", ".K."], (9, 17))
+BLUSH = [(["bbB"], (4, 17)), (["Bbb"], (14, 17))]
 # The expressions' own mouths and blush: a wide grin with bigger cheeks
 # (happy), a little "o" (curious).
-MOUTH_HAPPY = (["K...K", ".KmK."], (8, 16))
-MOUTH_CURIOUS = ([".K.", "KmK", ".K."], (9, 15))
+MOUTH_HAPPY = (["K...K", ".KmK."], (8, 17))
+MOUTH_CURIOUS = ([".K.", "KmK", ".K."], (9, 16))
 BLUSH_HAPPY = [(["bbb", "bbb"], (4, 16)), (["bbb", "bbb"], (14, 16))]
 FACES = {
     "rest": dict(eyes=EYE, mouth=MOUTH, blush=BLUSH, look=0),

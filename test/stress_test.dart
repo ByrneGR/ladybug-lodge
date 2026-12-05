@@ -25,29 +25,29 @@ void main() {
       expect(scene.plants, hasLength(30));
     });
 
-    test('every critter is on a node and every plant on its own strip', () {
+    test('every critter is on a node and every plant on its own plot', () {
       final scene = StressScene.of(20);
       for (final c in scene.critters) {
         expect(scene.map.node(c.node), isNotNull);
       }
       for (final p in scene.plants) {
-        final at = scene.map.bed.footOf(mushroom, p.cell);
+        final at = scene.map.bed.footOf(p.plot);
         expect(at.dx, at.dx.roundToDouble(), reason: 'whole pixels');
         expect(at.dx, inInclusiveRange(0, 176));
-        expect(scene.map.bed.level(p.cell.level).hill, isNull);
+        expect(scene.map.bed.plot(p.plot).hill, isNull);
         expect(
-          scene.map.bed.canPlace(mushroom, p.cell, const {}),
+          scene.map.bed.canPlace(mushroom, p.plot, const {}),
           isTrue,
           reason: 'room for a mushroom',
         );
       }
-      final strips = {for (final p in scene.plants) p.cell.level};
+      final strips = {for (final p in scene.plants) p.plot};
       expect(strips, hasLength(scene.plants.length));
-      // The jar's own levels and paths are kept.
+      // The jar's own plots and paths are kept.
       expect(scene.map.nodes, TerrariumMap.sunsetJar.nodes);
       expect(
-        scene.map.levels.take(TerrariumMap.sunsetJar.levels.length),
-        TerrariumMap.sunsetJar.levels,
+        scene.map.plots.take(TerrariumMap.sunsetJar.plots.length),
+        TerrariumMap.sunsetJar.plots,
       );
     });
 
@@ -58,8 +58,8 @@ void main() {
         [for (final c in b.critters) c.node],
       );
       expect(
-        [for (final p in a.plants) a.map.bed.footOf(mushroom, p.cell)],
-        [for (final p in b.plants) b.map.bed.footOf(mushroom, p.cell)],
+        [for (final p in a.plants) a.map.bed.footOf(p.plot)],
+        [for (final p in b.plants) b.map.bed.footOf(p.plot)],
       );
     });
   });

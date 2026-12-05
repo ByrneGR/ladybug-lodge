@@ -125,10 +125,10 @@ class SoilDrape {
     }
   }
 
-  /// A seed for a planting on [level], from [column]: the same every visit.
-  static int seedOf(String level, int column) {
+  /// A seed for a planting on the plot called [plot]: the same every visit.
+  static int seedOf(String plot) {
     var h = 0x811c9dc5;
-    for (final c in '$level:$column'.codeUnits) {
+    for (final c in plot.codeUnits) {
       h = ((h ^ c) * 0x01000193) & 0xffffffff;
     }
     return h;

@@ -36,6 +36,17 @@ import 'terrarium_map.dart';
 /// smile to itself ([IdleAnimation.smileEvery]). At [night] it's sleepy at
 /// rest, and doesn't glance about. Tapped, it [cheer]s: stops, turns to
 /// your finger, hops and beams ([Cheer]), then carries on.
+///
+/// It knows the jar's [others]. Walking up behind one standing on its way
+/// (or one coming the other way), it slows to stop [keepGap] short, waits a
+/// beat ([waitFor]) and then steps aside ([stepAside]) to get by, or steps
+/// aside straight away now and then ([waitChance]). It never sets off for a
+/// node another rests on or is heading to ([claimed]), and arriving where
+/// one rests anyway (a plant visit) it rests a little short of it. Still,
+/// it sometimes glances at one passing close ([critterGlanceEvery],
+/// [critterGlanceChance]), never at the same one twice in a row. And it
+/// [notice]s a plant planted or grown near it: turns to look, curious, and
+/// maybe walks over to see it ([noticeVisitChance]).
 class Wander {
   Wander({
     required this.map,
@@ -83,6 +94,62 @@ class Wander {
   /// Night: resting, it's sleepy ([CritterPose.sleepy]) and doesn't glance
   /// about or smile.
   bool night = false;
+
+  /// The jar's critters (the scene's list, which may hold this one too), so
+  /// it keeps its distance and notices them.
+  List<Wander> others = const [];
+
+  Iterable<Wander> get _others => others.where((o) => !identical(o, this));
+
+  /// On the ground, where walkers must get round it (not flying).
+  bool get _grounded => !flying;
+
+  /// How far ahead along its way it looks for someone in it, in art
+  /// pixels, and how near its way they must be to be in it.
+  static const lookAhead = 18.0;
+  static const laneWidth = 5.0;
+
+  /// How far short of someone in its way it stops, along its way.
+  static const keepGap = 10.0;
+
+  /// How long it waits behind someone standing in its way before stepping
+  /// aside, and the chance it waits first rather than stepping aside
+  /// straight away. It never waits longer than [maxWait] in all.
+  static const waitFor = (0.6, 1.4);
+  static const waitChance = 0.6;
+  static const maxWait = 4.0;
+
+  /// How far it steps aside to get by (art pixels, across its way), how
+  /// fast (art pixels a second), and its pace getting by (a share of
+  /// [speed]).
+  static const stepAside = 3.5;
+  static const asideRate = 5.0;
+
+  static const passPace = 0.55;
+
+  /// The least it steps aside: where there's no room for that (a hill on
+  /// either side of a narrow path), it waits a while and then goes on.
+  static const minAside = 1.5;
+
+  /// How far before stopping short of someone it may start stepping aside
+  /// to get by them, along its way (about what easing aside takes).
+  static const asideRun = 6.0;
+
+  /// Seconds between glances at a critter passing close, the chance it
+  /// glances when one does, how close, and how long it looks.
+  static const critterGlanceEvery = (18.0, 45.0);
+  static const critterGlanceChance = 0.5;
+  static const critterGlanceNear = 16.0;
+
+  /// How far apart two must get before their next passing counts as new.
+  static const critterParted = 24.0;
+  static const critterGlanceFor = (0.9, 1.6);
+
+  /// How near a plant planted or grown must be for it to notice, how long
+  /// it looks, and the chance it then walks over to see it.
+  static const noticeRange = 48.0;
+  static const noticeFor = (1.6, 2.6);
+  static const noticeVisitChance = 0.5;
 
   /// Seconds between visits to a plant (from when it sets off on the last
   /// one), and how long it stands looking at the plant.
@@ -179,6 +246,55 @@ class Wander {
   bool get lookingAtWindow => _glancing && _glanceUp;
   bool _glanceUp = false;
 
+  /// Glancing at a critter passing close ([critterGlanceEvery]).
+  bool get lookingAtCritter => _glancing && _glanceCritter;
+
+  /// The critter it's glancing at, or null.
+  Wander? get glancingAt => lookingAtCritter ? _lastLookedAt : null;
+  bool _glanceCritter = false;
+  late double _untilCritterGlance = _between(critterGlanceEvery);
+
+  /// The critters close by now, and those whose passing it has already
+  /// decided whether to glance at (until they part).
+  final Set<Wander> _near = {};
+  final Set<Wander> _decided = {};
+
+  /// The critter it glanced at last, and those it glanced at on their last
+  /// passing: not again on their next.
+  Wander? _lastLookedAt;
+  final Set<Wander> _lookedAt = {};
+
+  /// The plant it's turned to look at, just planted or grown ([notice]).
+  Offset? get noticing => _noticeLeft > 0 ? _noticed : null;
+  Offset? _noticed;
+  double _noticeLeft = 0;
+  bool _noticeVisit = false;
+
+  /// Waiting behind someone in its way.
+  bool get waiting => walking && _waitLeft > 0;
+  double _waitLeft = 0;
+
+  /// How long it has waited behind whoever is in its way, in all.
+  double _waited = 0;
+  double _waitTarget = 0;
+
+  /// Whether it steps aside for the one in its way without waiting first.
+  bool _eager = false;
+
+  /// The one in its way it has decided about (wait or step aside), and the
+  /// one it's stepping aside to get by, and to which side (+1 or -1).
+  Wander? _metAhead;
+  Wander? _passing;
+  double _side = 0;
+
+  /// How far it has stepped off its way (art pixels).
+  Offset get aside => _aside;
+  Offset _aside = Offset.zero;
+
+  /// How far it has stepped aside, across its way (to its right if
+  /// positive).
+  double _shift = 0;
+
   /// Whether the glance turned it round (so it turns back after).
   bool _glanceTurned = false;
   late double _untilWindow;
@@ -206,8 +322,8 @@ class Wander {
   /// On its way somewhere, walking or flying.
   bool get travelling => _goal != null;
 
-  /// Stopped for a moment on the way.
-  bool get pausing => walking && _pauseLeft > 0;
+  /// Stopped for a moment on the way (or waiting for someone in it).
+  bool get pausing => walking && (_pauseLeft > 0 || _waitLeft > 0);
 
   /// Stopped to turn round (on the ground: in the air, see
   /// [Flight.turning]).
@@ -225,8 +341,9 @@ class Wander {
     if (_flutter case final f?) return f.pose;
     if (turning) return CritterPose.rest;
     if (_flight case final f?) return f.pose;
+    if (_noticeLeft > 0) return _blinkOr(CritterPose.curious);
     if (walking && !pausing) return CritterPose.walk[_frame];
-    if (lookingAtPlant || lookingAtWindow) {
+    if (lookingAtPlant || lookingAtWindow || lookingAtCritter) {
       return _blinkOr(CritterPose.curious);
     }
     if (night && !travelling) return _blinkOr(CritterPose.sleepy);
@@ -267,6 +384,8 @@ class Wander {
   /// Moves on by [dt] seconds.
   void update(double dt) {
     _untilVisit -= dt;
+    _untilCritterGlance -= dt;
+    _meet();
     if (_turnLeft > 0) {
       _turnLeft -= dt;
       if (_turnLeft <= turnTime / 2) _facing = _turnTo;
@@ -288,6 +407,15 @@ class Wander {
     }
     if (_flight != null) {
       _fly(dt);
+      return;
+    }
+    if (_noticeLeft > 0) {
+      if (!reduceMotion) idle.update(dt, smiles: false);
+      _noticeLeft -= dt;
+      if (_noticeLeft > 0) return;
+      if (walking && _facing != _noticeFrom) _turn(_noticeFrom);
+      if (_noticeVisit && !travelling) visit(_noticed!);
+      _noticeVisit = false;
       return;
     }
     if (_visitLeft > 0) {
@@ -315,6 +443,13 @@ class Wander {
       if (_pauseLeft <= 0) _endGlance();
       return;
     }
+    if (_waitLeft > 0) {
+      _still(dt);
+      _waitLeft -= dt;
+      _waited += dt;
+      if (_waitLeft <= 0) _endGlance();
+      return;
+    }
     _walk(dt);
   }
 
@@ -338,7 +473,17 @@ class Wander {
     }
     // Only from a still pose, one habit at a time.
     if (idle.pose != CritterPose.rest) return;
-    if (_untilWindow <= 0 && windowX != null) {
+    if (_passerBy() case final other?) {
+      _lastLookedAt = other;
+      _lookedAt.add(other);
+      _untilCritterGlance = _between(critterGlanceEvery);
+      _glance(
+        up: false,
+        to: other.at.dx < _at.dx ? Facing.left : Facing.right,
+        seconds: _between(critterGlanceFor),
+      );
+      _glanceCritter = true;
+    } else if (_untilWindow <= 0 && windowX != null) {
       _untilWindow = _between(windowGlanceEvery);
       _glance(
         up: true,
@@ -361,6 +506,7 @@ class Wander {
   }) {
     _glancing = true;
     _glanceUp = up;
+    _glanceCritter = false;
     _glanceLeft = seconds;
     _glanceTurned = to != _facing;
     _facing = to;
@@ -371,6 +517,7 @@ class Wander {
     if (!_glancing) return;
     _glancing = false;
     _glanceUp = false;
+    _glanceCritter = false;
     _glanceLeft = 0;
     if (_glanceTurned) _facing = _other(_facing);
     _glanceTurned = false;
@@ -392,12 +539,206 @@ class Wander {
       _visitLeft = 0;
       _visit = null;
     }
+    _noticeLeft = 0;
+    _noticeVisit = false;
     _cheerFrom = _facing;
     _cheer = Cheer(hop: !reduceMotion);
     idle.putOffSmile();
     _v = 0;
     if (toward != _facing) _turn(toward);
     return true;
+  }
+
+  /// Something changed in the jar at [plant] (planted or grown there): if
+  /// it's within [noticeRange], on the ground and not busy (in the air,
+  /// mid-cheer, already looking at a plant, or asleep), it stops and turns
+  /// to look with its curious face for [noticeFor]; resting, it may then
+  /// walk over to see it ([noticeVisitChance], a [visit]); walking, it
+  /// carries on. Not with Reduce Motion. Returns whether it noticed.
+  bool notice(Offset plant) {
+    if (reduceMotion || flying || _flutter != null || _cheer != null) {
+      return false;
+    }
+    if (night && !travelling) return false;
+    if ((plant - _at).distance > noticeRange) return false;
+    if (_visitLeft > 0 || _noticeLeft > 0) return false;
+    _endGlance();
+    if (_turnLeft > 0) {
+      _turnLeft = 0;
+      _facing = _turnTo;
+    }
+    _noticeFrom = _facing;
+    _noticed = plant;
+    _noticeLeft = _between(noticeFor);
+    _noticeVisit = !travelling && _random.nextDouble() < noticeVisitChance;
+    _v = 0;
+    idle.putOffSmile();
+    final want = plant.dx < _at.dx ? Facing.left : Facing.right;
+    if ((plant.dx - _at.dx).abs() >= 1 && want != _facing) _turn(want);
+    return true;
+  }
+
+  /// The way it faced when it noticed a plant: walking, it turns back.
+  Facing _noticeFrom = Facing.right;
+
+  /// The nodes the [others] rest on or are heading to: it never sets off
+  /// for one of them.
+  Set<String> get claimed => {for (final o in _others) o.goal ?? o.node};
+
+  /// Keeps track of who's close by, for its glances: a passing lasts until
+  /// they've parted ([critterParted]).
+  void _meet() {
+    _near.clear();
+    for (final o in _others) {
+      final d = (o.at - _at).distance;
+      final both = _grounded && o._grounded;
+      if (both && d <= critterGlanceNear) _near.add(o);
+      if (!both || d > critterParted) _decided.remove(o);
+    }
+  }
+
+  /// A critter passing close that it glances at now, or null: it decides
+  /// once per passing (at its own pace and chance), and never glances at
+  /// the same one on two passings in a row.
+  Wander? _passerBy() {
+    for (final o in _near) {
+      if (!_decided.add(o)) continue;
+      if (_lookedAt.remove(o)) continue;
+      if (_untilCritterGlance <= 0 &&
+          _random.nextDouble() < critterGlanceChance) {
+        return o;
+      }
+    }
+    return null;
+  }
+
+  /// Standing still (resting, paused, waiting, turning or beaming), so a
+  /// walker must get round it.
+  bool get _standing =>
+      !walking || pausing || turning || _cheer != null || _noticeLeft > 0;
+
+  /// Which way it's walking now (a unit vector), or zero.
+  Offset get heading {
+    if (!walking || _legs.isEmpty) return Offset.zero;
+    final path = _legs[_leg];
+    final d =
+        pointAlong(path, math.min(_length, _along + 1)) -
+        pointAlong(path, math.max(0, math.min(_along, _length - 1)));
+    return d.distance == 0 ? Offset.zero : d / d.distance;
+  }
+
+  /// The nearest of the [others] in its way along [path] within
+  /// [lookAhead], and how far along the path it is; not the one it's
+  /// getting by.
+  (Wander, double)? _inTheWay(List<Offset> path) {
+    final way = heading;
+    (Wander, double)? best;
+    for (final o in _others) {
+      if (!o._grounded || identical(o, _passing)) continue;
+      final to = o.at - _at;
+      if (to.distance > lookAhead + laneWidth) continue;
+      if (to.dx * way.dx + to.dy * way.dy <= 0) continue;
+      // Where its way passes closest to them.
+      final end = math.min(_length, _along + lookAhead);
+      var closest = laneWidth, at = -1.0;
+      for (var d = _along + 0.5; d <= end; d += 0.5) {
+        final gap = (o.at - (pointAlong(path, d) + _aside)).distance;
+        if (gap < closest) {
+          closest = gap;
+          at = d;
+        }
+      }
+      if (at >= 0 && (best == null || at < best.$2)) best = (o, at);
+    }
+    return best;
+  }
+
+  /// Across [path] at [d], to its right (screen y is down).
+  static Offset _normalAt(List<Offset> path, double d, double length) {
+    final a = pointAlong(path, math.max(0, math.min(d, length - 1)));
+    final b = pointAlong(path, math.min(length, math.max(d, 0) + 1));
+    final t = b - a;
+    if (t.distance == 0) return Offset.zero;
+    return Offset(-t.dy, t.dx) / t.distance;
+  }
+
+  /// Whether a hill hides feet at [p]: inside its outline, behind it.
+  static bool hiddenBy(Occluder o, Offset p) => p.dy < o.baseY && o.contains(p);
+
+  /// How far it can step aside to [side] on [path] between [from] and
+  /// [to] along it (the most of [stepAside], down to [minAside], or 0)
+  /// with its feet hidden by exactly the hills its way's are, so it never
+  /// slips behind a hill's face, or pops out of one.
+  double _room(double side, List<Offset> path, double from, double to) {
+    var room = stepAside;
+    for (var d = math.max(0.0, from); d <= math.min(_length, to); d++) {
+      final base = pointAlong(path, d);
+      final n = _normalAt(path, d, _length) * side;
+      while (room >= minAside) {
+        final p = base + n * room;
+        if (!map.occluders.any((o) => hiddenBy(o, p) != hiddenBy(o, base))) {
+          break;
+        }
+        room -= 0.5;
+      }
+      if (room < minAside) return 0;
+    }
+    return room;
+  }
+
+  /// Starts stepping aside to get by [other] (where its way passes them,
+  /// [past] along [path]): away from the way they're stepping to get by
+  /// this one, or from the side of the way they stand on, or else to its
+  /// right. Returns whether it could.
+  bool _startPassing(Wander other, List<Offset> path, double past) {
+    final n = _normalAt(path, _along, _length);
+    var lean = 0.0;
+    if (identical(other._passing, this)) {
+      final theirs = _normalAt(
+        other._legs[other._leg],
+        other._along,
+        other._length,
+      );
+      lean = -(theirs.dx * n.dx + theirs.dy * n.dy) * other._side;
+    } else {
+      final off = other.at - _at;
+      lean = -(off.dx * n.dx + off.dy * n.dy);
+    }
+    final sides = lean < -0.25 ? const [-1.0, 1.0] : const [1.0, -1.0];
+    final from = past - keepGap - asideRun, to = past + keepGap + asideRun;
+    for (final side in sides) {
+      if (_room(side, path, from, to) > 0) {
+        _passing = other;
+        _side = side;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// The one it's getting by is behind it now, or gone.
+  bool _gotBy(Wander other) {
+    if (!other._grounded) return true;
+    final to = other.at - _at;
+    if (to.distance > lookAhead + keepGap) return true;
+    final way = heading;
+    return to.dx * way.dx + to.dy * way.dy < -keepGap / 2;
+  }
+
+  /// The path node nearest [point] that no other critter has ([claimed]),
+  /// or the one it rests on.
+  String _nearestFreeNode(Offset point) {
+    final taken = claimed..remove(_node);
+    final free = [
+      for (final n in map.nodes)
+        if (!taken.contains(n.id)) n,
+    ];
+    if (free.isEmpty) return nearestNode(point);
+    return free
+        .reduce(
+          (a, b) => (a.at - point).distance <= (b.at - point).distance ? a : b,
+        )
+        .id;
   }
 
   /// The path node nearest [point].
@@ -413,7 +754,7 @@ class Wander {
   /// it, then stands there looking at it ([visitFor], curious). Returns
   /// whether it could.
   bool visit(Offset plant) {
-    final node = nearestNode(plant);
+    final node = _nearestFreeNode(plant);
     _untilVisit = _between(visitEvery);
     _endGlance();
     _visit = plant;
@@ -451,17 +792,23 @@ class Wander {
     if (_untilVisit <= 0 && plants.isNotEmpty) {
       if (visit(plants[_random.nextInt(plants.length)])) return;
     }
-    final others = [
+    final taken = claimed;
+    final reachable = [
       for (final n in map.nodes)
         if (n.id != _node && map.route(_node, n.id) != null) n.id,
     ];
+    final free = [
+      for (final id in reachable)
+        if (!taken.contains(id)) id,
+    ];
+    final others = free.isEmpty ? reachable : free;
     if (others.isEmpty) {
       _restLeft = _between(restFor);
       return;
     }
     final goal = others[_random.nextInt(others.length)];
     final route = map.route(_node, goal)!;
-    final length = _lengthOf([for (final id in route) map.node(id).at]);
+    final length = _lengthOf(map.pathOf(route));
     if (canFly &&
         !reduceMotion &&
         _random.nextDouble() < flyChanceFor(length)) {
@@ -479,6 +826,8 @@ class Wander {
     if (goal == _node) return;
     _endGlance();
     _goal = goal;
+    _aside = Offset.zero;
+    _shift = 0;
     final flight = Flight(
       from: _at,
       to: map.node(goal).at,
@@ -519,8 +868,18 @@ class Wander {
       }
     }
     _goal = goal;
+    // From where it stands: a little off its node, if it rested short of
+    // someone or stepped aside.
+    final first = map.pathOf(legs.first);
+    if ((_at - first.first).distance > 0.01) first.insert(0, _at);
+    _aside = Offset.zero;
+    _shift = 0;
+    _passing = null;
+    _metAhead = null;
+    _waited = 0;
     _legs = [
-      for (final leg in legs) smooth([for (final id in leg) map.node(id).at]),
+      smooth(first),
+      for (final leg in legs.skip(1)) smooth(map.pathOf(leg)),
     ];
     _legEnds = [for (final leg in legs) leg.last];
     _startLeg(0);
@@ -563,18 +922,74 @@ class Wander {
     final legPath = _legs[_leg];
     final turns = _turns ??= turnsAlong(legPath, _length, _facing);
     // It stops at the next turn, or the leg's end.
-    final stopAt = turns.isEmpty ? _length : turns.first.$1;
+    var stopAt = turns.isEmpty ? _length : turns.first.$1;
     if (_along >= stopAt && turns.isNotEmpty) {
       _turn(turns.removeAt(0).$2);
       return;
     }
+    if (_passing case final p? when _gotBy(p)) _passing = null;
+    final ahead = _inTheWay(legPath);
+    if (ahead == null) {
+      _metAhead = null;
+      _waited = 0;
+    } else {
+      final (other, along) = ahead;
+      if (!identical(other, _metAhead)) {
+        _metAhead = other;
+        _waited = 0;
+        _waitTarget = _between(waitFor);
+        // Coming the other way it steps aside without stopping; standing,
+        // now and then too, rather than waiting first.
+        final coming =
+            other.walking &&
+            !other._standing &&
+            other.heading.dx * heading.dx + other.heading.dy * heading.dy < 0;
+        _eager =
+            coming || (other._standing && _random.nextDouble() >= waitChance);
+      }
+      final gapAt = along - keepGap;
+      if (_eager && _along >= gapAt - asideRun) {
+        _startPassing(other, legPath, along);
+      }
+      if (!identical(other, _passing)) {
+        if (_along >= gapAt - 0.05) {
+          // Stopped short of it.
+          final last = _leg == _legs.length - 1;
+          if (last &&
+              !other.travelling &&
+              (other.at - legPath.last).distance < keepGap) {
+            // Someone rests where it's going: it rests here, a little
+            // short of them.
+            _node = _legEnds[_leg];
+            _arrive();
+            return;
+          }
+          if (!other._standing) {
+            // Walking on ahead of it: it waits a moment and follows.
+            _waitLeft = 0.3;
+            return;
+          }
+          if (_waited < _waitTarget) {
+            _waitLeft = _waitTarget - _waited;
+            return;
+          }
+          if (!_startPassing(other, legPath, along) && _waited < maxWait) {
+            _waitLeft = 0.5;
+            return;
+          }
+          // No room to get by: it goes on regardless.
+          _passing ??= other;
+        } else if (gapAt < stopAt) {
+          stopAt = gapAt;
+        }
+      }
+    }
+    final top = _passing == null ? speed : speed * passPace;
     final left = stopAt - _along;
     // As fast as it can go and still slow down in time to stop.
     final stopping = math.sqrt(2 * accel * math.max(0, left));
-    _v = math.max(
-      minSpeed,
-      math.min(speed, math.min(_v + accel * dt, stopping)),
-    );
+    final cap = _v > top ? math.max(top, _v - accel * dt) : top;
+    _v = math.max(minSpeed, math.min(cap, math.min(_v + accel * dt, stopping)));
     final moved = math.min(left, _v * dt);
     _along += moved;
     _sinceStep += moved;
@@ -582,16 +997,51 @@ class Wander {
       _sinceStep -= stride;
       _frame = (_frame + 1) % CritterPose.walk.length;
     }
-    _at = pointAlong(legPath, _along);
+    // Stepping aside (or back), across its way, as far as there's room.
+    final want = _passing == null
+        ? 0.0
+        : _side * _room(_side, legPath, _along, _along + asideRun);
+    final step = asideRate * dt;
+    _shift = (want - _shift).abs() <= step
+        ? want
+        : _shift + step * (want - _shift).sign;
+    final base = _along < _length ? pointAlong(legPath, _along) : legPath.last;
+    final across = _normalAt(legPath, _along, _length);
+    // Never where a hill hides its feet differently from its way's.
+    while (_shift != 0 &&
+        map.occluders.any(
+          (o) => hiddenBy(o, base + across * _shift) != hiddenBy(o, base),
+        )) {
+      _shift = _shift.abs() <= 0.25 ? 0 : _shift - 0.25 * _shift.sign;
+    }
+    _aside = across * _shift;
+    _at = base + _aside;
     if (_along < _length) return;
     _node = _legEnds[_leg];
     _v = 0;
     if (_leg + 1 < _legs.length) {
+      // Off its way still: the next stretch starts from where it stands.
+      if (_shift != 0) {
+        _legs[_leg + 1] = [_at, ..._legs[_leg + 1]];
+        _shift = 0;
+        _aside = Offset.zero;
+      }
       _startLeg(_leg + 1);
       _pauseLeft = _between(pauseFor);
       return;
     }
+    _arrive();
+  }
+
+  /// At the end of its walk: it rests (or looks at the plant it came to
+  /// see).
+  void _arrive() {
     _goal = null;
+    _v = 0;
+    _passing = null;
+    _metAhead = null;
+    _waited = 0;
+    _waitLeft = 0;
     _restLeft = _between(restFor);
     if (_visit case final plant?) _lookAt(plant);
   }

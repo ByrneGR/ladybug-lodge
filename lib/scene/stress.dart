@@ -16,8 +16,8 @@ class StressScene {
   });
 
   /// [critters] ladybugs on random path nodes, and three mushrooms for
-  /// every four of them spread along the paths, each on a strip of moss
-  /// bed of its own (more than the jar's real levels hold), seeded so a
+  /// every four of them spread along the paths, each on a plot of its own
+  /// on the open floor (more than the jar's real plots hold), seeded so a
   /// run can be repeated.
   factory StressScene.of(
     int critters, {
@@ -28,20 +28,22 @@ class StressScene {
     final plantCount = critters * 3 ~/ 4;
     final strips = [
       for (var i = 0; i < plantCount; i++)
-        _strip('stress$i', _alongPaths(base, random)),
+        Plot(
+          'stress$i',
+          foot: _alongPaths(base, random),
+          hill: null,
+          maxHeight: double.infinity,
+        ),
     ];
     final map = TerrariumMap(
       nodes: base.nodes,
       edges: base.edges,
-      levels: [...base.levels, ...strips],
+      plots: [...base.plots, ...strips],
       occluders: base.occluders,
     );
     return StressScene(
       map: map,
-      plants: [
-        for (final s in strips)
-          Plant('mushroom', cell: (level: s.id, column: 0), stage: 3),
-      ],
+      plants: [for (final s in strips) Plant('mushroom', plot: s.id, stage: 3)],
       critters: [
         for (var i = 0; i < critters; i++)
           Critter(
@@ -60,21 +62,12 @@ class StressScene {
   /// the frame stats shown), then this many ladybugs.
   static const levels = [0, 10, 20, 40];
 
-  /// Two squares on the open floor, a two-square plant's foot on [at].
-  static MossLevel _strip(String id, Offset at) => MossLevel(
-    id,
-    hill: null,
-    left: at.dx - MossBed.square,
-    right: at.dx + MossBed.square,
-    y: at.dy,
-    maxHeight: double.infinity,
-  );
-
   /// A whole-pixel point a little to one side of a random path edge.
   static Offset _alongPaths(TerrariumMap map, math.Random random) {
     final e = map.edges[random.nextInt(map.edges.length)];
-    final a = map.node(e.from).at, b = map.node(e.to).at;
-    final p = Offset.lerp(a, b, random.nextDouble())!;
+    final points = map.edgePoints(e.from, e.to);
+    final i = random.nextInt(points.length - 1);
+    final p = Offset.lerp(points[i], points[i + 1], random.nextDouble())!;
     final side = (random.nextDouble() - 0.5) * 8;
     return Offset(p.dx.roundToDouble(), (p.dy + side).roundToDouble());
   }

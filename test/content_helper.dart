@@ -15,4 +15,4 @@ final testContent = ContentRegistry.fromFiles({
 
 /// A grown mushroom where a first jar plants its own, that never grows (no
 /// planting time): for tests of the grown plant's look.
-const grownMushroom = [Plant('mushroom', cell: Garden.startingCell, stage: 3)];
+const grownMushroom = [Plant('mushroom', plot: Garden.startingPlot, stage: 3)];

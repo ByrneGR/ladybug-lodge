@@ -8,7 +8,6 @@ import 'package:little_critters/save/save_store.dart';
 import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
-import 'package:little_critters/world/moss_bed.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -56,27 +55,23 @@ void main() {
       final g = Garden.starting(planted);
       final p = g.plants.single;
       expect(p.type, 'mushroom');
-      expect(p.cell, Garden.startingCell);
+      expect(p.plot, Garden.startingPlot);
       expect(p.plantedAt, planted);
       expect(p.stage, 0);
     });
 
     test('reads back what it wrote', () {
       final g = Garden([
-        Plant('mushroom', cell: Garden.startingCell, plantedAt: planted),
-        const Plant(
-          'mushroom',
-          cell: (level: 'centerFront', column: 0),
-          stage: 2,
-        ),
+        Plant('mushroom', plot: Garden.startingPlot, plantedAt: planted),
+        const Plant('mushroom', plot: 'bed4', stage: 2),
       ]);
       final back = Garden.fromJson(g.toJson())!;
       expect(back.plants, hasLength(2));
       expect(back.plants[0].plantedAt, planted);
-      expect(back.plants[0].cell, Garden.startingCell);
+      expect(back.plants[0].plot, Garden.startingPlot);
       expect(back.plants[1].plantedAt, isNull);
       expect(back.plants[1].stage, 2);
-      expect(back.plants[1].cell, (level: 'centerFront', column: 0));
+      expect(back.plants[1].plot, 'bed4');
     });
 
     test('a missing or broken garden reads as none, never throws', () {
@@ -89,26 +84,11 @@ void main() {
         },
         {
           'plants': [
-            {'kind': 'mushroom', 'level': 'centerBack'},
-            {'kind': 4, 'level': 'centerBack', 'column': 1},
-            {
-              'kind': 'mushroom',
-              'level': 'centerBack',
-              'column': 1,
-              'plantedAt': 'yesterday',
-            },
-            {
-              'kind': 'mushroom',
-              'level': 'centerBack',
-              'column': 1,
-              'stage': -1,
-            },
-            {
-              'kind': 'mushroom',
-              'level': 'centerBack',
-              'column': '1',
-              'plantedAt': 12,
-            },
+            {'kind': 'mushroom', 'plot': 3},
+            {'kind': 4, 'plot': 'bed2'},
+            {'kind': 'mushroom', 'plot': 'bed2', 'plantedAt': 'yesterday'},
+            {'kind': 'mushroom', 'plot': 'bed2', 'stage': -1},
+            {'kind': 'mushroom', 'plot': 'bed2', 'plantedAt': 12},
           ],
         },
       ]) {
@@ -119,11 +99,10 @@ void main() {
     test('keeps the plants it can read, and an empty garden is empty', () {
       final g = Garden.fromJson({
         'plants': [
-          {'kind': 'mushroom', 'level': 'centerBack'},
+          {'kind': 'mushroom', 'plot': 7},
           {
             'kind': 'mushroom',
-            'level': 'centerBack',
-            'column': 1,
+            'plot': 'bed2',
             'plantedAt': planted.toIso8601String(),
           },
         ],
@@ -131,6 +110,24 @@ void main() {
       expect(g.plants.single.plantedAt, planted);
       expect(g.plants.single.stage, 0);
       expect(Garden.fromJson({'plants': []})!.plants, isEmpty);
+    });
+
+    test('a plant saved before plots keeps its growth and finds a plot', () {
+      final g = Garden.fromJson({
+        'plants': [
+          {
+            'kind': 'mushroom',
+            'level': 'centerBack',
+            'column': 1,
+            'plantedAt': planted.toIso8601String(),
+            'stage': 2,
+          },
+        ],
+      })!;
+      final p = g.settled(bed.bed, kindOf).plants.single;
+      expect(p.stage, 2);
+      expect(p.plantedAt, planted);
+      expect(bed.bed.plotOrNull(p.plot), isNotNull);
     });
 
     test('is saved in its own section, beside the others', () async {
@@ -146,42 +143,35 @@ void main() {
     test('settles plants onto the bed', () {
       final g = Garden([
         // Fine where it is.
-        Plant('mushroom', cell: Garden.startingCell, plantedAt: planted),
+        Plant('mushroom', plot: Garden.startingPlot, plantedAt: planted),
         // A kind there's no manifest for.
-        Plant('fern', cell: (level: 'centerFront', column: 0)),
-        // Its square is taken: the nearest open one.
-        Plant('mushroom', cell: Garden.startingCell),
-        // A square past the level's end.
-        Plant('mushroom', cell: (level: 'centerFront', column: 99)),
-        // A level that's gone.
-        Plant('mushroom', cell: (level: 'nowhere', column: 0)),
+        const Plant('fern', plot: 'bed4'),
+        // Its plot is taken: the nearest open one.
+        Plant('mushroom', plot: Garden.startingPlot),
+        // A plot too low for it.
+        const Plant('mushroom', plot: 'front1'),
+        // A plot that's gone.
+        const Plant('mushroom', plot: 'nowhere'),
         // A stage past its last.
-        Plant('mushroom', cell: (level: 'centerFront', column: 0), stage: 9),
+        const Plant('mushroom', plot: 'bed4', stage: 9),
       ]).settled(bed.bed, kindOf);
       final plants = g.plants;
       expect(plants, hasLength(5));
       expect(plants.map((p) => p.type).toSet(), {'mushroom'});
-      expect(plants[0].cell, Garden.startingCell);
+      expect(plants[0].plot, Garden.startingPlot);
       expect(plants[0].plantedAt, planted);
-      expect(plants[1].cell, isNot(Garden.startingCell));
-      final first = bed.bed.footOf(mushroom, Garden.startingCell);
-      final moved = bed.bed.footOf(mushroom, plants[1].cell);
+      expect(plants[1].plot, isNot(Garden.startingPlot));
+      final first = bed.bed.footOf(Garden.startingPlot);
+      final moved = bed.bed.footOf(plants[1].plot);
       expect((moved - first).distance, lessThan(40), reason: 'nearby');
-      final level = bed.bed.level(plants[2].cell.level);
-      expect(
-        plants[2].cell.column + mushroom.span,
-        lessThanOrEqualTo(level.columns),
-      );
-      expect(plants[3].cell.level, isNot('nowhere'));
+      expect(plants[2].plot, isNot('front1'));
+      expect(plants[3].plot, isNot('nowhere'));
       expect(plants[4].stage, mushroom.stages.length - 1);
-      // Nothing overlaps.
-      final taken = <PlotCell>{};
+      // Each on a plot of its own that takes it.
+      final taken = <String>{};
       for (final p in plants) {
-        expect(bed.bed.canPlace(mushroom, p.cell, taken), isTrue);
-        taken.addAll([
-          for (var i = 0; i < mushroom.span; i++)
-            (level: p.cell.level, column: p.cell.column + i),
-        ]);
+        expect(bed.bed.canPlace(mushroom, p.plot, taken), isTrue);
+        taken.add(p.plot);
       }
     });
   });
@@ -189,7 +179,7 @@ void main() {
   group('Plant.stageAt', () {
     final plant = Plant(
       'mushroom',
-      cell: Garden.startingCell,
+      plot: Garden.startingPlot,
       plantedAt: planted,
     );
     DateTime after(double hours) =>
@@ -215,7 +205,7 @@ void main() {
     });
 
     test('one with no planting time stays as it is', () {
-      const p = Plant('mushroom', cell: Garden.startingCell, stage: 3);
+      const p = Plant('mushroom', plot: Garden.startingPlot, stage: 3);
       expect(p.stageAt(mushroom, after(1)), 3);
     });
   });
@@ -267,7 +257,7 @@ void main() {
         expect(sprite.slot.cell, 0);
         expect(game.soilPatches.single.slot.cell, 0);
         expect(saved.single.plants.single.plantedAt, planted);
-        expect(saved.single.plants.single.cell, Garden.startingCell);
+        expect(saved.single.plants.single.plot, Garden.startingPlot);
       },
     );
 
@@ -403,7 +393,7 @@ void main() {
         plants: [
           Plant(
             'mushroom',
-            cell: Garden.startingCell,
+            plot: Garden.startingPlot,
             plantedAt: planted.subtract(const Duration(hours: 25)),
           ),
         ],
@@ -420,14 +410,12 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'a garden none of whose plants fit starts over',
-      () => jar(
-        plants: const [Plant('fern', cell: (level: 'nowhere', column: 0))],
-      ),
+      () => jar(plants: const [Plant('fern', plot: 'nowhere')]),
       (game) async {
         await game.ready();
         final p = game.plants.single;
         expect(p.type, 'mushroom');
-        expect(p.cell, Garden.startingCell);
+        expect(p.plot, Garden.startingPlot);
         expect(p.plantedAt, planted);
       },
     );
@@ -444,7 +432,7 @@ void main() {
       final back = Garden.fromJson(store.read(Garden.section))!;
       expect(back.plants.single.plantedAt, planted);
       expect(back.plants.single.stage, 1);
-      expect(back.plants.single.cell, Garden.startingCell);
+      expect(back.plants.single.plot, Garden.startingPlot);
     });
   });
 }

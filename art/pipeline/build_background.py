@@ -47,6 +47,7 @@ from scipy.cluster.vq import kmeans2
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "art/source/terrarium_sunset.webp"
+FLOOR = ROOT / "art/source/terrarium_floor.webp"
 OUT_ART = ROOT / "assets/images/terrarium.png"
 OUT_ROOM = ROOT / "assets/images/room.png"
 OUT_CLOUDS = ROOT / "assets/images/terrarium_clouds.png"
@@ -195,6 +196,19 @@ HAZE_COLORS = ["glow1", "glow2", "glow3", "dusk4", "rose4", "rose5", "rose6", "r
 CROSSBAR = (42, 57)  # rows of the window's middle crossbar
 WINDOW_BOTTOM = 126  # first row below the window's bottom rail
 SHELF_TOP = 258  # first row of the shelf surface under the jar
+# The jar's floor (the moss, hills, rocks, paths and soil) comes from a
+# second painting (`FLOOR`), a repaint of the first with the back hills
+# lower and the center hill's top broader, so plants have room under the
+# window and a clear bed. It's scaled by 1 / FLOOR_SCALE and placed at
+# FLOOR_OFFSET (source pixels) to line up with the first (fitted on the
+# soil, pebbles and window, which both share), and replaces the art from
+# FLOOR_TOP down, inside the glass and FLOOR_INSET pixels clear of its
+# outline (`with_floor`). The palette still comes from the first painting
+# alone, so no color moves.
+FLOOR_SCALE = 0.882
+FLOOR_OFFSET = (-82, -107)
+FLOOR_TOP = WINDOW_BOTTOM
+FLOOR_INSET = 2
 
 
 def snap_cell(src: np.ndarray, i: int, j: int, dx: float = 0, dy: float = 0) -> np.ndarray:
@@ -211,6 +225,32 @@ def snap(src: np.ndarray) -> np.ndarray:
     for j in range(ART_H):
         for i in range(ART_W):
             out[j, i] = snap_cell(src, i, j)
+    return out
+
+
+def floor_source(size: tuple[int, int]) -> np.ndarray:
+    """The floor painting scaled and placed over a source of [size] (w, h)."""
+    floor = Image.open(FLOOR).convert("RGB")
+    floor = floor.resize(
+        (round(floor.width / FLOOR_SCALE), round(floor.height / FLOOR_SCALE)), Image.LANCZOS
+    )
+    canvas = Image.new("RGB", size)
+    canvas.paste(floor, FLOOR_OFFSET)
+    return np.asarray(canvas).astype(float)
+
+
+def with_floor(art: np.ndarray, floor: np.ndarray) -> np.ndarray:
+    """[art] with the snapped [floor] from FLOOR_TOP down, inside the glass
+    and clear of its outline."""
+    out = art.copy()
+    for y in range(FLOOR_TOP, ART_H):
+        for x in range(ART_W):
+            cx, cy = x + 0.5, y + 0.5
+            if all(
+                inside_glass(cx + dx * FLOOR_INSET, cy + dy * FLOOR_INSET)
+                for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))
+            ):
+                out[y, x] = floor[y, x]
     return out
 
 
@@ -632,6 +672,7 @@ def main() -> None:
     src = np.asarray(Image.open(SOURCE).convert("RGB")).astype(float)
     raw = snap(src)
     named = build_palette(raw)
+    raw = with_floor(raw, snap(floor_source((src.shape[1], src.shape[0]))))
     # The background is locked to its own colors only, never those added by
     # hand (the sprite ramps and the town's ink, placed by `darken_town`).
     palette = np.array([c for n, c in named if not n.startswith(EXTRA_FAMILIES)])

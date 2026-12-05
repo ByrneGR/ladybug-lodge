@@ -92,13 +92,13 @@ void main() {
   });
 
   test('its pattern is its planting\'s, the same every visit', () {
-    final a = SoilDrape.seedOf('centerFront', 2);
-    expect(SoilDrape.seedOf('centerFront', 2), a);
-    expect(SoilDrape.seedOf('centerFront', 4), isNot(a));
+    final a = SoilDrape.seedOf('bed4');
+    expect(SoilDrape.seedOf('bed4'), a);
+    expect(SoilDrape.seedOf('bed5'), isNot(a));
     expect(drawn(drape(0.4, seed: a)), drawn(drape(0.4, seed: a)));
     expect(
       drawn(drape(0.4, seed: a)),
-      isNot(drawn(drape(0.4, seed: SoilDrape.seedOf('centerBack', 1)))),
+      isNot(drawn(drape(0.4, seed: SoilDrape.seedOf('bed2')))),
     );
   });
 
@@ -108,8 +108,8 @@ void main() {
       content: testContent,
       critters: const [],
       plants: const [
-        Plant('mushroom', cell: Garden.startingCell),
-        Plant('mushroom', cell: (level: 'centerFront', column: 0)),
+        Plant('mushroom', plot: Garden.startingPlot),
+        Plant('mushroom', plot: 'bed4'),
       ],
     ),
     (game) async {
@@ -117,9 +117,9 @@ void main() {
       for (final patch in game.soilPatches) {
         expect(patch.drape, isNotNull);
       }
-      // The front level is on the hill's face: crumbs fall below it.
+      // The bed's front row is on the hill's face: crumbs fall below it.
       final front = game.soilPatches.firstWhere(
-        (p) => p.plant.plant.cell.level == 'centerFront',
+        (p) => p.plant.plant.plot == 'bed4',
       );
       expect(
         game.groundFacing(front.x.round() + 13, front.y.round() + h),

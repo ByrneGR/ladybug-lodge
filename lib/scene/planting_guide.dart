@@ -8,56 +8,202 @@ import '../world/plants.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
 
-/// While planting, a little mark on every square of the moss bed where a
-/// [type] of plant could go (`TerrariumGame.openSpotsFor`): a pale mound of
-/// a few pixels at the foot it would stand on, on whole art pixels, over
-/// the ground and under the light. It glows softly in and out ([pulse]);
-/// with Reduce Motion it holds still.
+/// What a tap while planting did (`TerrariumGame.plantingTapAt`).
+enum PlantingTapKind {
+  /// It picked an open plot: the plant shows grown there.
+  picked,
+
+  /// It planted on the picked plot.
+  planted,
+
+  /// The plot it landed on won't do: [PlantingTap.why] says why.
+  refused,
+
+  /// It landed away from every plot.
+  missed,
+}
+
+/// What a tap while planting did, and why not when it was refused.
+class PlantingTap {
+  const PlantingTap.picked() : kind = PlantingTapKind.picked, why = null;
+  const PlantingTap.planted() : kind = PlantingTapKind.planted, why = null;
+  const PlantingTap.missed() : kind = PlantingTapKind.missed, why = null;
+  const PlantingTap.no(String this.why) : kind = PlantingTapKind.refused;
+
+  final PlantingTapKind kind;
+
+  /// A few words for the player when it was refused.
+  final String? why;
+}
+
+/// While planting, every plot of the moss bed drawn as the soil patch a
+/// [type] of plant would be planted in, over the ground and under the
+/// light, on whole art pixels: an open plot it fits as a pale oval with a
+/// rim, glowing softly in and out ([pulse]; still with Reduce Motion), one
+/// too low for it ([PlotLook.tooTall]) as a faint rim, so it's plain why it's
+/// left out, and a taken one not at all. The [picked] plot is drawn
+/// brightest, with the plant grown standing on it, pale and see-through
+/// (a ghost), so it's plain what will grow where before it's planted.
 class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
   PlantingGuide(this.type) : super(priority: Depth.guide);
 
   final PlantType type;
 
+  /// The plot picked to plant on, or null before one is.
+  String? picked;
+
   /// Seconds for one glow in and out.
   static const pulse = 1.6;
 
-  /// How opaque the marks are, faintest to brightest.
-  static const faint = 0.55, bright = 0.95;
+  /// How opaque an open plot's oval and rim are, faintest to brightest.
+  static const faint = 0.45, bright = 0.85;
+
+  /// How opaque the rim of a plot too low for [type] is.
+  static const tooTallRim = 0.3;
+
+  /// How opaque the ghost of the grown plant on the [picked] plot is, and
+  /// how far its colors are mixed toward [ghostTint].
+  static const ghostOpacity = 0.7, ghostMix = 0.55;
+  static const ghostTint = Palette.cream3;
 
   double _time = 0;
+  ui.Image? _ghost;
 
-  /// Where a [type] could stand now: each open square's foot, to the art
-  /// pixel.
-  List<ui.Offset> get spots => [
-    for (final cell in game.openSpotsFor(type))
-      switch (game.map.bed.footOf(type, cell)) {
-        final f => ui.Offset(f.dx.roundToDouble(), f.dy.roundToDouble()),
-      },
-  ];
+  @override
+  Future<void> onLoad() async {
+    _ghost = await game.images.load(type.stages.last.sprite);
+  }
 
-  /// How opaque the marks are now.
+  /// How each plot of the bed looks now, by id, in the bed's order.
+  Map<String, PlotLook> get looks {
+    final taken = game.takenPlots;
+    return {
+      for (final p in game.map.bed.plots)
+        p.id: taken.contains(p.id)
+            ? PlotLook.taken
+            : p.id == picked
+            ? PlotLook.picked
+            : type.height > p.maxHeight
+            ? PlotLook.tooTall
+            : PlotLook.open,
+    };
+  }
+
+  /// The top-left of the soil patch on the plot called [plot], on the art's
+  /// grid.
+  ui.Offset patchAt(String plot) {
+    final f = game.map.bed.footOf(plot) - type.patch.foot;
+    return ui.Offset(f.dx.roundToDouble(), f.dy.roundToDouble());
+  }
+
+  /// Where the grown plant stands on the plot called [plot]: its canvas.
+  ui.Rect ghostRect(String plot) {
+    final f = game.map.bed.footOf(plot) - type.foot;
+    return ui.Rect.fromLTWH(
+      f.dx.roundToDouble(),
+      f.dy.roundToDouble(),
+      type.size.width,
+      type.size.height,
+    );
+  }
+
+  /// How opaque the open plots are now.
   double get opacity {
     if (game.reduceMotion) return bright;
     final k = (1 - math.cos(2 * math.pi * _time / pulse)) / 2;
     return faint + (bright - faint) * k;
   }
 
+  /// The soil patch's oval, as the pixels inside it and the rim of pixels
+  /// just outside them, from its top-left.
+  late final (List<ui.Offset>, List<ui.Offset>) _oval = () {
+    final w = type.patch.size.width.round(), h = type.patch.size.height.round();
+    bool inside(int x, int y) {
+      if (x < 0 || y < 0 || x >= w || y >= h) return false;
+      final dx = (x + 0.5 - w / 2) / (w / 2), dy = (y + 0.5 - h / 2) / (h / 2);
+      return dx * dx + dy * dy <= 1;
+    }
+
+    final fill = <ui.Offset>[], rim = <ui.Offset>[];
+    for (var y = -1; y <= h; y++) {
+      for (var x = -1; x <= w; x++) {
+        if (inside(x, y)) {
+          fill.add(ui.Offset(x.toDouble(), y.toDouble()));
+        } else if (inside(x - 1, y) ||
+            inside(x + 1, y) ||
+            inside(x, y - 1) ||
+            inside(x, y + 1)) {
+          rim.add(ui.Offset(x.toDouble(), y.toDouble()));
+        }
+      }
+    }
+    return (fill, rim);
+  }();
+
   @override
   void update(double dt) => _time += dt;
 
   @override
   void render(ui.Canvas canvas) {
-    final a = opacity;
-    final mound = ui.Paint()
-      ..isAntiAlias = false
-      ..color = Palette.cream3.withValues(alpha: a);
-    final top = ui.Paint()
-      ..isAntiAlias = false
-      ..color = Palette.cream2.withValues(alpha: a);
-    for (final s in spots) {
-      canvas
-        ..drawRect(ui.Rect.fromLTWH(s.dx - 1, s.dy - 1, 3, 1), mound)
-        ..drawRect(ui.Rect.fromLTWH(s.dx, s.dy - 2, 1, 1), top);
+    final (fill, rim) = _oval;
+    void dots(ui.Offset at, List<ui.Offset> pixels, ui.Color color) {
+      final paint = ui.Paint()
+        ..isAntiAlias = false
+        ..color = color;
+      for (final p in pixels) {
+        canvas.drawRect(
+          ui.Rect.fromLTWH(at.dx + p.dx, at.dy + p.dy, 1, 1),
+          paint,
+        );
+      }
     }
+
+    final a = opacity;
+    for (final MapEntry(key: id, value: look) in looks.entries) {
+      final at = patchAt(id);
+      switch (look) {
+        case PlotLook.taken:
+          break;
+        case PlotLook.tooTall:
+          dots(at, rim, Palette.cream2.withValues(alpha: tooTallRim));
+        case PlotLook.open:
+          dots(at, fill, Palette.cream2.withValues(alpha: a * 0.45));
+          dots(at, rim, Palette.cream3.withValues(alpha: a));
+        case PlotLook.picked:
+          dots(at, fill, Palette.cream1.withValues(alpha: 0.6));
+          dots(at, rim, Palette.cream3);
+      }
+    }
+    final pick = picked, ghost = _ghost;
+    if (pick != null && ghost != null) _renderGhost(canvas, ghost, pick);
   }
+
+  void _renderGhost(ui.Canvas canvas, ui.Image ghost, String plot) {
+    final r = ghostRect(plot);
+    final t = ghostTint, k = ghostMix;
+    final paint = ui.Paint()
+      ..filterQuality = ui.FilterQuality.none
+      ..colorFilter = ui.ColorFilter.matrix([
+        1 - k, 0, 0, 0, k * t.r * 255, //
+        0, 1 - k, 0, 0, k * t.g * 255,
+        0, 0, 1 - k, 0, k * t.b * 255,
+        0, 0, 0, ghostOpacity, 0,
+      ]);
+    canvas.drawImage(ghost, r.topLeft, paint);
+  }
+}
+
+/// How the planting guide draws a plot.
+enum PlotLook {
+  /// Open, and the plant fits.
+  open,
+
+  /// Open, but too low for the plant.
+  tooTall,
+
+  /// Picked to plant on.
+  picked,
+
+  /// A plant grows on it.
+  taken,
 }

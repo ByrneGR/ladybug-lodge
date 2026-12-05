@@ -166,8 +166,11 @@ class CritterSprite extends PositionComponent
   ui.Offset get topLeft =>
       physicalAt - stage.footFacing(facing) - ui.Offset(0, rise);
 
+  /// Walking, by [TerrariumMap.sortRowAt], so a hill whose foot it stands
+  /// below never covers it; flying, by the ground under it (its flight clears
+  /// the hills by that).
   @override
-  double get footY => at.dy;
+  double get footY => wander.flying ? at.dy : map.sortRowAt(at);
 
   /// The smallest a tap target gets, in logical pixels (v1's), so a
   /// critter stays easy to tap.

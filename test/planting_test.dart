@@ -6,7 +6,6 @@ import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/planting_guide.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
-import 'package:little_critters/world/moss_bed.dart';
 
 import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock, darkerThanPainted, planted;
@@ -28,39 +27,46 @@ void main() {
     );
   }
 
-  /// An open square for a mushroom beside the first one, on its level.
-  PlotCell besideFirst(TerrariumGame game) => game
-      .openSpotsFor(mushroom)
-      .firstWhere(
-        (c) =>
-            c.level == Garden.startingCell.level &&
-            c.column == Garden.startingCell.column + mushroom.span,
-      );
+  /// The open plot in the center bed's front row, just in front of the
+  /// first mushroom.
+  const inFront = 'bed4';
 
-  ui.Offset footOf(TerrariumGame game, PlotCell cell) =>
-      game.map.bed.footOf(mushroom, cell);
+  ui.Offset footOf(TerrariumGame game, String plot) =>
+      game.map.bed.footOf(plot);
+
+  PlantingGuide guideOf(TerrariumGame game) =>
+      game.world.children.whereType<PlantingGuide>().single;
 
   test('the mushroom has a name for the player', () {
     expect(mushroom.name, 'Mushroom');
   });
 
   testWithGame<TerrariumGame>(
-    'picking a seed shows where it can go, until planting stops',
+    'picking a seed shows every plot, until planting stops',
     jar,
     (game) async {
       await game.ready();
       expect(game.planting, isNull);
       final open = game.openSpotsFor(mushroom);
       expect(open, isNotEmpty);
-      expect(open, isNot(contains(Garden.startingCell)));
+      expect(open, isNot(contains(Garden.startingPlot)));
       game.startPlanting('mushroom');
       await game.ready();
       expect(game.planting, mushroom);
-      final guide = game.world.children.whereType<PlantingGuide>().single;
-      expect(guide.spots, hasLength(open.length));
-      for (final s in guide.spots) {
-        expect(s.dx, s.dx.roundToDouble(), reason: 'whole art pixels');
-        expect(s.dy, s.dy.roundToDouble());
+      final guide = guideOf(game);
+      final looks = guide.looks;
+      expect(looks.keys, game.map.bed.plots.map((p) => p.id));
+      expect(looks[Garden.startingPlot], PlotLook.taken);
+      expect([
+        for (final e in looks.entries)
+          if (e.value == PlotLook.open) e.key,
+      ], open);
+      // The front plots are too low for it, and say so by a faint rim.
+      expect(looks['front1'], PlotLook.tooTall);
+      for (final p in game.map.bed.plots) {
+        final at = guide.patchAt(p.id);
+        expect(at.dx, at.dx.roundToDouble(), reason: 'whole art pixels');
+        expect(at.dy, at.dy.roundToDouble());
       }
       // It glows in and out.
       final a = guide.opacity;
@@ -74,25 +80,33 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a tap on an open square plants a mushroom there, just now',
+    'a tap picks a plot and shows it grown there; a second plants it',
     jar,
     (game) async {
       await game.ready();
       final shadowsBefore = await darkerThanPainted(game);
-      final cell = besideFirst(game);
       game.startPlanting('mushroom');
-      final why = await game.plantAt(mushroom, footOf(game, cell));
       await game.ready();
-      expect(why, isNull);
+      final tap = await game.plantingTapAt(footOf(game, inFront));
+      expect(tap.kind, PlantingTapKind.picked);
+      expect(game.plantingPick, inFront);
+      expect(guideOf(game).looks[inFront], PlotLook.picked);
+      expect(game.plants, hasLength(1), reason: 'not yet');
+      // The second tap lands on the plant shown there.
+      final ghost = guideOf(game).ghostRect(inFront);
+      final again = await game.plantingTapAt(ghost.center);
+      await game.ready();
+      expect(again.kind, PlantingTapKind.planted);
       expect(game.planting, isNull, reason: 'planting stops');
       expect(game.plants, hasLength(2));
       final p = game.plants.last;
       expect(p.type, 'mushroom');
-      expect(p.cell, cell);
+      expect(p.plot, inFront);
       expect(p.plantedAt, planted);
       expect(p.stage, 0);
       final sprite = game.plantSprites.last;
       expect(sprite.isMounted, isTrue);
+      expect(sprite.foot, footOf(game, inFront));
       expect(sprite.slot.cell, 0);
       expect(sprite.popping, isTrue, reason: 'it pops in');
       expect(game.soilPatches, hasLength(2));
@@ -100,6 +114,7 @@ void main() {
       // Saved, with when it was planted.
       expect(saved.last.plants, hasLength(2));
       expect(saved.last.plants.last.plantedAt, planted);
+      expect(saved.last.plants.last.plot, inFront);
       // Its shadow is on the ground, and the ladybug knows it's there.
       expect(await darkerThanPainted(game), greaterThan(shadowsBefore));
       expect(game.critterSprites.single.wander.plants, game.plantFeet);
@@ -112,28 +127,53 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a neighbor nestles up to it, its soil with it',
+    'a tap on another plot moves the pick there',
     jar,
     (game) async {
       await game.ready();
-      final first = game.plantSprites.single;
-      final before = first.foot;
-      await game.plantAt(mushroom, footOf(game, besideFirst(game)));
+      game.startPlanting('mushroom');
+      await game.plantingTapAt(footOf(game, inFront));
+      final tap = await game.plantingTapAt(footOf(game, 'bed3'));
+      expect(tap.kind, PlantingTapKind.picked);
+      expect(game.plantingPick, 'bed3');
+      // Away from every plot, the pick stays.
+      final missed = await game.plantingTapAt(const ui.Offset(88, 60));
+      expect(missed.kind, PlantingTapKind.missed);
+      expect(game.plantingPick, 'bed3');
+      expect(game.plants, hasLength(1));
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'a tap on the plant shown plants it, even over another plot',
+    jar,
+    (game) async {
       await game.ready();
-      final second = game.plantSprites.last;
-      expect(first.foot, isNot(before), reason: 'drawn closer');
-      expect(first.foot.dx, greaterThan(before.dx));
-      expect(first.foot, game.plantFeet.first);
-      final patch = game.soilPatches.first;
-      expect(
-        patch.position.x + mushroom.patch.foot.dx,
-        closeTo(first.foot.dx, 1e-9),
-      );
-      // The one tucked a row back draws behind the other.
-      expect(second.tuckedBack, isNot(first.tuckedBack));
-      final back = second.tuckedBack ? second : first;
-      final front = second.tuckedBack ? first : second;
+      game.startPlanting('mushroom');
+      await game.ready();
+      await game.plantingTapAt(footOf(game, 'bed3'));
+      // The plant shown on bed3 stands over back4's patch.
+      final over = footOf(game, 'back4');
+      expect(guideOf(game).ghostRect('bed3').contains(over), isTrue);
+      final tap = await game.plantingTapAt(over);
+      expect(tap.kind, PlantingTapKind.planted);
+      expect(game.plants.last.plot, 'bed3');
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'the back row draws behind the front row on the same hill',
+    jar,
+    (game) async {
+      await game.ready();
+      expect(await game.plantOn(mushroom, inFront), isNull);
+      await game.ready();
+      final back = game.plantSprites.first, front = game.plantSprites.last;
+      expect(back.plant.plot, Garden.startingPlot);
+      expect(back.tuckedBack, isTrue);
+      expect(front.tuckedBack, isFalse);
       expect(back.priority, lessThan(front.priority));
+      expect(game.soilPatches.first.priority, lessThan(back.priority));
     },
   );
 
@@ -143,13 +183,12 @@ void main() {
     (game) async {
       await game.ready();
       game.startPlanting('mushroom');
-      final taken = await game.plantAt(
-        mushroom,
-        footOf(game, Garden.startingCell),
-      );
-      expect(taken, 'Something is already here');
-      final offMoss = await game.plantAt(mushroom, const ui.Offset(4, 20));
-      expect(offMoss, 'Plant it on the moss');
+      final taken = await game.plantingTapAt(footOf(game, Garden.startingPlot));
+      expect(taken.kind, PlantingTapKind.refused);
+      expect(taken.why, 'Something is already here');
+      final low = await game.plantingTapAt(footOf(game, 'front1'));
+      expect(low.why, 'Too tall for here');
+      expect(game.plantingPick, isNull);
       expect(game.plants, hasLength(1));
       expect(game.planting, mushroom);
       expect(saved, hasLength(1), reason: 'only the first jar, at load');
@@ -157,37 +196,39 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'with Reduce Motion it just appears, and the marks hold still',
+    'with Reduce Motion it just appears, and the plots hold still',
     jar,
     (game) async {
       game.reduceMotion = true;
       await game.ready();
       game.startPlanting('mushroom');
       await game.ready();
-      final guide = game.world.children.whereType<PlantingGuide>().single;
+      final guide = guideOf(game);
       final a = guide.opacity;
       guide.update(PlantingGuide.pulse / 2);
       expect(guide.opacity, a);
-      await game.plantAt(mushroom, footOf(game, besideFirst(game)));
+      await game.plantOn(mushroom, inFront);
       expect(game.plantSprites.last.popping, isFalse);
     },
   );
 
   testWithGame<TerrariumGame>(
-    'a tap on the screen plants through the view',
+    'taps on the screen plant through the view',
     jar,
     (game) async {
       await game.ready();
-      final cell = besideFirst(game);
-      final at = footOf(game, cell);
+      final at = footOf(game, inFront);
       final fit = game.fit!;
       // Back from art pixels to the widget's logical pixels.
       final screen = (at - fit.cameraTopLeft) * fit.zoom;
-      expect(await game.plantTap(screen), isNull, reason: 'not planting');
+      final idle = await game.plantTap(screen);
+      expect(idle.kind, PlantingTapKind.missed, reason: 'not planting');
       expect(game.plants, hasLength(1));
       game.startPlanting('mushroom');
-      expect(await game.plantTap(screen), isNull);
-      expect(game.plants.last.cell, cell);
+      await game.ready();
+      expect((await game.plantTap(screen)).kind, PlantingTapKind.picked);
+      expect((await game.plantTap(screen)).kind, PlantingTapKind.planted);
+      expect(game.plants.last.plot, inFront);
       expect(PlantSprite.pop, isNotEmpty);
     },
   );

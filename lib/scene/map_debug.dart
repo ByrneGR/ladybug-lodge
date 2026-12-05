@@ -46,7 +46,10 @@ class MapDebug extends Component with HasGameReference<TerrariumGame> {
       ..color = path
       ..strokeWidth = 0.8;
     for (final e in map.edges) {
-      canvas.drawLine(map.node(e.from).at, map.node(e.to).at, line);
+      canvas.drawPath(
+        Path()..addPolygon(map.edgePoints(e.from, e.to), false),
+        line,
+      );
     }
     final dot = Paint()..color = path;
     for (final n in map.nodes) {
@@ -57,17 +60,23 @@ class MapDebug extends Component with HasGameReference<TerrariumGame> {
     line
       ..color = spot
       ..strokeWidth = 0.6;
-    // The moss bed: each level's line of feet, a tick between squares.
-    for (final l in map.levels) {
-      canvas.drawLine(l.footAt(l.left), l.footAt(l.right), line);
-      for (var c = 0; c <= l.columns; c++) {
-        final at = l.footAt(l.left + MossBed.square * c);
-        canvas.drawLine(
-          at - const Offset(0, 1.5),
-          at + const Offset(0, 1.5),
+    // The moss bed: each plot's soil patch, a tick at its foot.
+    for (final p in map.plots) {
+      canvas
+        ..drawRect(
+          Rect.fromLTRB(
+            p.foot.dx - MossBed.plotWidth / 2,
+            p.foot.dy - 3,
+            p.foot.dx + MossBed.plotWidth / 2,
+            p.foot.dy + 4,
+          ),
+          line,
+        )
+        ..drawLine(
+          p.foot - const Offset(0, 1.5),
+          p.foot + const Offset(0, 1.5),
           line,
         );
-      }
     }
   }
 }
@@ -102,9 +111,7 @@ class DepthProbe extends PositionComponent
           : b,
     );
     final to = map.nodes[_random.nextInt(map.nodes.length)];
-    _route = [
-      for (final id in map.route(from.id, to.id) ?? [from.id]) map.node(id).at,
-    ];
+    _route = map.pathOf(map.route(from.id, to.id) ?? [from.id]);
   }
 
   @override

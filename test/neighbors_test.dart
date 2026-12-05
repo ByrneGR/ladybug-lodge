@@ -1,0 +1,402 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flame_test/flame_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/world/critters.dart';
+import 'package:little_critters/world/moss_bed.dart';
+import 'package:little_critters/world/terrarium_map.dart';
+import 'package:little_critters/world/wander.dart';
+
+import 'content_helper.dart';
+import 'garden_test.dart' show FakeClock, planted;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const map = TerrariumMap.sunsetJar;
+  const dt = 1 / 30;
+
+  /// Critters on [nodes] who know each other.
+  List<Wander> jarOf(
+    List<String> nodes, {
+    int seed = 1,
+    bool reduceMotion = false,
+    bool canFly = false,
+    List<ui.Offset> plants = const [],
+  }) {
+    final out = [
+      for (var i = 0; i < nodes.length; i++)
+        Wander(
+          map: map,
+          node: nodes[i],
+          random: math.Random(seed * 31 + i),
+          reduceMotion: reduceMotion,
+          canFly: canFly,
+          plants: plants,
+          windowX: 88,
+        ),
+    ];
+    for (final w in out) {
+      w.others = out;
+    }
+    return out;
+  }
+
+  group('in each other\'s way', () {
+    test('it stops short of one standing on its way, waits a beat or steps '
+        'aside, and goes on', () {
+      var waitedFirst = 0, straightAway = 0;
+      for (var seed = 0; seed < 24; seed++) {
+        // One stands on the middle node (it's never updated, so it stays);
+        // the other walks through it.
+        final [walker, stander] = jarOf(['middleWest', 'middle'], seed: seed);
+        walker.walkTo('rockSouth', pauses: false);
+        var waited = false, steppedBeforeWaiting = false;
+        var closest = double.infinity;
+        for (var t = 0.0; walker.walking && t < 40; t += dt) {
+          walker.update(dt);
+          final gap = (walker.at - stander.at).distance;
+          closest = math.min(closest, gap);
+          if (walker.waiting) {
+            waited = true;
+            // Stopped short of it, not on top of it.
+            expect(gap, greaterThan(Wander.keepGap - 1.5), reason: '$seed');
+            expect(walker.pose, isNot(isIn(CritterPose.walk)));
+          }
+          if (!waited && walker.aside.distance > 0.5) {
+            steppedBeforeWaiting = true;
+          }
+        }
+        expect(walker.walking, isFalse, reason: 'it gets there ($seed)');
+        expect(walker.node, 'rockSouth');
+        expect(walker.at, map.node('rockSouth').at);
+        // It went round, never through.
+        expect(closest, greaterThan(Wander.minAside - 0.5), reason: '$seed');
+        if (waited) waitedFirst++;
+        if (steppedBeforeWaiting) straightAway++;
+      }
+      expect(waitedFirst, greaterThan(0));
+      expect(straightAway, greaterThan(0));
+    });
+
+    test('two walking toward each other on one edge step aside to pass', () {
+      for (var seed = 0; seed < 12; seed++) {
+        final [a, b] = jarOf(['middleWest', 'middle'], seed: seed);
+        a.walkTo('middle', pauses: false);
+        b.walkTo('middleWest', pauses: false);
+        var closest = double.infinity;
+        for (var t = 0.0; (a.walking || b.walking) && t < 30; t += dt) {
+          a.update(dt);
+          b.update(dt);
+          closest = math.min(closest, (a.at - b.at).distance);
+        }
+        expect(a.walking || b.walking, isFalse, reason: '$seed');
+        expect(
+          closest,
+          greaterThan(2 * Wander.minAside - 0.5),
+          reason: '$seed',
+        );
+      }
+    });
+
+    test('it follows one walking ahead of it rather than passing through', () {
+      final [behind, ahead] = jarOf(['middleWest', 'middle'], seed: 3);
+      behind.walkTo('rockSouth', pauses: false);
+      ahead.walkTo('rockSouth', pauses: false);
+      var closest = double.infinity;
+      for (var t = 0.0; t < 20 && behind.walking; t += dt) {
+        ahead.update(dt);
+        behind.update(dt);
+        closest = math.min(closest, (behind.at - ahead.at).distance);
+      }
+      expect(closest, greaterThan(Wander.minAside - 0.5));
+    });
+
+    test(
+      'stepping aside never hides its feet behind a hill, or shows them',
+      () {
+        for (var seed = 0; seed < 8; seed++) {
+          final jar = jarOf([
+            'left',
+            'middleWest',
+            'middle',
+            'rockSouth',
+            'front',
+          ], seed: seed);
+          for (var t = 0.0; t < 240; t += dt) {
+            for (final w in jar) {
+              w.update(dt);
+              if (w.aside == ui.Offset.zero || !w.walking) continue;
+              final base = w.at - w.aside;
+              for (final o in map.occluders) {
+                expect(
+                  Wander.hiddenBy(o, w.at),
+                  Wander.hiddenBy(o, base),
+                  reason:
+                      '${o.id} at ${w.at} aside ${w.aside} ${w.node}>${w.goal}',
+                );
+              }
+            }
+          }
+        }
+      },
+    );
+  });
+
+  test('two never rest on the same node: another node, or a little off it', () {
+    final plant = map.node('middle').at + const ui.Offset(4, -6);
+    for (var seed = 0; seed < 6; seed++) {
+      // They all visit the same plant now and then, so they arrive where
+      // one may be resting.
+      final jar = jarOf(
+        ['leftMid', 'middleWest', 'rockSouth', 'front'],
+        seed: seed,
+        canFly: true,
+        plants: [plant],
+      );
+      for (var t = 0.0; t < 600; t += dt) {
+        for (final w in jar) {
+          w.update(dt);
+        }
+        for (var i = 0; i < jar.length; i++) {
+          for (var j = i + 1; j < jar.length; j++) {
+            final a = jar[i], b = jar[j];
+            if (a.travelling || b.travelling) continue;
+            expect(
+              (a.at - b.at).distance,
+              greaterThan(Wander.keepGap - 3),
+              reason: 'seed $seed at ${t.toStringAsFixed(1)}: ${a.node}',
+            );
+          }
+        }
+      }
+    }
+  });
+
+  test('a resting one never sets off for a node another has', () {
+    final [a, b] = jarOf(['middleWest', 'middle'], seed: 2);
+    expect(a.claimed, {'middle'});
+    b.walkTo('rockSouth');
+    expect(a.claimed, {'rockSouth'});
+    for (var i = 0; i < 40; i++) {
+      final [c, d] = jarOf(['middleWest', 'middle'], seed: i);
+      for (var t = 0.0; !c.travelling && t < 30; t += dt) {
+        c.update(dt);
+      }
+      expect(c.goal, isNot(d.node), reason: '$i');
+    }
+  });
+
+  group('glancing at each other', () {
+    /// For each pair (watcher, passer) and each time they come close: did
+    /// the watcher glance at the passer?
+    Map<(int, int), List<bool>> passings(List<Wander> jar, double seconds) {
+      final out = <(int, int), List<bool>>{};
+      final close = <(int, int)>{};
+      final looking = <int, bool>{};
+      for (var t = 0.0; t < seconds; t += dt) {
+        for (var i = 0; i < jar.length; i++) {
+          final w = jar[i];
+          // Who's close, as it sees them when it moves on.
+          for (var j = 0; j < jar.length; j++) {
+            if (i == j) continue;
+            final d = (w.at - jar[j].at).distance;
+            final both = !w.flying && !jar[j].flying;
+            if (both && d <= Wander.critterGlanceNear && close.add((i, j))) {
+              (out[(i, j)] ??= []).add(false);
+            }
+            if (!both || d > Wander.critterParted) close.remove((i, j));
+          }
+          w.update(dt);
+          final starts = w.lookingAtCritter && !(looking[i] ?? false);
+          looking[i] = w.lookingAtCritter;
+          for (var j = 0; j < jar.length; j++) {
+            if (starts && identical(w.glancingAt, jar[j])) {
+              out[(i, j)]!.last = true;
+            }
+          }
+        }
+      }
+      return out;
+    }
+
+    test('they sometimes glance, rarely, never twice in a row', () {
+      var glances = 0, total = 0;
+      for (var seed = 0; seed < 4; seed++) {
+        final jar = jarOf([
+          'left',
+          'middleWest',
+          'middle',
+          'rockSouth',
+        ], seed: seed);
+        for (final list in passings(jar, 900).values) {
+          total += list.length;
+          glances += list.where((g) => g).length;
+          for (var k = 1; k < list.length; k++) {
+            expect(list[k] && list[k - 1], isFalse);
+          }
+        }
+      }
+      expect(total, greaterThan(20), reason: 'they pass each other often');
+      expect(glances, greaterThan(0));
+      expect(glances / total, lessThan(0.4), reason: 'rare');
+    });
+
+    test('a glance shows the curious face, turned toward the other', () {
+      final jar = jarOf(['middleWest', 'middle', 'rockSouth'], seed: 5);
+      for (var t = 0.0; t < 900; t += dt) {
+        for (final w in jar) {
+          w.update(dt);
+          if (w.lookingAtCritter && w.pose != CritterPose.blink) {
+            expect(w.pose, CritterPose.curious);
+            expect(w.walking && !w.pausing, isFalse);
+          }
+        }
+      }
+    });
+
+    test('none with Reduce Motion', () {
+      for (var seed = 0; seed < 3; seed++) {
+        final jar = jarOf(
+          ['left', 'middleWest', 'middle', 'rockSouth'],
+          seed: seed,
+          reduceMotion: true,
+        );
+        for (var t = 0.0; t < 600; t += dt) {
+          for (final w in jar) {
+            w.update(dt);
+            expect(w.lookingAtCritter, isFalse);
+            expect(w.pose, isNot(CritterPose.curious));
+          }
+        }
+      }
+    });
+  });
+
+  group('noticing the jar change', () {
+    final plant = map.node('middleWest').at + const ui.Offset(-14, -8);
+
+    test('resting, it turns to look at a plant nearby, curious', () {
+      final [w] = jarOf(['middleWest'], seed: 1);
+      expect(w.facing, Facing.right);
+      expect(w.notice(plant), isTrue);
+      expect(w.noticing, plant);
+      expect(w.turning, isTrue, reason: 'it turns round to look');
+      for (var t = 0.0; t < Wander.turnTime; t += dt) {
+        w.update(dt);
+      }
+      expect(w.facing, Facing.left);
+      expect([CritterPose.curious, CritterPose.blink], contains(w.pose));
+      for (var t = 0.0; t < Wander.noticeFor.$2 + 0.5; t += dt) {
+        w.update(dt);
+      }
+      expect(w.noticing, isNull);
+    });
+
+    test('now and then it walks over to see it', () {
+      var visits = 0;
+      for (var seed = 0; seed < 20; seed++) {
+        final [w] = jarOf(['middle'], seed: seed);
+        w.notice(plant);
+        for (var t = 0.0; t < Wander.noticeFor.$2 + 1; t += dt) {
+          w.update(dt);
+        }
+        if (w.visiting == plant) visits++;
+      }
+      expect(visits, greaterThan(0));
+      expect(visits, lessThan(20));
+    });
+
+    test('walking, it stops to look, then carries on its way', () {
+      final [w] = jarOf(['middleWest'], seed: 1);
+      w.walkTo('rockSouth', pauses: false);
+      for (var t = 0.0; t < 1; t += dt) {
+        w.update(dt);
+      }
+      final from = w.at;
+      expect(w.notice(map.node('middle').at + const ui.Offset(0, -12)), isTrue);
+      for (var t = 0.0; t < Wander.noticeFor.$1; t += dt) {
+        w.update(dt);
+        expect(w.at, from, reason: 'it stops to look');
+      }
+      for (var t = 0.0; w.walking && t < 30; t += dt) {
+        w.update(dt);
+      }
+      expect(w.node, 'rockSouth');
+    });
+
+    test('not in the air, mid-cheer, far off, or with Reduce Motion', () {
+      final [far] = jarOf(['rightBend']);
+      expect(far.notice(plant), isFalse);
+
+      final [cheering] = jarOf(['middleWest']);
+      cheering.cheer(toward: Facing.left);
+      expect(cheering.notice(plant), isFalse);
+      expect(cheering.pose, CritterPose.happy);
+
+      final [flying] = jarOf(['middleWest'], canFly: true);
+      flying.flyTo('rockEast');
+      for (var t = 0.0; flying.lift < 4; t += dt) {
+        flying.update(dt);
+      }
+      final route = flying.flight;
+      expect(flying.notice(plant), isFalse);
+      expect(flying.flight, same(route));
+
+      final [calm] = jarOf(['middleWest'], reduceMotion: true);
+      expect(calm.notice(plant), isFalse);
+      expect(calm.facing, Facing.right);
+    });
+
+    testWithGame<TerrariumGame>(
+      'planting near the ladybug, it turns to look',
+      () => TerrariumGame(
+        content: testContent,
+        now: FakeClock(planted).call,
+        random: math.Random(2),
+      ),
+      (game) async {
+        await game.ready();
+        final mushroom = testContent.plant('mushroom');
+        final bug = game.critterSprites.single.wander;
+        final bed = game.map.bed;
+        final plot = game
+            .openSpotsFor(mushroom)
+            .reduce(
+              (a, b) =>
+                  (bed.footOf(a) - bug.at).distance <
+                      (bed.footOf(b) - bug.at).distance
+                  ? a
+                  : b,
+            );
+        final spot = bed.footOf(plot);
+        expect(await game.plantOn(mushroom, plot), isNull);
+        expect(bug.noticing, isNotNull);
+        expect(
+          (bug.noticing! - spot).distance,
+          lessThan(MossBed.plotWidth / 2),
+        );
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a plant growing near the ladybug, it turns to look',
+      () => TerrariumGame(
+        content: testContent,
+        now: FakeClock(planted).call,
+        random: math.Random(2),
+      ),
+      (game) async {
+        await game.ready();
+        final bug = game.critterSprites.single.wander;
+        final plant = game.plantFeet.single;
+        expect((plant - bug.at).distance, lessThan(Wander.noticeRange));
+        expect(bug.noticing, isNull);
+        await game.skipAhead(const Duration(hours: 3));
+        expect(game.plantSprites.single.stage, greaterThan(0));
+        expect(bug.noticing, plant);
+      },
+    );
+  });
+}

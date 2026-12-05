@@ -250,6 +250,20 @@ void main() {
     }
 
     expect(blush(CritterPose.happy), greaterThan(blush(CritterPose.rest) * 2));
+    // Resting, each eye sparkles: a catchlight two pixels tall.
+    final shine = Palette.cream3.toARGB32() & 0xFFFFFF;
+    for (final left in [true, false]) {
+      var n = 0;
+      for (var y = faceRows.$1; y <= faceRows.$2; y++) {
+        for (var x = faceColumns.$1; x <= faceColumns.$2; x++) {
+          if ((x < grown.foot.dx) == left &&
+              at(CritterPose.rest, x, y) >> 8 == shine) {
+            n++;
+          }
+        }
+      }
+      expect(n, 2, reason: left ? 'left eye' : 'right eye');
+    }
     // Sleepy is half-lidded: its eyes' upper halves are shut (face cream),
     // the lower halves still dark.
     final sleepy = changed(CritterPose.sleepy).map((p) => p.$2);
@@ -518,7 +532,7 @@ void main() {
       final scale = game.fit!.scale;
       bug.wander.walkTo('back', pauses: false);
       final route = map.route('middleWest', 'back')!;
-      expect(route, ['middleWest', 'leftMid', 'back']);
+      expect(route, ['middleWest', 'left', 'leftMid', 'back']);
       var last = bug.at;
       var moves = 0, bobs = 0;
       for (var t = 0.0; t < 40 && bug.wander.walking; t += 1 / 30) {
@@ -547,7 +561,7 @@ void main() {
           bug.position.y + grown.foot.dy,
           closeTo(bug.physicalAt.dy - bob, 1e-9),
         );
-        expect(bug.priority, Depth.of(bug.at.dy));
+        expect(bug.priority, Depth.of(bug.map.sortRowAt(bug.at)));
         expect(bug.hazeDepth, SceneLight.depthOfRow(bug.at.dy.roundToDouble()));
         expect(shadow.priority, lessThan(bug.priority));
         // Its shadow keeps to the art's grid.

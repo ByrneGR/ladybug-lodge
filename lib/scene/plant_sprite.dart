@@ -12,8 +12,8 @@ import 'scene_light.dart';
 import 'sprite_batch.dart';
 import 'terrarium_game.dart';
 
-/// A plant standing on its squares of the moss bed, its foot on [foot]
-/// (`MossBed.footOf`, nudged by `Nestling`), in the depth-sorted band.
+/// A plant standing on its plot of the moss bed, its foot on [foot]
+/// (`MossBed.footOf`), in the depth-sorted band.
 ///
 /// It's lit like the jar's art, through its stage's normal and occlusion
 /// maps with the sprite light ramps, by its kind's [SpriteBatch] (every
@@ -37,11 +37,11 @@ class PlantSprite extends PositionComponent
     required TerrariumMap map,
     required Offset foot,
     required this.slot,
-  }) : hill = switch (map.bed.level(plant.cell.level).hill) {
+  }) : hill = switch (map.bed.plot(plant.plot).hill) {
          final id? => map.occluder(id),
          null => null,
        },
-       _level = map.bed.level(plant.cell.level),
+       tuckedBack = map.bed.inBackRow(map.bed.plot(plant.plot)),
        _plant = plant,
        // ignore: prefer_initializing_formals
        _foot = foot {
@@ -49,8 +49,6 @@ class PlantSprite extends PositionComponent
     slot.cell = plant.stage;
     _place();
   }
-
-  final MossLevel _level;
 
   /// The plant it shows, at the stage it's grown to.
   Plant get plant => _plant;
@@ -63,15 +61,7 @@ class PlantSprite extends PositionComponent
 
   /// Where its foot stands, in art pixels.
   Offset get foot => _foot;
-  Offset _foot;
-
-  /// Moves its foot to [to] (a neighbor planted beside it nestles it
-  /// closer, `Nestling`).
-  void moveTo(Offset to) {
-    if (to == _foot) return;
-    _foot = to;
-    _place();
-  }
+  final Offset _foot;
 
   void _place() {
     final topLeft = _foot - type.foot;
@@ -82,11 +72,11 @@ class PlantSprite extends PositionComponent
     updateDepth();
   }
 
-  /// Whether it's drawn a row back from its level's line (`Nestling`'s
-  /// stagger), tucked behind its neighbors.
-  bool get tuckedBack => _foot.dy < _level.footAt(_foot.dx).dy - 0.5;
+  /// Whether its plot is in a back row on its hill ([MossBed.inBackRow]),
+  /// behind the plants in front of it there.
+  final bool tuckedBack;
 
-  /// The hill whose top its level is on, or null on the open floor.
+  /// The hill whose top its plot is on, or null on the open floor.
   final Occluder? hill;
 
   /// Where it's lit, in its kind's batch.
@@ -228,9 +218,8 @@ class SoilPatchSprite extends PositionComponent with DepthSorted {
   /// each time it moves; null draws it as painted.
   SoilDrape? drape;
 
-  /// The seed for its [drape]'s pattern: its planting's square.
-  int get drapeSeed =>
-      SoilDrape.seedOf(plant.plant.cell.level, plant.plant.cell.column);
+  /// The seed for its [drape]'s pattern: its planting's plot.
+  int get drapeSeed => SoilDrape.seedOf(plant.plant.plot);
 
   /// Stands where the plant stands now, showing its shadow at its stage.
   void follow() {

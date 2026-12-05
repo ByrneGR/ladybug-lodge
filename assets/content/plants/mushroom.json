@@ -4,7 +4,6 @@
   "about": "A rosy toadstool, from a nub in the soil to a cap as tall as the ladybug. Each stage's growHours is how long it takes to reach the next.",
   "size": [26, 32],
   "foot": [13, 32],
-  "span": 2,
   "stages": [
     {
       "name": "mushroom_nub",

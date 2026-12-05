@@ -78,7 +78,7 @@ class TerrariumGame extends FlameGame {
   /// jar ([Garden.starting]).
   final List<Plant>? _givenPlants;
 
-  /// The plants in the jar now, each on its squares of the moss bed
+  /// The plants in the jar now, each on its plot of the moss bed
   /// ([TerrariumMap.bed]) at the stage it's grown to: the garden it was
   /// given, settled onto the bed at load ([Garden.settled]; a first jar, or
   /// a garden none of whose plants fit, is [Garden.starting]). Empty
@@ -114,9 +114,8 @@ class TerrariumGame extends FlameGame {
   /// growth's shadows are redrawn.
   Future<void> growing = Future.value();
 
-  /// Where each of [plants] is drawn, in order: on its squares, nestled
-  /// toward its neighbors ([Nestling]). Set at load, and anew when
-  /// something's planted.
+  /// Where each of [plants] stands, in order: its plot's foot. Set at load,
+  /// and anew when something's planted.
   List<ui.Offset> plantFeet = const [];
 
   /// The critters in the jar, each standing on a path node.
@@ -198,9 +197,7 @@ class TerrariumGame extends FlameGame {
       for (final p in garden.plants)
         p.copyWith(stage: p.stageAt(content.plant(p.type), opened)),
     ];
-    plantFeet = Nestling.feet(map.bed, [
-      for (final p in plants) (cell: p.cell, footprint: content.plant(p.type)),
-    ]);
+    plantFeet = [for (final p in plants) map.bed.footOf(p.plot)];
     final art = await images.load(TerrariumArt.artFile);
     final normal = await images.load(TerrariumArt.normalFile);
     _normalWidth = normal.width;
@@ -315,6 +312,12 @@ class TerrariumGame extends FlameGame {
           random: random,
         ),
       );
+    }
+    // They know each other, to keep their distance and glance at each
+    // other.
+    final wanders = [for (final c in critterSprites) c.wander];
+    for (final w in wanders) {
+      w.others = wanders;
     }
     world.addAll(critterSprites);
     // Critters' shadows move with them: they're added to the art's contact
@@ -487,7 +490,8 @@ class TerrariumGame extends FlameGame {
 
   /// Grows each plant to its stage at [gardenTime] (never back: a plant
   /// only ever grows). One that grows shows its new stage and pops (not
-  /// with Reduce Motion), its shadow on the ground and its soil patch
+  /// with Reduce Motion), critters near it turn to look
+  /// (`Wander.notice`), its shadow on the ground and its soil patch
   /// follow, and the garden is saved ([onGardenChanged]). Done when the
   /// shadows are redrawn.
   Future<void> grow() async {
@@ -500,6 +504,10 @@ class TerrariumGame extends FlameGame {
       if (sprite.growTo(next, animate: !reduceMotion)) {
         soilPatches[i].follow();
         grew = true;
+        // Critters close by turn to look.
+        for (final c in critterSprites) {
+          c.wander.notice(plantFeet[i]);
+        }
       }
     }
     if (!grew) return;
@@ -507,10 +515,8 @@ class TerrariumGame extends FlameGame {
     await _redrawGround();
   }
 
-  /// The squares the jar's plants take.
-  Set<PlotCell> get takenSquares => {
-    for (final s in plantSprites) ...MossBed.cellsOf(s.type, s.plant.cell),
-  };
+  /// The plots the jar's plants take.
+  Set<String> get takenPlots => {for (final s in plantSprites) s.plant.plot};
 
   /// The kind of plant being planted ([startPlanting]), or null.
   PlantType? get planting => _guide?.type;
@@ -532,49 +538,73 @@ class TerrariumGame extends FlameGame {
     _guide = null;
   }
 
-  /// The squares a [type] of plant could start on now.
-  List<PlotCell> openSpotsFor(PlantType type) =>
-      map.bed.openSpots(type, takenSquares);
+  /// The plots a [type] of plant could go on now.
+  List<String> openSpotsFor(PlantType type) =>
+      map.bed.openSpots(type, takenPlots);
 
-  /// How near the moss bed's line a finger has to land to plant, in art
+  /// How near a plot's soil patch a finger has to land to pick it, in art
   /// pixels.
-  static const plantReach = 10.0;
+  static const plantReach = 6.0;
 
-  /// A tap at [screenPoint] while planting: plants there ([plantAt]).
-  /// Null when it's planted, otherwise a few words for the player.
-  Future<String?> plantTap(ui.Offset screenPoint) async {
-    final f = fit, type = planting;
-    if (f == null || type == null) return null;
-    return plantAt(type, f.toArt(screenPoint));
+  /// The plot picked to plant on ([plantingTapAt]), or null.
+  String? get plantingPick => _guide?.picked;
+
+  /// A tap at [screenPoint] while planting ([plantingTapAt]).
+  Future<PlantingTap> plantTap(ui.Offset screenPoint) async {
+    final f = fit;
+    if (f == null || planting == null) return const PlantingTap.missed();
+    return plantingTapAt(f.toArt(screenPoint));
   }
 
-  /// Plants a [type] on the square nearest [at] (art pixels), just now,
-  /// at its first stage, and stops planting. Its neighbors nestle up to it,
-  /// it pops in (not with Reduce Motion), its shadow goes on the ground and
-  /// the garden is saved. Null when it's planted; otherwise a few words for
-  /// the player on why not ([MossBed.whyNot]).
-  Future<String?> plantAt(PlantType type, ui.Offset at) async {
+  /// A tap at [at] (art pixels) while planting, in two steps so it's plain
+  /// what will grow where before it does: a tap on an open plot picks it
+  /// (the guide shows the plant grown there, [PlantingGuide.picked]); a tap
+  /// on the picked plot, or anywhere on the plant shown on it (even over
+  /// another plot), plants there ([plantOn]). A tap on a plot it can't go on says why
+  /// ([MossBed.whyNot]); one away from every plot keeps the pick.
+  Future<PlantingTap> plantingTapAt(ui.Offset at) async {
+    final guide = _guide;
+    if (!isLoaded || guide == null) return const PlantingTap.missed();
+    final type = guide.type;
+    final picked = guide.picked;
+    // On the plant shown on the picked plot (even where it stands over
+    // another plot), that one; otherwise the nearest patch within reach.
+    final plot = picked != null && guide.ghostRect(picked).contains(at)
+        ? picked
+        : map.bed.plotNear(at, reach: plantReach);
+    if (plot == null) return const PlantingTap.missed();
+    if (plot == picked) {
+      final why = await plantOn(type, plot);
+      return why == null ? const PlantingTap.planted() : PlantingTap.no(why);
+    }
+    final why = map.bed.whyNot(type, plot, takenPlots);
+    if (why != null) return PlantingTap.no(why);
+    guide.picked = plot;
+    return const PlantingTap.picked();
+  }
+
+  /// Plants a [type] on the plot called [plot], just now, at its first
+  /// stage, and stops planting. It pops in (not with Reduce Motion),
+  /// critters near it turn to look (`Wander.notice`), its shadow goes on
+  /// the ground and the garden is saved. Null when it's planted; otherwise
+  /// a few words for the player on why not ([MossBed.whyNot]).
+  Future<String?> plantOn(PlantType type, String plot) async {
     if (!isLoaded) return null;
-    final cell = map.bed.cellNear(type, at, reach: plantReach);
-    if (cell == null) return 'Plant it on the moss';
-    final why = map.bed.whyNot(type, cell, takenSquares);
+    final why = map.bed.whyNot(type, plot, takenPlots);
     if (why != null) return why;
     stopPlanting();
-    await _addPlant(Plant(type.id, cell: cell, plantedAt: gardenTime));
+    await _addPlant(Plant(type.id, plot: plot, plantedAt: gardenTime));
     return null;
   }
 
   Future<void> _addPlant(Plant plant) async {
     final type = content.plant(plant.type);
-    final all = [...plants, plant];
-    final feet = Nestling.feet(map.bed, [
-      for (final p in all) (cell: p.cell, footprint: content.plant(p.type)),
-    ]);
+    final foot = map.bed.footOf(plant.plot);
     final sprite = PlantSprite(
       plant: plant,
       type: type,
       map: map,
-      foot: feet.last,
+      foot: foot,
       slot: (await _plantBatch(type)).add(),
     )..popIn(animate: !reduceMotion);
     final patch = SoilPatchSprite(
@@ -584,15 +614,12 @@ class TerrariumGame extends FlameGame {
     plantSprites.add(sprite);
     soilPatches.add(patch);
     await _drape(patch);
-    plantFeet = feet;
-    for (var i = 0; i < plantSprites.length - 1; i++) {
-      plantSprites[i].moveTo(feet[i]);
-      soilPatches[i].follow();
-      await _drape(soilPatches[i]);
-    }
+    plantFeet = [...plantFeet, foot];
     world.addAll([patch, sprite]);
     for (final c in critterSprites) {
-      c.wander.plants = plantFeet;
+      c.wander
+        ..plants = plantFeet
+        ..notice(foot);
     }
     onGardenChanged?.call(Garden(plants));
     await _redrawGround();

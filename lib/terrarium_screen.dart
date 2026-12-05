@@ -10,6 +10,7 @@ import 'dev_simulator.dart';
 import 'frame_stats.dart';
 import 'save/save_store.dart';
 import 'scene/offscreen.dart';
+import 'scene/planting_guide.dart';
 import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
 import 'settings.dart';
@@ -37,8 +38,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   bool get _planting => game.planting != null;
 
-  /// What the hint says while planting, until a tap goes wrong.
-  static const plantHint = 'Tap the moss to plant';
+  /// What the hint says while planting, before a spot is picked.
+  static const plantHint = 'Pick a spot to plant';
+
+  /// What it says once a spot is picked.
+  static const pickedHint = 'Tap again to plant here';
+
+  /// What the hint says when nothing's gone wrong.
+  String get _steadyHint => game.plantingPick == null ? plantHint : pickedHint;
 
   void _openTray() => setState(() => _trayOpen = true);
   void _closeTray() => setState(() => _trayOpen = false);
@@ -65,17 +72,21 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       game.tapAt(at);
       return;
     }
-    final why = await game.plantTap(at);
+    final tap = await game.plantTap(at);
     if (!mounted) return;
     _hintReset?.cancel();
-    if (why == null) {
-      setState(() => _hint = null);
-      return;
+    switch (tap.kind) {
+      case PlantingTapKind.planted:
+        setState(() => _hint = null);
+      case PlantingTapKind.picked:
+      case PlantingTapKind.missed:
+        setState(() => _hint = _steadyHint);
+      case PlantingTapKind.refused:
+        setState(() => _hint = tap.why);
+        _hintReset = Timer(const Duration(seconds: 2), () {
+          if (mounted && _planting) setState(() => _hint = _steadyHint);
+        });
     }
-    setState(() => _hint = why);
-    _hintReset = Timer(const Duration(seconds: 2), () {
-      if (mounted && _planting) setState(() => _hint = plantHint);
-    });
   }
 
   @override

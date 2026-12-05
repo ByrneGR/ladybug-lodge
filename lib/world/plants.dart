@@ -171,14 +171,13 @@ class SoilPatch {
 
 /// A kind of plant: its growth stages, first to last, all drawn on one
 /// canvas of [size] art pixels with the foot at [foot], so a plant stays put
-/// on its squares as it grows.
+/// on its plot as it grows.
 class PlantType implements Footprint {
   const PlantType({
     required this.id,
     String? name,
     required this.size,
     required this.foot,
-    required this.span,
     required this.stages,
     required this.shadow,
     required this.patch,
@@ -197,7 +196,6 @@ class PlantType implements Footprint {
       name: map['name'] as String?,
       size: json.size('size'),
       foot: json.offset('foot'),
-      span: json.number('span').toInt(),
       stages: [
         for (final s in json.list('stages'))
           PlantStage.fromJson(s! as Map<String, Object?>),
@@ -217,13 +215,9 @@ class PlantType implements Footprint {
   final Size size;
 
   /// Where the plant meets the ground on the canvas, in art pixels from its
-  /// top-left: on the moss bed, this lands on its squares' foot
-  /// (`MossBed.footOf`, nudged by `Nestling`).
+  /// top-left: on the moss bed, this lands on its plot's foot
+  /// (`MossBed.footOf`).
   final Offset foot;
-
-  /// How many of the moss bed's squares it takes side by side.
-  @override
-  final int span;
 
   /// How far it reaches above its foot: its canvas above the foot.
   @override
@@ -260,14 +254,14 @@ class PlantType implements Footprint {
   final SoilPatch patch;
 }
 
-/// A plant in the jar: which kind (a [PlantType]'s id), on which square of
+/// A plant in the jar: which kind (a [PlantType]'s id), on which plot of
 /// the moss bed, when it was planted and how far it has grown.
 class Plant {
-  const Plant(this.type, {required this.cell, this.stage = 0, this.plantedAt});
+  const Plant(this.type, {required this.plot, this.stage = 0, this.plantedAt});
   final String type;
 
-  /// The leftmost square it takes (`TerrariumMap.bed`).
-  final PlotCell cell;
+  /// The id of the plot it grows on (`TerrariumMap.bed`).
+  final String plot;
 
   /// Index into [PlantType.stages]: the furthest it has grown. Saved, so a
   /// clock set backwards never shrinks it.
@@ -292,9 +286,9 @@ class Plant {
     );
   }
 
-  Plant copyWith({PlotCell? cell, int? stage}) => Plant(
+  Plant copyWith({String? plot, int? stage}) => Plant(
     type,
-    cell: cell ?? this.cell,
+    plot: plot ?? this.plot,
     stage: stage ?? this.stage,
     plantedAt: plantedAt,
   );

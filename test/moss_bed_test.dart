@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/terrarium_art.dart';
@@ -8,297 +10,179 @@ import 'package:little_critters/world/terrarium_map.dart';
 
 import 'content_helper.dart';
 
-/// A plant for the rules: [span] squares, [height] tall.
+/// A plant for the rules: [height] tall.
 class Shape implements Footprint {
-  const Shape(this.span, [this.height = 10]);
-  @override
-  final int span;
+  const Shape([this.height = 10]);
   @override
   final double height;
 }
+
+/// A plot's soil patch, as `MossBed.plotNear` sees it.
+Rect patchOf(Plot p) => Rect.fromLTRB(
+  p.foot.dx - MossBed.plotWidth / 2,
+  p.foot.dy - 3,
+  p.foot.dx + MossBed.plotWidth / 2,
+  p.foot.dy + 4,
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const map = TerrariumMap.sunsetJar;
   final bed = map.bed;
-  const one = Shape(1), two = Shape(2);
 
-  group('the jar\'s levels', () {
-    test('every square\'s foot stands on its level\'s hill, in reach', () {
-      for (final l in map.levels) {
-        expect(l.columns, greaterThanOrEqualTo(2), reason: l.id);
-        for (final span in [1, 2]) {
-          for (var c = 0; c + span <= l.columns; c++) {
-            final foot = bed.footOf(Shape(span), (level: l.id, column: c));
-            final why = '${l.id} column $c, span $span: $foot';
-            expect(foot.dx, foot.dx.roundToDouble(), reason: why);
-            expect(foot.dy, foot.dy.roundToDouble(), reason: why);
-            // On its hill's moss, not a hill in front (which would cover
-            // it) or the wall behind.
-            expect(map.standingOn(foot)?.id, l.hill, reason: why);
-            // A row back (where nestling may stagger it) too.
-            expect(
-              map.standingOn(foot.translate(0, -Nestling.stagger))?.id,
-              l.hill,
-              reason: why,
-            );
-            expect(TerrariumArt.glass.contains(foot), isTrue, reason: why);
-            expect(TerrariumArt.groundBand.contains(foot), isTrue);
-            // Always on screen: the view fits the jar's core.
-            expect(
-              foot.dx,
-              inInclusiveRange(TerrariumArt.core.left, TerrariumArt.core.right),
-              reason: why,
-            );
-          }
+  group('the jar\'s plots', () {
+    test('every plot stands on its hill, in reach', () {
+      expect(map.plots.map((p) => p.id).toSet(), hasLength(map.plots.length));
+      for (final p in map.plots) {
+        final foot = p.foot, why = '${p.id}: $foot';
+        expect(foot.dx, foot.dx.roundToDouble(), reason: why);
+        expect(foot.dy, foot.dy.roundToDouble(), reason: why);
+        // On its hill's moss, not a hill in front (which would cover it) or
+        // the wall behind; a row back too.
+        expect(map.standingOn(foot)?.id, p.hill, reason: why);
+        expect(map.standingOn(foot.translate(0, -1))?.id, p.hill, reason: why);
+        expect(TerrariumArt.glass.contains(foot), isTrue, reason: why);
+        expect(TerrariumArt.groundBand.contains(foot), isTrue, reason: why);
+        // Its whole soil patch is always on screen: the view fits the core.
+        final patch = patchOf(p);
+        expect(patch.left, greaterThanOrEqualTo(TerrariumArt.core.left));
+        expect(patch.right, lessThanOrEqualTo(TerrariumArt.core.right));
+      }
+    });
+
+    test('no two plots\' soil patches overlap', () {
+      for (final a in map.plots) {
+        for (final b in map.plots) {
+          if (identical(a, b)) continue;
+          final o = patchOf(a).intersect(patchOf(b));
+          final overlaps = o.width > 0 && o.height > 0;
+          expect(overlaps, isFalse, reason: '${a.id} and ${b.id}');
         }
       }
     });
 
-    test('the tallest plant a level takes stays under the window', () {
+    test('the tallest plant a plot takes stays under the window', () {
       final sill = TerrariumArt.windowPanes.last.bottom;
-      for (final l in map.levels) {
-        for (var c = 0; c < l.columns; c++) {
-          final foot = bed.footOf(one, (level: l.id, column: c));
-          expect(
-            foot.dy - Nestling.stagger - l.maxHeight,
-            greaterThan(sill),
-            reason: l.id,
-          );
-        }
+      for (final p in map.plots) {
+        expect(p.foot.dy - p.maxHeight, greaterThan(sill), reason: p.id);
       }
     });
 
-    test('every kind of plant fits, and the bed holds a jar\'s worth', () {
+    test('the center bed has a back row and a front row', () {
+      final bedPlots = map.plots.where((p) => p.hill == 'centerHill');
+      final back = bedPlots.where(bed.inBackRow).map((p) => p.id);
+      final front = bedPlots.where((p) => !bed.inBackRow(p)).map((p) => p.id);
+      expect(back, ['bed1', 'bed2', 'bed3']);
+      expect(front, ['bed4', 'bed5']);
+      // The front row sits between the back row's plots.
+      for (final id in ['bed4', 'bed5']) {
+        final x = bed.footOf(id).dx;
+        expect(
+          back.any((b) => (bed.footOf(b).dx - x).abs() == 13),
+          isTrue,
+          reason: id,
+        );
+      }
+    });
+
+    test('every kind of plant fits, and the grown mushroom has room', () {
       for (final type in testContent.plants) {
-        expect(type.span, greaterThanOrEqualTo(1), reason: type.id);
         expect(bed.openSpots(type, const {}), isNotEmpty, reason: type.id);
       }
-      final squares = bed.freeSquares(const {});
-      expect(squares, inInclusiveRange(24, 40));
-      // Filled with mushrooms, one at a time where findSpot likes.
+      expect(bed.freePlots(const {}), map.plots.length);
+      // As tall as the ladybug: it fits the back hills and the center bed
+      // and the ledge, but not the front hills, kept for short plants.
       final mushroom = testContent.plant('mushroom');
-      final taken = <PlotCell>{};
-      var planted = 0;
-      for (PlotCell? c; (c = bed.findSpot(mushroom, taken)) != null;) {
-        taken.addAll(MossBed.cellsOf(mushroom, c!));
-        planted++;
+      final open = bed.openSpots(mushroom, const {});
+      expect(open, hasLength(10));
+      expect(open.where((id) => id.startsWith('front')), isEmpty);
+      // Filled one at a time where findSpot likes, every plot it fits.
+      final taken = <String>{};
+      for (String? p; (p = bed.findSpot(mushroom, taken)) != null;) {
+        taken.add(p!);
       }
-      // The grown mushroom is as tall as the ladybug, so it only fits the
-      // roomy levels in the jar's middle: a handful, not a crowd.
-      expect(planted, inInclusiveRange(4, 8));
+      expect(taken, unorderedEquals(open));
     });
 
-    test('the mushroom fits the levels its kind is drawn for', () {
+    test('the mushroom\'s soil patch is a plot wide', () {
       final mushroom = testContent.plant('mushroom');
-      expect(mushroom.span, 2);
       expect(mushroom.height, 32);
-      // The soil patch is two squares wide.
-      expect(mushroom.patch.size.width, MossBed.square * 2);
+      expect(mushroom.patch.size.width, MossBed.plotWidth);
     });
   });
 
   group('MossBed', () {
-    const level = MossLevel(
-      'row',
-      hill: null,
-      left: 10,
-      right: 62,
-      y: 100,
-      slope: 0.25,
-      maxHeight: 30,
-    );
-    const small = MossBed([level]);
-    const tall = Shape(2, 31);
+    const small = MossBed([
+      Plot('a', foot: Offset(20, 100), hill: 'h', maxHeight: 20),
+      Plot('b', foot: Offset(46, 100), hill: 'h', maxHeight: 20),
+      Plot('c', foot: Offset(33, 107), hill: 'h', maxHeight: 12),
+      Plot('far', foot: Offset(120, 100), hill: null, maxHeight: 40),
+    ]);
+    const short = Shape(10), tall = Shape(16);
 
-    test('a level is split into squares, feet on its line', () {
-      expect(level.columns, 4);
-      // Two squares: the foot is under their middle, on the slope.
+    test('a plant takes a plot of its own, if it\'s low enough', () {
+      expect(small.canPlace(short, 'a', const {}), isTrue);
       expect(
-        small.footOf(two, (level: 'row', column: 0)),
-        const Offset(23, 103),
+        small.whyNot(short, 'a', const {'a'}),
+        'Something is already here',
       );
-      expect(
-        small.footOf(one, (level: 'row', column: 3)),
-        const Offset(56, 111),
-      );
+      expect(small.whyNot(tall, 'c', const {}), 'Too tall for here');
+      expect(small.whyNot(short, 'nowhere', const {}), 'No room to grow here');
+      expect(small.openSpots(short, const {'b'}), ['a', 'c', 'far']);
+      expect(small.openSpots(tall, const {'b'}), ['a', 'far']);
+      expect(small.freePlots(const {'a', 'b'}), 2);
     });
 
-    test('a plant fits where its squares are free and it has headroom', () {
-      final taken = MossBed.cellsOf(two, (level: 'row', column: 1)).toSet();
-      expect(taken, {(level: 'row', column: 1), (level: 'row', column: 2)});
-      expect(small.canPlace(two, (level: 'row', column: 1), const {}), isTrue);
-      expect(small.canPlace(two, (level: 'row', column: 3), const {}), isFalse);
-      expect(small.canPlace(two, (level: 'row', column: 0), taken), isFalse);
-      expect(small.canPlace(one, (level: 'row', column: 0), taken), isTrue);
+    test('the back row is behind another plot on its hill', () {
+      expect(small.inBackRow(small.plot('a')), isTrue);
+      expect(small.inBackRow(small.plot('c')), isFalse);
+      expect(small.inBackRow(small.plot('far')), isFalse, reason: 'no hill');
+    });
+
+    test('settling finds the nearest open plot it fits', () {
+      expect(small.nearestSpot(short, const Offset(40, 100), const {}), 'b');
+      expect(small.nearestSpot(short, const Offset(40, 100), const {'b'}), 'c');
+      expect(small.nearestSpot(tall, const Offset(40, 100), const {'b'}), 'a');
       expect(
-        small.canPlace(tall, (level: 'row', column: 0), const {}),
-        isFalse,
-      );
-    });
-
-    test('says why not in a few words', () {
-      final taken = {(level: 'row', column: 1), (level: 'row', column: 2)};
-      String? why(Footprint p, int column, [Set<PlotCell> t = const {}]) =>
-          small.whyNot(p, (level: 'row', column: column), t);
-      expect(why(two, 0), isNull);
-      expect(why(tall, 0), 'Too tall for here');
-      expect(why(one, 1, taken), 'Something is already here');
-      expect(why(two, 1, taken), 'Something is already here');
-      // One square free next to a taken one: looks open, isn't for two.
-      expect(why(two, 0, taken), 'Needs 2 open squares side by side');
-      expect(why(two, 3), 'Needs 2 open squares side by side');
-      expect(why(one, 4), 'No room to grow here');
-      expect(
-        small.whyNot(one, (level: 'nowhere', column: 0), const {}),
-        'No room to grow here',
-      );
-    });
-
-    test('lists open squares and counts the free ones', () {
-      final taken = {(level: 'row', column: 1)};
-      expect(small.openSpots(two, taken), [(level: 'row', column: 2)]);
-      expect(small.openSpots(tall, const {}), isEmpty);
-      expect(small.freeSquares(taken), 3);
-    });
-
-    test('finds a spot with room around it, then near the middle', () {
-      const wide = MossLevel(
-        'wide',
-        hill: null,
-        left: 10,
-        right: 114,
-        y: 100,
-        maxHeight: 30,
-      );
-      const bed = MossBed([wide]);
-      // Empty: the two squares nearest the middle (88).
-      expect(bed.findSpot(two, const {}), (level: 'wide', column: 5));
-      // Something there: not right beside it, then nearest the middle.
-      final taken = {(level: 'wide', column: 6)};
-      expect(bed.findSpot(two, taken), (level: 'wide', column: 3));
-      // Full: none.
-      final full = {for (var c = 0; c < 8; c++) (level: 'wide', column: c)};
-      expect(bed.findSpot(one, full), isNull);
-    });
-
-    test('settles a plant on the free square nearest a point', () {
-      final taken = {(level: 'row', column: 0)};
-      expect(small.nearestSpot(one, const Offset(10, 100), taken), (
-        level: 'row',
-        column: 1,
-      ));
-      expect(
-        small.nearestSpot(two, const Offset(10, 100), {
-          (level: 'row', column: 1),
-          (level: 'row', column: 2),
-        }),
+        small.nearestSpot(short, Offset.zero, const {'a', 'b', 'c', 'far'}),
         isNull,
       );
+      expect(small.findSpot(short, const {}, middle: 110), 'far');
     });
 
-    test('a finger near a level picks the square under it', () {
-      expect(small.cellNear(one, const Offset(30, 105)), (
-        level: 'row',
-        column: 1,
-      ));
-      // A wide plant centers on the finger, and stays on the level.
-      expect(small.cellNear(two, const Offset(36, 106)), (
-        level: 'row',
-        column: 1,
-      ));
-      expect(small.cellNear(two, const Offset(70, 113)), (
-        level: 'row',
-        column: 2,
-      ));
-      // Too far above or beside it: none.
-      expect(small.cellNear(one, const Offset(30, 80)), isNull);
-      expect(small.cellNear(one, const Offset(90, 100)), isNull);
-    });
-
-    test('on the jar, a finger on a hill\'s level picks that level', () {
-      final at = bed.footOf(two, (level: 'frontRight', column: 1));
-      expect(bed.cellNear(two, at), (level: 'frontRight', column: 1));
-    });
-  });
-
-  group('Nestling', () {
-    const level = MossLevel(
-      'row',
-      hill: null,
-      left: 0,
-      right: 104,
-      y: 100,
-      maxHeight: 30,
-    );
-    const bed = MossBed([level]);
-    List<Offset> feet(List<(int, Footprint)> plants) => Nestling.feet(bed, [
-      for (final (column, footprint) in plants)
-        (cell: (level: 'row', column: column), footprint: footprint),
-    ]);
-
-    test('a plant on its own stays on its squares', () {
-      expect(feet([(0, two)]), [const Offset(13, 100)]);
-    });
-
-    test('neighbors are drawn a fifth closer, back pairs a row back', () {
-      // Squares 0-1 and 2-3: feet 13 and 39, middle 26.
-      final out = feet([(2, two), (0, two)]);
-      expect(out[1].dx, (13 + (26 - 13) * Nestling.pull).roundToDouble());
-      expect(out[0].dx, (39 - (39 - 26) * Nestling.pull).roundToDouble());
-      expect(out[1].dy, 100);
-      expect(out[0].dy, 100 - Nestling.stagger, reason: 'an odd pair');
-      expect(out[1].dx, greaterThan(13));
-      expect(out[0].dx, lessThan(39));
-    });
-
-    test('a gap between them keeps them apart', () {
-      expect(feet([(0, two), (4, two)]), [
-        const Offset(13, 100),
-        const Offset(65, 100),
-      ]);
-    });
-
-    test('plants on other levels never pull together', () {
-      final out = Nestling.feet(map.bed, [
-        (cell: (level: 'centerBack', column: 0), footprint: two),
-        (cell: (level: 'centerFront', column: 0), footprint: two),
-      ]);
-      expect(out, [
-        map.bed.footOf(two, (level: 'centerBack', column: 0)),
-        map.bed.footOf(two, (level: 'centerFront', column: 0)),
-      ]);
+    test('a finger picks the plot whose patch it\'s on, or near', () {
+      expect(small.plotNear(const Offset(20, 100)), 'a');
+      expect(small.plotNear(const Offset(9, 98)), 'a', reason: 'in its patch');
+      expect(small.plotNear(const Offset(4, 100)), 'a', reason: 'in reach');
+      expect(small.plotNear(const Offset(4, 100), reach: 0), isNull);
+      expect(small.plotNear(const Offset(80, 100)), isNull);
+      // Just below one patch and in another, the one it's in.
+      expect(small.plotNear(const Offset(31, 105)), 'c');
+      expect(small.plotNear(const Offset(25, 99)), 'a');
     });
   });
 
   testWithGame<TerrariumGame>(
-    'plants are drawn nestled, the one in front over the one behind',
+    'plants stand on their plots, the front row over the back',
     () => TerrariumGame(
       critters: const [],
       content: testContent,
       plants: const [
-        Plant('mushroom', cell: (level: 'centerFront', column: 0)),
-        Plant('mushroom', cell: (level: 'centerBack', column: 0)),
-        Plant('mushroom', cell: (level: 'centerBack', column: 2)),
+        Plant('mushroom', plot: 'bed4'),
+        Plant('mushroom', plot: 'bed1'),
+        Plant('mushroom', plot: 'bed2'),
       ],
     ),
     (game) async {
       await game.ready();
       final mushroom = testContent.plant('mushroom');
-      // The two on the back row are neighbors: drawn closer together.
-      final a = map.bed.footOf(mushroom, (level: 'centerBack', column: 0));
-      final b = map.bed.footOf(mushroom, (level: 'centerBack', column: 2));
-      expect(game.plantFeet[1].dx, greaterThan(a.dx));
-      expect(game.plantFeet[2].dx, lessThan(b.dx));
-      final sprites = {for (final s in game.plantSprites) s.foot: s};
-      expect(sprites.keys, unorderedEquals(game.plantFeet));
-      // All on one hill, so they tie in depth: the front row draws last.
-      final front = sprites[game.plantFeet[0]]!;
-      final back = sprites[game.plantFeet[1]]!;
-      expect(front.priority, back.priority);
-      final drawn = game.world.children.toList();
-      expect(drawn.indexOf(front), greaterThan(drawn.indexOf(back)));
-      // Their shadows are on the ground at the drawn feet.
+      expect(game.plantFeet, [
+        for (final id in ['bed4', 'bed1', 'bed2']) map.bed.footOf(id),
+      ]);
+      final byPlot = {for (final s in game.plantSprites) s.plant.plot: s};
+      expect(byPlot['bed4']!.priority, greaterThan(byPlot['bed1']!.priority));
+      // The back row's two tie in depth; drawn back to front by foot.
+      expect(byPlot['bed1']!.priority, byPlot['bed2']!.priority);
       for (final s in game.plantSprites) {
         expect(s.position.x + mushroom.foot.dx, s.foot.dx);
       }
