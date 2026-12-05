@@ -19,6 +19,7 @@ import 'lit_art.dart';
 import 'map_debug.dart';
 import 'occluders.dart';
 import 'pixel_fit.dart';
+import 'scene_light.dart';
 
 /// The terrarium scene. World coordinates are art pixels (the background's
 /// top-left is 0, 0); the camera scales them up by a whole number of
@@ -46,7 +47,11 @@ class TerrariumGame extends FlameGame {
 
   PixelFit? fit;
   late final LitArt litArt;
-  late final LightBeams beams;
+  LightBeams? _beams;
+  LightBeams get beams => _beams!;
+
+  /// The sunbeams as the light shader sees them now (none before load).
+  List<BeamLight> get beamLights => _beams?.lights ?? const [];
   final occluderSprites = <OccluderSprite>[];
 
   static final crisp = ui.Paint()
@@ -109,7 +114,7 @@ class TerrariumGame extends FlameGame {
 
     world.addAll([
       SunGlow(),
-      beams = LightBeams(),
+      _beams = LightBeams(),
       TownGlow(),
       DustMotes(),
       GlassShine(),

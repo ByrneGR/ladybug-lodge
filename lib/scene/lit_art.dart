@@ -11,7 +11,8 @@ import 'terrarium_game.dart';
 ///
 /// The light is worked out at the art's own size into [image], one shader
 /// fragment per art pixel, and that image is drawn crisp, so the light stays
-/// on the pixel grid. It's relit only when the light changes. Without the
+/// on the pixel grid. It's relit only when the light or the sunbeams change
+/// (with Reduce Motion the beams hold still, so it's lit once). Without the
 /// shader (it failed to load) the art is drawn as painted.
 class LitArt extends Component with HasGameReference<TerrariumGame> {
   LitArt({
@@ -36,6 +37,7 @@ class LitArt extends Component with HasGameReference<TerrariumGame> {
   ui.FragmentShader? _shader;
   ui.Image? _lit;
   SceneLight? _litWith;
+  List<BeamLight> _litBeams = const [];
 
   /// The art as lit now (as painted until the first light, or without the
   /// shader). Occluders cut their pixels from this.
@@ -55,8 +57,13 @@ class LitArt extends Component with HasGameReference<TerrariumGame> {
 
   void _relightIfChanged() {
     final light = game.lighting.scene;
-    if (identical(light, _litWith) || _shader == null) return;
+    final beams = game.beamLights;
+    if (_shader == null ||
+        (identical(light, _litWith) && _sameBeams(beams, _litBeams))) {
+      return;
+    }
     _litWith = light;
+    _litBeams = beams;
     final shader = _shader!;
     final size = ui.Size(albedo.width.toDouble(), albedo.height.toDouble());
     light.apply(
@@ -65,6 +72,7 @@ class LitArt extends Component with HasGameReference<TerrariumGame> {
       albedo: albedo,
       normal: normal,
       ramps: ramps,
+      beams: beams,
     );
     final recorder = ui.PictureRecorder();
     ui.Canvas(recorder)
@@ -75,6 +83,14 @@ class LitArt extends Component with HasGameReference<TerrariumGame> {
     _lit?.dispose();
     _lit = lit;
     relights++;
+  }
+
+  static bool _sameBeams(List<BeamLight> a, List<BeamLight> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   @override

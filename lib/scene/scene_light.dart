@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../art/terrarium_art.dart';
+import 'layers/light_beams.dart';
 
 /// The lights the light shader (`shaders/light.frag`) shines on anything with
 /// a normal map: the jar's art now, plants and critters later.
@@ -21,6 +22,9 @@ class SceneLight {
     required this.rimPower,
     required this.townColor,
     required this.townStrength,
+    required this.beamColor,
+    required this.beamStrength,
+    this.beamZ = 1.2,
     this.townReach = 46,
     this.townZ = 10,
     this.lightMin = 0.55,
@@ -66,6 +70,22 @@ class SceneLight {
   /// How much the light's own color tints what it lights.
   final double tint;
 
+  /// The sunbeams ([LightBeams]) as light on surfaces: brightest on what
+  /// faces up the slant they come down, toward the window.
+  final (double, double, double) beamColor;
+  final double beamStrength;
+
+  /// How much the beams come toward the viewer as well as down (higher
+  /// lights flat ground more evenly).
+  final double beamZ;
+
+  /// Unit vector toward where the beams come from.
+  (double, double, double) get beamFrom {
+    final d = LightBeams.direction;
+    final l = math.sqrt(d.dx * d.dx + d.dy * d.dy + beamZ * beamZ);
+    return (-d.dx / l, -d.dy / l, beamZ / l);
+  }
+
   /// Steps each way in the light ramps (`light_ramps.png`'s rows are
   /// -rampSteps..rampSteps). Keep in step with `build_lighting.py`.
   static const rampSteps = 4;
@@ -81,6 +101,8 @@ class SceneLight {
     rimPower: 1.6,
     townColor: (1, 0.72, 0.36),
     townStrength: 0.35,
+    beamColor: (1, 0.80, 0.52),
+    beamStrength: 0.6,
   );
 
   /// Draft: a pinker, lower sun and a paler sky.
@@ -95,6 +117,8 @@ class SceneLight {
     rimPower: 1.6,
     townColor: (1, 0.72, 0.36),
     townStrength: 0.1,
+    beamColor: (1, 0.86, 0.80),
+    beamStrength: 0.3,
   );
 
   /// Draft: no sun, a dark blue sky and the town's windows lit.
@@ -109,6 +133,8 @@ class SceneLight {
     rimPower: 1.8,
     townColor: (1, 0.70, 0.32),
     townStrength: 1.4,
+    beamColor: (0.72, 0.78, 1),
+    beamStrength: 0.05,
   );
 
   /// What a flat surface facing the viewer in the jar's middle gets at
@@ -119,9 +145,14 @@ class SceneLight {
   static double _lum((double, double, double) c) =>
       0.2126 * c.$1 + 0.7152 * c.$2 + 0.0722 * c.$3;
 
-  /// The light reaching a surface facing [n] (a unit vector) at [p], before
-  /// it's divided by [neutral] and kept in range: the shader's sum.
-  (double, double, double) at(Offset p, (double, double, double) n) {
+  /// The light reaching a surface facing [n] (a unit vector) at [p], with
+  /// [beam] of the sunbeams' light falling there (`LightBeams.intensityAt`),
+  /// before it's divided by [neutral] and kept in range: the shader's sum.
+  (double, double, double) at(
+    Offset p,
+    (double, double, double) n, {
+    double beam = 0,
+  }) {
     var (r, g, b) = ambient;
     final sx = sunPos.$1 - p.dx, sy = sunPos.$2 - p.dy, sz = sunPos.$3;
     final sl = math.sqrt(sx * sx + sy * sy + sz * sz);
@@ -147,7 +178,17 @@ class SceneLight {
       town += k / (1 + q * q);
     }
     final t = townStrength / TerrariumArt.townWindows.length * town;
-    return (r + townColor.$1 * t, g + townColor.$2 * t, b + townColor.$3 * t);
+    r += townColor.$1 * t;
+    g += townColor.$2 * t;
+    b += townColor.$3 * t;
+
+    final from = beamFrom;
+    final facing = math.max(
+      0.0,
+      n.$1 * from.$1 + n.$2 * from.$2 + n.$3 * from.$3,
+    );
+    final k = beamStrength * beam * facing;
+    return (r + beamColor.$1 * k, g + beamColor.$2 * k, b + beamColor.$3 * k);
   }
 
   /// See [neutralAt].
@@ -155,16 +196,26 @@ class SceneLight {
 
   /// The light on a surface facing [n] at [p] relative to the painted
   /// colors (1 leaves them as painted), kept in range: the shader's light.
-  (double, double, double) relativeAt(Offset p, (double, double, double) n) {
-    final (r, g, b) = at(p, n);
+  (double, double, double) relativeAt(
+    Offset p,
+    (double, double, double) n, {
+    double beam = 0,
+  }) {
+    final (r, g, b) = at(p, n, beam: beam);
     double f(double v) => (v / neutral).clamp(lightMin, lightMax);
     return (f(r), f(g), f(b));
   }
 
   /// How many steps along its light ramp a palette color facing [n] at [p]
   /// goes, with [response] (the normal map's blue) scaling it.
-  int rampShiftAt(Offset p, (double, double, double) n, {double response = 1}) {
-    final shift = ((_lum(relativeAt(p, n)) - 1) * rampSpan * response).round();
+  int rampShiftAt(
+    Offset p,
+    (double, double, double) n, {
+    double response = 1,
+    double beam = 0,
+  }) {
+    final light = _lum(relativeAt(p, n, beam: beam));
+    final shift = ((light - 1) * rampSpan * response).round();
     return shift.clamp(-rampSteps, rampSteps);
   }
 
@@ -173,15 +224,17 @@ class SceneLight {
     Offset p,
     (double, double, double) n, {
     double response = 1,
+    double beam = 0,
   }) {
-    final l = relativeAt(p, n);
+    final l = relativeAt(p, n, beam: beam);
     final bright = _lum(l);
     double f(double v) => 1 + (v / bright - 1) * tint * response;
     return (f(l.$1), f(l.$2), f(l.$3));
   }
 
   /// Sets the shader's uniforms (in its order) for an image of [size] art
-  /// pixels whose top-left sits at [offset] in the jar.
+  /// pixels whose top-left sits at [offset] in the jar, with the sunbeams
+  /// as they are now ([LightBeams.lights]).
   void apply(
     FragmentShader shader, {
     required Size size,
@@ -189,6 +242,7 @@ class SceneLight {
     required Image albedo,
     required Image normal,
     required Image ramps,
+    List<BeamLight> beams = const [],
   }) {
     var i = 0;
     void put(double v) => shader.setFloat(i++, v);
@@ -220,10 +274,31 @@ class SceneLight {
     put(rampSteps.toDouble());
     put(tint);
     put(ramps.width.toDouble());
+    put3(beamColor, beamStrength);
+    put3(beamFrom);
+    final across = LightBeams.across;
+    put(across.dx);
+    put(across.dy);
+    put(LightBeams.top);
+    final shown = beams.take(maxBeams).toList();
+    put(shown.length.toDouble());
     for (var w = 0; w < maxTownWindows; w++) {
       final at = w < windows.length ? windows[w] : Offset.zero;
       put(at.dx);
       put(at.dy);
+    }
+    for (var k = 0; k < maxBeams; k++) {
+      final b = k < shown.length ? shown[k] : const BeamLight(0, 1, 0);
+      put(b.x);
+      put(b.halfWidth);
+      put(b.brightness);
+      put(0);
+    }
+    final fade = LightBeams.fadeStops;
+    for (var k = 0; k < 6; k++) {
+      final (y, a) = k < fade.length ? fade[k] : (0.0, 0.0);
+      put(y);
+      put(a);
     }
     shader
       ..setImageSampler(0, albedo)
@@ -231,8 +306,9 @@ class SceneLight {
       ..setImageSampler(2, ramps);
   }
 
-  /// The shader's room for town windows.
+  /// The shader's room for town windows and beams.
   static const maxTownWindows = 10;
+  static const maxBeams = 8;
 
   static (double, double, double) _mix3(
     (double, double, double) a,
@@ -263,5 +339,27 @@ class SceneLight {
     lightMax: _mix(a.lightMax, b.lightMax, t),
     rampSpan: _mix(a.rampSpan, b.rampSpan, t),
     tint: _mix(a.tint, b.tint, t),
+    beamColor: _mix3(a.beamColor, b.beamColor, t),
+    beamStrength: _mix(a.beamStrength, b.beamStrength, t),
+    beamZ: _mix(a.beamZ, b.beamZ, t),
   );
+}
+
+/// A sunbeam as the light shader sees it: where its middle crosses
+/// `LightBeams.top`, half its width and how bright it is now (0..1).
+class BeamLight {
+  const BeamLight(this.x, this.halfWidth, this.brightness);
+  final double x;
+  final double halfWidth;
+  final double brightness;
+
+  @override
+  bool operator ==(Object other) =>
+      other is BeamLight &&
+      other.x == x &&
+      other.halfWidth == halfWidth &&
+      other.brightness == brightness;
+
+  @override
+  int get hashCode => Object.hash(x, halfWidth, brightness);
 }

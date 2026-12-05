@@ -104,12 +104,14 @@ void main() {
     'the shader lights the art as the rig works it out',
     TerrariumGame.new,
     (game) async {
+      game.reduceMotion = true;
       await game.ready();
       final lit = game.litArt;
       expect(lit.program, isNotNull, reason: 'the light shader loads');
-      expect(lit.relights, 1);
       game.update(0.1);
-      expect(lit.relights, 1, reason: 'unchanged light: no relight');
+      final relights = lit.relights;
+      game.update(0.1);
+      expect(lit.relights, relights, reason: 'still light: no relight');
 
       final w = lit.albedo.width;
       final art = await bytesOf(lit.albedo);
@@ -125,7 +127,7 @@ void main() {
         return ramps.sublist(i, i + 3);
       }
 
-      var checked = 0, stepped = 0;
+      var checked = 0, stepped = 0, inBeams = 0;
       for (var y = 2; y < lit.albedo.height; y += 5) {
         for (var x = 3; x < w; x += 4) {
           final i = (y * w + x) * 4;
@@ -136,8 +138,15 @@ void main() {
           final nx = map[i] / 255 * 2 - 1, ny = map[i + 1] / 255 * 2 - 1;
           final n = (nx, ny, math.sqrt(math.max(0, 1 - nx * nx - ny * ny)));
           final p = ui.Offset(x + 0.5, y + 0.5);
-          final shift = sunset.rampShiftAt(p, n, response: response);
-          final t = sunset.tintAt(p, n, response: response);
+          final beam = game.beams.intensityAt(p);
+          if (beam > 0) inBeams++;
+          final shift = sunset.rampShiftAt(
+            p,
+            n,
+            response: response,
+            beam: beam,
+          );
+          final t = sunset.tintAt(p, n, response: response, beam: beam);
           final tint = [t.$1, t.$2, t.$3];
           bool matches(int s) {
             final want = rampColor(col, s.clamp(-steps, steps));
@@ -161,6 +170,7 @@ void main() {
       }
       expect(checked, greaterThan(400));
       expect(stepped, greaterThan(checked ~/ 4), reason: 'the light shows');
+      expect(inBeams, greaterThan(20), reason: 'some lie in the beams');
 
       // The sky glows on its own: untouched.
       final sky = (20 * w + 40) * 4;
@@ -176,6 +186,45 @@ void main() {
       game.clock.change(TimeOfDay.night, seconds: 1);
       game.update(0.5);
       expect(game.litArt.relights, greaterThan(1));
+    },
+  );
+
+  test('a surface in a sunbeam, facing it, is lit brighter', () {
+    const p = ui.Offset(60, 150);
+    final facing = SceneLight.sunset.beamFrom;
+    final n = unit(facing.$1, facing.$2, facing.$3);
+    expect(
+      lum(sunset.at(p, n, beam: 1)),
+      greaterThan(lum(sunset.at(p, n)) + 0.1),
+    );
+    // Turned away from the beams, it gets none of them.
+    final away = unit(-facing.$1, -facing.$2, 0.2);
+    expect(
+      lum(sunset.relativeAt(p, away, beam: 1)),
+      closeTo(lum(sunset.relativeAt(p, away)), 1e-9),
+    );
+  });
+
+  testWithGame<TerrariumGame>(
+    'the art is relit as the beams drift, and not with Reduce Motion',
+    TerrariumGame.new,
+    (game) async {
+      await game.ready();
+      final lit = game.litArt;
+      game.update(0.1);
+      final before = lit.relights;
+      for (var i = 0; i < 20; i++) {
+        game.update(0.25);
+      }
+      expect(lit.relights, greaterThan(before));
+
+      game.reduceMotion = true;
+      game.update(0.1);
+      final held = lit.relights;
+      for (var i = 0; i < 20; i++) {
+        game.update(0.25);
+      }
+      expect(lit.relights, held);
     },
   );
 }

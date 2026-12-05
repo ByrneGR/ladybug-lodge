@@ -1,8 +1,9 @@
 #version 460 core
 
 // Lights pixel art with a normal map: a warm sun, the cool sky as ambient,
-// a rim along edges turned up toward the bright window, and the town's lit
-// windows as small warm fills. Drawn one fragment per art pixel (the image
+// a rim along edges turned up toward the bright window, the town's lit
+// windows as small warm fills, and the sunbeams (`LightBeams`) as slanted
+// bands of light that drift and pulse. Drawn one fragment per art pixel (the image
 // is lit at its own size, then scaled up crisp), so the light stays on the
 // pixel grid.
 //
@@ -40,15 +41,49 @@ uniform float uRampSpan;    // ramp steps per unit of light
 uniform float uRampSteps;   // steps each way in uRamps
 uniform float uTint;        // how much the light's color tints
 uniform float uPaletteSize; // uRamps' width
+uniform vec3 uBeam;         // the beams' color times strength
+uniform vec3 uBeamFrom;     // unit vector toward where the beams come from
+uniform vec2 uBeamAcross;   // unit vector across the beams
+uniform float uBeamTop;     // the row the beams' x is measured on
+uniform float uBeamCount;
 // The town's windows, two to a vec4 (xy, then zw). Last, and vec4s, because
 // Impeller pads smaller array elements and would shift what follows.
 uniform vec4 uTownAt[5];
+// Each beam: x where its middle crosses uBeamTop, half its width, how
+// bright it is now (0..1), unused.
+uniform vec4 uBeams[8];
+// How bright the beams are along their length: (row, brightness) stops,
+// two to a vec4, five in all.
+uniform vec4 uBeamFade[3];
 
 uniform sampler2D uAlbedo;
 uniform sampler2D uNormal;
 uniform sampler2D uRamps;   // column: palette color; row: steps of light
 
 out vec4 fragColor;
+
+// One stretch of the beams' fade: its share of y if y is in (ya, yb].
+float fadeSegment(float y, vec2 a, vec2 b) {
+  return (y > a.x && y <= b.x) ? mix(a.y, b.y, (y - a.x) / (b.x - a.x)) : 0.0;
+}
+
+// How much beam light falls on p: 0 to 1 (`LightBeams.intensityAt`).
+float beamAt(vec2 p) {
+  float sum = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (float(i) >= uBeamCount) break;
+    vec4 b = uBeams[i];
+    float across = abs(dot(p - vec2(b.x, uBeamTop), uBeamAcross));
+    if (across < b.y) sum += b.z * (1.0 - across / b.y);
+  }
+  // SkSL only indexes arrays with constants or loop counters.
+  vec4 f0 = uBeamFade[0];
+  vec4 f1 = uBeamFade[1];
+  vec4 f2 = uBeamFade[2];
+  float fade = fadeSegment(p.y, f0.xy, f0.zw) + fadeSegment(p.y, f0.zw, f1.xy) +
+               fadeSegment(p.y, f1.xy, f1.zw) + fadeSegment(p.y, f1.zw, f2.xy);
+  return clamp(sum * fade, 0.0, 1.0);
+}
 
 void main() {
   vec2 pixel = floor(FlutterFragCoord().xy);
@@ -84,6 +119,8 @@ void main() {
     town += max(dot(n, normalize(to)), 0.0) / (1.0 + d * d);
   }
   light += uTown * town;
+
+  light += uBeam * beamAt(p) * max(dot(n, uBeamFrom), 0.0);
 
   light = clamp(light / uNeutral, uLightMin, uLightMax);
   float bright = dot(light, vec3(0.2126, 0.7152, 0.0722));

@@ -5,6 +5,7 @@ import 'package:flame/components.dart';
 
 import '../../art/terrarium_art.dart';
 import '../depth.dart';
+import '../scene_light.dart';
 import '../terrarium_game.dart';
 
 /// One shaft of light. [x] is where its middle crosses the top of the art.
@@ -61,6 +62,19 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
   void update(double dt) {
     if (!game.reduceMotion) _t += dt;
   }
+
+  /// Every beam as the light shader sees it right now, its brightness to
+  /// the nearest 1/256 (so the art is only relit when the light shows it).
+  List<BeamLight> get lights => [
+    for (final b in beams)
+      BeamLight(b.x, b.width / 2, (alphaOf(b) * 256).roundToDouble() / 256),
+  ];
+
+  /// The beams' brightness along their length: (art row, brightness).
+  static List<(double, double)> get fadeStops => _fade;
+
+  /// Unit vector across the beams.
+  static Offset get across => _across;
 
   /// [beam]'s brightness right now, 0 to 1.
   double alphaOf(Beam beam) {
