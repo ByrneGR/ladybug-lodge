@@ -6,7 +6,8 @@ From `art/source/ladybug_upright_reference.webp`: a chibi ladybug standing
 upright, facing the viewer and turned a little to the right. The bug is
 24 x 32 on a 34 x 32 canvas (its wings unfold to the sides), feet at
 (17, 32). Frames in `CritterPose` order: rest, breathe, blink, twitch,
-walk0-3, liftoff0-1, fly0-2, happy, curious, sleepy. Writes each of its
+walk0-3, liftoff0-1, fly0-2, flyKick0-2, flyReach0-2, happy, curious,
+sleepy. Writes each of its
 forms ([FORMS]) into `art/source/`: the grown ladybug as `ladybug.png`, the
 adolescent as `ladybug_adolescent.png` (no spots yet, a shell a column in
 at each side and a row shorter under its head, so it's a pixel shorter, and
@@ -263,11 +264,11 @@ def antennae(g, twitch=False, sway=(0, 0)):
 
 def legs(g, step=None, dangle=False):
     """The two feet. [step] maps each foot to (dx, lifted): moved dx forward
-    (right), or lifted a row; [dangle] lets them hang under the bug in the
-    air, off the ground row."""
+    (right), and lifted that many rows (True is one); [dangle] lets them
+    hang under the bug in the air, off the ground row."""
     for side, left in FEET.items():
         dx, lifted = (step or {}).get(side, (0, False))
-        up = 1 if lifted or dangle else 0
+        up = max(int(lifted), 1 if dangle else 0)
         for (x, y), ch in FOOT.items():
             # A mark (little light, no haze), so they stay as dark as
             # painted rather than washing out against the path.
@@ -305,6 +306,15 @@ def frame(*, face="rest", twitch=False, step=None, sway=(0, 0), wings=None, open
     return g
 
 
+# The wing beat's three frames (length, angle): up, out, down.
+BEAT = [(9, 55), (9, 20), (8, -20)]
+# Its feet in the air: kicking, the front one tucked up two rows and a
+# pixel forward while the back one hangs a pixel back; reaching for the
+# ground, both stretched down to the ground row, a pixel apart further.
+KICK = {"right": (1, 2), "left": (-1, 1)}
+REACH = {"left": (-1, 0), "right": (1, 0)}
+
+
 def frames():
     return [
         frame(),
@@ -323,9 +333,13 @@ def frames():
         frame(wings=(4, -25)),
         frame(wings=(7, 5), open_=1),
         # fly: shell open, wings up, out, down, feet hanging
-        frame(wings=(9, 55), open_=1, airborne=True),
-        frame(wings=(9, 20), open_=1, airborne=True),
-        frame(wings=(8, -20), open_=1, airborne=True),
+        *[frame(wings=w, open_=1, airborne=True) for w in BEAT],
+        # flyKick: the same beat, its feet paddling (one tucked up and
+        # forward, the other back)
+        *[frame(wings=w, open_=1, step=KICK) for w in BEAT],
+        # flyReach: the same beat, its feet stretched down and apart, reaching
+        # for the ground (just off it, and coming in to land)
+        *[frame(wings=w, open_=1, step=REACH) for w in BEAT],
         # expressions: happy (eyes shut in curves, a grin, rosier cheeks),
         # curious (looking up, antennae perked out, a little "o"), sleepy
         # (half-lidded)

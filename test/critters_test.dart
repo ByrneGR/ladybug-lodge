@@ -175,6 +175,23 @@ void main() {
         reason: '$pose',
       );
     }
+    // Kicking or reaching for the ground, only its feet differ from the
+    // plain wing beat: under its shell, the wings and all the same.
+    for (final set in [CritterPose.flyKick, CritterPose.flyReach]) {
+      for (var i = 0; i < 3; i++) {
+        final moved = {
+          for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+              if (at(set[i], x, y) != at(CritterPose.fly[i], x, y)) (x, y),
+        };
+        expect(moved, isNotEmpty, reason: '${set[i]}');
+        expect(moved.every((p) => p.$2 >= h - 5), isTrue, reason: '${set[i]}');
+      }
+    }
+    // Reaching, both feet are down on the bottom row, spread wider.
+    for (final pose in CritterPose.flyReach) {
+      expect(feet(pose), 2, reason: '$pose');
+    }
     // Flying, its wings reach out at its sides.
     bool clear(CritterPose pose, int x, int y) => at(pose, x, y) & 0xFF == 0;
     for (final pose in CritterPose.fly) {
@@ -441,7 +458,15 @@ void main() {
       for (var t = 0.0; t < 40 && bug.wander.flying; t += 1 / 30) {
         run(bug, shadow, 1 / 30);
         final foot = grown.footFacing(bug.facing);
-        expect(bug.topLeft.dy, closeTo(bug.physicalAt.dy - foot.dy, 1e-9));
+        // Heaving with its wings (CritterSprite.riseOf).
+        expect(
+          bug.topLeft.dy,
+          closeTo(bug.physicalAt.dy - foot.dy - bug.rise, 1e-9),
+        );
+        expect(
+          bug.physicalAt.dx,
+          closeTo(((bug.at.dx + bug.drift) * scale).round() / scale, 1e-9),
+        );
         expect(
           bug.physicalAt.dy,
           closeTo(((bug.at.dy - bug.lift) * scale).round() / scale, 1e-9),

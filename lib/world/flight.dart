@@ -35,7 +35,9 @@ import 'wander.dart';
 /// ([wave]), and comes down over the last [descentTime], with a flutter on
 /// top ([bob]). A crossing is never shorter than [minCrossing], so it
 /// cruises a while between. Its wings beat at their own pace ([beatRate]),
-/// however fast it's going.
+/// however fast it's going, and its body moves with them: its feet kick
+/// now and then ([kicking]) and stretch down for the ground near it
+/// ([reaching]), and it weaves a little from side to side ([drift]).
 ///
 /// **Turning.** It faces the way it's going sideways. Where its way turns
 /// plainly the other way ([turnShare]), it turns round in the air in a beat
@@ -91,6 +93,15 @@ class Flight {
     settleTime = settle > 0 ? math.max(minClimbTime, settle / climbSpeed) : 0;
     startFacing = _firstFacing(facing);
     turns = _findTurns();
+    _weavePhase = r.nextDouble() * 2 * math.pi;
+    kicks = [
+      for (
+        var t = _between(r, kickEvery);
+        t < totalTime;
+        t += _between(r, kickEvery)
+      )
+        t,
+    ];
   }
 
   final Offset from, to;
@@ -215,6 +226,22 @@ class Flight {
   /// Wing beats a second: each beat shows every [CritterPose.fly] frame.
   static const beatRate = 5.0;
 
+  /// Its feet in the air: now and then (every [kickEvery] seconds, at
+  /// random) they kick for [kickFor] ([CritterPose.flyKick]), and under
+  /// [reachLift] art pixels up, just off the ground and coming in to land,
+  /// they stretch down for it ([CritterPose.flyReach]).
+  static const kickEvery = (0.6, 1.8);
+  static const kickFor = 0.3;
+  static const reachLift = 9.0;
+
+  /// Its body weaves a little from side to side in the air, drawn only (the
+  /// ground under it doesn't): this far either way at most, in art pixels,
+  /// and this many times a second, easing in over its first [weaveLift] art
+  /// pixels up so it leaves and lands on its spot.
+  static const weave = 0.6;
+  static const weaveRate = 0.55;
+  static const weaveLift = 20.0;
+
   /// Turning round in the air: it turns once its way sideways is at least
   /// this share of its way (looking [turnAhead] seconds ahead), takes
   /// [turnTime] seconds over it, facing the new way halfway, and never
@@ -243,6 +270,10 @@ class Flight {
   /// crossing, and the way it turns to.
   late final List<(double, Facing)> turns;
 
+  /// When its feet kick, in seconds from setting off ([kickFor] each).
+  late final List<double> kicks;
+
+  late final double _weavePhase;
   late final double _length;
   late final double _ease;
   late final int _waves;
@@ -454,9 +485,37 @@ class Flight {
     final landed = _air - airTime;
     if (landed >= landingTuck) return CritterPose.liftoff0;
     if (landed >= 0) return CritterPose.liftoff1;
-    if (turning) return CritterPose.fly1;
-    final beat = (_air * beatRate * CritterPose.fly.length).floor();
-    return CritterPose.fly[beat % CritterPose.fly.length];
+    final feet = reaching
+        ? CritterPose.flyReach
+        : kicking
+        ? CritterPose.flyKick
+        : CritterPose.fly;
+    if (turning) return feet[1];
+    final beat = (_air * beatRate * feet.length).floor();
+    return feet[beat % feet.length];
+  }
+
+  /// Its feet kicking ([kicks], [kickFor]), unless it's [reaching].
+  bool get kicking {
+    if (!airborne || reaching) return false;
+    final t = _t;
+    for (final k in kicks) {
+      if (t < k) return false;
+      if (t < k + kickFor) return true;
+    }
+    return false;
+  }
+
+  /// Its feet stretched down for the ground: in the air, under
+  /// [reachLift].
+  bool get reaching => airborne && lift < reachLift;
+
+  /// How far its body is drawn to the side of [at], in art pixels: its
+  /// [weave], none on the ground.
+  double get drift {
+    if (!airborne) return 0;
+    final up = (lift / weaveLift).clamp(0.0, 1.0);
+    return weave * up * math.sin(2 * math.pi * weaveRate * _air + _weavePhase);
   }
 
   static double _smooth(double s) => s * s * (3 - 2 * s);

@@ -55,7 +55,7 @@ void main() {
     expect(f.lift, 0);
     final poses = <CritterPose>[f.pose];
     var lastX = f.at.dx, highest = double.infinity, beats = 0;
-    var lastPose = f.pose;
+    var lastWings = f.pose.wings;
     while (!f.done) {
       f.update(dt);
       if (f.pose != poses.last) poses.add(f.pose);
@@ -65,22 +65,23 @@ void main() {
       lastX = f.at.dx;
       highest = math.min(highest, f.at.dy - f.lift);
       if (f.airborne) {
-        expect(f.pose.airborne, isTrue);
-        if (f.pose != lastPose) beats++;
+        expect(CritterPose.inFlight, contains(f.pose));
+        if (f.pose.wings != lastWings) beats++;
       } else {
         // On the ground, its height is the ground's.
         expect(f.lift, 0);
         expect(CritterPose.liftoff, contains(f.pose));
       }
-      lastPose = f.pose;
+      lastWings = f.pose.wings;
     }
     expect(f.at, to);
     expect(f.lift, 0);
-    // Opening up, the wing beat, then folding away backwards.
+    // Opening up, the wing beat (its feet reaching down, just off the
+    // ground), then folding away backwards.
     expect(poses.take(3), [
       CritterPose.liftoff0,
       CritterPose.liftoff1,
-      CritterPose.fly0,
+      CritterPose.flyReach0,
     ]);
     expect(poses.skip(poses.length - 2), [
       CritterPose.liftoff1,
@@ -231,7 +232,7 @@ void main() {
       while (!f.done) {
         f.update(dt);
         if (f.turning) {
-          expect(f.pose, CritterPose.fly1, reason: 'gliding round');
+          expect(f.pose.wings, CritterPose.fly1, reason: 'gliding round');
           beat += dt;
         } else if (wasTurning) {
           expect(beat, closeTo(Flight.turnTime, 2 * dt), reason: why);
@@ -250,6 +251,64 @@ void main() {
     }
     expect(turned, greaterThan(100), reason: 'tours turn round');
   });
+
+  test(
+    'in the air its feet kick now and then and reach for the ground near it, '
+    'and it weaves a little',
+    () {
+      var kicked = 0.0, air = 0.0, kicks = 0, fullKicks = 0, weaves = 0;
+      for (final (a, b, f) in everyFlight(seeds: 1)) {
+        final why = '${a.id} to ${b.id}';
+        var wasKicking = false, kick = 0.0;
+        var reachedOff = false, reachedOn = false;
+        var widest = 0.0;
+        while (!f.done) {
+          f.update(dt);
+          if (!f.airborne) {
+            expect(f.drift, 0, reason: 'on its spot');
+            expect(f.kicking || f.reaching, isFalse);
+            continue;
+          }
+          air += dt;
+          expect(f.drift.abs(), lessThanOrEqualTo(Flight.weave + 1e-9));
+          widest = math.max(widest, f.drift.abs());
+          // Near the ground, its feet reach for it; higher up, never.
+          expect(f.reaching, f.lift < Flight.reachLift, reason: why);
+          if (f.reaching) {
+            expect(CritterPose.flyReach, contains(f.pose));
+            // Just after it lifts off, and coming in to land.
+            if (f.progress < 0.5) {
+              reachedOff = true;
+            } else {
+              reachedOn = true;
+            }
+          } else if (f.kicking) {
+            expect(CritterPose.flyKick, contains(f.pose));
+            kicked += dt;
+            kick += dt;
+          } else {
+            expect(CritterPose.fly, contains(f.pose));
+          }
+          if (wasKicking && !f.kicking) {
+            // Each kick lasts kickFor (less only where reaching cut it).
+            expect(kick, lessThan(Flight.kickFor + 2 * dt), reason: why);
+            if ((kick - Flight.kickFor).abs() < 2 * dt) fullKicks++;
+            kicks++;
+          }
+          if (!f.kicking) kick = 0;
+          wasKicking = f.kicking;
+        }
+        expect(reachedOff, isTrue, reason: why);
+        expect(reachedOn, isTrue, reason: why);
+        if (widest > Flight.weave * 0.8) weaves++;
+      }
+      // Kicks now and then: about a fifth to a third of the time up high.
+      expect(kicks, greaterThan(100));
+      expect(fullKicks, greaterThan(kicks * 0.9));
+      expect(kicked / air, inInclusiveRange(0.1, 0.4));
+      expect(weaves, greaterThan(100));
+    },
+  );
 
   test('by a hill\'s foot, it climbs straight up first, and settles down', () {
     // Setting off just in front of a hill's foot and flying off behind it,

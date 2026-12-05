@@ -17,6 +17,8 @@
         "walk0", "walk1", "walk2", "walk3",
         "liftoff0", "liftoff1",
         "fly0", "fly1", "fly2",
+        "flyKick0", "flyKick1", "flyKick2",
+        "flyReach0", "flyReach1", "flyReach2",
         "happy", "curious", "sleepy"
       ],
       "growHours": 24
@@ -34,6 +36,8 @@
         "walk0", "walk1", "walk2", "walk3",
         "liftoff0", "liftoff1",
         "fly0", "fly1", "fly2",
+        "flyKick0", "flyKick1", "flyKick2",
+        "flyReach0", "flyReach1", "flyReach2",
         "happy", "curious", "sleepy"
       ]
     }

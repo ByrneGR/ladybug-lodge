@@ -89,12 +89,16 @@ class CritterSprite extends PositionComponent
   /// How high it is off the ground, in art pixels: 0 unless it's flying.
   double get lift => wander.lift;
 
-  /// Where its feet are drawn: [at], raised by its [lift], to the nearest
-  /// physical pixel (`PixelFit.scale` of them per art pixel).
+  /// How far it's drawn to the side of [at] (its weave in the air).
+  double get drift => wander.drift;
+
+  /// Where its feet are drawn: [at], moved aside by its [drift] and raised
+  /// by its [lift], to the nearest physical pixel (`PixelFit.scale` of them
+  /// per art pixel).
   ui.Offset get physicalAt {
     final scale = _scale;
     return ui.Offset(
-      (at.dx * scale).roundToDouble() / scale,
+      ((at.dx + drift) * scale).roundToDouble() / scale,
       ((at.dy - lift) * scale).roundToDouble() / scale,
     );
   }
@@ -115,13 +119,21 @@ class CritterSprite extends PositionComponent
   /// With Reduce Motion, a bob of just one physical pixel up, and no sink.
   static const gentleRisePixels = 1;
 
+  /// Flying, its body heaves with its wings: up [wingLift] art pixels on
+  /// the downstroke (wings down, [CritterPose.fly2] and its kick and reach
+  /// frames) and down [wingDip] with its wings up ([CritterPose.fly0]),
+  /// each to whole physical pixels and at least one.
+  static const wingLift = 0.25;
+  static const wingDip = 0.125;
+
   /// Whether Reduce Motion is on (from the game).
   bool reduceMotion = false;
 
   /// How far [pose] is drawn above where its feet are, in art pixels, at
   /// [scale] physical pixels per art pixel (whole physical pixels): up on
-  /// the walk's passing frames, down a touch on its planted ones, 0 on any
-  /// other. It still sorts by its feet.
+  /// the walk's passing frames, down a touch on its planted ones, heaving
+  /// with its wings in the air ([wingLift], [wingDip]), 0 on any other. It
+  /// still sorts by its feet.
   static double riseOf(
     CritterPose pose,
     int scale, {
@@ -129,6 +141,12 @@ class CritterSprite extends PositionComponent
   }) {
     if (reduceMotion) {
       return bobPoses.contains(pose) ? gentleRisePixels / scale : 0;
+    }
+    if (pose.wings == CritterPose.fly2) {
+      return math.max(1, (wingLift * scale).round()) / scale;
+    }
+    if (pose.wings == CritterPose.fly0) {
+      return -math.max(1, (wingDip * scale).round()) / scale;
     }
     if (bobPoses.contains(pose)) return (stepRise * scale).round() / scale;
     if (plantedPoses.contains(pose)) {

@@ -150,6 +150,10 @@ class Wander {
   /// hopping for joy.
   double get lift => _flight?.lift ?? _flutter?.lift ?? _cheer?.lift ?? 0;
 
+  /// How far it's drawn to the side of [at], in art pixels: its weave in
+  /// the air ([Flight.drift]), else 0.
+  double get drift => _flight?.drift ?? 0;
+
   /// Its try at its soft wings, while it lasts ([canFlutter]).
   HopFlutter? get fluttering => _flutter;
   HopFlutter? _flutter;

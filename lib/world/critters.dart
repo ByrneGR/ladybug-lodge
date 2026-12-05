@@ -41,6 +41,18 @@ enum CritterPose {
   fly1,
   fly2,
 
+  /// The wing beat again, its feet paddling: the front one tucked up and
+  /// forward, the back one hanging back (a kick now and then in the air).
+  flyKick0,
+  flyKick1,
+  flyKick2,
+
+  /// The wing beat again, its feet stretched down and apart to the bottom
+  /// row, reaching for the ground (just off it, and coming in to land).
+  flyReach0,
+  flyReach1,
+  flyReach2,
+
   /// Happy: eyes shut in upturned curves, a grin and rosier cheeks (tapped,
   /// or now and then at rest).
   happy,
@@ -61,12 +73,31 @@ enum CritterPose {
   /// The wing beat, in order.
   static const fly = [fly0, fly1, fly2];
 
+  /// The wing beat with its feet kicking, and reaching for the ground, in
+  /// the same order: each frame's wings are [fly]'s.
+  static const flyKick = [flyKick0, flyKick1, flyKick2];
+  static const flyReach = [flyReach0, flyReach1, flyReach2];
+
+  /// Every frame of the wing beat, whatever its feet are doing.
+  static const inFlight = [...fly, ...flyKick, ...flyReach];
+
   /// The faces it makes, each on its standing frame with only its face (and
   /// the curious one's antennae) changed.
   static const expressions = [happy, curious, sleepy];
 
-  /// Off the ground: its feet don't reach the bottom of the frame.
-  bool get airborne => fly.contains(this);
+  /// Off the ground: its feet don't reach the bottom of the frame (reaching
+  /// for the ground, they do).
+  bool get airborne => fly.contains(this) || flyKick.contains(this);
+
+  /// The plain wing-beat frame with the same wings as this one: itself
+  /// unless it's a kick or reach frame.
+  CritterPose get wings {
+    for (final set in [flyKick, flyReach]) {
+      final i = set.indexOf(this);
+      if (i >= 0) return fly[i];
+    }
+    return this;
+  }
 }
 
 /// Which way a critter faces. Sheets are drawn facing right; the pipeline
@@ -157,6 +188,8 @@ class CritterStage {
     for (final (what, set) in [
       ('walk', CritterPose.walk),
       ('flight', [...CritterPose.liftoff, ...CritterPose.fly]),
+      ('kick', CritterPose.flyKick),
+      ('reach', CritterPose.flyReach),
     ]) {
       final has = set.where(poses.contains).length;
       if (has != 0 && has != set.length) {
@@ -173,6 +206,11 @@ class CritterStage {
       throw FormatException(
         'flight "${flight.name}" needs the flight\'s poses',
       );
+    }
+    if (!winged &&
+        (poses.contains(CritterPose.flyKick0) ||
+            poses.contains(CritterPose.flyReach0))) {
+      throw FormatException('kicking or reaching needs the flight: $names');
     }
     final hours = map['growHours'] as num?;
     return CritterStage(
@@ -231,9 +269,10 @@ class CritterStage {
   double frameLeft(CritterPose pose) => _column(pose) * size.width;
 
   /// The cell of its sprite batch showing [pose] facing [facing]: every
-  /// pose facing right, then every one facing left.
+  /// pose facing right, then every one facing left. A kick or reach frame
+  /// its sheet doesn't have shows the plain wing beat ([CritterPose.wings]).
   int cellOf(Facing facing, CritterPose pose) =>
-      facing.index * poses.length + _column(pose);
+      facing.index * poses.length + _column(has(pose) ? pose : pose.wings);
 
   int _column(CritterPose pose) {
     final i = poses.indexOf(pose);

@@ -145,8 +145,28 @@ void main() {
         expect(drop * scale, (drop * scale).roundToDouble());
         expect(-drop, closeTo(CritterSprite.plantDrop, 0.5 / scale));
       }
-      for (final pose in [CritterPose.rest, ...CritterPose.fly]) {
-        expect(CritterSprite.riseOf(pose, scale), 0);
+      expect(CritterSprite.riseOf(CritterPose.rest, scale), 0);
+      // Flying, its body heaves with its wings, whatever its feet do: up on
+      // the downstroke, down a touch with its wings up, by whole screen
+      // pixels.
+      for (final set in [
+        CritterPose.fly,
+        CritterPose.flyKick,
+        CritterPose.flyReach,
+      ]) {
+        final up = CritterSprite.riseOf(set[2], scale);
+        final down = CritterSprite.riseOf(set[0], scale);
+        expect(up, greaterThan(0));
+        expect(up * scale, (up * scale).roundToDouble());
+        expect(up, closeTo(CritterSprite.wingLift, 0.5 / scale + 1e-9));
+        expect(down, lessThan(0));
+        expect(-down, lessThanOrEqualTo(up));
+        expect(CritterSprite.riseOf(set[1], scale), 0);
+        expect(
+          CritterSprite.riseOf(set[2], scale, reduceMotion: true),
+          0,
+          reason: 'with Reduce Motion it does not fly anyway',
+        );
       }
       // With Reduce Motion, it bobs as gently as it did: a screen pixel.
       expect(
