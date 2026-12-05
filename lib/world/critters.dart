@@ -101,6 +101,19 @@ class CritterLook {
       facing == Facing.right ? this : CritterLook.named('${name}_left');
 }
 
+/// How a critter stage gets into the air.
+enum CritterFlight {
+  /// It doesn't: no wings yet (an egg, a larva).
+  none,
+
+  /// Its wings are too soft to fly on: now and then it tries, a hop and a
+  /// buzz on its spot, and lands again (an adolescent).
+  flutter,
+
+  /// It flies from node to node.
+  fly,
+}
+
 /// One stage of a critter's growing up (egg, baby, adolescent, grown): its
 /// look, on a canvas of [size] art pixels with its feet at [foot], the
 /// shadow it casts, and the poses its sheet holds ([poses], a subset of
@@ -113,13 +126,16 @@ class CritterStage {
     required this.foot,
     required this.shadow,
     this.poses = CritterPose.values,
+    this.flight = CritterFlight.fly,
     this.growTime,
   });
 
   /// From a manifest's stage: its `name`, `sheet`, `size`, `foot`,
-  /// `shadow`, `poses` and, on all but the last, `growHours`. Its `poses`
-  /// must be in [CritterPose] order, start with `rest`, and hold a whole
-  /// walk cycle and a whole flight if any of either.
+  /// `shadow`, `poses`, optionally `flight` ([CritterFlight]'s name: by
+  /// default `fly` if it has the flight's poses, else `none`) and, on all
+  /// but the last, `growHours`. Its `poses` must be in [CritterPose] order,
+  /// start with `rest`, and hold a whole walk cycle and a whole flight if
+  /// any of either; fluttering or flying needs the flight's.
   factory CritterStage.fromJson(Map<String, Object?> map) {
     final json = Json(map);
     final names = [for (final p in json.list('poses')) p! as String];
@@ -147,6 +163,17 @@ class CritterStage {
         throw FormatException('a $what needs all of $set: $names');
       }
     }
+    final winged = poses.contains(CritterPose.fly0);
+    final flightName = map['flight'] as String?;
+    final flight = flightName == null
+        ? (winged ? CritterFlight.fly : CritterFlight.none)
+        : CritterFlight.values.asNameMap()[flightName] ??
+              (throw FormatException('no flight "$flightName"'));
+    if (flight != CritterFlight.none && !winged) {
+      throw FormatException(
+        'flight "${flight.name}" needs the flight\'s poses',
+      );
+    }
     final hours = map['growHours'] as num?;
     return CritterStage(
       name: json.string('name'),
@@ -155,6 +182,7 @@ class CritterStage {
       foot: json.offset('foot'),
       shadow: FootShadow.fromJson(json.object('shadow').map),
       poses: poses,
+      flight: flight,
       growTime: hours == null
           ? null
           : Duration(seconds: (hours * Duration.secondsPerHour).round()),
@@ -181,14 +209,20 @@ class CritterStage {
   /// The frames its sheet holds, in order, side by side.
   final List<CritterPose> poses;
 
+  /// How it gets into the air, if at all.
+  final CritterFlight flight;
+
   /// How long it takes to grow into the next stage; null for the last.
   final Duration? growTime;
 
   /// Whether it gets about on foot (it has a walk cycle).
   bool get walks => poses.contains(CritterPose.walk0);
 
-  /// Whether it can fly (it has its liftoff and wing beat).
-  bool get flies => poses.contains(CritterPose.fly0);
+  /// Whether it flies from node to node.
+  bool get flies => flight == CritterFlight.fly;
+
+  /// Whether it only hop-flutters on its spot.
+  bool get flutters => flight == CritterFlight.flutter;
 
   /// Whether its sheet has a frame for [pose].
   bool has(CritterPose pose) => poses.contains(pose);

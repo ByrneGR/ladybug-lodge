@@ -50,6 +50,7 @@ class CritterSprite extends PositionComponent
          plants: plants,
          windowX: TerrariumArt.windowMiddleX,
          canFly: critter.stageOf(type).flies,
+         canFlutter: critter.stageOf(type).flutters,
        ) {
     size = Vector2(stage.size.width, stage.size.height);
     _place();

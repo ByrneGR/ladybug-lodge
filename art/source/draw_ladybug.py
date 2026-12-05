@@ -6,10 +6,15 @@ From `art/source/ladybug_upright_reference.webp`: a chibi ladybug standing
 upright, facing the viewer and turned a little to the right. The bug is
 24 x 32 on a 34 x 32 canvas (its wings unfold to the sides), feet at
 (17, 32). Frames in `CritterPose` order: rest, breathe, blink, twitch,
-walk0-3, liftoff0-1, fly0-2, happy, curious, sleepy. Writes `art/source/ladybug.png` by default,
-and beside it `ladybug_parts.png`, the parts sheet the pipeline shapes the
-light from (`art/pipeline/parts.py`), since every pixel here knows its part.
-Rerun it, then `art/pipeline/build_critters.py`, after changing the bug.
+walk0-3, liftoff0-1, fly0-2, happy, curious, sleepy. Writes each of its
+forms ([FORMS]) into `art/source/`: the grown ladybug as `ladybug.png`, the
+adolescent as `ladybug_adolescent.png` (no spots yet, a shell a column in
+at each side and a row shorter under its head, so it's a pixel shorter, and
+small, pale wings still too soft to fly on: it only hop-flutters), each with
+its parts sheet beside it (`<name>_parts.png`), which the pipeline shapes
+the light from (`art/pipeline/parts.py`), since every pixel here knows its
+part. Rerun it, then `art/pipeline/build_critters.py`, after changing the
+bug. With an output path, it writes just the grown one there.
 """
 
 import json
@@ -109,6 +114,19 @@ FOOT = {(1, GROUND - 2): "W",
 FEET = {"left": 5, "right": 12}  # each foot's left column
 
 
+# Each form it grows through, by its sheet's name: how many columns its
+# shell is in at each side (`inset`), how many rows lower its head and
+# antennae sit (`drop`: a shorter bug, its shell's top hidden under its
+# head), whether it has its spots, and its wings' length (`wing`, pixels
+# off the grown wings') and whether they're soft (pale, with a soft
+# outline).
+FORMS = {
+    "ladybug": dict(inset=0, drop=0, spots=True, wing=0, soft=False),
+    "ladybug_adolescent": dict(inset=1, drop=1, spots=False, wing=-2, soft=True),
+}
+FORM = FORMS["ladybug"]
+
+
 def blank():
     return [[None] * W for _ in range(H)]
 
@@ -141,12 +159,13 @@ def wing(g, joint, side, length, angle):
         u = px * dx + py * dy
         v = -px * dy + py * dx
         edge = any((x + ox, y + oy) not in inside for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        soft = FORM["soft"]
         if edge:
-            put(g, x, y, "K", "outline")
+            put(g, x, y, "H" if soft else "K", "outline")
         elif abs(v) < 0.5 and u > -ra * 0.5:
-            put(g, x, y, "C", "wing")  # the vein
+            put(g, x, y, "f" if soft else "C", "wing")  # the vein
         else:
-            put(g, x, y, "F" if v * side < 0 or py < 0 else "f", "wing")
+            put(g, x, y, "F" if soft or v * side < 0 or py < 0 else "f", "wing")
 
 
 def shell(g, open_=0):
@@ -154,16 +173,17 @@ def shell(g, open_=0):
     an outline. [open_] parts its halves that many pixels each way at the
     seam (taking off), showing the dark body between them."""
     cy, ry = 22.9, 6.2
-    cx, rx = 9.5, 10.0
+    inset = FORM["inset"]
+    cx, rx = 9.5, 10.0 - inset
     cells = {}
     for y, (a, b) in SHELL_ROWS.items():
-        for x in range(a, b + 1):
+        for x in range(a + inset, b - inset + 1):
             nx, ny = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
             cells[(x, y)] = shade(nx * 0.85, ny * 0.85, ["r", "s", "S", "R", "R", "L"])
     if not open_:
         for y in range(19, 28):
             cells[(SEAM_X, y)] = "r"
-    for sx, sy in SPOTS:
+    for sx, sy in SPOTS if FORM["spots"] else []:
         for ox, oy in ((0, 0), (1, 0), (0, 1), (1, 1)):
             cells[(sx + ox, sy + oy)] = "k"
     halves = [{p for p in cells if p[0] < SEAM_X}, {p for p in cells if p[0] >= SEAM_X}] if open_ else [set(cells)]
@@ -182,19 +202,20 @@ def shell(g, open_=0):
 
 def head(g, face="rest"):
     f = FACES[face]
+    drop = FORM["drop"]
     for y, runs in HEAD.items():
         for a, b, ch in runs:
             for x in range(a, b + 1):
-                put(g, OX + x, y, ch, "outline" if ch == "K" else "round_dome")
+                put(g, OX + x, y + drop, ch, "outline" if ch == "K" else "round_dome")
     for x, y, ch in FACE_LIGHT:
-        put(g, OX + x, y, ch, "round_dome")
+        put(g, OX + x, y + drop, ch, "round_dome")
 
     def stamp(rows, at):
         # the eyes' and mouth's darks are marks: they stay dark in the light
         for dy, row in enumerate(rows):
             for dx, ch in enumerate(row):
                 if ch != ".":
-                    put(g, OX + at[0] + dx, at[1] + dy, ch, "round_dome", ch in "Km")
+                    put(g, OX + at[0] + dx, at[1] + dy + drop, ch, "round_dome", ch in "Km")
 
     for x, y in EYES:
         stamp(f["eyes"], (x, y + f["look"]))
@@ -226,13 +247,16 @@ def antennae(g, twitch=False, sway=(0, 0)):
     """The antennae; [sway] moves each bead sideways (a wobble as it
     walks, or both spread out, perked), [twitch] the right one out a
     pixel."""
+    drop = FORM["drop"]
     for i, ((bx, by), root) in enumerate(zip(BEADS, ROOTS)):
         bx += sway[i] + (1 if twitch and i == 1 else 0)
+        by += drop
+        root = (root[0], root[1] + drop)
         for dy, row in enumerate([".KK.", "KLRK", ".KK."]):
             for dx, ch in enumerate(row):
                 if ch != ".":
                     put(g, OX + bx + dx, by + dy, ch, "outline" if ch == "K" else "small_dome")
-        start = (bx + 3, 3) if i == 0 else (bx, 3)
+        start = (bx + 3, 3 + drop) if i == 0 else (bx, 3 + drop)
         for x, y in line(start, root):
             put(g, OX + x, y, "k", "flat")
 
@@ -267,8 +291,10 @@ def frame(*, face="rest", twitch=False, step=None, sway=(0, 0), wings=None, open
     b = blank()
     if wings:
         length, angle = wings
-        wing(b, (OX + 1.5 - open_, 20.5), -1, length, angle)
-        wing(b, (OX + 18.5 + open_, 20.5), 1, length, angle)
+        length = max(3, length + FORM["wing"])
+        inset = FORM["inset"]
+        wing(b, (OX + 1.5 + inset - open_, 20.5), -1, length, angle)
+        wing(b, (OX + 18.5 - inset + open_, 20.5), 1, length, angle)
     shell(b, open_)
     head(b, face)
     antennae(b, twitch, sway)
@@ -336,12 +362,18 @@ if __name__ == "__main__":
     if "--big" in args:
         big = args[args.index("--big") + 1]
         del args[args.index("--big"):args.index("--big") + 2]
-    out = Path(args[0]) if args else ROOT / "art/source/ladybug.png"
-    im, parts = render(frames())
-    im.save(out)
-    parts.save(out.with_name(out.stem + "_parts.png"))
+    outs = {"ladybug": Path(args[0])} if args else {name: ROOT / f"art/source/{name}.png" for name in FORMS}
+    sheets = []
+    for name, out in outs.items():
+        FORM = FORMS[name]
+        im, parts = render(frames())
+        im.save(out)
+        parts.save(out.with_name(out.stem + "_parts.png"))
+        sheets.append(im)
+        print(out, im.size)
     if big:
-        bg = Image.new("RGBA", im.size, rgba("F"))
-        bg.alpha_composite(im)
-        bg.resize((im.width * 10, im.height * 10), Image.NEAREST).save(big)
-    print(out, im.size)
+        # every form's sheet, one under another
+        bg = Image.new("RGBA", (W * len(frames()), H * len(sheets)), rgba("F"))
+        for i, im in enumerate(sheets):
+            bg.alpha_composite(im, (0, i * H))
+        bg.resize((bg.width * 10, bg.height * 10), Image.NEAREST).save(big)

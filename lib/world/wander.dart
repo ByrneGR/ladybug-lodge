@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'cheer.dart';
 import 'critters.dart';
 import 'flight.dart';
+import 'hop_flutter.dart';
 import 'idle.dart';
 import 'terrarium_map.dart';
 
@@ -43,6 +44,7 @@ class Wander {
     this.plants = const [],
     this.windowX,
     this.canFly = true,
+    this.canFlutter = false,
   }) : _random = random ?? math.Random(),
        _node = node,
        _at = map.node(node).at {
@@ -50,6 +52,7 @@ class Wander {
     _restLeft = _between(restFor) * _random.nextDouble();
     _untilVisit = _between(visitEvery);
     _untilWindow = _between(windowGlanceEvery);
+    _untilFlutter = _between(flutterEvery);
   }
 
   final TerrariumMap map;
@@ -62,6 +65,10 @@ class Wander {
   /// Whether it can fly at all (its stage has wings for it,
   /// `CritterStage.flies`): if not, it always walks.
   final bool canFly;
+
+  /// Whether it tries its soft wings now and then while resting, a hop and
+  /// a buzz on its spot ([HopFlutter], `CritterStage.flutters`).
+  final bool canFlutter;
 
   late final IdleAnimation idle;
 
@@ -85,6 +92,9 @@ class Wander {
   /// long each lasts.
   static const windowGlanceEvery = (14.0, 32.0);
   static const windowGlanceFor = (1.4, 2.4);
+
+  /// Seconds resting between tries at its soft wings, if it [canFlutter].
+  static const flutterEvery = (14.0, 35.0);
 
   /// How often it flies rather than walks: [flyChance], plus
   /// [flyChancePerPixel] for every art pixel the paths would take it, up
@@ -135,7 +145,12 @@ class Wander {
 
   /// How high it is over [at], in art pixels: 0 unless it's flying or
   /// hopping for joy.
-  double get lift => _flight?.lift ?? _cheer?.lift ?? 0;
+  double get lift => _flight?.lift ?? _flutter?.lift ?? _cheer?.lift ?? 0;
+
+  /// Its try at its soft wings, while it lasts ([canFlutter]).
+  HopFlutter? get fluttering => _flutter;
+  HopFlutter? _flutter;
+  late double _untilFlutter;
 
   /// Its happy reaction to a tap, while it lasts ([cheer]).
   Cheer? get cheering => _cheer;
@@ -199,6 +214,7 @@ class Wander {
   /// The frame it shows now.
   CritterPose get pose {
     if (_cheer != null) return CritterPose.happy;
+    if (_flutter case final f?) return f.pose;
     if (turning) return CritterPose.rest;
     if (_flight case final f?) return f.pose;
     if (walking && !pausing) return CritterPose.walk[_frame];
@@ -257,6 +273,11 @@ class Wander {
       }
       return;
     }
+    if (_flutter case final flutter?) {
+      flutter.update(dt);
+      if (flutter.done) _flutter = null;
+      return;
+    }
     if (_flight != null) {
       _fly(dt);
       return;
@@ -270,8 +291,12 @@ class Wander {
     if (!walking) {
       _still(dt);
       _restLeft -= dt;
-      // Set off only from a still pose, never mid-blink or mid-glance.
-      if (_restLeft <= 0 && idle.pose == CritterPose.rest && !glancing) {
+      // Set off only from a still pose, never mid-blink, mid-glance or
+      // trying its wings.
+      if (_restLeft <= 0 &&
+          idle.pose == CritterPose.rest &&
+          !glancing &&
+          _flutter == null) {
         _setOff();
       }
       return;
@@ -299,7 +324,10 @@ class Wander {
     }
     if (sleepy) return;
     _untilGlance -= dt;
-    if (!travelling) _untilWindow -= dt;
+    if (!travelling) {
+      _untilWindow -= dt;
+      _untilFlutter -= dt;
+    }
     // Only from a still pose, one habit at a time.
     if (idle.pose != CritterPose.rest) return;
     if (_untilWindow <= 0 && windowX != null) {
@@ -309,6 +337,9 @@ class Wander {
         to: windowX! < _at.dx ? Facing.left : Facing.right,
         seconds: _between(windowGlanceFor),
       );
+    } else if (canFlutter && !travelling && _untilFlutter <= 0) {
+      _untilFlutter = _between(flutterEvery);
+      _flutter = HopFlutter();
     } else if (_untilGlance <= 0) {
       _untilGlance = _between(glanceEvery);
       _glance(up: false, to: _other(_facing), seconds: _between(glanceFor));
@@ -339,10 +370,11 @@ class Wander {
 
   /// Tapped: it stops, turns toward the finger ([toward]), hops once and
   /// beams ([Cheer]; with Reduce Motion, just the face), then goes back to
-  /// what it was doing. Not in the air, nor while it's already beaming.
+  /// what it was doing. Not in the air (flying or fluttering), nor while
+  /// it's already beaming.
   /// Returns whether it did.
   bool cheer({required Facing toward}) {
-    if (flying || _cheer != null) return false;
+    if (flying || _flutter != null || _cheer != null) return false;
     if (_turnLeft > 0) {
       _turnLeft = 0;
       _facing = _turnTo;

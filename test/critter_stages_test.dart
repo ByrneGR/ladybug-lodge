@@ -87,6 +87,25 @@ void main() {
       }
     });
 
+    test('a stage flies if it has wings, unless it only flutters', () {
+      final flight = ['rest', 'liftoff0', 'liftoff1', 'fly0', 'fly1', 'fly2'];
+      Map<String, Object?> with_(String? f, List<String> poses) =>
+          stage('grown', poses: poses)..['flight'] = f;
+      expect(kind([stage('grown', poses: flight)]).grown.flies, isTrue);
+      expect(kind([stage('grown')]).grown.flight, CritterFlight.none);
+      final young = kind([with_('flutter', flight)]).grown;
+      expect(young.flutters, isTrue);
+      expect(young.flies, isFalse);
+      expect(kind([with_('none', flight)]).grown.flight, CritterFlight.none);
+      expect(
+        () => kind([
+          with_('flutter', ['rest']),
+        ]),
+        throwsFormatException,
+      );
+      expect(() => kind([with_('soar', flight)]), throwsFormatException);
+    });
+
     test('every stage but the last says how long it takes', () {
       expect(() => kind([stage('egg'), stage('grown')]), throwsFormatException);
       expect(
