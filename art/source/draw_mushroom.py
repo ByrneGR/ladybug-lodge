@@ -1,0 +1,204 @@
+"""Draws the mushroom's growth stages from data, on the palette.
+
+    .venv/bin/python art/source/draw_mushroom.py [--big <dir>]
+
+One rosy toadstool, grown from a nub in the soil to a big open cap the
+ladybug can stand beside: four stages, every one on the same 26 x 32 canvas
+with its foot at (13, 32), so it stays put on its squares as it grows.
+
+- nub: a tiny cap just poking out of the soil;
+- button: a round cap on a stub of stem;
+- pin: a closed, egg-shaped cap up on its stem;
+- grown: the cap opened wide (24 across) over a band of gills, a thick stem
+  with a skirt, flaring at its foot.
+
+Only rose (cap, `rose2` the outline) and cream (spots, gills, stem), as
+`art/pipeline/build_plants.py` reads them. The painted shading is gentle:
+the light shader adds the rest. Writes `art/source/mushroom_<stage>.png`;
+`--big` also writes them 12x for a look. Rerun it, then
+`art/pipeline/build_plants.py`, after changing the mushroom.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
+W, H = 26, 32
+CX = W / 2  # the middle, between columns 12 and 13
+LIGHT = (-0.6, -0.6, 0.53)  # from the upper left, like the jar's sun
+
+OUTLINE = "rose2"
+CAP = ["rose7", "rose8", "rose8", "rose9"]  # dark to light
+SPOT = ["cream2", "cream3"]
+STEM = ["cream0", "cream1", "cream2", "cream3"]
+GILLS = ["cream0", "cream1"]
+SHOULDER = 2.6  # how square a cap's shoulders are (2: an ellipse)
+
+
+def lit(nx: float, ny: float, ramp: list[str], bias: float = 0.0) -> str:
+    """The ramp's color for a surface facing (nx, ny, up toward the viewer)."""
+    nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
+    d = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2] + bias
+    i = int(round((d + 0.1) / 1.0 * (len(ramp) - 1)))
+    return ramp[max(0, min(len(ramp) - 1, i))]
+
+
+class Canvas:
+    def __init__(self) -> None:
+        self.px: dict[tuple[int, int], str] = {}
+
+    def put(self, x: int, y: int, color: str) -> None:
+        if 0 <= x < W and 0 <= y < H:
+            self.px[(x, y)] = color
+
+    def cap(self, top: float, base: float, half: float, rim: float, spots: list[tuple[float, float, float]], shoulder: float = SHOULDER) -> None:
+        """A dome from row [top] down to [base], [half] wide either side of
+        the middle, its front rim bowing [rim] rows lower in the middle (the
+        jar is seen a little from above). [spots]: (x, y, radius) in canvas
+        pixels, squashed as they near the rim."""
+        tall = base - top
+        for y in range(H):
+            for x in range(W):
+                u = (x + 0.5 - CX) / half
+                if abs(u) > 1:
+                    continue
+                bottom = base + rim * (1 - u * u)
+                if y + 0.5 > base and abs(u) > 0.93:
+                    continue  # the rim's ends tuck up into the dome
+                v = (y + 0.5 - base) / tall  # -1 at the top, 0 at the base
+                # Full shoulders (a superellipse), so its sides don't thin to
+                # a one-pixel brim.
+                if y + 0.5 < base - tall * max(0.0, 1 - abs(u) ** shoulder) ** (1 / shoulder) or y + 0.5 > bottom:
+                    continue
+                ny = min(0.0, v) * 0.75 + (0.35 if y + 0.5 > base else 0.0)
+                color = lit(u * 0.8, ny, CAP)
+                if y + 1.5 > bottom:  # the rim's underside, in shade
+                    color = CAP[0]
+                self.put(x, y, color)
+        # No one-pixel-thin brim at its sides: a cap pixel with no cap above
+        # or below it goes.
+        for (x, y), name in list(self.px.items()):
+            if name.startswith("rose") and not (
+                self.px.get((x, y - 1), "").startswith("rose") or self.px.get((x, y + 1), "").startswith("rose")
+            ):
+                del self.px[(x, y)]
+        for sx, sy, r in spots:
+            squash = 1 - 0.45 * max(0.0, (sy - top) / tall)
+            for y in range(H):
+                for x in range(W):
+                    dx, dy = (x + 0.5 - sx) / r, (y + 0.5 - sy) / (r * squash)
+                    if dx * dx + dy * dy <= 1 and self.px.get((x, y), "").startswith("rose"):
+                        self.put(x, y, SPOT[1] if dx + dy < -0.3 else SPOT[0])
+
+    def gills(self, y: int, left: int, right: int) -> None:
+        """A row of gills under a cap, fine lines in two creams."""
+        for x in range(left, right + 1):
+            self.put(x, y, GILLS[(x - left) % 2] if 0 < x - left < right - left else GILLS[0])
+
+    def stem(self, top: int, bottom: int, widths: dict[int, int]) -> None:
+        """An upright stem, rows [top]..[bottom], centered; [widths] gives a
+        row's width from that row down."""
+        width = widths[min(widths)]
+        for y in range(top, bottom + 1):
+            width = widths.get(y, width)
+            left = int(CX - width / 2)
+            for x in range(left, left + width):
+                u = (x + 0.5 - CX) / (width / 2)
+                self.put(x, y, lit(u * 0.9, 0.0, STEM, bias=-0.05))
+
+    def outline(self) -> None:
+        """A one-pixel line round everything drawn, inside its edge."""
+        filled = set(self.px)
+        edge = [
+            (x, y)
+            for (x, y) in filled
+            if any((x + dx, y + dy) not in filled for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            and y < H - 1  # the foot stands on the soil: no line along it
+        ]
+        for p in edge:
+            self.px[p] = OUTLINE
+        # The foot's corners still close the line.
+        for (x, y), c in list(self.px.items()):
+            if y == H - 1 and ((x - 1, y) not in filled or (x + 1, y) not in filled):
+                self.px[(x, y)] = OUTLINE
+
+    def image(self) -> Image.Image:
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        for (x, y), name in self.px.items():
+            h = PAL[name].lstrip("#")
+            im.putpixel((x, y), tuple(int(h[i : i + 2], 16) for i in (0, 2, 4)) + (255,))
+        return im
+
+
+def nub() -> Canvas:
+    c = Canvas()
+    c.stem(30, 31, {30: 4})
+    c.cap(top=26, base=30, half=3.6, rim=0.6, spots=[(11.6, 27.6, 0.9)], shoulder=1.8)
+    c.outline()
+    return c
+
+
+def button() -> Canvas:
+    c = Canvas()
+    c.stem(28, 31, {28: 6, 31: 8})
+    c.cap(top=21, base=28, half=5.6, rim=0.8, spots=[(10.6, 23.6, 1.3), (14.8, 24.2, 1.0), (12.4, 26.4, 0.8)], shoulder=2.0)
+    c.outline()
+    return c
+
+
+def pin() -> Canvas:
+    c = Canvas()
+    c.stem(22, 31, {22: 6, 30: 8})
+    # Closed: taller than wide, its rim tucked against the stem.
+    c.cap(top=10, base=22, half=6.6, rim=0.6, spots=[(9.6, 13.4, 1.6), (14.6, 12.6, 1.3), (12.4, 17.0, 1.3), (16.6, 17.6, 1.0), (8.4, 18.4, 0.9)])
+    c.outline()
+    return c
+
+
+def grown() -> Canvas:
+    c = Canvas()
+    c.stem(18, 31, {18: 8, 30: 10})
+    # The skirt: a frill round the stem, a little below the gills.
+    for x in range(7, 19):
+        u = (x + 0.5 - CX) / 6
+        c.put(x, 21, lit(u * 0.9, -0.4, STEM))
+        c.put(x, 22, lit(u * 0.9, 0.3, STEM))
+        c.put(x, 23, STEM[0])
+    # The gills: the cap's underside, the rim bowing down over them.
+    for y in (15, 16, 17):
+        c.gills(y, 5, 20)
+    c.cap(
+        top=2,
+        base=14,
+        half=12.4,
+        rim=1.2,
+        spots=[(8.0, 6.2, 2.2), (15.4, 5.0, 1.8), (12.2, 10.4, 2.0), (19.8, 9.4, 1.7), (4.4, 11.6, 1.4), (21.6, 13.4, 1.1), (16.8, 13.6, 1.2)],
+    )
+    c.outline()
+    return c
+
+
+STAGES = {"nub": nub, "button": button, "pin": pin, "grown": grown}
+
+
+def main() -> None:
+    big = Path(sys.argv[sys.argv.index("--big") + 1]) if "--big" in sys.argv else None
+    for name, draw in STAGES.items():
+        im = draw().image()
+        im.save(ROOT / f"art/source/mushroom_{name}.png")
+        if big:
+            big.mkdir(parents=True, exist_ok=True)
+            bg = Image.new("RGBA", im.size, (64, 90, 40, 255))
+            bg.alpha_composite(im)
+            bg.resize((W * 12, H * 12), Image.NEAREST).save(big / f"mushroom_{name}.png")
+
+
+if __name__ == "__main__":
+    main()

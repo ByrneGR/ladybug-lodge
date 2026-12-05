@@ -71,10 +71,10 @@ class TerrariumGame extends FlameGame {
   /// ([TerrariumMap.bed]).
   final List<Plant> plants;
 
-  /// What grows in the jar before there are rules for planting: the
-  /// mushroom cluster on the middle hill.
+  /// What grows in the jar before there are rules for planting: a grown
+  /// mushroom on the middle hill.
   static const startingPlants = [
-    Plant('mushroomCluster', cell: (level: 'centerBack', column: 1)),
+    Plant('mushroom', cell: (level: 'centerBack', column: 1), stage: 3),
   ];
 
   /// Where each of [plants] is drawn, in order: on its squares, nestled
@@ -166,7 +166,10 @@ class TerrariumGame extends FlameGame {
       await images.load(TerrariumArt.occlusionFile),
       [
         for (var i = 0; i < plants.length; i++)
-          (content.plant(plants[i].type).shadow, plantFeet[i]),
+          (
+            content.plant(plants[i].type).shadowAt(plants[i].stage),
+            plantFeet[i],
+          ),
       ],
     );
     final depth = await images.load(TerrariumArt.depthFile);
@@ -247,7 +250,10 @@ class TerrariumGame extends FlameGame {
       );
       plantSprites.add(sprite);
       soilPatches.add(
-        SoilPatchSprite(plant: sprite, slot: (await _patchBatch(type)).add()),
+        SoilPatchSprite(
+          plant: sprite,
+          slot: (await _patchBatch(type, plant.stage)).add(),
+        ),
       );
     }
     world.addAll(soilPatches);
@@ -318,9 +324,9 @@ class TerrariumGame extends FlameGame {
         );
       });
 
-  /// A plant kind's soil patch, with its shadow drawn in.
-  Future<SpriteBatch> _patchBatch(PlantType type) =>
-      _batch('patch:${type.patch.id}:${type.id}', () async {
+  /// A plant kind's soil patch, with its shadow at [stage] drawn in.
+  Future<SpriteBatch> _patchBatch(PlantType type, int stage) =>
+      _batch('patch:${type.patch.id}:${type.id}:$stage', () async {
         final patch = type.patch;
         final colors = await images.load(patch.maps.sprite);
         return SpriteSheet(
@@ -330,7 +336,7 @@ class TerrariumGame extends FlameGame {
           // The plant's shadow falls on its own soil too.
           occlusion: await withFootShadows(
             await images.load(patch.maps.occlusion),
-            [(type.shadow, patch.foot)],
+            [(type.shadowAt(stage), patch.foot)],
           ),
           haze: await images.load(patch.maps.haze),
           cell: patch.size,

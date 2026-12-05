@@ -12,7 +12,7 @@ void main() {
 
   test('loads every manifest from the app bundle', () async {
     final content = await ContentRegistry.load(rootBundle);
-    expect(content.plants.map((p) => p.id), contains('mushroomCluster'));
+    expect(content.plants.map((p) => p.id), contains('mushroom'));
     expect(content.critters.map((c) => c.id), contains('ladybug'));
     expect(content.patches.map((p) => p.id), contains('soil_patch'));
   });

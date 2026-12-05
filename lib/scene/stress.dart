@@ -40,7 +40,7 @@ class StressScene {
       map: map,
       plants: [
         for (final s in strips)
-          Plant('mushroomCluster', cell: (level: s.id, column: 0)),
+          Plant('mushroom', cell: (level: s.id, column: 0), stage: 3),
       ],
       critters: [
         for (var i = 0; i < critters; i++)

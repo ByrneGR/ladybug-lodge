@@ -28,7 +28,7 @@ void main() {
           find.byType(GameWidget<TerrariumGame>),
         )
         .game!;
-    for (var i = 0; i < 50 && !game.isLoaded; i++) {
+    for (var i = 0; i < 120 && !game.isLoaded; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );

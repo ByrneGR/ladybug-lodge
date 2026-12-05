@@ -12,15 +12,40 @@ class PlantStage {
     required this.normal,
     required this.occlusion,
     required this.haze,
+    this.shadow,
+    this.growTime,
   });
 
   /// `plants/<name>`: the sprite and its maps, named as the pipeline
   /// writes them.
-  const PlantStage.named(String name)
+  const PlantStage.named(String name, {this.shadow, this.growTime})
     : sprite = 'plants/$name.png',
       normal = 'plants/${name}_normal.png',
       occlusion = 'plants/${name}_occlusion.png',
       haze = 'plants/${name}_haze.png';
+
+  /// From a manifest's stage: its `name`, and optionally its own `shadow`
+  /// and `growHours`.
+  factory PlantStage.fromJson(Map<String, Object?> map) {
+    final json = Json(map);
+    final hours = map['growHours'] as num?;
+    return PlantStage.named(
+      json.string('name'),
+      shadow: map['shadow'] == null
+          ? null
+          : FootShadow.fromJson(json.object('shadow').map),
+      growTime: hours == null
+          ? null
+          : Duration(seconds: (hours * Duration.secondsPerHour).round()),
+    );
+  }
+
+  /// The shadow it casts, if smaller than its kind's ([PlantType.shadow],
+  /// the grown plant's): a nub casts a little one.
+  final FootShadow? shadow;
+
+  /// How long it takes to grow into the next stage; null for the last.
+  final Duration? growTime;
 
   final String sprite;
   final String normal;
@@ -172,7 +197,7 @@ class PlantType implements Footprint {
       span: json.number('span').toInt(),
       stages: [
         for (final s in json.list('stages'))
-          PlantStage.named(Json(s! as Map<String, Object?>).string('name')),
+          PlantStage.fromJson(s! as Map<String, Object?>),
       ],
       shadow: FootShadow.fromJson(json.object('shadow').map),
       patch:
@@ -200,8 +225,30 @@ class PlantType implements Footprint {
 
   final List<PlantStage> stages;
 
-  /// The shadow it casts around its foot (on the moss and its soil patch).
+  /// The shadow it casts around its foot (on the moss and its soil patch),
+  /// grown.
   final FootShadow shadow;
+
+  /// The shadow it casts at [stage]: the stage's own, or [shadow].
+  FootShadow shadowAt(int stage) => stages[stage].shadow ?? shadow;
+
+  /// Which stage a plant planted [age] ago is at: each stage takes its
+  /// [PlantStage.growTime], and it stays at the last. It only ever grows.
+  int stageAt(Duration age) {
+    var left = age;
+    for (var i = 0; i < stages.length - 1; i++) {
+      final t = stages[i].growTime;
+      if (t == null || left < t) return i;
+      left -= t;
+    }
+    return stages.length - 1;
+  }
+
+  /// How long it takes from planting to the last stage.
+  Duration get growTime => stages.fold(
+    Duration.zero,
+    (sum, s) => sum + (s.growTime ?? Duration.zero),
+  );
 
   /// The soil it's planted in.
   final SoilPatch patch;

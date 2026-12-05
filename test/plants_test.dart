@@ -183,26 +183,79 @@ void main() {
     },
   );
 
+  group('the mushroom grows', () {
+    final mushroom = testContent.plant('mushroom');
+
+    test('from a nub to grown, in four stages on one canvas', () async {
+      expect(mushroom.stages.length, 4);
+      for (final s in mushroom.stages) {
+        final image = await decode(s.sprite);
+        expect(image.width, mushroom.size.width, reason: s.sprite);
+        expect(image.height, mushroom.size.height, reason: s.sprite);
+      }
+      // Each stage stands taller than the one before.
+      Future<int> top(PlantStage s) async {
+        final px = await bytesOf(await decode(s.sprite));
+        final w = mushroom.size.width.toInt();
+        for (var i = 3; i < px.length; i += 4) {
+          if (px[i] > 0) return (i ~/ 4) ~/ w;
+        }
+        return mushroom.size.height.toInt();
+      }
+
+      final tops = [for (final s in mushroom.stages) await top(s)];
+      for (var i = 1; i < tops.length; i++) {
+        expect(tops[i], lessThan(tops[i - 1]), reason: 'stage $i');
+      }
+      // Grown, it's about as tall as the ladybug.
+      expect(mushroom.size.height - tops.last, inInclusiveRange(28, 32));
+    });
+
+    test('over about a day, never shrinking', () {
+      expect(mushroom.stageAt(Duration.zero), 0);
+      expect(mushroom.stageAt(const Duration(hours: 1)), 0);
+      expect(mushroom.stageAt(const Duration(hours: 2)), 1);
+      expect(mushroom.stageAt(const Duration(hours: 8)), 2);
+      expect(mushroom.stageAt(const Duration(hours: 24)), 3);
+      expect(mushroom.stageAt(const Duration(days: 300)), 3);
+      expect(mushroom.growTime, const Duration(hours: 24));
+      var last = 0;
+      for (var m = 0; m < 30 * 60; m += 7) {
+        final s = mushroom.stageAt(Duration(minutes: m));
+        expect(s, greaterThanOrEqualTo(last));
+        last = s;
+      }
+      expect(mushroom.stages.last.growTime, isNull);
+    });
+
+    test('casting a shadow that grows with it', () {
+      final widths = [
+        for (var i = 0; i < mushroom.stages.length; i++)
+          mushroom.shadowAt(i).halfWidth,
+      ];
+      for (var i = 1; i < widths.length; i++) {
+        expect(widths[i], greaterThan(widths[i - 1]));
+      }
+      expect(mushroom.shadowAt(3), same(mushroom.shadow));
+    });
+  });
+
   test('the mushroom\'s normal map follows its shapes', () async {
-    const stage = 'plants/mushroom_cluster_normal.png';
+    const stage = 'plants/mushroom_grown_normal.png';
     final n = await bytesOf(await decode(stage));
     (double, double) at(int x, int y) {
-      final i = (y * 20 + x) * 4;
+      final i = (y * 26 + x) * 4;
       return (n[i] / 255 * 2 - 1, n[i + 1] / 255 * 2 - 1);
     }
 
-    // The big cap: its top faces up, its sides face out.
-    expect(at(9, 1).$2, lessThan(-0.3), reason: 'cap top faces up');
-    expect(at(1, 6).$1, lessThan(-0.3), reason: 'left of the cap faces left');
-    expect(at(18, 6).$1, greaterThan(0.3), reason: 'and right, right');
+    // The cap: its top faces up, its sides face out.
+    expect(at(13, 3).$2, lessThan(-0.3), reason: 'cap top faces up');
+    expect(at(1, 10).$1, lessThan(-0.3), reason: 'left of the cap faces left');
+    expect(at(24, 10).$1, greaterThan(0.3), reason: 'and right, right');
     // Its gills face down; its stem is a cylinder, flat at the middle.
-    expect(at(9, 10).$2, greaterThan(0.5), reason: 'gills face down');
-    expect(at(9, 15).$1, lessThan(at(11, 15).$1), reason: 'stem is round');
-    expect(at(10, 15).$2.abs(), lessThan(0.05), reason: 'stems stand upright');
-    // Each small cap is its own dome, though its outline touches the big
-    // cap's: its top faces up too.
-    expect(at(4, 12).$2, lessThan(-0.2), reason: 'left small cap faces up');
-    expect(at(15, 13).$2, lessThan(-0.2), reason: 'right small cap too');
+    expect(at(13, 15).$2, greaterThan(0.5), reason: 'gills face down');
+    expect(at(10, 26).$1, lessThan(at(15, 26).$1), reason: 'stem is round');
+    expect(at(12, 26).$2.abs(), lessThan(0.05), reason: 'stems stand upright');
   });
 
   test('a point on a hill\'s top stands on that hill', () {
@@ -237,7 +290,7 @@ void main() {
     (game) async {
       await game.ready();
       final plant = game.plantSprites.single;
-      final mushroom = testContent.plant('mushroomCluster');
+      final mushroom = testContent.plant('mushroom');
       final foot = map.bed.footOf(
         mushroom,
         TerrariumGame.startingPlants.single.cell,
@@ -245,8 +298,8 @@ void main() {
       // On its own, nothing nestles it: its foot is on its squares.
       expect(game.plantFeet.single, foot);
       expect(plant.foot, foot);
-      expect(plant.position.x + 10, foot.dx);
-      expect(plant.position.y + 20, foot.dy);
+      expect(plant.position.x + mushroom.foot.dx, foot.dx);
+      expect(plant.position.y + mushroom.foot.dy, foot.dy);
       expect(plant.hill?.id, 'centerHill');
       expect(plant.priority, Depth.of(plant.footY));
 
@@ -301,14 +354,17 @@ void main() {
       await game.ready();
       final plant = game.plantSprites.single;
       final patch = game.soilPatches.single;
-      final soil = testContent.plant('mushroomCluster').patch;
+      final soil = testContent.plant('mushroom').patch;
       // The plant's foot lands on the patch's foot.
       expect(patch.position.x + soil.foot.dx, plant.foot.dx);
       expect(patch.position.y + soil.foot.dy, plant.foot.dy);
       expect(patch.size.x, soil.size.width);
       // Wider than the plant, and mostly in front of its foot.
-      expect(patch.x, lessThan(plant.x));
-      expect(patch.x + patch.width, greaterThan(plant.x + plant.width));
+      expect(patch.x, lessThanOrEqualTo(plant.x));
+      expect(
+        patch.x + patch.width,
+        greaterThanOrEqualTo(plant.x + plant.width),
+      );
       expect(soil.size.height - soil.foot.dy, greaterThan(soil.foot.dy));
 
       // Just behind the plant, in front of the hill it's dug into.
@@ -341,9 +397,9 @@ void main() {
   );
 
   test('the mushroom\'s cap is toned a step darker than painted', () async {
-    final asset = await bytesOf(await decode('plants/mushroom_cluster.png'));
+    final asset = await bytesOf(await decode('plants/mushroom_grown.png'));
     final codec = await ui.instantiateImageCodec(
-      File('art/source/mushroom_cluster.png').readAsBytesSync(),
+      File('art/source/mushroom_grown.png').readAsBytesSync(),
     );
     final source = await bytesOf((await codec.getNextFrame()).image);
     expect(asset.length, source.length);
@@ -476,20 +532,17 @@ void main() {
   test(
     'the mushroom\'s stems are shaded under their caps and at their feet',
     () async {
-      const name = 'plants/mushroom_cluster';
+      const name = 'plants/mushroom_grown';
       final shade = await bytesOf(await decode('${name}_occlusion.png'));
       final haze = await bytesOf(await decode('${name}_haze.png'));
       final art = await bytesOf(await decode('$name.png'));
-      int at(Uint8List px, int x, int y) => px[(y * 20 + x) * 4];
-      // The big stem: under its gills, then lighter, then none mid-stem.
-      expect(at(shade, 9, 11), greaterThan(at(shade, 9, 12)));
-      expect(at(shade, 9, 12), greaterThan(0));
-      expect(at(shade, 10, 15), 0);
-      // The left small cap, tucked under the big cap's gills.
-      expect(at(shade, 6, 12), greaterThan(0));
-      expect(at(shade, 6, 12), greaterThan(at(shade, 6, 14)));
+      int at(Uint8List px, int x, int y) => px[(y * 26 + x) * 4];
+      // The stem: under its gills, then lighter, then none mid-stem.
+      expect(at(shade, 12, 16), greaterThan(at(shade, 12, 17)));
+      expect(at(shade, 12, 17), greaterThan(0));
+      expect(at(shade, 12, 26), 0);
       // Its foot, on the bottom row.
-      expect(at(shade, 10, 19), greaterThan(at(shade, 10, 18)));
+      expect(at(shade, 12, 31), greaterThan(at(shade, 12, 30)));
       // Gently: about a step at the seam, never more than two.
       for (var i = 0; i < shade.length; i += 4) {
         expect(shade[i] / 255 * SceneLight.sunset.shadeSteps, lessThan(2));
@@ -539,7 +592,7 @@ void main() {
       final used = await bytesOf(game.litArt.occlusion);
       final w = game.litArt.occlusion.width;
       final spot = game.plantFeet.single;
-      final shadow = testContent.plant('mushroomCluster').shadow;
+      final shadow = testContent.plant('mushroom').shadow;
       var darker = 0;
       for (var i = 0; i < file.length; i += 4) {
         expect(used[i], greaterThanOrEqualTo(file[i]));

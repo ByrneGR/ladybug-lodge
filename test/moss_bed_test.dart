@@ -77,20 +77,22 @@ void main() {
       final squares = bed.freeSquares(const {});
       expect(squares, inInclusiveRange(24, 40));
       // Filled with mushrooms, one at a time where findSpot likes.
-      final mushroom = testContent.plant('mushroomCluster');
+      final mushroom = testContent.plant('mushroom');
       final taken = <PlotCell>{};
       var planted = 0;
       for (PlotCell? c; (c = bed.findSpot(mushroom, taken)) != null;) {
         taken.addAll(MossBed.cellsOf(mushroom, c!));
         planted++;
       }
-      expect(planted, inInclusiveRange(12, 20));
+      // The grown mushroom is as tall as the ladybug, so it only fits the
+      // roomy levels in the jar's middle: a handful, not a crowd.
+      expect(planted, inInclusiveRange(4, 8));
     });
 
     test('the mushroom fits the levels its kind is drawn for', () {
-      final mushroom = testContent.plant('mushroomCluster');
+      final mushroom = testContent.plant('mushroom');
       expect(mushroom.span, 2);
-      expect(mushroom.height, 20);
+      expect(mushroom.height, 32);
       // The soil patch is two squares wide.
       expect(mushroom.patch.size.width, MossBed.square * 2);
     });
@@ -275,14 +277,14 @@ void main() {
       critters: const [],
       content: testContent,
       plants: const [
-        Plant('mushroomCluster', cell: (level: 'centerFront', column: 0)),
-        Plant('mushroomCluster', cell: (level: 'centerBack', column: 0)),
-        Plant('mushroomCluster', cell: (level: 'centerBack', column: 2)),
+        Plant('mushroom', cell: (level: 'centerFront', column: 0)),
+        Plant('mushroom', cell: (level: 'centerBack', column: 0)),
+        Plant('mushroom', cell: (level: 'centerBack', column: 2)),
       ],
     ),
     (game) async {
       await game.ready();
-      final mushroom = testContent.plant('mushroomCluster');
+      final mushroom = testContent.plant('mushroom');
       // The two on the back row are neighbors: drawn closer together.
       final a = map.bed.footOf(mushroom, (level: 'centerBack', column: 0));
       final b = map.bed.footOf(mushroom, (level: 'centerBack', column: 2));

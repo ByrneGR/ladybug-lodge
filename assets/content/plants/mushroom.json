@@ -1,0 +1,37 @@
+{
+  "id": "mushroom",
+  "about": "A rosy toadstool, from a nub in the soil to a cap as tall as the ladybug. Each stage's growHours is how long it takes to reach the next.",
+  "size": [26, 32],
+  "foot": [13, 32],
+  "span": 2,
+  "stages": [
+    {
+      "name": "mushroom_nub",
+      "source": "mushroom_nub.png",
+      "tones": { "rose9": "rose8", "rose8": "coral1", "rose7": "coral0" },
+      "shadow": { "halfWidth": 5, "halfHeight": 2 },
+      "growHours": 2
+    },
+    {
+      "name": "mushroom_button",
+      "source": "mushroom_button.png",
+      "tones": { "rose9": "rose8", "rose8": "coral1", "rose7": "coral0" },
+      "shadow": { "halfWidth": 7, "halfHeight": 2.5 },
+      "growHours": 6
+    },
+    {
+      "name": "mushroom_pin",
+      "source": "mushroom_pin.png",
+      "tones": { "rose9": "rose8", "rose8": "coral1", "rose7": "coral0" },
+      "shadow": { "halfWidth": 9 },
+      "growHours": 16
+    },
+    {
+      "name": "mushroom_grown",
+      "source": "mushroom_grown.png",
+      "tones": { "rose9": "rose8", "rose8": "coral1", "rose7": "coral0" }
+    }
+  ],
+  "shadow": { "halfWidth": 13 },
+  "patch": "soil_patch"
+}

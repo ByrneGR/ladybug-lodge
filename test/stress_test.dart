@@ -16,7 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'content_helper.dart';
 
 void main() {
-  final mushroom = testContent.plant('mushroomCluster');
+  final mushroom = testContent.plant('mushroom');
 
   group('StressScene', () {
     test('fills the jar: n ladybugs and three mushrooms per four', () {

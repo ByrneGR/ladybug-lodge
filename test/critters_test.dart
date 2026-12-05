@@ -552,7 +552,7 @@ void main() {
       final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
       final art = await bytesOf(game.litArt.occlusion);
       final aw = game.litArt.occlusion.width;
-      final plant = testContent.plant('mushroomCluster').shadow;
+      final plant = testContent.plant('mushroom').shadow;
       final spot = game.plantFeet.single;
       for (var i = 0; i < file.length; i += 4) {
         if (art[i] > file[i]) {
