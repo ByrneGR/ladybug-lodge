@@ -224,6 +224,50 @@
     {
       "name": "blush2",
       "hex": "#fdcac8"
+    },
+    {
+      "name": "coral0",
+      "hex": "#c95f6c"
+    },
+    {
+      "name": "coral1",
+      "hex": "#e06878"
+    },
+    {
+      "name": "shell0",
+      "hex": "#7a1f26"
+    },
+    {
+      "name": "shell1",
+      "hex": "#a2272b"
+    },
+    {
+      "name": "shell2",
+      "hex": "#c93630"
+    },
+    {
+      "name": "shell3",
+      "hex": "#e84b34"
+    },
+    {
+      "name": "shell4",
+      "hex": "#fb6a3c"
+    },
+    {
+      "name": "chitin0",
+      "hex": "#2a161c"
+    },
+    {
+      "name": "chitin1",
+      "hex": "#421920"
+    },
+    {
+      "name": "chitin2",
+      "hex": "#5c2a33"
+    },
+    {
+      "name": "chitin3",
+      "hex": "#7e4049"
     }
   ]
 }

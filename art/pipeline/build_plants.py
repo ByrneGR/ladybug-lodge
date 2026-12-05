@@ -3,8 +3,9 @@
     python art/pipeline/build_plants.py                    # write them all
     python art/pipeline/build_plants.py --preview <dir>    # also lit previews
 
-For each plant stage in PLANTS, copies its source (already on the palette:
-`--check`ed here) to `assets/images/plants/<name>.png` and writes
+For each plant stage in PLANTS, writes its source (already on the palette:
+checked here), recolored by its TONES, to `assets/images/plants/<name>.png`
+(the source in `art/source/` is never changed) and writes
 `<name>_normal.png` beside it, in `build_lighting.py`'s format: the same size
 as the sprite, fully opaque (Flutter premultiplies alpha), R and G the facing
 (x right, y down, -1..1 mapped to 0..255), B how much the light changes it
@@ -56,7 +57,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import sys
 from pathlib import Path
 
@@ -73,6 +73,12 @@ PALETTE = ROOT / "art/palette/palette.json"
 # Every plant stage: its source and the name it's written under. Keep in
 # step with `PlantType`'s stages in `lib/world/plants.dart`.
 PLANTS = {"mushroom_cluster": SOURCE / "mushroom_cluster.png"}
+
+# Recolors applied as a stage's sprite is written (its parts are found
+# from the source's colors first): the mushroom's cap a step darker than
+# painted, into the sprite-only coral ramp, keeping its highlight, so the
+# cap doesn't wash out under the frame's grade and its spots stand out.
+TONES = {"mushroom_cluster": {"rose9": "rose8", "rose8": "coral1", "rose7": "coral0"}}
 
 # Soil patches: the canvas (w, h) and the oval of earth on it (its middle
 # and half its width and height, in canvas pixels). Keep in step with
@@ -123,9 +129,10 @@ FOOT = [1.0, 0.4]
 UNDER_OTHER = [1.2, 1.0, 0.4]
 SHADE_MAX = 3.0
 
-# Sprite-only ramps a family steps up into in the sprite ramps, past its own
-# lightest color (`sprite_ramps`). The background never does.
-HIGHLIGHTS = {"rose": "blush"}
+# The ramps a family steps up into in the sprite ramps, past its own
+# lightest color (`sprite_ramps`): rose into the sprite-only blush (the
+# background never does), and the sprite-only coral into rose.
+HIGHLIGHTS = {"rose": "blush", "coral": "rose"}
 # How many steps a color at the top of its own family holds before it steps
 # into its highlights: blush is for strong light (a sunbeam on the cap), not
 # the gentle lift of the sun and haze, which would turn half a cap pale.
@@ -349,6 +356,17 @@ def sprite_ramps() -> np.ndarray:
     return out
 
 
+def tone(rgba: np.ndarray, recolor: dict[str, str]) -> np.ndarray:
+    """[rgba] with each palette color in [recolor] swapped for another (by
+    name), all at once."""
+    colors = {v: k for k, v in palette_names().items()}
+    out = rgba.copy()
+    for old, new in recolor.items():
+        hit = (rgba[..., :3] == colors[old]).all(-1) & (rgba[..., 3] > 0)
+        out[hit, :3] = colors[new]
+    return out
+
+
 def encode_gray(v: np.ndarray) -> Image.Image:
     """Opaque gray: v (0..1) in every channel (`build_lighting.encode_gray`)."""
     g = np.round(np.clip(v, 0, 1) * 255).astype(np.uint8)
@@ -440,7 +458,8 @@ def main() -> None:
         rgba, names = load(path)
         part, line = parts(names)
         n, response = normals(part, line)
-        shutil.copyfile(path, OUT / f"{name}.png")
+        rgba = tone(rgba, TONES.get(name, {}))
+        Image.fromarray(rgba).save(OUT / f"{name}.png", optimize=True)
         encode(n, response).save(OUT / f"{name}_normal.png", optimize=True)
         encode_gray(occlusion(part, line) / SHADE_MAX).save(OUT / f"{name}_occlusion.png", optimize=True)
         encode_gray(haze_share(part, line)).save(OUT / f"{name}_haze.png", optimize=True)

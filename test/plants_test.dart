@@ -325,6 +325,43 @@ void main() {
     },
   );
 
+  test('the mushroom\'s cap is toned a step darker than painted', () async {
+    final asset = await bytesOf(await decode('plants/mushroom_cluster.png'));
+    final codec = await ui.instantiateImageCodec(
+      File('art/source/mushroom_cluster.png').readAsBytesSync(),
+    );
+    final source = await bytesOf((await codec.getNextFrame()).image);
+    expect(asset.length, source.length);
+    int hex(ui.Color c) => c.toARGB32() & 0xFFFFFF;
+    // TONES in build_plants.py.
+    final tone = {
+      hex(Palette.rose9): hex(Palette.rose8),
+      hex(Palette.rose8): hex(Palette.coral1),
+      hex(Palette.rose7): hex(Palette.coral0),
+    };
+    double lum(Uint8List px, int i) =>
+        0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+    var before = 0.0, after = 0.0, toned = 0;
+    for (var i = 0; i < asset.length; i += 4) {
+      expect(asset[i + 3], source[i + 3], reason: 'the same shape');
+      if (source[i + 3] == 0) continue;
+      final was = (source[i] << 16) | (source[i + 1] << 8) | source[i + 2];
+      final now = (asset[i] << 16) | (asset[i + 1] << 8) | asset[i + 2];
+      expect(now, tone[was] ?? was, reason: 'pixel ${i ~/ 4}');
+      if (tone.containsKey(was)) {
+        toned++;
+        before += lum(source, i);
+        after += lum(asset, i);
+      }
+    }
+    expect(toned, greaterThan(100));
+    expect(after / toned, lessThan(before / toned - 10), reason: 'darker');
+    // Still pink: the coral keeps red well above blue.
+    for (final c in Palette.ramps['coral']!) {
+      expect(c.r - c.b, greaterThan(0.1));
+    }
+  });
+
   test('the soil patch is turned earth in the jar\'s soil browns', () async {
     const soil = SoilPatch.small;
     final sprite = await decode(soil.maps.sprite);
@@ -367,6 +404,12 @@ void main() {
       expect(sprite.width, art.width);
       expect(sprite.height, art.height);
       final s = await bytesOf(sprite), a = await bytesOf(art);
+      // Each family's own ramp and the ramps it steps up into (HIGHLIGHTS
+      // in build_plants.py).
+      const highlights = {
+        'rose': ['rose', 'blush'],
+        'coral': ['coral', 'rose', 'blush'],
+      };
       final family = <int, String>{
         for (final e in Palette.ramps.entries)
           for (final c in e.value) c.toARGB32() & 0xFFFFFF: e.key,
@@ -385,7 +428,7 @@ void main() {
         for (var r = steps + 1; r <= 2 * steps; r++) {
           expect(
             family[rgb(s, c, r)],
-            anyOf(own, own == 'rose' ? 'blush' : own),
+            isIn(highlights[own] ?? [own]),
             reason: 'column $c, row $r',
           );
           if (rgb(s, c, r) != rgb(a, c, r)) held++;
@@ -399,10 +442,15 @@ void main() {
       expect(family[rgb(a, rose8, steps + 1)], 'glow');
       expect(rgb(s, rose8, steps + 1), hex(Palette.rose8));
       expect(rgb(s, rose8, steps + 2), hex(Palette.blush0));
+      // The cap's deep coral holds a step too, then goes back up into rose.
+      final coral1 = Palette.all.indexOf(Palette.coral1);
+      expect(rgb(s, coral1, steps + 1), hex(Palette.coral1));
+      expect(family[rgb(s, coral1, steps + 2)], 'rose');
       // The rest of the palette has no highlights: no color steps into blush.
+      // (Coral steps up into rose, and rose into blush.)
       for (var c = 0; c < sprite.width; c++) {
         final own = family[hex(Palette.all[c])];
-        if (own == 'rose' || own == 'blush') continue;
+        if (highlights.containsKey(own) || own == 'blush') continue;
         for (var r = 0; r < sprite.height; r++) {
           expect(family[rgb(s, c, r)], isNot('blush'), reason: 'column $c');
         }

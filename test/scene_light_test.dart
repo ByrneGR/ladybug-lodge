@@ -150,10 +150,11 @@ void main() {
         for (final c in Palette.ramps['cream']!) c.toARGB32() & 0xFFFFFF,
       };
       expect(cream, hasLength(4));
-      // The other sprite-only ramp, blush, may light up into cream.
+      // The other sprite-only ramps, blush and coral, may light into cream.
       final spriteOnly = {
         ...cream,
-        for (final c in Palette.ramps['blush']!) c.toARGB32() & 0xFFFFFF,
+        for (final f in ['blush', 'coral'])
+          for (final c in Palette.ramps[f]!) c.toARGB32() & 0xFFFFFF,
       };
       for (var c = 0; c < ramps.width; c++) {
         final own = Palette.all[c].toARGB32() & 0xFFFFFF;

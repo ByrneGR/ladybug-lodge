@@ -145,12 +145,13 @@ def palette_colors() -> np.ndarray:
 
 
 def sprite_only() -> np.ndarray:
-    """Which palette colors no other color steps into: the sprite-only cream
-    and blush ramps, and the town's ink, which only `darken_town` places."""
+    """Which palette colors no other color steps into: the sprite-only cream,
+    blush, coral, shell and chitin ramps, and the town's ink, which only `darken_town`
+    places."""
     import json
 
     data = json.loads(PALETTE.read_text())
-    return np.array([c["name"].startswith(("cream", "ink", "blush")) for c in data["colors"]])
+    return np.array([c["name"].startswith(("cream", "ink", "blush", "coral", "shell", "chitin")) for c in data["colors"]])
 
 
 def lab(rgb: np.ndarray) -> np.ndarray:
@@ -167,13 +168,19 @@ def light_ramps() -> np.ndarray:
     """(2 * RAMP_STEPS + 1, palette size, 3): each color stepped by light."""
     pal = palette_colors()
     sprite = sprite_only()
+    # Colors placed in the art: the background's own and the town's ink.
+    # They never step into a sprite-only color.
+    import json
+
+    names = [c["name"] for c in json.loads(PALETTE.read_text())["colors"]]
+    in_art = ~sprite | np.array([n.startswith("ink") for n in names])
     L = lab(pal)
     lum = (pal @ np.array([0.2126, 0.7152, 0.0722])) / 255
 
     def step(i: int, up: bool) -> int:
         best, cost = i, np.inf
         for j in range(len(pal)):
-            if sprite[j] and not sprite[i]:
+            if sprite[j] and in_art[i]:
                 continue
             gap = lum[j] - lum[i] if up else lum[i] - lum[j]
             if gap < RAMP_MIN_GAP:
