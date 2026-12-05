@@ -166,7 +166,7 @@ void main() {
       final w = Wander(map: map, node: 'middleWest', random: math.Random(seed));
       var was = w.glancing;
       final facing = w.facing;
-      for (var t = 0.0; !w.walking && t < 30; t += dt) {
+      for (var t = 0.0; !w.travelling && t < 30; t += dt) {
         w.update(dt);
         if (w.glancing && !was) {
           glances++;

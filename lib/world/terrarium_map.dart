@@ -49,6 +49,18 @@ class Occluder {
     return Rect.fromLTRB(l, t, r, b);
   }
 
+  /// The top of the outline in column [x] (the row of its topmost pixel
+  /// there, sampled at pixel middles), or null if the column misses it.
+  double? topAt(double x) {
+    final b = bounds;
+    final col = x.floorToDouble() + 0.5;
+    if (col < b.left || col > b.right) return null;
+    for (var y = b.top.floorToDouble(); y <= b.bottom; y++) {
+      if (contains(Offset(col, y + 0.5))) return y;
+    }
+    return null;
+  }
+
   /// Whether [p] is inside the outline (even-odd).
   bool contains(Offset p) {
     var inside = false;

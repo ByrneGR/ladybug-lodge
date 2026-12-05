@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'critters.dart';
+import 'flight.dart';
 import 'idle.dart';
 import 'terrarium_map.dart';
 
@@ -16,7 +17,9 @@ import 'terrarium_map.dart';
 /// plainly heading the other way ([turnShare]), and then it slows to a
 /// stop first and turns in a beat ([turnTime]) before easing off again;
 /// and resting or paused, it now and then glances the other way and back
-/// ([glanceEvery]). Its legs step one walk frame per [stride] it covers,
+/// ([glanceEvery]). Sometimes, rather than walk, it flies there
+/// ([flyChanceFor], a [Flight]): more often the further the paths would
+/// take it. Its legs step one walk frame per [stride] it covers,
 /// so they slow down and speed up with it and its planted feet stay put on
 /// the ground. [at] is where it is, in
 /// fractions of an art pixel: it's drawn there to the nearest physical
@@ -37,10 +40,23 @@ class Wander {
   final TerrariumMap map;
   final math.Random _random;
 
-  /// With Reduce Motion it doesn't fidget while resting; it still walks.
+  /// With Reduce Motion it doesn't fidget while resting or fly; it still
+  /// walks.
   bool reduceMotion;
 
   late final IdleAnimation idle;
+
+  /// How often it flies rather than walks: [flyChance], plus
+  /// [flyChancePerPixel] for every art pixel the paths would take it, up
+  /// to [maxFlyChance] (see [flyChanceFor]).
+  static const flyChance = 0.1;
+  static const flyChancePerPixel = 0.004;
+  static const maxFlyChance = 0.6;
+
+  /// The chance it flies to a node rather than walking [routeLength] art
+  /// pixels along the paths there.
+  static double flyChanceFor(double routeLength) =>
+      math.min(maxFlyChance, flyChance + flyChancePerPixel * routeLength);
 
   /// How long it rests on a node between walks (a random time between).
   static const restFor = (6.0, 16.0);
@@ -72,9 +88,19 @@ class Wander {
   static const glanceEvery = (3.0, 8.0);
   static const glanceFor = (0.6, 1.4);
 
-  /// Where its feet are, in art pixels (fractions as it walks).
+  /// Where its feet are, in art pixels (fractions as it walks); flying,
+  /// the point on the ground under it.
   Offset get at => _at;
   Offset _at;
+
+  /// How high it is over [at], in art pixels: 0 unless it's flying.
+  double get lift => _flight?.lift ?? 0;
+
+  /// Its flight, from taking off to having landed (null on foot).
+  Flight? get flight => _flight;
+  Flight? _flight;
+
+  bool get flying => _flight != null;
 
   Facing get facing => _facing;
   Facing _facing = Facing.right;
@@ -83,11 +109,15 @@ class Wander {
   String get node => _node;
   String _node;
 
-  /// Where it's walking to (null at rest).
+  /// Where it's walking or flying to (null at rest).
   String? get goal => _goal;
   String? _goal;
 
-  bool get walking => _goal != null;
+  /// On its way somewhere on foot.
+  bool get walking => _goal != null && !flying;
+
+  /// On its way somewhere, walking or flying.
+  bool get travelling => _goal != null;
 
   /// Stopped for a moment on the way.
   bool get pausing => walking && _pauseLeft > 0;
@@ -104,6 +134,7 @@ class Wander {
   /// The frame it shows now.
   CritterPose get pose {
     if (turning) return CritterPose.rest;
+    if (_flight case final f?) return f.pose;
     if (walking && !pausing) return CritterPose.walk[_frame];
     return reduceMotion ? CritterPose.rest : idle.pose;
   }
@@ -138,6 +169,10 @@ class Wander {
     if (_turnLeft > 0) {
       _turnLeft -= dt;
       if (_turnLeft <= turnTime / 2) _facing = _turnTo;
+      return;
+    }
+    if (_flight != null) {
+      _fly(dt);
       return;
     }
     if (!walking) {
@@ -202,7 +237,42 @@ class Wander {
       _restLeft = _between(restFor);
       return;
     }
-    walkTo(others[_random.nextInt(others.length)]);
+    final goal = others[_random.nextInt(others.length)];
+    final route = map.route(_node, goal)!;
+    final length = _lengthOf([for (final id in route) map.node(id).at]);
+    if (!reduceMotion && _random.nextDouble() < flyChanceFor(length)) {
+      flyTo(goal);
+    } else {
+      walkTo(goal);
+    }
+  }
+
+  /// Takes off and flies straight to node [goal] (from where it rests),
+  /// turning round first if it faces the other way.
+  void flyTo(String goal) {
+    if (goal == _node) return;
+    _endGlance();
+    _goal = goal;
+    final flight = Flight(
+      from: _at,
+      to: map.node(goal).at,
+      facing: _facing,
+      random: _random,
+      hills: map.occluders,
+    );
+    _flight = flight;
+    if (flight.facing != _facing) _turn(flight.facing);
+  }
+
+  void _fly(double dt) {
+    final flight = _flight!;
+    flight.update(dt);
+    _at = flight.at;
+    if (!flight.done) return;
+    _flight = null;
+    _node = _goal!;
+    _goal = null;
+    _restLeft = _between(restFor);
   }
 
   /// Starts walking to node [goal] along the paths (from where it rests).

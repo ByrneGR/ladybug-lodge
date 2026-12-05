@@ -26,8 +26,11 @@ The palette families only say which part a pixel is:
 - the head: the dark hood (chitin2, chitin3) and the cream face, with what
   they close in (eyes, mouth, cheeks). A rounder, smaller dome;
 - beads: the other patches of shell (antenna tips), each a tiny dome;
-- limbs: the rest of chitin1 (legs, antenna stalks), flat, facing the
-  viewer, and dim to the light;
+- limbs: the rest of chitin1 (legs, antenna stalks, the underside the
+  lifted shell shows), flat, facing the viewer, and dim to the light;
+- wings: cream that doesn't touch the hood (the face's cream does): flat
+  membranes facing the viewer, tipped up a little (WING_FACING), and
+  bright to the light;
 - the outline (OUTLINE): it takes the facing of the part it borders, and
   responds much less, so the line stays a line.
 """
@@ -54,15 +57,22 @@ OUT = ROOT / "assets/images/critters"
 # canvas (FRAME: width, height) with the feet in the same place, in the
 # order `CritterPose` lists them in `lib/world/critters.dart`.
 CRITTERS = {"ladybug": SOURCE / "ladybug.png"}
-FRAME = {"ladybug": (23, 17)}
+FRAME = {"ladybug": (35, 25)}
+# Where its feet are on a frame facing right (`CritterType.foot`).
+FOOT = {"ladybug": (22, 25)}
 
 OUTLINE = "chitin0"
-# Which palette families (or colors) are which part.
-HEAD = ("chitin2", "chitin3", "cream")
+# Which palette families (or colors) are which part. The face's cream is
+# head only where it touches the hood (HOOD): cream anywhere else is wing.
+HOOD = ("chitin2", "chitin3")
+HEAD = (*HOOD, "cream")
 
-PARTS = ["clear", "body", "head", "bead", "limb", "outline"]
+PARTS = ["clear", "body", "head", "bead", "limb", "outline", "wing"]
 # How much the light changes each part (the normal map's blue).
-RESPONSE = {"body": 1.0, "head": 0.8, "bead": 0.8, "limb": 0.4, "outline": 0.3, "mark": 0.3}
+RESPONSE = {"body": 1.0, "head": 0.8, "bead": 0.8, "limb": 0.4, "outline": 0.3, "mark": 0.3, "wing": 0.9}
+# Wings are thin and flat: they face the viewer, tipped up a little toward
+# the sun and the beams, so they catch the light.
+WING_FACING = (0.0, -0.35, 1.0)
 # Marks: the dark spots, eyes and mouth (MARK colors inside a dome) take
 # RESPONSE["mark"], so they stay dark in the sun and keep their contrast.
 MARK = "chitin1"
@@ -95,7 +105,13 @@ def parts(names: np.ndarray) -> np.ndarray:
     touch a dome on one side at most."""
     is_ = lambda pred: np.vectorize(lambda n: bool(n) and pred(n))(names)  # noqa: E731
     reds = is_(lambda n: family(n) == "shell")
-    headc = is_(lambda n: n in HEAD or family(n) in HEAD)
+    hood = is_(lambda n: n in HOOD)
+    cream = is_(lambda n: family(n) == "cream")
+    labels_c, count_c = ndimage.label(cream)
+    near_hood = ndimage.binary_dilation(hood, structure=np.ones((3, 3)))
+    face = np.isin(labels_c, [i for i in range(1, count_c + 1) if (near_hood & (labels_c == i)).any()])
+    wing = cream & ~face
+    headc = hood | face
     line = names == OUTLINE
     filled = names != ""
     body_i, head_i = PARTS.index("body"), PARTS.index("head")
@@ -108,7 +124,8 @@ def parts(names: np.ndarray) -> np.ndarray:
     part[reds] = PARTS.index("bead")
     part[labels == biggest] = body_i
     part[headc] = head_i
-    loose = filled & ~line & ~reds & ~headc
+    part[wing] = PARTS.index("wing")
+    loose = filled & ~line & ~reds & ~headc & ~wing
     h, w = names.shape
     changed = True
     while changed:
@@ -146,9 +163,12 @@ def normals(part: np.ndarray, names: np.ndarray) -> tuple[np.ndarray, np.ndarray
         response[mask] = RESPONSE[name]
     limb = part == PARTS.index("limb")
     response[limb] = RESPONSE["limb"]
+    wing = part == PARTS.index("wing")
+    n[wing] = np.array(WING_FACING) / np.linalg.norm(WING_FACING)
+    response[wing] = RESPONSE["wing"]
     # The outline faces like the nearest part it closes in.
     line = part == PARTS.index("outline")
-    inner = np.isin(part, [PARTS.index(p) for p in ("body", "head", "bead")])
+    inner = np.isin(part, [PARTS.index(p) for p in ("body", "head", "bead", "wing")])
     if inner.any():
         _, (iy, ix) = ndimage.distance_transform_edt(~inner, return_indices=True)
         n[line] = n[iy[line], ix[line]]
@@ -246,10 +266,12 @@ def preview(name: str, rgba, names, part, n, response, shade, haze, width: int, 
     out_dir.mkdir(parents=True, exist_ok=True)
     s = 12
     art = rgba.astype(float) / 255
-    colors = np.array([[0, 0, 0, 0], [220, 60, 50, 255], [240, 210, 160, 255], [255, 140, 60, 255], [90, 60, 160, 255], [30, 20, 30, 255]], np.uint8)
+    colors = np.array([[0, 0, 0, 0], [220, 60, 50, 255], [240, 210, 160, 255], [255, 140, 60, 255], [90, 60, 160, 255], [30, 20, 30, 255], [120, 220, 240, 255]], np.uint8)
     foot = (79, 181)
     h = part.shape[0]
-    offset = (foot[0] - width // 2, foot[1] - h)
+    critter = name.removesuffix("_left")
+    fx = FOOT[critter][0] if critter == name else width - FOOT[critter][0]
+    offset = (foot[0] - fx, foot[1] - h)
     depth = np.clip((DEPTH_FRONT - foot[1]) / (DEPTH_FRONT - DEPTH_BACK), 0, 1) ** DEPTH_EASE
 
     def save(a, suffix):

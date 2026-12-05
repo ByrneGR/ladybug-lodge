@@ -24,10 +24,33 @@ enum CritterPose {
   walk0,
   walk1,
   walk2,
-  walk3;
+  walk3,
+
+  /// Taking off, still on its feet: the shell lifts a pixel and a wing tip
+  /// peeks out from under its front, where it meets the head, then the
+  /// shell lifts another and the wing unfolds back over it. Landing plays
+  /// them the other way.
+  liftoff0,
+  liftoff1,
+
+  /// The wing beat, three frames, legs tucked up and the shell held up:
+  /// the wings, hinged at the shell's front, sweep up, back, then down
+  /// over it.
+  fly0,
+  fly1,
+  fly2;
 
   /// The walk cycle, in order.
   static const walk = [walk0, walk1, walk2, walk3];
+
+  /// Taking off, in order (landing is the same, backwards).
+  static const liftoff = [liftoff0, liftoff1];
+
+  /// The wing beat, in order.
+  static const fly = [fly0, fly1, fly2];
+
+  /// Off the ground: its feet don't reach the bottom of the frame.
+  bool get airborne => fly.contains(this);
 }
 
 /// Which way a critter faces. Sheets are drawn facing right; the pipeline
@@ -75,7 +98,9 @@ class CritterType {
 
   final String id;
 
-  /// One frame's canvas, in art pixels (the sheet is one per pose).
+  /// One frame's canvas, in art pixels (the sheet is one per pose), with
+  /// room around the critter for anything that reaches out of it (the
+  /// ladybug's wings, above and behind).
   final Size size;
 
   /// Where it meets the ground on the canvas, in art pixels from its
@@ -98,8 +123,8 @@ class CritterType {
   /// head with a cream face, and red-tipped antennae.
   static const ladybug = CritterType(
     id: 'ladybug',
-    size: Size(23, 17),
-    foot: Offset(11, 17),
+    size: Size(35, 25),
+    foot: Offset(22, 25),
     look: CritterLook.named('ladybug'),
     shadow: FootShadow(halfWidth: 10, halfHeight: 2.5, offset: Offset(1, 0)),
   );

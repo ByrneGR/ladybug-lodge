@@ -51,7 +51,8 @@ void main() {
         expect(image.width, w * CritterPose.values.length, reason: file);
         expect(image.height, h, reason: file);
       }
-      // In every frame its feet are on the canvas's bottom row.
+      // In every frame on the ground its feet are on the canvas's bottom
+      // row; flying, they're tucked up off it.
       expect(type.foot.dy, type.size.height);
       final px = await bytesOf(await decode(look.sprite));
       final sheet = w * CritterPose.values.length;
@@ -62,7 +63,7 @@ void main() {
             for (var x = left; x < left + w; x++)
               px[((h - 1) * sheet + x) * 4 + 3],
           ].contains(255),
-          isTrue,
+          !pose.airborne,
           reason: '$pose',
         );
       }
@@ -85,14 +86,46 @@ void main() {
     };
     // A blink shuts both eyes: two pixels.
     expect(changed(CritterPose.blink), hasLength(2));
+    // The canvas has room above the bug for its wings: its antenna tips
+    // are the rest frame's top.
+    final top = [
+      for (var y = 0; y < h; y++)
+        if ([for (var x = 0; x < w; x++) at(CritterPose.rest, x, y)]
+            .any((c) => c & 0xFF != 0))
+          y,
+    ].first;
+    expect(top, greaterThanOrEqualTo(6));
     // A twitch moves one antenna tip, up near the top.
     final twitch = changed(CritterPose.twitch);
     expect(twitch, isNotEmpty);
-    expect(twitch.every((p) => p.$2 <= 4), isTrue);
+    expect(twitch.every((p) => p.$2 <= top + 4), isTrue);
     // Walking moves only the feet, on the bottom row.
     for (final pose in CritterPose.walk) {
       expect(changed(pose), isNotEmpty);
       expect(changed(pose).every((p) => p.$2 == h - 1), isTrue);
+    }
+    // Taking off and flying, its head holds still (everything right of
+    // the shell, above the feet): only its shell, wings and legs move.
+    final headLeft = ladybug.foot.dx.toInt() + 3;
+    for (final pose in [...CritterPose.liftoff, ...CritterPose.fly]) {
+      final moved = changed(pose);
+      expect(moved, isNotEmpty, reason: '$pose');
+      expect(
+        moved.where((p) => p.$1 >= headLeft && p.$2 < h - 1),
+        isEmpty,
+        reason: '$pose',
+      );
+    }
+    // Flying, its wings reach out above and behind the resting bug.
+    bool clear(CritterPose pose, int x, int y) => at(pose, x, y) & 0xFF == 0;
+    for (final pose in CritterPose.fly) {
+      var wing = 0;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          if (clear(CritterPose.rest, x, y) && !clear(pose, x, y)) wing++;
+        }
+      }
+      expect(wing, greaterThan(25), reason: '$pose');
     }
     // Breathing settles the whole bug a pixel lower.
     for (var y = 1; y < h; y++) {
@@ -263,7 +296,7 @@ void main() {
         expect(lx / hl, lessThan(shellL / sl));
       }
       // Its feet stay on the same spot when it turns.
-      expect(ladybug.footFacing(Facing.left).dx, ladybug.size.width - 11);
+      expect(ladybug.footFacing(Facing.left).dx, ladybug.size.width - 22);
 
       // Walking left (to leftMid), it shows a left-facing walk frame, lit
       // where it's drawn.
@@ -278,6 +311,64 @@ void main() {
       expect(bug.position.x, closeTo(tl.dx, 1e-9));
       final lit = await checkLit(game, bug.pass, tl, bug.hazeDepth);
       expect(lit.checked, greaterThan(200));
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'flying, it\'s drawn up off the ground, sorted by the ground under it',
+    () => TerrariumGame(random: math.Random(1)),
+    (game) async {
+      await game.ready();
+      final bug = game.critterSprites.single;
+      final shadow = game.critterShadows.single;
+      final scale = game.fit!.scale;
+      bug.wander.flyTo('rockEast');
+      var up = 0;
+      for (var t = 0.0; t < 20 && bug.wander.flying; t += 1 / 30) {
+        run(bug, shadow, 1 / 30);
+        final foot = ladybug.footFacing(bug.facing);
+        expect(bug.topLeft.dy, closeTo(bug.physicalAt.dy - foot.dy, 1e-9));
+        expect(
+          bug.physicalAt.dy,
+          closeTo(((bug.at.dy - bug.lift) * scale).round() / scale, 1e-9),
+        );
+        // Sorted and hazed by the ground under it, not where it's drawn.
+        expect(bug.footY, bug.at.dy);
+        expect(bug.priority, Depth.of(bug.at.dy));
+        expect(
+          bug.pass,
+          same(
+            bug.passes[bug.facing.index * CritterPose.values.length +
+                bug.pose.index],
+          ),
+        );
+        if (bug.lift > 10) {
+          up++;
+          expect(bug.pose.airborne, isTrue);
+        }
+        // Its shadow stays on the ground under it, smaller and fainter
+        // the higher it is.
+        final cast = shadow.shadow;
+        expect(shadow.lift, bug.lift.roundToDouble());
+        expect(
+          cast.halfWidth,
+          ladybug.shadow.raised(bug.lift.roundToDouble()).halfWidth,
+        );
+        if (bug.lift >= FootShadow.raisedFull) {
+          expect(cast.halfWidth, lessThan(ladybug.shadow.halfWidth * 0.6));
+        }
+        expect(
+          shadow.feet,
+          Offset(bug.at.dx.roundToDouble(), bug.at.dy.roundToDouble()),
+        );
+        expect(
+          shadow.pass!.offset,
+          CritterShadow.areaAt(cast, shadow.feet).topLeft,
+        );
+      }
+      expect(up, greaterThan(20));
+      expect(bug.wander.node, 'rockEast');
+      expect(bug.lift, 0);
     },
   );
 
@@ -413,15 +504,23 @@ void main() {
         seen.add(bug.pose);
         expect(
           bug.pass,
-          same(bug.passes[bug.facing.index * 8 + bug.pose.index]),
+          same(
+            bug.passes[bug.facing.index * CritterPose.values.length +
+                bug.pose.index],
+          ),
         );
       }
-      expect(seen, containsAll(CritterPose.values), reason: 'in a minute');
+      // Every pose on the ground (it doesn't fly yet).
+      expect(
+        seen,
+        containsAll(CritterPose.values.take(CritterPose.walk3.index + 1)),
+        reason: 'in a minute',
+      );
 
       game.reduceMotion = true;
       for (var t = 0.0; t < 30; t += 1 / 30) {
         run(bug, shadow, 1 / 30);
-        if (!bug.wander.walking) expect(bug.pose, CritterPose.rest);
+        if (!bug.wander.travelling) expect(bug.pose, CritterPose.rest);
       }
     },
   );

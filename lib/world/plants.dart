@@ -60,6 +60,27 @@ class FootShadow {
     return r >= 1 ? 0 : steps * (1 - r);
   }
 
+  /// From [raisedFull] art pixels up, a shadow is [raisedSize] its size
+  /// and [raisedSteps] as dark (`raised`).
+  static const raisedFull = 30.0;
+  static const raisedSize = 0.55;
+  static const raisedSteps = 0.9;
+
+  /// The shadow of something [lift] art pixels up off the ground (a
+  /// critter flying): smaller and fainter the higher it is, down to
+  /// [raisedSize] and [raisedSteps] of this one from [raisedFull] up. It
+  /// stays put around the foot below it.
+  FootShadow raised(double lift) {
+    final k = (lift / raisedFull).clamp(0.0, 1.0);
+    final size = 1 - (1 - raisedSize) * k;
+    return FootShadow(
+      halfWidth: halfWidth * size,
+      halfHeight: halfHeight * size,
+      offset: offset,
+      steps: steps * (1 - (1 - raisedSteps) * k),
+    );
+  }
+
   /// The art pixels it can touch around [foot].
   Rect boundsAt(Offset foot) => Rect.fromCenter(
     center: foot + offset,

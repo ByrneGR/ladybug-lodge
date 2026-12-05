@@ -22,8 +22,9 @@ typedef CritterSheets = ({
 });
 
 /// A critter living on the paths ([Wander]): resting on a node with its idle
-/// loop, then walking to another, in the depth-sorted band by the row its
-/// feet are on.
+/// loop, then walking or flying to another, in the depth-sorted band by the
+/// row its feet are on (flying, the row of the ground under it: it's drawn
+/// [lift] higher, but sorted, hazed and shadowed by that point).
 ///
 /// It's lit like a plant ([LightPass] with the sprite ramps): it has a
 /// sheet facing each way ([CritterLook.facing]), one frame per
@@ -106,13 +107,16 @@ class CritterSprite extends PositionComponent
   /// game.
   int _scale = 1;
 
-  /// [at] to the nearest physical pixel (`PixelFit.scale` of them per art
-  /// pixel), where it's drawn.
+  /// How high it is off the ground, in art pixels: 0 unless it's flying.
+  double get lift => wander.lift;
+
+  /// Where its feet are drawn: [at], raised by its [lift], to the nearest
+  /// physical pixel (`PixelFit.scale` of them per art pixel).
   ui.Offset get physicalAt {
     final scale = _scale;
     return ui.Offset(
       (at.dx * scale).roundToDouble() / scale,
-      (at.dy * scale).roundToDouble() / scale,
+      ((at.dy - lift) * scale).roundToDouble() / scale,
     );
   }
 
@@ -214,7 +218,9 @@ class CritterSprite extends PositionComponent
 /// added to its contact shadows, so the ground under it steps darker
 /// along its own ramps, on the palette. Only the pixels the shadow
 /// touches are drawn, just behind the critter in the depth-sorted band
-/// (so a hill in front still covers it).
+/// (so a hill in front still covers it). Flying, it stays on the ground
+/// under the critter, smaller and fainter the higher it is
+/// ([FootShadow.raised], by whole art pixels of [CritterSprite.lift]).
 class CritterShadow extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   CritterShadow({required this.critter, required this.art, this._program});
@@ -227,12 +233,38 @@ class CritterShadow extends PositionComponent
 
   LightPass? _pass;
   ui.Offset? _builtAt;
+  double? _builtLift;
 
-  FootShadow get shadow => critter.critter.type.shadow;
+  /// How high the critter is, to the art pixel: the shadow's built for it.
+  double get lift => critter.lift.roundToDouble();
 
-  /// Just behind the critter.
+  /// Its shadow now: the critter's, raised by its [lift].
+  FootShadow get shadow => critter.critter.type.shadow.raised(lift);
+
+  /// The hill its shadow falls on while the critter flies over it: the
+  /// front-most one whose outline holds the ground under the critter
+  /// ([TerrariumMap.standingOn]), in front of it, when the critter's drawn
+  /// clear above that hill's top. Its shadow then lands on the hill's face
+  /// rather than hiding behind it. Null otherwise: walking, or low behind a
+  /// hill, the hill covers the shadow along with the critter.
+  Occluder? get onHill {
+    final lift = critter.lift;
+    if (lift <= 0) return null;
+    final at = critter.at;
+    final hill = critter.map.standingOn(at);
+    if (hill == null || hill.baseY <= at.dy) return null;
+    final top = hill.topAt(at.dx);
+    if (top == null || at.dy - lift > top) return null;
+    return hill;
+  }
+
+  /// Just behind the critter; on a hill it flies clear over ([onHill]),
+  /// just in front of that hill (and behind anything growing on it).
   @override
-  double get footY => critter.footY - 1 / 16;
+  double get footY {
+    final hill = onHill;
+    return hill != null ? hill.baseY + 1 / 16 : critter.footY - 1 / 16;
+  }
 
   /// The art pixels the shadow covers with the critter's feet at [at].
   static ui.Rect areaAt(FootShadow shadow, ui.Offset at) {
@@ -256,6 +288,7 @@ class CritterShadow extends PositionComponent
   void _build() {
     final at = feet;
     _builtAt = at;
+    _builtLift = lift;
     final area = areaAt(shadow, at);
     final size = area.size;
     // The shadow, as an oval: steps * (1 - r²), over the shader's shade
@@ -349,7 +382,7 @@ class CritterShadow extends PositionComponent
 
   @override
   void update(double dt) {
-    if (feet != _builtAt) _build();
+    if (feet != _builtAt || lift != _builtLift) _build();
     updateDepth();
     _pass!.update(game, dt);
   }
