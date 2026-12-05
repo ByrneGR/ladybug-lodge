@@ -29,6 +29,13 @@ class Beam {
 
 /// Soft beams slanting down from the upper left, each slowly fading in and
 /// out on its own clock, inside the glass.
+///
+/// They show against the wood and the jar's air but not against the
+/// window's sky panes ([skyShare]): that's where the sun comes from, and a
+/// beam screened over the town and clouds only washes them out. The beams
+/// slant from the upper left, so they crossed the left panes far more than
+/// the right ones, which made the left panes look hazier. The panes' edges
+/// are the frame's, already hard edges in the art, so there's no seam.
 class LightBeams extends Component with HasGameReference<TerrariumGame> {
   LightBeams() : super(priority: Depth.beams);
 
@@ -36,6 +43,10 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
   static const angle = 0.42;
   static const top = -6.0;
   static const bottom = 222.0;
+
+  /// How much of a beam shows over the window's sky panes
+  /// (`TerrariumArt.windowPanes`): 0 none, 1 all of it.
+  static const skyShare = 0.0;
 
   static const beams = [
     Beam(x: -34, width: 16, period: 11, phase: 0.0, strength: 0.8),
@@ -106,7 +117,15 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
       if (across >= b.width / 2) continue;
       sum += alphaOf(b) * (1 - across / (b.width / 2));
     }
-    return (sum * fadeAt(p.dy)).clamp(0, 1);
+    return (sum * fadeAt(p.dy) * skyAt(p)).clamp(0, 1);
+  }
+
+  /// How much of a beam shows at [p]: [skyShare] over the sky panes, else 1.
+  static double skyAt(Offset p) {
+    for (final pane in TerrariumArt.windowPanes) {
+      if (pane.contains(p)) return skyShare;
+    }
+    return 1;
   }
 
   @override
@@ -148,6 +167,16 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
           [for (final (y, _) in _fade) (y - top) / (bottom - top)],
         ),
     );
+    // None over the sky panes (see [skyShare]).
+    if (skyShare < 1) {
+      final clear = Paint()
+        ..blendMode = BlendMode.dstOut
+        ..isAntiAlias = false
+        ..color = Color.fromRGBO(255, 255, 255, 1 - skyShare);
+      for (final pane in TerrariumArt.windowPanes) {
+        canvas.drawRect(pane, clear);
+      }
+    }
     canvas.restore();
     canvas.restore();
   }

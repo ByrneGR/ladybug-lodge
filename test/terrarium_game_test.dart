@@ -163,6 +163,47 @@ void main() {
     },
   );
 
+  testWithGame<TerrariumGame>(
+    'the beams leave the window\'s sky panes clear',
+    TerrariumGame.new,
+    (game) async {
+      await game.ready();
+      final beam = LightBeams.beams[1];
+      // Down the same beam: over the lower-left pane, then below the window.
+      final overSky =
+          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 116;
+      final belowWindow =
+          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 140;
+      expect(TerrariumArt.windowPanes[2].contains(overSky), isTrue);
+      expect(
+        TerrariumArt.windowPanes.any((p) => p.contains(belowWindow)),
+        isFalse,
+      );
+      expect(game.beams.intensityAt(overSky), 0);
+      expect(game.beams.intensityAt(belowWindow), greaterThan(0));
+
+      // And as drawn: nothing over any pane, light just below the window.
+      final size = TerrariumArt.size;
+      final rec = ui.PictureRecorder();
+      game.beams.render(ui.Canvas(rec));
+      final image = await rec.endRecording().toImage(
+        size.width.toInt(),
+        size.height.toInt(),
+      );
+      final bytes = (await image.toByteData())!;
+      int alphaAt(ui.Offset p) =>
+          bytes.getUint8((p.dy.floor() * image.width + p.dx.floor()) * 4 + 3);
+      expect(alphaAt(belowWindow), greaterThan(0));
+      for (final pane in TerrariumArt.windowPanes) {
+        for (var y = pane.top; y < pane.bottom; y++) {
+          for (var x = pane.left; x < pane.right; x++) {
+            expect(alphaAt(ui.Offset(x, y)), 0, reason: 'at ($x, $y)');
+          }
+        }
+      }
+    },
+  );
+
   testWithGame<TerrariumGame>('fits the camera on resize', TerrariumGame.new, (
     game,
   ) async {
