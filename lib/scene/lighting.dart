@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import '../art/palette.dart';
+import 'glow_and_grade.dart';
 import 'scene_light.dart';
 
 /// The time of day the jar is lit for. Only [sunset] is shown so far; the
@@ -26,6 +27,8 @@ class Lighting {
     required this.townGlowStrength,
     required this.glassStrength,
     required this.scene,
+    required this.grade,
+    required this.bloom,
   });
 
   /// The warm wash from the upper left.
@@ -58,6 +61,12 @@ class Lighting {
   /// critters) through their normal maps.
   final SceneLight scene;
 
+  /// The whole frame's color grade.
+  final Grade grade;
+
+  /// The glow that spills past bright things.
+  final Bloom bloom;
+
   static const sunset = Lighting(
     glow: Palette.glow3,
     // The shader lights the art; this is only the warm haze in the air.
@@ -73,6 +82,8 @@ class Lighting {
     townGlowStrength: 0.45,
     glassStrength: 0.8,
     scene: SceneLight.sunset,
+    grade: Grade.sunset,
+    bloom: Bloom.sunset,
   );
 
   /// Draft: cooler, pinker, softer beams.
@@ -90,6 +101,8 @@ class Lighting {
     townGlowStrength: 0.15,
     glassStrength: 0.8,
     scene: SceneLight.sunrise,
+    grade: Grade.sunrise,
+    bloom: Bloom.sunrise,
   );
 
   /// Draft: no sun, a dark blue sky and the town's windows lit.
@@ -107,6 +120,8 @@ class Lighting {
     townGlowStrength: 1,
     glassStrength: 0.5,
     scene: SceneLight.night,
+    grade: Grade.night,
+    bloom: Bloom.night,
   );
 
   static Lighting of(TimeOfDay time) => switch (time) {
@@ -131,6 +146,8 @@ class Lighting {
     townGlowStrength: _mix(a.townGlowStrength, b.townGlowStrength, t),
     glassStrength: _mix(a.glassStrength, b.glassStrength, t),
     scene: SceneLight.lerp(a.scene, b.scene, t),
+    grade: Grade.lerp(a.grade, b.grade, t),
+    bloom: Bloom.lerp(a.bloom, b.bloom, t),
   );
 }
 

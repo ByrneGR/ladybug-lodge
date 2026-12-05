@@ -8,6 +8,7 @@ import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/terrarium_map.dart';
 import 'depth.dart';
+import 'glow_and_grade.dart';
 import 'layers/dust_motes.dart';
 import 'layers/glass_shine.dart';
 import 'layers/light_beams.dart';
@@ -62,6 +63,7 @@ class TerrariumGame extends FlameGame {
     final ramps = await images.load(TerrariumArt.rampsFile);
     final room = await images.load(TerrariumArt.roomFile);
     camera.viewfinder.anchor = Anchor.topLeft;
+    camera.postProcess = GlowAndGrade(this);
     _applyFit();
 
     world.add(
