@@ -3,7 +3,9 @@ import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flame/components.dart';
 
+import '../world/moss_bed.dart';
 import '../world/plants.dart';
+import '../world/soil_drape.dart';
 import '../world/terrarium_map.dart';
 import 'depth.dart';
 import 'scene_light.dart';
@@ -33,22 +35,22 @@ class PlantSprite extends PositionComponent
     required Plant plant,
     required this.type,
     required TerrariumMap map,
-    required this.foot,
+    required Offset foot,
     required this.slot,
   }) : hill = switch (map.bed.level(plant.cell.level).hill) {
          final id? => map.occluder(id),
          null => null,
        },
-       _plant = plant {
-    final topLeft = foot - type.foot;
-    position = Vector2(topLeft.dx, topLeft.dy);
+       _level = map.bed.level(plant.cell.level),
+       _plant = plant,
+       // ignore: prefer_initializing_formals
+       _foot = foot {
     size = Vector2(type.size.width, type.size.height);
-    slot
-      ..cell = plant.stage
-      ..offset = topLeft
-      ..depth = hazeDepth;
-    updateDepth();
+    slot.cell = plant.stage;
+    _place();
   }
+
+  final MossLevel _level;
 
   /// The plant it shows, at the stage it's grown to.
   Plant get plant => _plant;
@@ -60,7 +62,29 @@ class PlantSprite extends PositionComponent
   final PlantType type;
 
   /// Where its foot stands, in art pixels.
-  final Offset foot;
+  Offset get foot => _foot;
+  Offset _foot;
+
+  /// Moves its foot to [to] (a neighbor planted beside it nestles it
+  /// closer, `Nestling`).
+  void moveTo(Offset to) {
+    if (to == _foot) return;
+    _foot = to;
+    _place();
+  }
+
+  void _place() {
+    final topLeft = _foot - type.foot;
+    position = Vector2(topLeft.dx, topLeft.dy);
+    slot
+      ..offset = topLeft
+      ..depth = hazeDepth;
+    updateDepth();
+  }
+
+  /// Whether it's drawn a row back from its level's line (`Nestling`'s
+  /// stagger), tucked behind its neighbors.
+  bool get tuckedBack => _foot.dy < _level.footAt(_foot.dx).dy - 0.5;
 
   /// The hill whose top its level is on, or null on the open floor.
   final Occluder? hill;
@@ -80,11 +104,12 @@ class PlantSprite extends PositionComponent
 
   /// On the open floor, its foot's row; on a hill's top, just in front of
   /// that hill (whose front would otherwise cover it), behind anything
-  /// standing further forward. Two steps, so its soil patch fits between.
-  /// Plants on one hill tie: the scene adds them back to front by foot, so
-  /// the one in front draws over its neighbor.
+  /// standing further forward: two steps, so its soil patch fits between,
+  /// or four if it isn't [tuckedBack], so it and its soil draw over the
+  /// neighbors tucked behind it.
   @override
-  double get footY => onHill ? groundRow + 2 * step : groundRow;
+  double get footY =>
+      onHill ? groundRow + (tuckedBack ? 2 : 4) * step : groundRow;
 
   /// How far back it is for the haze (0..1): the depth map's value for the
   /// ground it stands on, so it hazes like the hill under it. Its depth map
@@ -107,6 +132,12 @@ class PlantSprite extends PositionComponent
     final t = _popTime;
     if (t == null) return null;
     return pop[(t / popFrame).floor().clamp(0, pop.length - 1)];
+  }
+
+  /// Pops into the jar, just planted, if [animate] (not with Reduce
+  /// Motion).
+  void popIn({bool animate = true}) {
+    if (animate) _popTime = 0;
   }
 
   /// Grows to [next] (a later stage; an earlier one is ignored: it only
@@ -183,14 +214,8 @@ class PlantSprite extends PositionComponent
 class SoilPatchSprite extends PositionComponent with DepthSorted {
   SoilPatchSprite({required this.plant, required this.slot}) {
     final patch = plant.type.patch;
-    final topLeft = plant.foot - patch.foot;
-    position = Vector2(topLeft.dx, topLeft.dy);
     size = Vector2(patch.size.width, patch.size.height);
-    slot
-      ..cell = plant.stage
-      ..offset = topLeft
-      ..depth = plant.hazeDepth;
-    updateDepth();
+    follow();
   }
 
   final PlantSprite plant;
@@ -199,14 +224,36 @@ class SoilPatchSprite extends PositionComponent with DepthSorted {
   /// per stage: the plant's shadow is drawn into each cell's occlusion).
   final SpriteSlot slot;
 
-  /// Shows the plant's shadow at its stage now.
-  void follow() => slot.cell = plant.stage;
+  /// How it lies on the ground under it ([SoilDrape]): set by the scene
+  /// each time it moves; null draws it as painted.
+  SoilDrape? drape;
+
+  /// The seed for its [drape]'s pattern: its planting's square.
+  int get drapeSeed =>
+      SoilDrape.seedOf(plant.plant.cell.level, plant.plant.cell.column);
+
+  /// Stands where the plant stands now, showing its shadow at its stage.
+  void follow() {
+    final topLeft = plant.foot - plant.type.patch.foot;
+    position = Vector2(topLeft.dx, topLeft.dy);
+    slot
+      ..cell = plant.stage
+      ..offset = topLeft
+      ..depth = plant.hazeDepth;
+    updateDepth();
+  }
 
   @override
   double get footY => plant.footY - PlantSprite.step;
 
   @override
-  void render(ui.Canvas canvas) => slot.render(canvas);
+  void render(ui.Canvas canvas) {
+    final d = drape;
+    if (d == null) return slot.render(canvas);
+    for (final (from, to) in d.pieces) {
+      slot.batch.renderPart(canvas, slot, from, to);
+    }
+  }
 
   @override
   void onRemove() {

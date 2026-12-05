@@ -175,13 +175,14 @@ class SoilPatch {
 class PlantType implements Footprint {
   const PlantType({
     required this.id,
+    String? name,
     required this.size,
     required this.foot,
     required this.span,
     required this.stages,
     required this.shadow,
     required this.patch,
-  });
+  }) : name = name ?? id;
 
   /// From its manifest (`assets/content/plants/<id>.json`); its `patch`
   /// names one of [patches].
@@ -193,6 +194,7 @@ class PlantType implements Footprint {
     final patch = json.string('patch');
     return PlantType(
       id: json.string('id'),
+      name: map['name'] as String?,
       size: json.size('size'),
       foot: json.offset('foot'),
       span: json.number('span').toInt(),
@@ -207,6 +209,9 @@ class PlantType implements Footprint {
   }
 
   final String id;
+
+  /// What the player calls it (the manifest's `name`; its id if none).
+  final String name;
 
   /// Every stage's canvas, in art pixels.
   final Size size;

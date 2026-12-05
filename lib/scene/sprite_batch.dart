@@ -169,18 +169,23 @@ class SpriteBatch {
   }
 
   void render(ui.Canvas canvas, SpriteSlot slot) {
-    final dst = ui.Offset.zero & sheet.cell;
+    final all = ui.Offset.zero & sheet.cell;
+    renderPart(canvas, slot, all, all);
+  }
+
+  /// Draws the part [part] of [slot]'s cell (in the cell's own pixels) at
+  /// [dst], as lit (or as painted, without the shader).
+  void renderPart(
+    ui.Canvas canvas,
+    SpriteSlot slot,
+    ui.Rect part,
+    ui.Rect dst,
+  ) {
     final lit = litOf(slot);
-    if (lit != null) {
-      canvas.drawImageRect(lit.$1, lit.$2, dst, TerrariumGame.crisp);
-    } else {
-      canvas.drawImageRect(
-        sheet.colors,
-        sheet.cellOrigin(slot.cell) & sheet.cell,
-        dst,
-        TerrariumGame.crisp,
-      );
-    }
+    final (image, cell) = lit != null
+        ? (lit.$1, lit.$2.topLeft)
+        : (sheet.colors, sheet.cellOrigin(slot.cell));
+    canvas.drawImageRect(image, part.shift(cell), dst, TerrariumGame.crisp);
   }
 
   /// [slot]'s cell of each map and its lit pixels, as raw RGBA (for tests:

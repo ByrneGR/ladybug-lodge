@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'art/palette.dart';
 import 'dev_simulator.dart';
 import 'frame_stats.dart';
 import 'save/save_store.dart';
@@ -11,6 +14,7 @@ import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
 import 'settings.dart';
 import 'world/garden.dart';
+import 'world/plants.dart';
 
 /// The terrarium, full screen.
 class TerrariumScreen extends ConsumerStatefulWidget {
@@ -23,6 +27,62 @@ class TerrariumScreen extends ConsumerStatefulWidget {
 class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   late TerrariumGame game;
   bool _devSimulator = false;
+
+  /// Whether the seed tray is open.
+  bool _trayOpen = false;
+
+  /// While planting, what the hint at the bottom says.
+  String? _hint;
+  Timer? _hintReset;
+
+  bool get _planting => game.planting != null;
+
+  /// What the hint says while planting, until a tap goes wrong.
+  static const plantHint = 'Tap the moss to plant';
+
+  void _openTray() => setState(() => _trayOpen = true);
+  void _closeTray() => setState(() => _trayOpen = false);
+
+  /// Picks a [kind] from the tray: the jar shows where it can go.
+  void _pick(PlantType kind) {
+    game.startPlanting(kind.id);
+    setState(() {
+      _trayOpen = false;
+      _hint = plantHint;
+    });
+  }
+
+  void _cancelPlanting() {
+    game.stopPlanting();
+    _hintReset?.cancel();
+    setState(() => _hint = null);
+  }
+
+  /// A tap on the jar: plants there while planting, otherwise a critter
+  /// there cheers.
+  Future<void> _tap(Offset at) async {
+    if (!_planting) {
+      game.tapAt(at);
+      return;
+    }
+    final why = await game.plantTap(at);
+    if (!mounted) return;
+    _hintReset?.cancel();
+    if (why == null) {
+      setState(() => _hint = null);
+      return;
+    }
+    setState(() => _hint = why);
+    _hintReset = Timer(const Duration(seconds: 2), () {
+      if (mounted && _planting) setState(() => _hint = plantHint);
+    });
+  }
+
+  @override
+  void dispose() {
+    _hintReset?.cancel();
+    super.dispose();
+  }
 
   /// Debug: which of [StressScene.levels] is showing, or null for the jar
   /// as it is, without frame stats.
@@ -135,7 +195,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         children: [
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => game.tapAt(d.localPosition),
+            onTapUp: (d) => _tap(d.localPosition),
             onHorizontalDragUpdate: (d) => game.dragBy(d.delta.dx),
             onHorizontalDragEnd: (_) => game.releaseDrag(),
             onHorizontalDragCancel: game.releaseDrag,
@@ -160,6 +220,39 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               right: kDebugMode ? 94 : 52,
               child: _ClockSkip(hours: game.skipped.inHours, onTap: _skipHour),
             ),
+          if (_stress == null && !_trayOpen && !_planting)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: MediaQuery.paddingOf(context).bottom + 16,
+              child: Center(child: _PlantButton(onTap: _openTray)),
+            ),
+          if (_planting)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: MediaQuery.paddingOf(context).bottom + 16,
+              child: Center(
+                child: _PlantingHint(
+                  text: _hint ?? plantHint,
+                  onCancel: _cancelPlanting,
+                ),
+              ),
+            ),
+          if (_trayOpen) ...[
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _closeTray,
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _SeedTray(game: game, onPick: _pick, onClose: _closeTray),
+            ),
+          ],
           if (_stress != null)
             Positioned(
               left: 0,
@@ -292,4 +385,207 @@ class _ClockSkip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Cozy colors for the jar's own buttons, from the palette.
+abstract final class _Cozy {
+  static const panel = Palette.wood2;
+  static const edge = Palette.wood8;
+  static const text = Palette.cream3;
+  static const soft = Palette.cream1;
+}
+
+/// Opens the seed tray.
+class _PlantButton extends StatelessWidget {
+  const _PlantButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: _Cozy.panel.withValues(alpha: 0.92),
+    shape: const StadiumBorder(side: BorderSide(color: _Cozy.edge, width: 2)),
+    child: InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: onTap,
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.spa_outlined, size: 18, color: _Cozy.text),
+            SizedBox(width: 8),
+            Text(
+              'Plant',
+              style: TextStyle(
+                color: _Cozy.text,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The seeds to plant: every kind of plant there is (just the mushroom for
+/// now), each shown grown. One with no room left in the jar can't be
+/// picked.
+class _SeedTray extends StatelessWidget {
+  const _SeedTray({
+    required this.game,
+    required this.onPick,
+    required this.onClose,
+  });
+  final TerrariumGame game;
+  final ValueChanged<PlantType> onPick;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final kinds = game.isLoaded ? game.content.plants.toList() : <PlantType>[];
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        12,
+        MediaQuery.paddingOf(context).bottom + 16,
+      ),
+      decoration: const BoxDecoration(
+        color: _Cozy.panel,
+        border: Border(top: BorderSide(color: _Cozy.edge, width: 2)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Seeds',
+                  style: TextStyle(
+                    color: _Cozy.text,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: onClose,
+                icon: const Icon(Icons.close, color: _Cozy.soft),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final kind in kinds)
+                _SeedTile(
+                  kind: kind,
+                  hasRoom: game.openSpotsFor(kind).isNotEmpty,
+                  onTap: () => onPick(kind),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One kind of seed in the tray: the plant grown, crisp, and its name.
+class _SeedTile extends StatelessWidget {
+  const _SeedTile({
+    required this.kind,
+    required this.hasRoom,
+    required this.onTap,
+  });
+  final PlantType kind;
+  final bool hasRoom;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: hasRoom,
+    label: hasRoom ? kind.name : '${kind.name}: no room left',
+    excludeSemantics: true,
+    child: Material(
+      color: Palette.wood0.withValues(alpha: 0.6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: _Cozy.edge),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: hasRoom ? onTap : null,
+        child: Opacity(
+          opacity: hasRoom ? 1 : 0.45,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
+                  'assets/images/${kind.stages.last.sprite}',
+                  width: kind.size.width * 3,
+                  height: kind.size.height * 3,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.none,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  hasRoom ? kind.name : 'No room left',
+                  style: const TextStyle(
+                    color: _Cozy.text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// While planting: what to do (or why that spot won't do), and a way out.
+class _PlantingHint extends StatelessWidget {
+  const _PlantingHint({required this.text, required this.onCancel});
+  final String text;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: _Cozy.panel.withValues(alpha: 0.92),
+    shape: const StadiumBorder(side: BorderSide(color: _Cozy.edge, width: 2)),
+    child: Padding(
+      padding: const EdgeInsets.only(left: 18, right: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              text,
+              style: const TextStyle(color: _Cozy.text, fontSize: 15),
+            ),
+          ),
+          const SizedBox(width: 4),
+          TextButton(
+            onPressed: onCancel,
+            style: TextButton.styleFrom(foregroundColor: _Cozy.soft),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    ),
+  );
 }

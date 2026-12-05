@@ -26,6 +26,10 @@ abstract final class Depth {
   /// The depth-sorted band starts here.
   static const ground = 1000;
 
+  /// Where a plant could go, while planting: over everything on the
+  /// ground, under the light.
+  static const guide = 99990;
+
   /// Lighting, dust and glass, over everything on the ground.
   static const sunGlow = 100000;
   static const beams = 100010;

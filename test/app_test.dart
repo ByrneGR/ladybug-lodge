@@ -50,4 +50,27 @@ void main() {
     await tester.pump();
     expect(find.text('+2h'), findsOneWidget);
   });
+
+  testWidgets('the Plant button opens the seed tray, and it closes', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: const LittleCrittersApp(),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Seeds'), findsNothing);
+    await tester.tap(find.text('Plant'));
+    await tester.pump();
+    expect(find.text('Seeds'), findsOneWidget);
+    expect(find.text('Plant'), findsNothing, reason: 'hidden under the tray');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+    expect(find.text('Seeds'), findsNothing);
+    expect(find.text('Plant'), findsOneWidget);
+  });
 }
