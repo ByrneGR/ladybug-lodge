@@ -36,13 +36,11 @@ class StressScene {
     );
     return StressScene(
       map: map,
-      plants: [
-        for (final s in spots) Plant(PlantType.mushroomCluster, spot: s.id),
-      ],
+      plants: [for (final s in spots) Plant('mushroomCluster', spot: s.id)],
       critters: [
         for (var i = 0; i < critters; i++)
           Critter(
-            CritterType.ladybug,
+            'ladybug',
             node: base.nodes[random.nextInt(base.nodes.length)].id,
           ),
       ],

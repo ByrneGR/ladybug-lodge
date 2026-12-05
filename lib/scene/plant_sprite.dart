@@ -5,54 +5,45 @@ import 'package:flame/components.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import 'depth.dart';
-import 'light_pass.dart';
 import 'scene_light.dart';
-import 'terrarium_game.dart';
+import 'sprite_batch.dart';
 
 /// A plant standing on its planting spot, in the depth-sorted band.
 ///
-/// It's lit like the jar's art ([LightPass]): through its stage's normal
-/// and occlusion maps, at its own size, relit only when the light changes,
-/// drawn crisp, with the sprite light ramps ([LightPass.spriteRampsFile]).
-/// The whole plant is one distance back for the haze ([hazeDepth]); its
-/// haze map says how much of it each pixel takes (the outline less), and
-/// it takes less of the haze's cool tint ([SceneLight.forSprites]). The
+/// It's lit like the jar's art, through its stage's normal and occlusion
+/// maps with the sprite light ramps, by its kind's [SpriteBatch] (every
+/// plant of a kind and stage is lit in one pass), and drawn crisp from its
+/// [slot]. The whole plant is one distance back for the haze ([hazeDepth]);
+/// its haze map says how much of it each pixel takes (the outline less),
+/// and it takes less of the haze's cool tint ([SceneLight.forSprites]). The
 /// shadow it casts on the ground ([FootShadow]) is drawn into the art's
 /// occlusion map and its soil patch's ([SoilPatchSprite]) by
 /// `withFootShadows`.
-class PlantSprite extends PositionComponent
-    with DepthSorted, HasGameReference<TerrariumGame> {
+class PlantSprite extends PositionComponent with DepthSorted {
   PlantSprite({
     required this.plant,
+    required this.type,
     required TerrariumMap map,
-    required ui.Image albedo,
-    required ui.Image normal,
-    required ui.Image occlusion,
-    required ui.Image haze,
-    required ui.Image ramps,
-    ui.FragmentProgram? program,
+    required this.slot,
   }) : spot = map.spot(plant.spot),
        groundRow = map.groundRowAt(map.spot(plant.spot).at),
        onHill = map.standingOn(map.spot(plant.spot).at) != null {
-    final topLeft = spot.at - plant.type.foot;
+    final topLeft = spot.at - type.foot;
     position = Vector2(topLeft.dx, topLeft.dy);
-    size = Vector2(plant.type.size.width, plant.type.size.height);
-    _depth = LightPass.scaled(haze, hazeDepth);
-    pass = LightPass(
-      albedo: albedo,
-      normal: normal,
-      ramps: ramps,
-      occlusion: occlusion,
-      depth: _depth,
-      offset: topLeft,
-      sprite: true,
-      program: program,
-    );
+    size = Vector2(type.size.width, type.size.height);
+    slot
+      ..cell = plant.stage
+      ..offset = topLeft
+      ..depth = hazeDepth;
     updateDepth();
   }
 
   final Plant plant;
+  final PlantType type;
   final PlantingSpot spot;
+
+  /// Where it's lit, in its kind's batch.
+  final SpriteSlot slot;
 
   /// The row of ground it stands on: the `baseY` of the hill whose top
   /// its spot is on, or the spot's own row on the open floor
@@ -61,9 +52,6 @@ class PlantSprite extends PositionComponent
 
   /// Whether its spot is on a hill's top ([TerrariumMap.standingOn]).
   final bool onHill;
-
-  late final LightPass pass;
-  late final ui.Image _depth;
 
   /// One step of [Depth.of].
   static const step = 1 / 16;
@@ -80,19 +68,11 @@ class PlantSprite extends PositionComponent
   double get hazeDepth => SceneLight.depthOfRow(groundRow);
 
   @override
-  void onLoad() => pass.update(game, 0);
-
-  @override
-  void update(double dt) => pass.update(game, dt);
-
-  @override
-  void render(ui.Canvas canvas) =>
-      canvas.drawImage(pass.image, ui.Offset.zero, TerrariumGame.crisp);
+  void render(ui.Canvas canvas) => slot.render(canvas);
 
   @override
   void onRemove() {
-    pass.dispose();
-    _depth.dispose();
+    slot.remove();
     super.onRemove();
   }
 }
@@ -100,56 +80,33 @@ class PlantSprite extends PositionComponent
 /// The soil patch a plant stands in ([SoilPatch]): lit like the plant
 /// (the same haze, the sprite ramps), sorted one step behind it, so the
 /// stems stand in it and it still draws over the hill it's dug into.
-class SoilPatchSprite extends PositionComponent
-    with DepthSorted, HasGameReference<TerrariumGame> {
-  SoilPatchSprite({
-    required this.plant,
-    required ui.Image albedo,
-    required ui.Image normal,
-    required ui.Image occlusion,
-    required ui.Image haze,
-    required ui.Image ramps,
-    ui.FragmentProgram? program,
-  }) {
-    final patch = plant.plant.type.patch;
+class SoilPatchSprite extends PositionComponent with DepthSorted {
+  SoilPatchSprite({required this.plant, required this.slot}) {
+    final patch = plant.type.patch;
     final topLeft = plant.spot.at - patch.foot;
     position = Vector2(topLeft.dx, topLeft.dy);
     size = Vector2(patch.size.width, patch.size.height);
-    _depth = LightPass.scaled(haze, plant.hazeDepth);
-    pass = LightPass(
-      albedo: albedo,
-      normal: normal,
-      ramps: ramps,
-      occlusion: occlusion,
-      depth: _depth,
-      offset: topLeft,
-      sprite: true,
-      program: program,
-    );
+    slot
+      ..offset = topLeft
+      ..depth = plant.hazeDepth;
     updateDepth();
   }
 
   final PlantSprite plant;
-  late final LightPass pass;
-  late final ui.Image _depth;
+
+  /// Where it's lit, in its batch (one per patch and kind of plant: the
+  /// plant's shadow is drawn into the batch's occlusion map).
+  final SpriteSlot slot;
 
   @override
   double get footY => plant.footY - PlantSprite.step;
 
   @override
-  void onLoad() => pass.update(game, 0);
-
-  @override
-  void update(double dt) => pass.update(game, dt);
-
-  @override
-  void render(ui.Canvas canvas) =>
-      canvas.drawImage(pass.image, ui.Offset.zero, TerrariumGame.crisp);
+  void render(ui.Canvas canvas) => slot.render(canvas);
 
   @override
   void onRemove() {
-    pass.dispose();
-    _depth.dispose();
+    slot.remove();
     super.onRemove();
   }
 }

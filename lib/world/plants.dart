@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import '../content/content.dart';
+
 /// One stage of a plant's growth: its sprite and the maps the light shader
 /// reads, as image files under `assets/images/` (written by
 /// `art/pipeline/build_plants.py`).
@@ -44,6 +46,19 @@ class FootShadow {
     this.offset = const Offset(1.5, 0.5),
     this.steps = 2.4,
   });
+
+  /// From a manifest's `shadow`: `halfWidth`, and optionally
+  /// `halfHeight`, `offset` (`[x, y]`) and `steps`.
+  factory FootShadow.fromJson(Map<String, Object?> map) {
+    final json = Json(map);
+    const d = FootShadow(halfWidth: 0);
+    return FootShadow(
+      halfWidth: json.number('halfWidth'),
+      halfHeight: json.number('halfHeight', d.halfHeight),
+      offset: json.offset('offset', d.offset),
+      steps: json.number('steps', d.steps),
+    );
+  }
 
   final double halfWidth;
   final double halfHeight;
@@ -94,7 +109,27 @@ class FootShadow {
 /// jar's soil browns, lit like the plant, just behind it. It belongs to the
 /// planting, not a growth stage: every stage stands in the same soil.
 class SoilPatch {
-  const SoilPatch({required this.maps, required this.size, required this.foot});
+  const SoilPatch({
+    required this.id,
+    required this.maps,
+    required this.size,
+    required this.foot,
+  });
+
+  /// From its manifest (`assets/content/soil_patches/<id>.json`): its
+  /// sprite and maps are `plants/<id>`.
+  factory SoilPatch.fromJson(Map<String, Object?> map) {
+    final json = Json(map);
+    final id = json.string('id');
+    return SoilPatch(
+      id: id,
+      maps: PlantStage.named(id),
+      size: json.size('size'),
+      foot: json.offset('foot'),
+    );
+  }
+
+  final String id;
 
   /// Its sprite and maps (`PlantStage.named`).
   final PlantStage maps;
@@ -105,13 +140,6 @@ class SoilPatch {
   /// Where the plant's foot lands on it: most of the patch shows in front
   /// of the stems, and a little at their sides.
   final Offset foot;
-
-  /// The patch for small plants: a little wider than the mushroom's caps.
-  static const small = SoilPatch(
-    maps: PlantStage.named('soil_patch'),
-    size: Size(26, 7),
-    foot: Offset(13, 3),
-  );
 }
 
 /// A kind of plant: its growth stages, first to last, all drawn on one
@@ -124,8 +152,30 @@ class PlantType {
     required this.foot,
     required this.stages,
     required this.shadow,
-    this.patch = SoilPatch.small,
+    required this.patch,
   });
+
+  /// From its manifest (`assets/content/plants/<id>.json`); its `patch`
+  /// names one of [patches].
+  factory PlantType.fromJson(
+    Map<String, Object?> map,
+    Map<String, SoilPatch> patches,
+  ) {
+    final json = Json(map);
+    final patch = json.string('patch');
+    return PlantType(
+      id: json.string('id'),
+      size: json.size('size'),
+      foot: json.offset('foot'),
+      stages: [
+        for (final s in json.list('stages'))
+          PlantStage.named(Json(s! as Map<String, Object?>).string('name')),
+      ],
+      shadow: FootShadow.fromJson(json.object('shadow').map),
+      patch:
+          patches[patch] ?? (throw FormatException('no soil patch "$patch"')),
+    );
+  }
 
   final String id;
 
@@ -143,29 +193,17 @@ class PlantType {
 
   /// The soil it's planted in.
   final SoilPatch patch;
-
-  /// A cluster of rosy toadstools. One stage for now: grown.
-  static const mushroomCluster = PlantType(
-    id: 'mushroomCluster',
-    size: Size(20, 20),
-    foot: Offset(10, 20),
-    stages: [PlantStage.named('mushroom_cluster')],
-    shadow: FootShadow(halfWidth: 11),
-  );
-
-  static const all = [mushroomCluster];
 }
 
-/// A plant in the jar: which kind, on which planting spot, at which stage.
+/// A plant in the jar: which kind (a [PlantType]'s id), on which planting
+/// spot, at which stage.
 class Plant {
   const Plant(this.type, {required this.spot, this.stage = 0});
-  final PlantType type;
+  final String type;
 
   /// The planting spot's id (`TerrariumMap.spots`).
   final String spot;
 
   /// Index into [PlantType.stages].
   final int stage;
-
-  PlantStage get current => type.stages[stage];
 }

@@ -3,19 +3,21 @@
 // Lights pixel art with a normal map: a warm sun, the cool sky as ambient,
 // a rim along edges turned up toward the bright window, the town's lit
 // windows as small warm fills, and the sunbeams (`LightBeams`) as slanted
-// bands of light that drift and pulse. Drawn one fragment per art pixel (the image
-// is lit at its own size, then scaled up crisp), so the light stays on the
-// pixel grid.
+// bands of light that drift and pulse. Drawn one fragment per art pixel (the
+// image is lit at its own size, then scaled up crisp), so the light stays on
+// the pixel grid.
 //
 // The art already has its painted shading, so the light is divided by what
-// a flat surface in the jar's middle gets at sunset (uNeutral): it changes
-// the art around its painted colors rather than lighting it from black.
+// a flat surface in the jar's middle gets at sunset (uSun.w, the neutral):
+// it changes the art around its painted colors rather than lighting it from
+// black.
 //
 // Like pixel art is shaded by hand, light doesn't scale a color (that pushes
 // saturated colors to neon): it steps the color up or down its light ramp of
 // palette colors (uRamps, from art/pipeline/build_lighting.py), then tints
-// it a little with the light's own color. Colors not on the palette are
-// scaled instead.
+// it a little with the light's own color. The albedo is a palette *index*
+// image (`PaletteIndex`: the index in red, made when the art loads), so the
+// color's ramp is read straight from its column.
 //
 // Contact shadows and ambient occlusion come from the occlusion map
 // (uOcclusion, `occlusion` in build_lighting.py): how many steps darker a
@@ -29,40 +31,35 @@
 // and the light's tint gives way to the haze's (uHazeTint), so the back hills read
 // as further off while staying on their ramps.
 //
+// Batches (`SpriteBatch`, uBatch.z > 0): the image is a row of slots, one
+// sprite each, uBatch.xy art pixels apiece. Each slot shows one cell of a
+// sprite sheet (uSheet: its size; cells uBatch.xy, uBatch.w to a row) at its
+// own place in the jar and haze depth (uSlots), so every sprite of a kind is
+// lit in one pass. The depth map is then the sheet's haze map: each pixel's
+// share of its sprite's haze.
+//
 // Keep in step with `SceneLight` (lib/scene/scene_light.dart), which sets
 // the uniforms in this order, and `art/pipeline/light_model.py`.
+//
+// On Metal, Impeller gives every uniform declaration its own buffer slot,
+// and there are only 31 (0..30): values are packed into vec4s, or the
+// shader fails to build on iOS and the art isn't drawn (tests run on Skia
+// and won't catch it). Arrays are vec4s and last: Impeller pads smaller
+// array elements, which would shift what follows.
 
 #include <flutter/runtime_effect.glsl>
 
-uniform vec2 uSize;      // the image's size, in art pixels
-uniform vec2 uOffset;    // where its top-left sits in the jar, in art pixels
-uniform vec3 uSunPos;    // art pixels; z is toward the viewer
-uniform vec3 uSun;       // color times strength
-uniform float uSunReach;
-uniform vec3 uAmbient;
-uniform vec3 uRim;       // color times strength
-uniform float uRimPower;
-uniform vec3 uTown;      // color times strength, shared by every window
-uniform float uTownReach;
-uniform float uTownZ;
-uniform float uTownCount;
-uniform float uNeutral;
-uniform float uLightMin;
-uniform float uLightMax;
-uniform float uRampSpan;    // ramp steps per unit of light
-uniform float uRampSteps;   // steps each way in uRamps
-uniform float uTint;        // how much the light's color tints
-uniform float uPaletteSize; // uRamps' width
-uniform float uShadeSteps;  // steps darker where the occlusion map is white
-uniform vec3 uBeam;         // the beams' color times strength
-uniform vec3 uBeamFrom;     // unit vector toward where the beams come from
-uniform vec2 uBeamAcross;   // unit vector across the beams
-uniform float uBeamTop;     // the row the beams' x is measured on
-uniform float uBeamCount;
-// On Metal, Impeller gives every uniform declaration its own buffer slot,
-// and there are only 31 (0..30): pack new values into vec4s rather than
-// adding loose floats, or the shader fails to build on iOS and the art
-// isn't drawn (tests run on Skia and won't catch it).
+uniform vec4 uFrame;      // the image's size (xy) and its top-left in the jar (zw), art pixels
+uniform vec4 uSunPos;     // art pixels, z toward the viewer; w its reach
+uniform vec4 uSun;        // color times strength; w the neutral light
+uniform vec4 uAmbient;    // color; w the rim's power
+uniform vec4 uRim;        // color times strength; w the least light
+uniform vec4 uTown;       // color times strength, shared by every window; w its reach
+uniform vec4 uTownShape;  // the windows' z, how many, the most light, ramp steps per unit of light
+uniform vec4 uRampShape;  // ramp steps each way, how much the light tints, the palette's size, shade steps
+uniform vec4 uBeam;       // the beams' color times strength; w the row their x is measured on
+uniform vec4 uBeamFrom;   // unit vector toward where the beams come from; w how many beams
+uniform vec4 uBeamAcross; // unit vector across the beams (xy)
 // The haze: its tint where it's full (xyz), and how much haze the furthest
 // ground gets (w).
 uniform vec4 uHazeTint;
@@ -70,20 +67,27 @@ uniform vec4 uHazeTint;
 // pivot (y), the painted luminance it flattens toward (z), and the share of
 // the light's steps it takes away (w).
 uniform vec4 uHazeShape;
-// The town's windows, two to a vec4 (xy, then zw). Last, and vec4s, because
-// Impeller pads smaller array elements and would shift what follows.
+// A batch: each slot's size (xy), how many slots (z, 0 for a single image),
+// the sheet's cells to a row (w).
+uniform vec4 uBatch;
+// The sheet's size (xy).
+uniform vec4 uSheet;
+// The town's windows, two to a vec4 (xy, then zw).
 uniform vec4 uTownAt[6];
-// Each beam: x where its middle crosses uBeamTop, half its width, how
+// Each beam: x where its middle crosses uBeam.w, half its width, how
 // bright it is now (0..1), unused.
 uniform vec4 uBeams[8];
 // How bright the beams are along their length: (row, brightness) stops,
 // two to a vec4, five in all.
 uniform vec4 uBeamFade[3];
+// Each slot of a batch: its sheet cell, its top-left in the jar (yz), its
+// haze depth (w).
+uniform vec4 uSlots[48];
 
-uniform sampler2D uAlbedo;
+uniform sampler2D uAlbedo;    // palette index (r); a clear pixel is clear
 uniform sampler2D uNormal;
-uniform sampler2D uRamps;   // column: palette color; row: steps of light
-uniform sampler2D uOcclusion; // gray: share of uShadeSteps darker
+uniform sampler2D uRamps;     // column: palette color; row: steps of light
+uniform sampler2D uOcclusion; // gray: share of uRampShape.w darker
 uniform sampler2D uDepth;     // gray: how far back, 0 front .. 1 back
 
 out vec4 fragColor;
@@ -97,9 +101,9 @@ float fadeSegment(float y, vec2 a, vec2 b) {
 float beamAt(vec2 p) {
   float sum = 0.0;
   for (int i = 0; i < 8; i++) {
-    if (float(i) >= uBeamCount) break;
+    if (float(i) >= uBeamFrom.w) break;
     vec4 b = uBeams[i];
-    float across = abs(dot(p - vec2(b.x, uBeamTop), uBeamAcross));
+    float across = abs(dot(p - vec2(b.x, uBeam.w), uBeamAcross.xy));
     if (across < b.y) sum += b.z * (1.0 - across / b.y);
   }
   // SkSL only indexes arrays with constants or loop counters.
@@ -111,80 +115,90 @@ float beamAt(vec2 p) {
   return clamp(sum * fade, 0.0, 1.0);
 }
 
+// Palette color [index] stepped [shift] steps along its ramp.
+vec3 rampColor(float index, float shift) {
+  float rows = 2.0 * uRampShape.x + 1.0;
+  vec2 at = vec2((index + 0.5) / uRampShape.z,
+                 (uRampShape.x + shift + 0.5) / rows);
+  return texture(uRamps, at).rgb;
+}
+
 void main() {
   vec2 pixel = floor(FlutterFragCoord().xy);
-  vec2 uv = (pixel + 0.5) / uSize;
-  vec4 albedo = texture(uAlbedo, uv);
-  vec4 map = texture(uNormal, uv);
-  float response = map.b;
-  float shade = texture(uOcclusion, uv).r * uShadeSteps;
-  float haze = texture(uDepth, uv).r * uHazeTint.w;
-  if (albedo.a == 0.0 || response == 0.0) {
-    fragColor = albedo;
-    return;
-  }
-
-  vec2 nxy = map.rg * 2.0 - 1.0;
-  vec3 n = vec3(nxy, sqrt(max(0.0, 1.0 - dot(nxy, nxy))));
-  vec2 p = uOffset + pixel + 0.5;
-
-  vec3 toSun = uSunPos - vec3(p, 0.0);
-  float sunDist = length(toSun.xy);
-  float diffuse = max(dot(n, normalize(toSun)), 0.0);
-  float fall = 1.0 / (1.0 + (sunDist / uSunReach) * (sunDist / uSunReach));
-  vec3 light = uAmbient + uSun * diffuse * fall;
-
-  float edge = pow(clamp(1.0 - n.z, 0.0, 1.0), uRimPower);
-  light += uRim * edge * max(-n.y, 0.0);
-
-  vec3 town = vec3(0.0);
-  for (int i = 0; i < 12; i++) {  // SceneLight.maxTownWindows
-    if (float(i) >= uTownCount) break;
-    vec4 pair = uTownAt[i / 2];
-    vec2 at = (i - (i / 2) * 2) == 0 ? pair.xy : pair.zw;
-    vec3 to = vec3(at - p, uTownZ);
-    float d = length(to.xy) / uTownReach;
-    town += max(dot(n, normalize(to)), 0.0) / (1.0 + d * d);
-  }
-  light += uTown * town;
-
-  light += uBeam * beamAt(p) * max(dot(n, uBeamFrom), 0.0);
-
-  light = clamp(light / uNeutral, uLightMin, uLightMax);
-  float bright = dot(light, vec3(0.2126, 0.7152, 0.0722));
-  vec3 tint = 1.0 + (light / bright - 1.0) * (uTint * response);
-  tint = mix(tint, uHazeTint.xyz, haze);
-  float painted = dot(albedo.rgb, vec3(0.2126, 0.7152, 0.0722));
-  float hazeSteps = haze * (uHazeShape.x + uHazeShape.y * (uHazeShape.z - painted));
-  float steps = ((bright - 1.0) * uRampSpan * response - shade) *
-                    (1.0 - haze * uHazeShape.w) + hazeSteps;
-
-  // Which palette color this is (opaque pixels only: premultiplied).
-  float rows = 2.0 * uRampSteps + 1.0;
-  float found = -1.0;
-  if (albedo.a == 1.0) {
-    for (int i = 0; i < 128; i++) {  // SceneLight.maxPaletteSize
-      if (float(i) >= uPaletteSize) break;
-      vec2 at = vec2((float(i) + 0.5) / uPaletteSize, (uRampSteps + 0.5) / rows);
-      vec3 c = texture(uRamps, at).rgb;
-      if (dot(abs(c - albedo.rgb), vec3(1.0)) < 2.0 / 255.0) {
-        found = float(i);
+  // Where to read the maps, where the pixel is in the jar, and how much of
+  // the depth map's haze it takes.
+  vec2 uv = (pixel + 0.5) / uFrame.xy;
+  vec2 p = uFrame.zw + pixel + 0.5;
+  float hazeScale = 1.0;
+  if (uBatch.z > 0.0) {
+    float slot = floor(pixel.x / uBatch.x);
+    vec2 local = vec2(pixel.x - slot * uBatch.x, pixel.y);
+    vec4 s = vec4(0.0);
+    // SkSL only indexes arrays with constants or loop counters.
+    for (int i = 0; i < 48; i++) {
+      if (float(i) == slot) {
+        s = uSlots[i];
         break;
       }
     }
+    float row = floor(s.x / uBatch.w);
+    vec2 cell = vec2(s.x - row * uBatch.w, row) * uBatch.xy;
+    uv = (cell + local + 0.5) / uSheet.xy;
+    p = s.yz + local + 0.5;
+    hazeScale = s.w;
   }
 
-  vec3 rgb;
-  if (found >= 0.0) {
-    float shift = clamp(floor(steps + 0.5), -uRampSteps, uRampSteps);
-    vec2 at = vec2((found + 0.5) / uPaletteSize,
-                   (uRampSteps + shift + 0.5) / rows);
-    rgb = texture(uRamps, at).rgb;
-  } else {
-    rgb = albedo.rgb * (1.0 + (light - 1.0) * response) *
-          (1.0 + (hazeSteps - shade) / uRampSpan);
+  vec4 albedo = texture(uAlbedo, uv);
+  if (albedo.a == 0.0) {
+    fragColor = vec4(0.0);
+    return;
   }
+  float index = floor(albedo.r * 255.0 + 0.5);
+  vec3 painted = rampColor(index, 0.0);
+  vec4 map = texture(uNormal, uv);
+  float response = map.b;
+  if (response == 0.0) {
+    fragColor = vec4(painted, 1.0);
+    return;
+  }
+  float shade = texture(uOcclusion, uv).r * uRampShape.w;
+  float haze = texture(uDepth, uv).r * hazeScale * uHazeTint.w;
 
-  // Premultiplied in, premultiplied out.
-  fragColor = vec4(clamp(rgb * tint, 0.0, 1.0) * albedo.a, albedo.a);
+  vec2 nxy = map.rg * 2.0 - 1.0;
+  vec3 n = vec3(nxy, sqrt(max(0.0, 1.0 - dot(nxy, nxy))));
+
+  vec3 toSun = uSunPos.xyz - vec3(p, 0.0);
+  float sunDist = length(toSun.xy);
+  float diffuse = max(dot(n, normalize(toSun)), 0.0);
+  float fall = 1.0 / (1.0 + (sunDist / uSunPos.w) * (sunDist / uSunPos.w));
+  vec3 light = uAmbient.rgb + uSun.rgb * diffuse * fall;
+
+  float edge = pow(clamp(1.0 - n.z, 0.0, 1.0), uAmbient.w);
+  light += uRim.rgb * edge * max(-n.y, 0.0);
+
+  vec3 town = vec3(0.0);
+  for (int i = 0; i < 12; i++) {  // SceneLight.maxTownWindows
+    if (float(i) >= uTownShape.y) break;
+    vec4 pair = uTownAt[i / 2];
+    vec2 at = (i - (i / 2) * 2) == 0 ? pair.xy : pair.zw;
+    vec3 to = vec3(at - p, uTownShape.x);
+    float d = length(to.xy) / uTown.w;
+    town += max(dot(n, normalize(to)), 0.0) / (1.0 + d * d);
+  }
+  light += uTown.rgb * town;
+
+  light += uBeam.rgb * beamAt(p) * max(dot(n, uBeamFrom.xyz), 0.0);
+
+  light = clamp(light / uSun.w, uRim.w, uTownShape.z);
+  float bright = dot(light, vec3(0.2126, 0.7152, 0.0722));
+  vec3 tint = 1.0 + (light / bright - 1.0) * (uRampShape.y * response);
+  tint = mix(tint, uHazeTint.xyz, haze);
+  float lum = dot(painted, vec3(0.2126, 0.7152, 0.0722));
+  float hazeSteps = haze * (uHazeShape.x + uHazeShape.y * (uHazeShape.z - lum));
+  float steps = ((bright - 1.0) * uTownShape.w * response - shade) *
+                    (1.0 - haze * uHazeShape.w) + hazeSteps;
+
+  float shift = clamp(floor(steps + 0.5), -uRampShape.x, uRampShape.x);
+  vec3 rgb = rampColor(index, shift);
+  fragColor = vec4(clamp(rgb * tint, 0.0, 1.0), 1.0);
 }

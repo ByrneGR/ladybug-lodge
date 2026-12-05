@@ -26,7 +26,7 @@ Future<Uint8List> litWith(
   light.apply(
     shader,
     size: size,
-    albedo: lit.albedo,
+    albedo: lit.index,
     normal: lit.normal,
     ramps: lit.ramps,
     occlusion: lit.occlusion,

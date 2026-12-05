@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dev_simulator.dart';
 import 'frame_stats.dart';
+import 'scene/offscreen.dart';
 import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
 import 'settings.dart';
@@ -25,9 +26,18 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// as it is, without frame stats.
   int? _stress;
 
+  /// `--dart-define=STRESS=<bugs>` starts at that stress level (0 is the
+  /// jar with frame stats), for benchmarking without tapping.
+  static const _startStress = int.fromEnvironment('STRESS', defaultValue: -1);
+
   @override
   void initState() {
     super.initState();
+    if (!kReleaseMode && _startStress >= 0) {
+      _stress = _startStress;
+      game = _stressGame(_startStress);
+    }
+    _logLoad();
     isDebugInIosSimulator().then((on) {
       _devSimulator = on;
       if (mounted) game.devSimulator = on;
@@ -59,18 +69,34 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     final next = i < levels.length ? levels[i] : null;
     setState(() {
       _stress = next;
-      final n = next ?? 0;
-      if (n == 0) {
-        game = TerrariumGame();
-      } else {
-        final scene = StressScene.of(n);
-        game = TerrariumGame(
-          map: scene.map,
-          plants: scene.plants,
-          critters: scene.critters,
-        );
-      }
+      game = _stressGame(next ?? 0);
       _configure();
+      _logLoad();
+    });
+  }
+
+  static TerrariumGame _stressGame(int bugs) {
+    if (bugs == 0) return TerrariumGame();
+    final scene = StressScene.of(bugs);
+    return TerrariumGame(
+      map: scene.map,
+      plants: scene.plants,
+      critters: scene.critters,
+    );
+  }
+
+  /// Debug: logs how long the jar took to load, with the stress test on.
+  void _logLoad() {
+    if (kReleaseMode || _stress == null) return;
+    final level = _stress;
+    final since = Stopwatch()..start();
+    final before = Offscreen.count;
+    game.loaded.then((_) {
+      debugPrint(
+        '[load] ${level == 0 ? 'jar' : '$level bugs'}: '
+        '${since.elapsedMilliseconds} ms, '
+        '${Offscreen.count - before} offscreen images',
+      );
     });
   }
 

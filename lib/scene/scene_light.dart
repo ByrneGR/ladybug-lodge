@@ -375,8 +375,12 @@ class SceneLight {
 
   /// Sets the shader's uniforms (in its order) for an image of [size] art
   /// pixels whose top-left sits at [offset] in the jar, through its normal,
-  /// occlusion and depth maps, with the sunbeams
-  /// as they are now ([LightBeams.lights]).
+  /// occlusion and depth maps, with the sunbeams as they are now
+  /// ([LightBeams.lights]). [albedo] is a palette index image
+  /// ([PaletteIndex]).
+  ///
+  /// With a [batch], the image is a row of its slots instead, each a cell
+  /// of the sheet the maps are ([SpriteBatchLayout]).
   void apply(
     FragmentShader shader, {
     required Size size,
@@ -387,6 +391,7 @@ class SceneLight {
     required Image occlusion,
     required Image depth,
     List<BeamLight> beams = const [],
+    SpriteBatchLayout? batch,
   }) {
     var i = 0;
     void put(double v) => shader.setFloat(i++, v);
@@ -396,46 +401,67 @@ class SceneLight {
       put(v.$3 * k);
     }
 
+    final windows = TerrariumArt.townWindows;
+    final shown = beams.take(maxBeams).toList();
+    final across = LightBeams.across;
+    // uFrame
     put(size.width);
     put(size.height);
     put(offset.dx);
     put(offset.dy);
+    // uSunPos
     put3(sunPos);
-    put3(sunColor, sunStrength);
     put(sunReach);
+    // uSun
+    put3(sunColor, sunStrength);
+    put(neutral);
+    // uAmbient
     put3(ambient);
-    put3(rimColor, rimStrength);
     put(rimPower);
-    final windows = TerrariumArt.townWindows;
+    // uRim
+    put3(rimColor, rimStrength);
+    put(lightMin);
+    // uTown
     put3(townColor, townStrength / windows.length);
     put(townReach);
+    // uTownShape
     put(townZ);
     put(windows.length.toDouble());
-    put(neutral);
-    put(lightMin);
     put(lightMax);
     put(rampSpan);
+    // uRampShape
     put(rampSteps.toDouble());
     put(tint);
     put(ramps.width.toDouble());
     put(shadeSteps);
+    // uBeam
     put3(beamColor, beamStrength);
+    put(LightBeams.top);
+    // uBeamFrom
     put3(beamFrom);
-    final across = LightBeams.across;
+    put(shown.length.toDouble());
+    // uBeamAcross
     put(across.dx);
     put(across.dy);
-    put(LightBeams.top);
-    final shown = beams.take(maxBeams).toList();
-    put(shown.length.toDouble());
-    // uHazeTint (a vec4: the tint, then the strength) and uHazeShape (lift,
-    // flatten, pivot, soften): packed, because Metal has only 31 uniform
-    // slots (see light.frag).
+    put(0);
+    put(0);
+    // uHazeTint (the tint, then the strength) and uHazeShape (lift,
+    // flatten, pivot, soften).
     put3(hazeTintFull);
     put(hazeStrength);
     put(hazeLift);
     put(hazeFlatten);
     put(hazePivot);
     put(hazeSoften);
+    // uBatch and uSheet
+    put(batch?.cell.width ?? 0);
+    put(batch?.cell.height ?? 0);
+    put(batch?.slots.length.toDouble() ?? 0);
+    put(batch?.columns.toDouble() ?? 1);
+    put(batch?.sheet.width ?? 0);
+    put(batch?.sheet.height ?? 0);
+    put(0);
+    put(0);
     for (var w = 0; w < maxTownWindows; w++) {
       final at = w < windows.length ? windows[w] : Offset.zero;
       put(at.dx);
@@ -454,6 +480,15 @@ class SceneLight {
       put(y);
       put(a);
     }
+    final slots = batch?.slots ?? const [];
+    assert(slots.length <= maxSlots);
+    for (var k = 0; k < maxSlots; k++) {
+      final s = k < slots.length ? slots[k] : null;
+      put(s?.cell.toDouble() ?? 0);
+      put(s?.offset.dx ?? 0);
+      put(s?.offset.dy ?? 0);
+      put(s?.depth ?? 0);
+    }
     shader
       ..setImageSampler(0, albedo)
       ..setImageSampler(1, normal)
@@ -462,10 +497,13 @@ class SceneLight {
       ..setImageSampler(4, depth);
   }
 
-  /// The most palette colors the shader looks a pixel's color up among
-  /// (its loop in light.frag): a color past it isn't found and isn't
-  /// stepped along its ramp.
-  static const maxPaletteSize = 128;
+  /// The most palette colors the shader can step: the index image's red
+  /// channel holds 0 to 255.
+  static const maxPaletteSize = 256;
+
+  /// The most sprites one batch lights in one pass (uSlots[48] in
+  /// light.frag).
+  static const maxSlots = 48;
 
   /// The shader's room for town windows and beams.
   static const maxTownWindows = 12; // uTownAt[6] in light.frag
@@ -530,4 +568,40 @@ class BeamLight {
 
   @override
   int get hashCode => Object.hash(x, halfWidth, brightness);
+}
+
+/// How a batch of sprites is laid out for the light shader: a row of
+/// [slots], each [cell] art pixels, showing a cell of a sheet of [sheet]
+/// size with [columns] cells to a row.
+class SpriteBatchLayout {
+  const SpriteBatchLayout({
+    required this.cell,
+    required this.columns,
+    required this.sheet,
+    required this.slots,
+  });
+
+  final Size cell;
+  final int columns;
+  final Size sheet;
+  final List<SlotLight> slots;
+}
+
+/// One slot of a batch: which cell of the sheet it shows (row by row), where
+/// its top-left is in the jar, and how far back it is for the haze.
+class SlotLight {
+  const SlotLight(this.cell, this.offset, this.depth);
+  final int cell;
+  final Offset offset;
+  final double depth;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SlotLight &&
+      other.cell == cell &&
+      other.offset == offset &&
+      other.depth == depth;
+
+  @override
+  int get hashCode => Object.hash(cell, offset, depth);
 }

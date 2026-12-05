@@ -12,9 +12,12 @@ import 'package:little_critters/scene/foot_shadows.dart';
 import 'package:little_critters/scene/light_pass.dart';
 import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/scene_light.dart';
+import 'package:little_critters/scene/sprite_batch.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrarium_map.dart';
+
+import 'content_helper.dart';
 
 Future<Uint8List> bytesOf(ui.Image image) async =>
     (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer
@@ -26,26 +29,27 @@ Future<ui.Image> decode(String asset) async {
   return (await codec.getNextFrame()).image;
 }
 
-/// Checks every pixel of [pass]'s lit image, set at [topLeft] in the jar
-/// with [hazeDepth] its full haze, against the rig ([SceneLight.forSprites]
-/// at sunset): a palette color from its own sprite ramp, tinted by the
-/// light. Returns how many pixels it checked, stepped, sat in contact
-/// shadow and took less than the full haze.
+/// Checks every pixel of a sprite's lit slot ([SpriteBatch.pixelsOf]), set
+/// at [topLeft] in the jar with [hazeDepth] its full haze, against the rig
+/// ([SceneLight.forSprites] at sunset): a palette color from its own sprite
+/// ramp, tinted by the light. Returns how many pixels it checked, stepped,
+/// sat in contact shadow and took less than the full haze.
 Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
   TerrariumGame game,
-  LightPass pass,
+  SlotPixels px,
   ui.Offset topLeft,
   double hazeDepth,
 ) async {
   const steps = SceneLight.rampSteps;
   final sunset = SceneLight.sunset.forSprites;
-  final w = pass.albedo.width;
-  final art = await bytesOf(pass.albedo);
-  final normal = await bytesOf(pass.normal);
-  final ramps = await bytesOf(pass.ramps);
-  final occlusion = await bytesOf(pass.occlusion);
-  final depth = await bytesOf(pass.depth);
-  final out = await bytesOf(pass.image);
+  final w = px.width;
+  final art = px.colors;
+  final normal = px.normal;
+  final ramps = px.ramps;
+  final occlusion = px.occlusion;
+  final depth = px.depth;
+  expect(px.lit, isNotNull, reason: 'lit');
+  final out = px.lit!;
   final palette = {
     for (var c = 0; c < Palette.all.length; c++)
       Palette.all[c].toARGB32() & 0xFFFFFF: c,
@@ -57,7 +61,7 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
 
   var shaded = 0, lessHaze = 0;
   var checked = 0, stepped = 0;
-  for (var y = 0; y < pass.albedo.height; y++) {
+  for (var y = 0; y < px.height; y++) {
     for (var x = 0; x < w; x++) {
       final i = (y * w + x) * 4;
       if (art[i + 3] == 0) {
@@ -122,7 +126,7 @@ void main() {
   const steps = SceneLight.rampSteps;
 
   test('every stage of a plant shares one canvas and one foot', () async {
-    for (final type in PlantType.all) {
+    for (final type in testContent.plants) {
       expect(type.stages, isNotEmpty, reason: type.id);
       expect(type.foot.dx, inInclusiveRange(0, type.size.width));
       expect(type.foot.dy, type.size.height, reason: 'foot on the bottom');
@@ -155,7 +159,7 @@ void main() {
     'plant sprites are on the palette; their normal maps fit them',
     () async {
       final palette = {for (final c in Palette.all) c.toARGB32() & 0xFFFFFF};
-      for (final type in PlantType.all) {
+      for (final type in testContent.plants) {
         for (final stage in type.stages) {
           final px = await bytesOf(await decode(stage.sprite));
           final map = await bytesOf(await decode(stage.normal));
@@ -261,15 +265,17 @@ void main() {
       game.reduceMotion = true;
       await game.ready();
       final plant = game.plantSprites.single;
-      final pass = plant.pass;
-      expect(pass.hasShader, isTrue);
+      final batch = plant.slot.batch;
+      expect(batch.hasShader, isTrue);
       game.update(0.1);
-      final relights = pass.relights;
+      final relights = batch.relights;
       game.update(0.1);
-      expect(pass.relights, relights, reason: 'still light: no relight');
+      expect(batch.relights, relights, reason: 'still light: no relight');
+      expect(plant.slot.offset, ui.Offset(plant.x, plant.y));
+      expect(plant.slot.depth, plant.hazeDepth);
       final lit = await checkLit(
         game,
-        pass,
+        await batch.pixelsOf(plant.slot),
         ui.Offset(plant.x, plant.y),
         plant.hazeDepth,
       );
@@ -288,7 +294,7 @@ void main() {
       await game.ready();
       final plant = game.plantSprites.single;
       final patch = game.soilPatches.single;
-      final soil = PlantType.mushroomCluster.patch;
+      final soil = testContent.plant('mushroomCluster').patch;
       // The plant's foot lands on the patch's foot, on the spot.
       expect(patch.position.x + soil.foot.dx, map.spot('center').at.dx);
       expect(patch.position.y + soil.foot.dy, map.spot('center').at.dy);
@@ -305,8 +311,10 @@ void main() {
       expect(patch.priority, greaterThan(hill('centerHill')));
 
       // The plant's shadow falls on it, most under the foot.
-      final shade = await bytesOf(patch.pass.occlusion);
-      final w = patch.pass.occlusion.width;
+      game.update(0.1);
+      final px = await patch.slot.batch.pixelsOf(patch.slot);
+      final shade = px.occlusion;
+      final w = px.width;
       int at(int x, int y) => shade[(y * w + x) * 4];
       final fx = soil.foot.dx.floor(), fy = soil.foot.dy.floor();
       expect(at(fx + 1, fy), greaterThan(at(1, fy)));
@@ -314,7 +322,7 @@ void main() {
 
       final lit = await checkLit(
         game,
-        patch.pass,
+        px,
         ui.Offset(patch.x, patch.y),
         plant.hazeDepth,
       );
@@ -363,7 +371,7 @@ void main() {
   });
 
   test('the soil patch is turned earth in the jar\'s soil browns', () async {
-    const soil = SoilPatch.small;
+    final soil = testContent.patch('soil_patch');
     final sprite = await decode(soil.maps.sprite);
     expect(sprite.width, soil.size.width);
     expect(sprite.height, soil.size.height);
@@ -524,7 +532,7 @@ void main() {
       final used = await bytesOf(game.litArt.occlusion);
       final w = game.litArt.occlusion.width;
       final spot = map.spot('center').at;
-      final shadow = PlantType.mushroomCluster.shadow;
+      final shadow = testContent.plant('mushroomCluster').shadow;
       var darker = 0;
       for (var i = 0; i < file.length; i += 4) {
         expect(used[i], greaterThanOrEqualTo(file[i]));
@@ -566,12 +574,12 @@ void main() {
     (game) async {
       game.reduceMotion = true;
       await game.ready();
-      final pass = game.plantSprites.single.pass;
+      final batch = game.plantSprites.single.slot.batch;
       game.update(0.1);
-      final before = pass.relights;
+      final before = batch.relights;
       game.clock.change(TimeOfDay.night, seconds: 1);
       game.update(0.5);
-      expect(pass.relights, greaterThan(before));
+      expect(batch.relights, greaterThan(before));
     },
   );
 }

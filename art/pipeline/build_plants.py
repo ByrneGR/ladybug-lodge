@@ -64,21 +64,25 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
+sys.path.insert(0, str(Path(__file__).parent))
+from content import manifests  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "art/source"
 OUT = ROOT / "assets/images/plants"
 OUT_RAMPS = ROOT / "assets/images/sprite_ramps.png"
 PALETTE = ROOT / "art/palette/palette.json"
 
-# Every plant stage: its source and the name it's written under. Keep in
-# step with `PlantType`'s stages in `lib/world/plants.dart`.
-PLANTS = {"mushroom_cluster": SOURCE / "mushroom_cluster.png"}
+# Every plant stage, from the plants' manifests (`assets/content/plants/`):
+# its source and the name it's written under.
+PLANTS = {s["name"]: SOURCE / s["source"] for m in manifests("plants") for s in m["stages"]}
 
 # Recolors applied as a stage's sprite is written (its parts are found
 # from the source's colors first): the mushroom's cap a step darker than
 # painted, into the sprite-only coral ramp, keeping its highlight, so the
 # cap doesn't wash out under the frame's grade and its spots stand out.
-TONES = {"mushroom_cluster": {"rose9": "rose8", "rose8": "coral1", "rose7": "coral0"}}
+# Each stage's `tones` in its manifest.
+TONES = {s["name"]: s.get("tones", {}) for m in manifests("plants") for s in m["stages"]}
 
 # Soil patches: the canvas (w, h) and the oval of earth on it (its middle
 # and half its width and height, in canvas pixels). Keep in step with
@@ -86,7 +90,11 @@ TONES = {"mushroom_cluster": {"rose9": "rose8", "rose8": "coral1", "rose7": "cor
 # down (`SoilPatch.foot`), so in the jar's 3/4 view most of the patch shows
 # in front of the stems; a little wider than the mushroom's caps, so it
 # shows at the sides too, and low enough that the hill still reads.
-PATCHES = {"soil_patch": {"size": (26, 7), "middle": (13.0, 3.5), "half": (13.0, 3.5)}}
+# From the patches' manifests (`assets/content/soil_patches/`).
+PATCHES = {
+    m["id"]: {"size": tuple(m["size"]), "middle": tuple(map(float, m["oval"]["middle"])), "half": tuple(map(float, m["oval"]["half"]))}
+    for m in manifests("soil_patches")
+}
 # The patch's colors, from the jar's cutaway soil: its top (most of it,
 # seen from above), the top's nearer part, the front rim, the outline and
 # the clods (light, each with a dark pixel under it), and the crumbs that

@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import '../content/content.dart';
 import 'plants.dart';
 
 /// What a critter is doing in one frame of its sheet. A sheet holds one
@@ -96,6 +97,24 @@ class CritterType {
     required this.shadow,
   });
 
+  /// From its manifest (`assets/content/critters/<id>.json`). Its `poses`,
+  /// the sheet's frames in order, must be [CritterPose]'s.
+  factory CritterType.fromJson(Map<String, Object?> map) {
+    final json = Json(map);
+    final poses = [for (final p in json.list('poses')) p! as String];
+    final expected = [for (final p in CritterPose.values) p.name];
+    if (poses.join(',') != expected.join(',')) {
+      throw FormatException('poses must be $expected, not $poses');
+    }
+    return CritterType(
+      id: json.string('id'),
+      size: json.size('size'),
+      foot: json.offset('foot'),
+      look: CritterLook.named(json.string('sheet')),
+      shadow: FootShadow.fromJson(json.object('shadow').map),
+    );
+  }
+
   final String id;
 
   /// One frame's canvas, in art pixels (the sheet is one per pose), with
@@ -118,24 +137,13 @@ class CritterType {
   /// Where its feet are on a frame facing [facing]: mirrored for left.
   Offset footFacing(Facing facing) =>
       facing == Facing.right ? foot : Offset(size.width - foot.dx, foot.dy);
-
-  /// A ladybug, facing right: a glossy red shell with five spots, a big
-  /// head with a cream face, and red-tipped antennae.
-  static const ladybug = CritterType(
-    id: 'ladybug',
-    size: Size(35, 25),
-    foot: Offset(22, 25),
-    look: CritterLook.named('ladybug'),
-    shadow: FootShadow(halfWidth: 10, halfHeight: 2.5, offset: Offset(1, 0)),
-  );
-
-  static const all = [ladybug];
 }
 
-/// A critter in the jar: which kind, standing on which path node.
+/// A critter in the jar: which kind (a [CritterType]'s id), standing on
+/// which path node.
 class Critter {
   const Critter(this.type, {required this.node});
-  final CritterType type;
+  final String type;
 
   /// The path node's id (`TerrariumMap.nodes`).
   final String node;

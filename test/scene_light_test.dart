@@ -339,7 +339,8 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'the art is relit as the beams drift, and not with Reduce Motion',
-    TerrariumGame.new,
+    // No critters: their shadows relight the art as they walk.
+    () => TerrariumGame(critters: const []),
     (game) async {
       await game.ready();
       final lit = game.litArt;

@@ -1,0 +1,15 @@
+{
+  "id": "mushroomCluster",
+  "about": "A cluster of rosy toadstools. One stage for now: grown.",
+  "size": [20, 20],
+  "foot": [10, 20],
+  "stages": [
+    {
+      "name": "mushroom_cluster",
+      "source": "mushroom_cluster.png",
+      "tones": { "rose9": "rose8", "rose8": "coral1", "rose7": "coral0" }
+    }
+  ],
+  "shadow": { "halfWidth": 11 },
+  "patch": "soil_patch"
+}

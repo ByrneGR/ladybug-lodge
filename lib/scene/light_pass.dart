@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'offscreen.dart';
 import 'scene_light.dart';
 import 'terrarium_game.dart';
 
@@ -15,13 +16,14 @@ class LightPass {
     required this.albedo,
     required this.normal,
     required this.ramps,
-    required this.occlusion,
+    required this._occlusion,
     required this._depth,
     this._offset = ui.Offset.zero,
     this.sprite = false,
     ui.FragmentProgram? program,
   }) : _shader = program?.fragmentShader();
 
+  /// A palette index image ([PaletteIndex]).
   final ui.Image albedo;
 
   /// Its normal map (`build_lighting.py`'s format).
@@ -30,8 +32,15 @@ class LightPass {
   /// The palette's light ramps (`light_ramps.png`).
   final ui.Image ramps;
 
-  /// Its contact shadows, in shares of `SceneLight.shadeSteps`.
-  final ui.Image occlusion;
+  /// Its contact shadows, in shares of `SceneLight.shadeSteps`. A new one
+  /// relights at the next [update]; the caller owns and disposes it.
+  ui.Image get occlusion => _occlusion;
+  ui.Image _occlusion;
+  set occlusion(ui.Image value) {
+    if (identical(value, _occlusion)) return;
+    _occlusion = value;
+    _moved = true;
+  }
 
   /// How far back each pixel is, for the haze (any size: it's sampled by
   /// the albedo's coordinates, so a 1 × 1 image is one depth for all). A
@@ -75,9 +84,9 @@ class LightPass {
 
   bool get hasShader => _shader != null;
 
-  /// The image as lit now (as painted until the first light, or without
-  /// the shader).
-  ui.Image get image => _lit ?? albedo;
+  /// The image as lit now, or null before the first light (or without the
+  /// shader).
+  ui.Image? get lit => _lit;
 
   /// How many times it has been lit (for tests).
   int relights = 0;
@@ -119,7 +128,7 @@ class LightPass {
     ui.Canvas(recorder)
         .drawRect(ui.Offset.zero & size, ui.Paint()..shader = shader);
     final picture = recorder.endRecording();
-    final lit = picture.toImageSync(albedo.width, albedo.height);
+    final lit = Offscreen.image(picture, albedo.width, albedo.height);
     picture.dispose();
     _lit?.dispose();
     _lit = lit;
@@ -158,7 +167,7 @@ class LightPass {
         ]),
     );
     final picture = recorder.endRecording();
-    final out = picture.toImageSync(image.width, image.height);
+    final out = Offscreen.image(picture, image.width, image.height);
     picture.dispose();
     return out;
   }
@@ -173,7 +182,7 @@ class LightPass {
       ui.Paint()..color = ui.Color.fromARGB(255, g, g, g),
     );
     final picture = recorder.endRecording();
-    final image = picture.toImageSync(width, height);
+    final image = Offscreen.image(picture, width, height);
     picture.dispose();
     return image;
   }

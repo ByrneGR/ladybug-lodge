@@ -8,6 +8,8 @@ import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
+import 'content_helper.dart';
+
 void main() {
   const map = TerrariumMap.sunsetJar;
   const dt = 1 / 60;
@@ -97,7 +99,7 @@ void main() {
     // Where the ground under it passes a hill's front, it goes from
     // sorting behind the hill to in front (or back): drawn over the hill's
     // outline there, it would pop through it.
-    final height = CritterType.ladybug.size.height;
+    final height = testContent.critter('ladybug').size.height;
     var climbs = 0;
     for (final a in map.nodes) {
       for (final b in map.nodes) {

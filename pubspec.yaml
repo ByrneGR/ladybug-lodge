@@ -65,6 +65,9 @@ flutter:
     - assets/images/
     - assets/images/plants/
     - assets/images/critters/
+    - assets/content/critters/
+    - assets/content/plants/
+    - assets/content/soil_patches/
 
   shaders:
     - shaders/light.frag

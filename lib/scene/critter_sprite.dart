@@ -8,18 +8,9 @@ import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import '../world/wander.dart';
 import 'depth.dart';
-import 'light_pass.dart';
-import 'lit_art.dart';
 import 'scene_light.dart';
+import 'sprite_batch.dart';
 import 'terrarium_game.dart';
-
-/// A critter's sheets facing one way: its sprite and its maps.
-typedef CritterSheets = ({
-  ui.Image albedo,
-  ui.Image normal,
-  ui.Image occlusion,
-  ui.Image haze,
-});
 
 /// A critter living on the paths ([Wander]): resting on a node with its idle
 /// loop, then walking or flying to another, in the depth-sorted band by the
@@ -40,55 +31,25 @@ class CritterSprite extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   CritterSprite({
     required this.critter,
+    required this.type,
     required this.map,
-    required Map<Facing, CritterSheets> sheets,
-    required ui.Image ramps,
-    ui.FragmentProgram? program,
+    required this.slot,
     math.Random? random,
   }) : wander = Wander(map: map, node: critter.node, random: random) {
-    final type = critter.type;
     size = Vector2(type.size.width, type.size.height);
-    for (final facing in Facing.values) {
-      final (:albedo, :normal, :occlusion, :haze) = sheets[facing]!;
-      for (final pose in CritterPose.values) {
-        ui.Image frame(ui.Image sheet) =>
-            _keep(_cut(sheet, type.frameLeft(pose), type.size));
-        final hazeFrame = frame(haze);
-        _haze.add(hazeFrame);
-        _scaledFor.add(double.nan);
-        passes.add(
-          LightPass(
-            albedo: frame(albedo),
-            normal: frame(normal),
-            ramps: ramps,
-            occlusion: frame(occlusion),
-            depth: hazeFrame,
-            sprite: true,
-            program: program,
-          ),
-        );
-      }
-    }
     _place();
   }
 
   final Critter critter;
+  final CritterType type;
   final TerrariumMap map;
 
   /// Where it is and what it's doing.
   final Wander wander;
 
-  /// One light pass per frame: every [CritterPose] facing right, then every
-  /// one facing left.
-  final passes = <LightPass>[];
-  final _haze = <ui.Image>[];
-  final _scaledFor = <double>[];
-  final _images = <ui.Image>[];
-
-  ui.Image _keep(ui.Image image) {
-    _images.add(image);
-    return image;
-  }
+  /// Where it's lit, in its kind's batch: its sheet holds every
+  /// [CritterPose] facing right, then every one facing left.
+  final SpriteSlot slot;
 
   /// What it's showing now.
   CritterPose get pose => wander.pose;
@@ -98,10 +59,8 @@ class CritterSprite extends PositionComponent
   /// Where its feet are, in art pixels.
   ui.Offset get at => wander.at;
 
-  int get _index => facing.index * CritterPose.values.length + pose.index;
-
-  /// The light pass for what it's showing now.
-  LightPass get pass => passes[_index];
+  /// The cell of its sheet it's showing: its pose, facing its way.
+  int get cell => facing.index * CritterPose.values.length + pose.index;
 
   /// Physical pixels per art pixel (`PixelFit.scale`), once it's in the
   /// game.
@@ -130,7 +89,7 @@ class CritterSprite extends PositionComponent
   /// Where its frame's top-left is drawn in the jar.
   ui.Offset get topLeft {
     final bob = bobPoses.contains(pose) ? bobPixels / _scale : 0.0;
-    return physicalAt - critter.type.footFacing(facing) - ui.Offset(0, bob);
+    return physicalAt - type.footFacing(facing) - ui.Offset(0, bob);
   }
 
   @override
@@ -140,49 +99,25 @@ class CritterSprite extends PositionComponent
   /// row it stands on (whole rows, so it's relit once a row).
   double get hazeDepth => SceneLight.depthOfRow(at.dy.roundToDouble());
 
-  /// One frame of a sheet: [size] art pixels from [left].
-  static ui.Image _cut(ui.Image sheet, double left, ui.Size size) {
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    canvas.drawImageRect(
-      sheet,
-      ui.Rect.fromLTWH(left, 0, size.width, size.height),
-      ui.Offset.zero & size,
-      TerrariumGame.crisp,
-    );
-    final picture = recorder.endRecording();
-    final out = picture.toImageSync(size.width.toInt(), size.height.toInt());
-    picture.dispose();
-    return out;
-  }
-
   void _place() {
     final tl = topLeft;
     position = Vector2(tl.dx, tl.dy);
     updateDepth();
   }
 
-  /// Brings the showing frame's pass to where it is and lights it.
-  void _light(double dt) {
-    final i = _index;
-    final p = passes[i];
-    p.offset = topLeft;
-    final depth = hazeDepth;
-    ui.Image? old;
-    if (_scaledFor[i] != depth) {
-      if (!_scaledFor[i].isNaN) old = p.depth;
-      p.depth = LightPass.scaled(_haze[i], depth);
-      _scaledFor[i] = depth;
-    }
-    p.update(game, dt);
-    old?.dispose();
+  /// Tells its slot what it's showing, where, and how far back.
+  void _light() {
+    slot
+      ..cell = cell
+      ..offset = topLeft
+      ..depth = hazeDepth;
   }
 
   @override
   void onLoad() {
     _scale = game.fit?.scale ?? 1;
     _place();
-    _light(0);
+    _light();
   }
 
   @override
@@ -192,54 +127,37 @@ class CritterSprite extends PositionComponent
       ..reduceMotion = game.reduceMotion
       ..update(dt);
     _place();
-    _light(dt);
+    _light();
   }
 
   @override
-  void render(ui.Canvas canvas) =>
-      canvas.drawImage(pass.image, ui.Offset.zero, TerrariumGame.crisp);
+  void render(ui.Canvas canvas) => slot.render(canvas);
 
   @override
   void onRemove() {
-    for (var i = 0; i < passes.length; i++) {
-      if (!_scaledFor[i].isNaN) passes[i].depth.dispose();
-      passes[i].dispose();
-    }
-    for (final image in _images) {
-      image.dispose();
-    }
+    slot.remove();
     super.onRemove();
   }
 }
 
 /// A critter's shadow on the ground ([CritterType.shadow]), which moves
-/// with it: a small patch of the jar's art around its feet, lit by the
-/// same light shader and maps as the art ([LitArt]), with the shadow
-/// added to its contact shadows, so the ground under it steps darker
-/// along its own ramps, on the palette. Only the pixels the shadow
-/// touches are drawn, just behind the critter in the depth-sorted band
-/// (so a hill in front still covers it). Flying, it stays on the ground
-/// under the critter, smaller and fainter the higher it is
+/// with it. It isn't drawn itself: [LitArt] adds it to the art's contact
+/// shadows each time it moves ([paint]), so the ground under it steps
+/// darker along its own ramps, on the palette, in the one pass that lights
+/// the art. Hills in front of it (sorted after it in the band) are cut out
+/// of it, so a hill in front still covers it. Flying, it stays on the
+/// ground under the critter, smaller and fainter the higher it is
 /// ([FootShadow.raised], by whole art pixels of [CritterSprite.lift]).
-class CritterShadow extends PositionComponent
-    with DepthSorted, HasGameReference<TerrariumGame> {
-  CritterShadow({required this.critter, required this.art, this._program});
+class CritterShadow extends PositionComponent with DepthSorted {
+  CritterShadow({required this.critter});
 
   final CritterSprite critter;
-
-  /// The art and its maps, lit as the jar is.
-  final LitArt art;
-  final ui.FragmentProgram? _program;
-
-  LightPass? _pass;
-  ui.Offset? _builtAt;
-  double? _builtLift;
 
   /// How high the critter is, to the art pixel: the shadow's built for it.
   double get lift => critter.lift.roundToDouble();
 
   /// Its shadow now: the critter's, raised by its [lift].
-  FootShadow get shadow => critter.critter.type.shadow.raised(lift);
+  FootShadow get shadow => critter.type.shadow.raised(lift);
 
   /// The hill its shadow falls on while the critter flies over it: the
   /// front-most one whose outline holds the ground under the critter
@@ -277,104 +195,44 @@ class CritterShadow extends PositionComponent
     );
   }
 
-  /// The lit patch (for tests).
-  LightPass? get pass => _pass;
-
   /// Where the critter's feet are, to the art pixel: the shadow stays on
   /// the art's grid, since it's the art's own pixels darkened.
   ui.Offset get feet =>
       ui.Offset(critter.at.dx.roundToDouble(), critter.at.dy.roundToDouble());
 
-  void _build() {
-    final at = feet;
-    _builtAt = at;
-    _builtLift = lift;
-    final area = areaAt(shadow, at);
-    final size = area.size;
-    // The shadow, as an oval: steps * (1 - r²), over the shader's shade
-    // steps (`FootShadow.stepsAt`), sampled at pixel middles.
-    ui.Shader oval() {
-      final s = shadow.steps / SceneLight.sunset.shadeSteps;
-      ui.Color gray(double t) {
-        final g = (255 * s * (1 - t * t)).round().clamp(0, 255);
-        return ui.Color.fromARGB(255, g, g, g);
-      }
+  /// What it looks like now, to tell when it needs redrawing.
+  (ui.Offset, double, int) get look => (feet, lift, priority);
 
-      const stops = [0.0, 0.25, 0.5, 0.7, 0.85, 1.0];
-      return ui.Gradient.radial(ui.Offset.zero, shadow.halfWidth, [
-        for (final t in stops) gray(t),
-      ], stops);
+  /// The art pixels it covers now.
+  ui.Rect get area => areaAt(shadow, feet);
+
+  /// Draws it, in jar coordinates, as contact-shadow gray (the steps over
+  /// the shader's shade steps), an oval of steps * (1 - r²) sampled at
+  /// pixel middles (`FootShadow.stepsAt`), opaque where it reaches.
+  void paint(ui.Canvas canvas) {
+    final shadow = this.shadow;
+    final s = shadow.steps / SceneLight.sunset.shadeSteps;
+    ui.Color gray(double t) {
+      final g = (255 * s * (1 - t * t)).round().clamp(0, 255);
+      return ui.Color.fromARGB(255, g, g, g);
     }
 
-    final middle = at + shadow.offset - area.topLeft;
-    final squash = shadow.halfHeight / shadow.halfWidth;
-    ui.Image draw(void Function(ui.Canvas) paint) {
-      final recorder = ui.PictureRecorder();
-      paint(ui.Canvas(recorder));
-      final picture = recorder.endRecording();
-      final out = picture.toImageSync(size.width.toInt(), size.height.toInt());
-      picture.dispose();
-      return out;
-    }
-
-    final crisp = ui.Paint()
-      ..filterQuality = ui.FilterQuality.none
-      ..isAntiAlias = false;
-    void crop(ui.Canvas c, ui.Image image) =>
-        c.drawImageRect(image, area, ui.Offset.zero & size, crisp);
-    final ovalRect = ui.Rect.fromCenter(
-      center: middle,
-      width: shadow.halfWidth * 2,
-      height: shadow.halfHeight * 2,
-    );
-
-    // The art, only where the shadow falls.
-    final albedo = draw((c) {
-      c.clipPath(ui.Path()..addOval(ovalRect), doAntiAlias: false);
-      crop(c, art.albedo);
-    });
-    // Its contact shadows, with the shadow added (the darker of the two).
-    final occlusion = draw((c) {
-      crop(c, art.occlusion);
-      c
-        ..save()
-        ..translate(middle.dx, middle.dy)
-        ..scale(1, squash)
-        ..drawCircle(
-          ui.Offset.zero,
-          shadow.halfWidth,
-          ui.Paint()
-            ..isAntiAlias = false
-            ..shader = oval()
-            ..blendMode = ui.BlendMode.lighten,
-        )
-        ..restore();
-    });
-    final normal = draw((c) => crop(c, art.normal));
-    final depth = draw((c) => crop(c, art.depth));
-
-    _dispose();
-    _pass = LightPass(
-      albedo: albedo,
-      normal: normal,
-      ramps: art.ramps,
-      occlusion: occlusion,
-      depth: depth,
-      offset: area.topLeft,
-      program: _program,
-    );
-    position = Vector2(area.left, area.top);
-    this.size = Vector2(size.width, size.height);
-  }
-
-  void _dispose() {
-    final p = _pass;
-    if (p == null) return;
-    for (final image in [p.albedo, p.normal, p.occlusion, p.depth]) {
-      image.dispose();
-    }
-    p.dispose();
-    _pass = null;
+    const stops = [0.0, 0.25, 0.5, 0.7, 0.85, 1.0];
+    final middle = feet + shadow.offset;
+    canvas
+      ..save()
+      ..translate(middle.dx, middle.dy)
+      ..scale(1, shadow.halfHeight / shadow.halfWidth)
+      ..drawCircle(
+        ui.Offset.zero,
+        shadow.halfWidth,
+        ui.Paint()
+          ..isAntiAlias = false
+          ..shader = ui.Gradient.radial(ui.Offset.zero, shadow.halfWidth, [
+            for (final t in stops) gray(t),
+          ], stops),
+      )
+      ..restore();
   }
 
   @override
@@ -382,21 +240,9 @@ class CritterShadow extends PositionComponent
 
   @override
   void update(double dt) {
-    if (feet != _builtAt || lift != _builtLift) _build();
+    final a = area;
+    position = Vector2(a.left, a.top);
+    size = Vector2(a.width, a.height);
     updateDepth();
-    _pass!.update(game, dt);
-  }
-
-  @override
-  void render(ui.Canvas canvas) {
-    final p = _pass;
-    if (p == null || !p.hasShader) return;
-    canvas.drawImage(p.image, ui.Offset.zero, TerrariumGame.crisp);
-  }
-
-  @override
-  void onRemove() {
-    _dispose();
-    super.onRemove();
   }
 }
