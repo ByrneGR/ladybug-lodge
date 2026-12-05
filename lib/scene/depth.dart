@@ -9,6 +9,20 @@ abstract final class Depth {
   static const room = 0;
   static const art = 1;
 
+  /// The haze shimmering over the far hills in the window, just over the
+  /// art.
+  static const haze = 2;
+
+  /// The clouds drifting in the window's sky, over the art's sky and
+  /// under the frame (they're drawn only on the sky's pixels).
+  static const clouds = 3;
+
+  /// Far birds crossing the window, in front of the clouds.
+  static const birds = 4;
+
+  /// Chimney smoke rising from the town in the window.
+  static const smoke = 5;
+
   /// The depth-sorted band starts here.
   static const ground = 1000;
 

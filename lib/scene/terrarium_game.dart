@@ -14,8 +14,12 @@ import 'critter_sprite.dart';
 import 'depth.dart';
 import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
+import 'layers/birds.dart';
+import 'layers/chimney_smoke.dart';
+import 'layers/cloud_layer.dart';
 import 'layers/dust_motes.dart';
 import 'layers/glass_shine.dart';
+import 'layers/haze_shimmer.dart';
 import 'layers/light_beams.dart';
 import 'layers/sun_glow.dart';
 import 'layers/town_glow.dart';
@@ -32,9 +36,11 @@ import 'scene_light.dart';
 /// top-left is 0, 0); the camera scales them up by a whole number of
 /// physical pixels ([PixelFit]) so the art stays crisp.
 ///
-/// Layers, back to front ([Depth]): the room, the art, the depth-sorted
-/// ground band (hill fronts, rocks, plants and critters), then
-/// the light: glow and shade, beams, town lights, dust and the glass.
+/// Layers, back to front ([Depth]): the room, the art, the window's sky
+/// (the haze shimmering over the far hills, drifting clouds, birds and
+/// chimney smoke), the depth-sorted ground band (hill fronts, rocks, plants
+/// and critters), then the light: glow and shade, beams, town lights, dust
+/// and the glass.
 class TerrariumGame extends FlameGame {
   TerrariumGame({
     this.map = TerrariumMap.sunsetJar,
@@ -73,7 +79,8 @@ class TerrariumGame extends FlameGame {
   /// Set from the widget (MediaQuery) before layout.
   double devicePixelRatio = 1;
 
-  /// Reduce Motion: the light holds still and the dust doesn't drift.
+  /// Reduce Motion: the light holds still, the dust and clouds don't
+  /// drift, the haze doesn't shimmer, and no birds fly or smoke rises.
   bool reduceMotion = false;
 
   /// A debug build in the iOS Simulator, which draws on the Mac's CPU: it
@@ -96,6 +103,18 @@ class TerrariumGame extends FlameGame {
 
   PixelFit? fit;
   late final LitArt litArt;
+
+  /// The haze shimmering over the far hills in the window.
+  late final HazeShimmer haze;
+
+  /// The clouds drifting in the window's sky.
+  late final CloudLayer clouds;
+
+  /// Far birds now and then crossing the window.
+  late final BirdLayer birds;
+
+  /// Smoke rising from the town's chimneys.
+  late final ChimneySmoke smoke;
   LightBeams? _beams;
   LightBeams get beams => _beams!;
 
@@ -156,6 +175,16 @@ class TerrariumGame extends FlameGame {
         program: program,
       ),
     );
+    final sky = await images.load(TerrariumArt.skyFile);
+    world.addAll([
+      haze = HazeShimmer(haze: await images.load(TerrariumArt.hazeFile)),
+      clouds = CloudLayer(
+        clouds: await images.load(TerrariumArt.cloudsFile),
+        sky: sky,
+      ),
+      birds = BirdLayer(sky: sky, random: random),
+      smoke = ChimneySmoke(random: random),
+    ]);
 
     final rgba = (await art.toByteData(format: ui.ImageByteFormat.rawRgba))!
         .buffer

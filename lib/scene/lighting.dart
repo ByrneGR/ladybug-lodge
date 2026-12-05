@@ -26,6 +26,10 @@ class Lighting {
     required this.skyTintStrength,
     required this.townGlowStrength,
     required this.glassStrength,
+    required this.bird,
+    required this.birdShare,
+    required this.smoke,
+    required this.shimmer,
     required this.scene,
     required this.grade,
     required this.bloom,
@@ -57,6 +61,23 @@ class Lighting {
   /// How bright the glass shine is.
   final double glassStrength;
 
+  /// The far birds' silhouette, seen through the window: a palette color
+  /// (dusk or ink), never mixed, so a change of time of day swaps it
+  /// halfway ([lerp]).
+  final Color bird;
+
+  /// The share of the birds' flights that happen: 1 all of them, 0 none
+  /// (night: they're roosting).
+  final double birdShare;
+
+  /// The chimney smoke's colors, densest first: palette colors, never
+  /// mixed, so a change of time of day swaps them halfway ([lerp]).
+  final List<Color> smoke;
+
+  /// How much the haze over the far hills shimmers: 1 fully, 0 not at
+  /// all (night: the air has cooled).
+  final double shimmer;
+
   /// The lights the shader shines on the art (and later plants and
   /// critters) through their normal maps.
   final SceneLight scene;
@@ -81,6 +102,13 @@ class Lighting {
     skyTintStrength: 0,
     townGlowStrength: 0.45,
     glassStrength: 0.8,
+    // As dark as the town's shade: a far silhouette against the glow.
+    bird: Palette.dusk0,
+    birdShare: 1,
+    // Lilac against the orange glow over the roofs.
+    smoke: [Palette.dusk3, Palette.dusk4],
+    // The day's warmth still rising off the hills.
+    shimmer: 1,
     scene: SceneLight.sunset,
     grade: Grade.sunset,
     bloom: Bloom.sunset,
@@ -100,6 +128,11 @@ class Lighting {
     skyTintStrength: 0.1,
     townGlowStrength: 0.15,
     glassStrength: 0.8,
+    // Softer in the morning mist.
+    bird: Palette.dusk1,
+    birdShare: 1,
+    smoke: [Palette.dusk4, Palette.rose6],
+    shimmer: 0.5,
     scene: SceneLight.sunrise,
     grade: Grade.sunrise,
     bloom: Bloom.sunrise,
@@ -119,6 +152,12 @@ class Lighting {
     skyTintStrength: 0.7,
     townGlowStrength: 1,
     glassStrength: 0.5,
+    bird: Palette.ink0,
+    // Roosting. Stars could come out instead.
+    birdShare: 0,
+    // Fires lit for the evening: darker against the night sky.
+    smoke: [Palette.dusk1, Palette.dusk2],
+    shimmer: 0,
     scene: SceneLight.night,
     grade: Grade.night,
     bloom: Bloom.night,
@@ -145,6 +184,10 @@ class Lighting {
     skyTintStrength: _mix(a.skyTintStrength, b.skyTintStrength, t),
     townGlowStrength: _mix(a.townGlowStrength, b.townGlowStrength, t),
     glassStrength: _mix(a.glassStrength, b.glassStrength, t),
+    bird: t < 0.5 ? a.bird : b.bird,
+    birdShare: _mix(a.birdShare, b.birdShare, t),
+    smoke: t < 0.5 ? a.smoke : b.smoke,
+    shimmer: _mix(a.shimmer, b.shimmer, t),
     scene: SceneLight.lerp(a.scene, b.scene, t),
     grade: Grade.lerp(a.grade, b.grade, t),
     bloom: Bloom.lerp(a.bloom, b.bloom, t),

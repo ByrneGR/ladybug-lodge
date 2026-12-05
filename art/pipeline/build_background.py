@@ -19,7 +19,14 @@ Steps:
    again at the town's own grid offset (`resnap_town`), and the town's
    roof outlines and shaded walls step darker (`darken_town`), so its
    houses read as houses.
-4. Write the palette as JSON, a swatch PNG and `lib/art/palette.dart`.
+4. Split the clouds from the sky (`split_clouds`): the cloud pixels go to
+   `terrarium_clouds.png` (tapered where a pane's side cuts them), the sky
+   behind them is filled with its own colors, and the sky they may drift
+   over goes to `terrarium_sky.png`, a mask. The game slides the clouds
+   sideways (`CloudLayer`). The far hills' ridge and the sky above it are
+   cut to `terrarium_haze.png` (`cut_haze`), whose rows the game shimmers
+   (`HazeShimmer`).
+5. Write the palette as JSON, a swatch PNG and `lib/art/palette.dart`.
 
 Rerun this rather than editing its outputs.
 """
@@ -35,12 +42,16 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 from scipy.cluster.vq import kmeans2
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "art/source/terrarium_sunset.webp"
 OUT_ART = ROOT / "assets/images/terrarium.png"
 OUT_ROOM = ROOT / "assets/images/room.png"
+OUT_CLOUDS = ROOT / "assets/images/terrarium_clouds.png"
+OUT_SKY = ROOT / "assets/images/terrarium_sky.png"
+OUT_HAZE = ROOT / "assets/images/terrarium_haze.png"
 OUT_JSON = ROOT / "art/palette/palette.json"
 OUT_SWATCH = ROOT / "art/palette/palette.png"
 OUT_DART = ROOT / "lib/art/palette.dart"
@@ -152,6 +163,35 @@ TOWN_GRID_OFFSET = (2.84, 1.59)
 TOWN_ROWS = (94, 119)
 TOWN_DARKEN = {"dusk1": "dusk0", "rose0": "dusk0"}
 TOWN_OUTLINE = ("dusk0", "ink0")
+# The clouds drift across the sky in the game (`CloudLayer`), so they're
+# split from the painted sky (`split_clouds`): the cloud pixels go to their
+# own layer and the sky behind them is filled with the sky's own colors.
+# The window panes, as (left, top, right, bottom). Keep in step with
+# `TerrariumArt.windowPanes`.
+PANES = [(17, 0, 79, 42), (93, 0, 160, 42), (17, 57, 79, 119), (93, 57, 160, 119)]
+# Each row of panes the clouds drift along: its panes (indexes into PANES,
+# left to right) and its rows, from the top to just above the far hills.
+# Keep in step with `TerrariumArt.cloudBands`.
+CLOUD_BANDS = [((0, 1), (0, 42)), ((2, 3), (57, 99))]
+# The sky's gradient, top to horizon: in each pane's row the sky is the
+# darkest of these that fills at least SKY_SHARE of the row, dithered with
+# the next one down if that does too; every other of these (and
+# CLOUD_ONLY) is cloud. Clouds at sunset are lighter than the sky behind.
+SKY_RAMP = ["dusk2", "dusk3", "dusk4", "rose4", "rose5", "rose6", "rose7", "rose9", "glow1", "glow2", "glow3"]
+CLOUD_ONLY = ["rose8"]
+SKY_SHARE = 0.15
+# Clouds cut off by a pane's side would show their cut end as they drift
+# out from behind the frame, so within this many columns of a side they
+# narrow to a wisp (`taper_clouds`).
+CLOUD_TAPER = 5
+# The haze over the far hills shimmers in the game (`HazeShimmer`): their
+# ridge and the sky just above it, in the lower panes' HAZE_ROWS (below
+# the clouds' band), are cut to their own layer (`cut_haze`), whose rows
+# the game slides a little. Only the hills' and the sky's colors
+# (HAZE_COLORS), never the town's, and never the steeple (STEEPLE_AT).
+# Keep in step with `TerrariumArt.hazeShimmer`.
+HAZE_ROWS = (99, 107)
+HAZE_COLORS = ["glow1", "glow2", "glow3", "dusk4", "rose4", "rose5", "rose6", "rose7", "rose9"]
 CROSSBAR = (42, 57)  # rows of the window's middle crossbar
 WINDOW_BOTTOM = 126  # first row below the window's bottom rail
 SHELF_TOP = 258  # first row of the shelf surface under the jar
@@ -392,6 +432,108 @@ def draw_steeple(art: np.ndarray, colors: dict[str, tuple[int, int, int]]) -> np
     return out
 
 
+def find_clouds(art: np.ndarray, colors: dict[str, tuple[int, int, int]]) -> tuple[np.ndarray, np.ndarray]:
+    """(cloud, sky): masks of the cloud pixels and of every pixel of the
+    sky the clouds may drift over, in CLOUD_BANDS. The sky is any pixel
+    of a band's panes in SKY_RAMP or CLOUD_ONLY (not the frame, the glass
+    outline or the steeple); in each pane's row its own colors are the
+    darkest of SKY_RAMP filling SKY_SHARE of the row and the next one if
+    it does too (the gradient's dither), and the rest are cloud."""
+    by_color = {tuple(c): n for n, c in colors.items()}
+    names = np.array([[by_color.get(tuple(int(v) for v in p), "") for p in row] for row in art])
+    cloudy = set(SKY_RAMP) | set(CLOUD_ONLY)
+    cloud = np.zeros(art.shape[:2], bool)
+    sky = np.zeros(art.shape[:2], bool)
+    for panes, (top, bottom) in CLOUD_BANDS:
+        for p in panes:
+            left, _, right, _ = PANES[p]
+            for y in range(top, bottom):
+                row = names[y, left:right]
+                count = {n: int((row == n).sum()) for n in SKY_RAMP}
+                enough = [i for i, n in enumerate(SKY_RAMP) if count[n] >= SKY_SHARE * len(row)]
+                own = {SKY_RAMP[enough[0]]}
+                if enough[0] + 1 in enough:
+                    own.add(SKY_RAMP[enough[0] + 1])
+                for x in range(left, right):
+                    if names[y, x] in cloudy:
+                        sky[y, x] = True
+                        cloud[y, x] = names[y, x] not in own
+    return cloud, sky
+
+
+def taper_clouds(cloud: np.ndarray) -> np.ndarray:
+    """The clouds that reach a pane's side, narrowed to a wisp over its
+    last CLOUD_TAPER columns: each column of a cloud keeps only the middle
+    of its height, a share that shrinks to nothing at the side."""
+    out = cloud.copy()
+    labels, count = ndimage.label(cloud, structure=np.ones((3, 3)))
+    for panes, (top, bottom) in CLOUD_BANDS:
+        for p in panes:
+            left, _, right, _ = PANES[p]
+            for k in range(1, count + 1):
+                blob = labels[top:bottom, left:right] == k
+                for side in (0, -1):
+                    if not blob[:, side].any():
+                        continue
+                    for d in range(CLOUD_TAPER):
+                        x = d if side == 0 else blob.shape[1] - 1 - d
+                        ys = np.nonzero(blob[:, x])[0]
+                        if len(ys) == 0:
+                            continue
+                        mid, half = (ys.min() + ys.max()) / 2, (ys.max() - ys.min() + 1) / 2
+                        for y in ys:
+                            if abs(y - mid) + 0.5 > half * d / CLOUD_TAPER + 0.01:
+                                out[top + y, left + x] = False
+    return out
+
+
+def split_clouds(
+    art: np.ndarray, colors: dict[str, tuple[int, int, int]]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(art, clouds, sky): the art with its clouds taken out of the sky,
+    each filled with the nearest of its row's own sky pixels in its pane;
+    the clouds (tapered at the panes' sides, `taper_clouds`) as RGBA, clear
+    elsewhere; and the sky they may drift over, white with alpha."""
+    cloud, sky = find_clouds(art, colors)
+    kept = taper_clouds(cloud)
+    out = art.copy()
+    for panes, (top, bottom) in CLOUD_BANDS:
+        for p in panes:
+            left, _, right, _ = PANES[p]
+            for y in range(top, bottom):
+                clear = [x for x in range(left, right) if sky[y, x] and not cloud[y, x]]
+                for x in range(left, right):
+                    if cloud[y, x]:
+                        out[y, x] = art[y, min(clear, key=lambda c: (abs(c - x), c))]
+    clouds = np.zeros((*art.shape[:2], 4), np.uint8)
+    clouds[kept, :3] = art[kept]
+    clouds[kept, 3] = 255
+    mask = np.zeros((*art.shape[:2], 4), np.uint8)
+    mask[sky] = 255
+    return out, clouds, mask
+
+
+def cut_haze(art: np.ndarray, colors: dict[str, tuple[int, int, int]]) -> np.ndarray:
+    """The far hills' ridge and the sky above them in the lower panes'
+    HAZE_ROWS, as RGBA, clear elsewhere: only HAZE_COLORS, so the town's
+    roofs stay out, and nothing of the steeple (its window is the sky's
+    glow)."""
+    keep = {tuple(colors[n]) for n in HAZE_COLORS}
+    sx, sy = STEEPLE_AT
+    sw, sh = len(STEEPLE[0]), len(STEEPLE)
+    out = np.zeros((*art.shape[:2], 4), np.uint8)
+    for p in (2, 3):
+        left, _, right, _ = PANES[p]
+        for y in range(*HAZE_ROWS):
+            for x in range(left, right):
+                if sx - 1 <= x <= sx + sw and sy - 1 <= y <= sy + sh:
+                    continue
+                if tuple(int(v) for v in art[y, x]) in keep:
+                    out[y, x, :3] = art[y, x]
+                    out[y, x, 3] = 255
+    return out
+
+
 def cut_outside(art: np.ndarray) -> np.ndarray:
     """RGBA art, clear outside the glass, so the room's wall shows there.
     The window frame and the shelf under the jar stay."""
@@ -469,7 +611,7 @@ def load_palette() -> np.ndarray:
 def check() -> bool:
     palette = {tuple(c) for c in load_palette().tolist()}
     ok = True
-    for path in (OUT_ART, OUT_ROOM):
+    for path in (OUT_ART, OUT_ROOM, OUT_CLOUDS, OUT_HAZE):
         rgba = np.asarray(Image.open(path).convert("RGBA")).reshape(-1, 4)
         px = rgba[rgba[:, 3] > 0][:, :3]
         stray = {tuple(p) for p in np.unique(px, axis=0).tolist()} - palette
@@ -496,11 +638,18 @@ def main() -> None:
     town = resnap_town(src, raw)
     art = draw_steeple(darken_town(center_window(lock(town, palette)), dict(named)), dict(named))
     room = lock(draw_room(art, dict(named)), palette)
+    art, clouds, sky = split_clouds(art, dict(named))
     OUT_ART.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(cut_outside(art)).save(OUT_ART, optimize=True)
+    Image.fromarray(clouds).save(OUT_CLOUDS, optimize=True)
+    Image.fromarray(sky).save(OUT_SKY, optimize=True)
+    Image.fromarray(cut_haze(art, dict(named))).save(OUT_HAZE, optimize=True)
     Image.fromarray(room).save(OUT_ROOM, optimize=True)
     write_palette(named)
-    print(f"wrote {OUT_ART.name} {ART_W}x{ART_H}, {OUT_ROOM.name} {ROOM_W}x{ROOM_H}, {len(named)} colors")
+    print(
+        f"wrote {OUT_ART.name} {ART_W}x{ART_H}, {OUT_CLOUDS.name}, {OUT_SKY.name}, {OUT_HAZE.name}, "
+        f"{OUT_ROOM.name} {ROOM_W}x{ROOM_H}, {len(named)} colors"
+    )
     check()
 
 

@@ -23,6 +23,73 @@ abstract final class TerrariumArt {
   /// back (`build_lighting.py`, `SceneLight.hazeStrength`).
   static const depthFile = 'terrarium_depth.png';
 
+  /// The clouds, split from the painted sky so they can drift
+  /// (`build_background.py`, `split_clouds`): the cloud pixels, clear
+  /// elsewhere, the same size as the art.
+  static const cloudsFile = 'terrarium_clouds.png';
+
+  /// The sky the clouds may drift over (`split_clouds`): opaque on every
+  /// pixel of [cloudBands]' panes that's sky, clear on the frame, the
+  /// glass's outline, the steeple and the far hills.
+  static const skyFile = 'terrarium_sky.png';
+
+  /// Each row of panes the clouds drift along. Keep in step with
+  /// `CLOUD_BANDS` in `build_background.py`.
+  static const cloudBands = [
+    CloudBand(panes: [0, 1], top: 0, bottom: 42, speed: 0.28),
+    // Lower, nearer the horizon and so further off: a little slower.
+    CloudBand(panes: [2, 3], top: 57, bottom: 99, speed: 0.2),
+  ];
+
+  /// The far birds crossing the lower panes, above the town.
+  static const birds = BirdSky(
+    area: Rect.fromLTRB(17, 68, 160, 90),
+    every: (20, 60),
+    speed: (3.5, 5.5),
+    climb: 0.04,
+    flap: 0.2,
+    flock: 3,
+  );
+
+  /// A far bird's two flapping frames, '#' its pixels, its body at
+  /// [birdBody] in both: wings up (a 'v'), then down.
+  static const birdFrames = [
+    ['#.#', '.#.'],
+    ['...', '###'],
+  ];
+  static const birdBody = Offset(1, 1);
+
+  /// Chimneys in the town that smoke: the pixel just above each one's top
+  /// (a thin stack at x 35 in the left pane, a dark one at x 103 in the
+  /// right), where its wisp starts.
+  static const chimneys = [Offset(35, 101), Offset(103, 104)];
+
+  /// How the chimneys' smoke rises.
+  static const smoke = SmokeWisp(
+    every: 0.75,
+    rise: 1.3,
+    wind: 0.3,
+    sway: 0.6,
+    swayRate: 0.9,
+    life: (3.5, 6.5),
+    thin: 0.45,
+  );
+
+  /// The far hills' ridge and the sky just above it, cut from the art to
+  /// shimmer (`build_background.py`, `cut_haze`): those pixels, clear
+  /// elsewhere (the town, the steeple), the art's size.
+  static const hazeFile = 'terrarium_haze.png';
+
+  /// How the haze over the far hills shimmers. Keep its rows in step with
+  /// `HAZE_ROWS` in `build_background.py`.
+  static const hazeShimmer = ShimmerWave(
+    top: 99,
+    bottom: 107,
+    reach: 0.75,
+    period: 9,
+    rowPhase: 0.8,
+  );
+
   /// The background's true pixel size.
   static const size = Size(176, 264);
 
@@ -80,4 +147,143 @@ abstract final class TerrariumArt {
 
   /// Where the moss and paths are: the band critters and plants live in.
   static const groundBand = Rect.fromLTRB(0, 125, 176, 214);
+}
+
+/// A row of window panes the clouds drift along, left to right, and the
+/// rows of sky they drift in (from the top to just above the far hills).
+///
+/// The band's panes are one strip of sky, side by side as if the frame
+/// between them had no width, so a cloud slides out of one pane straight
+/// into the next and the strip wraps from the last pane's right side to
+/// the first's left: the frame hides every seam.
+class CloudBand {
+  const CloudBand({
+    required this.panes,
+    required this.top,
+    required this.bottom,
+    required this.speed,
+  });
+
+  /// Indexes into [TerrariumArt.windowPanes], left to right.
+  final List<int> panes;
+  final double top;
+  final double bottom;
+
+  /// How fast the clouds drift right, in art pixels a second.
+  final double speed;
+
+  /// The sky of the band's [i]th pane.
+  Rect rect(int i) {
+    final p = TerrariumArt.windowPanes[panes[i]];
+    return Rect.fromLTRB(p.left, top, p.right, bottom);
+  }
+
+  /// Where the [i]th pane starts along the strip.
+  double start(int i) {
+    var x = 0.0;
+    for (var k = 0; k < i; k++) {
+      x += rect(k).width;
+    }
+    return x;
+  }
+
+  /// The strip's length: every pane's width, end to end.
+  double get period => start(panes.length);
+
+  /// The whole band, frame between the panes and all.
+  Rect get bounds => rect(0).expandToInclude(rect(panes.length - 1));
+}
+
+/// Where and how often far birds cross the window, in art pixels and
+/// seconds. They're seen only through the glass, over the sky
+/// ([TerrariumArt.skyFile]).
+class BirdSky {
+  const BirdSky({
+    required this.area,
+    required this.every,
+    required this.speed,
+    required this.climb,
+    required this.flap,
+    required this.flock,
+  });
+
+  /// The rows they fly in, and the window's sides they cross between
+  /// (from just outside one to just outside the other).
+  final Rect area;
+
+  /// Seconds between one flight and the next: anywhere in this range.
+  final (double, double) every;
+
+  /// How fast a flight goes, art pixels a second: anywhere in this range.
+  final (double, double) speed;
+
+  /// How much a flight rises or sinks, at most, per pixel it crosses.
+  final double climb;
+
+  /// Seconds each flapping frame shows.
+  final double flap;
+
+  /// The most birds in one flight.
+  final int flock;
+}
+
+/// How a chimney's smoke rises, in art pixels and seconds: a thin wisp of
+/// one-pixel puffs, each rising, drifting with the wind and swaying, and
+/// gone after its own [life], so the wisp frays out as it rises.
+class SmokeWisp {
+  const SmokeWisp({
+    required this.every,
+    required this.rise,
+    required this.wind,
+    required this.sway,
+    required this.swayRate,
+    required this.life,
+    required this.thin,
+  });
+
+  /// Seconds between one puff and the next.
+  final double every;
+
+  /// How fast a puff rises, pixels a second.
+  final double rise;
+
+  /// How fast it drifts right, pixels a second (the clouds' way).
+  final double wind;
+
+  /// How far it sways either side, pixels, and how fast (radians a second).
+  final double sway;
+  final double swayRate;
+
+  /// Each puff lasts anywhere in this range, seconds.
+  final (double, double) life;
+
+  /// The share of its life after which a puff thins to its paler color.
+  final double thin;
+}
+
+/// A slow sideways ripple through rows of the art, like heat haze: each
+/// row slides along a sine, its phase a little on from the row below, so
+/// the ripple climbs. In art pixels and seconds.
+class ShimmerWave {
+  const ShimmerWave({
+    required this.top,
+    required this.bottom,
+    required this.reach,
+    required this.period,
+    required this.rowPhase,
+  });
+
+  /// The rows it ripples.
+  final int top;
+  final int bottom;
+
+  /// How far a row slides either way at most, art pixels (under one, so
+  /// only edges waver).
+  final double reach;
+
+  /// Seconds for one ripple.
+  final double period;
+
+  /// How far on each row's ripple is from the one below (radians).
+  final double rowPhase;
 }
