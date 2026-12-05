@@ -11,12 +11,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('flight dawdle', () {
-    // Longer than the jar allows, so it dawdles fully, twice.
+    // A straight hop long enough that it dawdles fully, twice.
     Flight long() => Flight(
       from: const Offset(0, 180),
-      to: const Offset(400, 180),
+      to: const Offset(280, 180),
       facing: Facing.right,
       random: math.Random(1),
+      sights: const [],
+      circles: false,
     );
 
     double pace(Flight f, double u) {
@@ -69,22 +71,22 @@ void main() {
         expect(f.at.dx, greaterThanOrEqualTo(lastX));
         lastX = f.at.dx;
       }
-      expect(f.at, const Offset(400, 180));
+      expect(f.at, const Offset(280, 180));
       expect(f.lift, 0);
     });
 
-    test('a short flight barely dawdles', () {
+    test('a short hop still takes its time, and lands on time', () {
       final f = Flight(
         from: const Offset(79, 181),
         to: const Offset(90, 181),
         facing: Facing.right,
         random: math.Random(1),
+        sights: const [],
+        circles: false,
       );
-      expect(f.duration, Flight.minAirTime);
+      // Long enough to rise, cruise a while and come down.
+      expect(f.duration, Flight.minCrossing);
       expect(f.crossingClock(f.duration), closeTo(f.duration, 1e-9));
-      for (final u in [1e-3, f.duration / 2]) {
-        expect(pace(f, u), closeTo(1, 0.15));
-      }
     });
   });
 

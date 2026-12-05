@@ -20,10 +20,11 @@ import 'terrarium_map.dart';
 /// stop first and turns in a beat ([turnTime]) before easing off again;
 /// and resting or paused, it now and then glances the other way and back
 /// ([glanceEvery]). Sometimes, rather than walk, it flies there
-/// ([flyChanceFor], a [Flight]): more often the further the paths would
-/// take it. Its legs step one walk frame per [stride] it covers,
-/// so they slow down and speed up with it and its planted feet stay put on
-/// the ground. [at] is where it is, in
+/// ([flyChanceFor], a [Flight]: up toward the window and on a sightseeing
+/// tour across the jar first, turning round in the air as it goes): more
+/// often the further the paths would take it. Its legs step one walk
+/// frame per [stride] it covers, so they slow down and speed up with it
+/// and its planted feet stay put on the ground. [at] is where it is, in
 /// fractions of an art pixel: it's drawn there to the nearest physical
 /// pixel, so it glides.
 ///
@@ -99,9 +100,11 @@ class Wander {
   /// How often it flies rather than walks: [flyChance], plus
   /// [flyChancePerPixel] for every art pixel the paths would take it, up
   /// to [maxFlyChance] (see [flyChanceFor]).
-  static const flyChance = 0.1;
-  static const flyChancePerPixel = 0.004;
-  static const maxFlyChance = 0.6;
+  /// Flying is the grown bug's showpiece, so it's common, but it still
+  /// walks plenty (and always walks to see a plant).
+  static const flyChance = 0.2;
+  static const flyChancePerPixel = 0.005;
+  static const maxFlyChance = 0.65;
 
   /// The chance it flies to a node rather than walking [routeLength] art
   /// pixels along the paths there.
@@ -202,7 +205,8 @@ class Wander {
   /// Stopped for a moment on the way.
   bool get pausing => walking && _pauseLeft > 0;
 
-  /// Stopped to turn round.
+  /// Stopped to turn round (on the ground: in the air, see
+  /// [Flight.turning]).
   bool get turning => _turnLeft > 0;
 
   /// Looking the other way for a moment.
@@ -463,8 +467,10 @@ class Wander {
     }
   }
 
-  /// Takes off and flies straight to node [goal] (from where it rests),
-  /// turning round first if it faces the other way.
+  /// Takes off and flies to node [goal] (from where it rests), turning
+  /// round first if it faces the other way from the way it sets off: up
+  /// into the jar and round its sights ([Flight]), turning in the air as it
+  /// goes.
   void flyTo(String goal) {
     if (goal == _node) return;
     _endGlance();
@@ -484,6 +490,7 @@ class Wander {
     final flight = _flight!;
     flight.update(dt);
     _at = flight.at;
+    _facing = flight.facing;
     if (!flight.done) return;
     _flight = null;
     _node = _goal!;

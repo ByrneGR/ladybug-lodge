@@ -29,7 +29,13 @@ void main() {
   });
 
   test('it rests, then walks to another node and rests there', () {
-    final w = Wander(map: map, node: 'middleWest', random: math.Random(5));
+    // On foot (flights are tested in flight_test.dart).
+    final w = Wander(
+      map: map,
+      node: 'middleWest',
+      random: math.Random(5),
+      canFly: false,
+    );
     expect(w.walking, isFalse);
     expect(w.at, map.node('middleWest').at);
     var t = 0.0;

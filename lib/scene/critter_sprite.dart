@@ -230,8 +230,10 @@ class CritterSprite extends PositionComponent
 /// darker along its own ramps, on the palette, in the one pass that lights
 /// the art. Hills in front of it (sorted after it in the band) are cut out
 /// of it, so a hill in front still covers it. Flying, it stays on the
-/// ground under the critter, smaller and fainter the higher it is
-/// ([FootShadow.raised], by whole art pixels of [CritterSprite.lift]).
+/// ground under the critter, smaller and a little fainter the higher it is
+/// ([high], by whole art pixels of [CritterSprite.lift]), but up at its
+/// cruising height toward the window still a dot you can see ([highSize],
+/// [highSteps], [minHalfHeight]).
 /// Walking, it shrinks a little as the critter bounces up off its feet
 /// ([CritterSprite.stepping]), as if raised [stepLift].
 class CritterShadow extends PositionComponent with DepthSorted {
@@ -242,7 +244,7 @@ class CritterShadow extends PositionComponent with DepthSorted {
   /// How high the critter is, to the art pixel: the shadow's built for it.
   double get lift => critter.lift.roundToDouble();
 
-  /// How high a walk's bounce raises its shadow ([FootShadow.raised]), in
+  /// How high a walk's bounce raises its shadow ([high]), in
   /// art pixels: more than the bounce itself, so the shadow visibly
   /// shrinks a pixel or so on the up steps.
   static const stepLift = 6.0;
@@ -250,10 +252,49 @@ class CritterShadow extends PositionComponent with DepthSorted {
   /// Whether the critter's bouncing up off its feet ([CritterSprite.stepping]).
   bool get stepping => critter.stepping;
 
-  /// Its shadow now: the critter's, raised by its [lift], and by [stepLift]
-  /// while it's [stepping].
+  /// How big a flier's shadow is, as a share of its shadow on the ground:
+  /// [raisedSize] by [FootShadow.raisedFull] art pixels up, then
+  /// [highSize] from [highLift] up (cruising toward the window is about 70
+  /// to 120 up). It shrinks less than [FootShadow.raised] (a plant's
+  /// rule), so high up it's still a dot you can see on the speckled path.
+  static const raisedSize = 0.78;
+  static const highLift = 100.0;
+  static const highSize = 0.68;
+
+  /// How dark a flier's shadow is from [highLift] up, as a share of its
+  /// shadow on the ground: only a little fainter (it fades evenly as it
+  /// climbs), so it still reads high up, even under the haze at the back.
+  static const highSteps = 0.95;
+
+  /// The least half height of a flier's shadow, in art pixels: flatter, it
+  /// would be a one- or two-pixel line on the ground rather than a dot.
+  static const minHalfHeight = 2.4;
+
+  /// [shadow], [lift] art pixels up: smaller ([raisedSize], then
+  /// [highSize]), never flatter than [minHalfHeight], and only a little
+  /// fainter ([highSteps]).
+  static FootShadow high(FootShadow shadow, double lift) {
+    final low = (lift / FootShadow.raisedFull).clamp(0.0, 1.0);
+    final up =
+        ((lift - FootShadow.raisedFull) / (highLift - FootShadow.raisedFull))
+            .clamp(0.0, 1.0);
+    final size = 1 - (1 - raisedSize) * low - (raisedSize - highSize) * up;
+    final fade = (lift / highLift).clamp(0.0, 1.0);
+    return FootShadow(
+      halfWidth: shadow.halfWidth * size,
+      halfHeight: math.max(
+        math.min(minHalfHeight, shadow.halfHeight),
+        shadow.halfHeight * size,
+      ),
+      offset: shadow.offset,
+      steps: shadow.steps * (1 - (1 - highSteps) * fade),
+    );
+  }
+
+  /// Its shadow now: the critter's, raised by its [lift] ([high]), and by
+  /// [stepLift] while it's [stepping].
   FootShadow get shadow =>
-      critter.stage.shadow.raised(lift + (stepping ? stepLift : 0));
+      high(critter.stage.shadow, lift + (stepping ? stepLift : 0));
 
   /// The hill its shadow falls on while the critter flies over it: the
   /// front-most one whose outline holds the ground under the critter

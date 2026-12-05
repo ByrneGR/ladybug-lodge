@@ -438,7 +438,7 @@ void main() {
       final scale = game.fit!.scale;
       bug.wander.flyTo('rockEast');
       var up = 0;
-      for (var t = 0.0; t < 20 && bug.wander.flying; t += 1 / 30) {
+      for (var t = 0.0; t < 40 && bug.wander.flying; t += 1 / 30) {
         run(bug, shadow, 1 / 30);
         final foot = grown.footFacing(bug.facing);
         expect(bug.topLeft.dy, closeTo(bug.physicalAt.dy - foot.dy, 1e-9));
@@ -463,10 +463,10 @@ void main() {
         expect(shadow.lift, bug.lift.roundToDouble());
         expect(
           cast.halfWidth,
-          grown.shadow.raised(bug.lift.roundToDouble()).halfWidth,
+          CritterShadow.high(grown.shadow, bug.lift.roundToDouble()).halfWidth,
         );
         if (bug.lift >= FootShadow.raisedFull) {
-          expect(cast.halfWidth, lessThan(grown.shadow.halfWidth * 0.6));
+          expect(cast.halfWidth, lessThan(grown.shadow.halfWidth * 0.8));
         }
         expect(
           shadow.feet,
@@ -621,6 +621,55 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
+    'cruising high toward the window, its shadow still darkens the ground',
+    () => TerrariumGame(random: math.Random(1)),
+    (game) async {
+      await game.ready();
+      final bug = game.critterSprites.single;
+      final shadow = game.critterShadows.single;
+      double lum(Uint8List b, int i) =>
+          0.2126 * b[i] + 0.7152 * b[i + 1] + 0.0722 * b[i + 2];
+      // The beams hold still, so only its shadow changes the lit art.
+      game.reduceMotion = true;
+      bug.wander.flyTo('rockEast');
+      final counts = <int>[];
+      var since = 0.0;
+      for (var t = 0.0; t < 40 && bug.wander.flying; t += 1 / 30) {
+        run(bug, shadow, 1 / 30);
+        since += 1 / 30;
+        if (!(bug.wander.flight?.cruising ?? false) || bug.lift < 50) continue;
+        if (since < 0.5) continue;
+        since = 0;
+        final cast = shadow.shadow;
+        expect(cast.halfWidth, lessThan(grown.shadow.halfWidth * 0.8));
+        expect(cast.steps, greaterThan(grown.shadow.steps * 0.9));
+        // The art lit without it, then with it.
+        game.litArt.relight(game, 0);
+        final under = await bytesOf(game.litArt.image);
+        game.relight(0);
+        final out = await bytesOf(game.litArt.image);
+        final aw = game.litArt.image.width;
+        final area = shadow.area;
+        var darker = 0;
+        for (var y = area.top.toInt(); y < area.bottom; y++) {
+          for (var x = area.left.toInt(); x < area.right; x++) {
+            final j = (y * aw + x) * 4;
+            if (lum(out, j) < lum(under, j) - 2) darker++;
+          }
+        }
+        counts.add(darker);
+      }
+      expect(counts.length, greaterThan(5));
+      counts.sort();
+      // Most of the way, a dot of ground a dozen pixels wide, a step or two
+      // darker: it reads.
+      // (Over a hill's foot, already dark, less of it shows.)
+      expect(counts[counts.length ~/ 2], greaterThanOrEqualTo(30));
+      expect(counts.first, greaterThan(4));
+    },
+  );
+
+  testWithGame<TerrariumGame>(
     'resting, it plays its idle loop, and holds still with Reduce Motion',
     () => TerrariumGame(random: math.Random(1)),
     (game) async {
@@ -647,11 +696,13 @@ void main() {
       for (var t = 0.0; t < 30; t += 1 / 30) {
         run(bug, shadow, 1 / 30);
         // Still, it may be standing by the plant with its curious face (a
-        // face, not motion), but it never fidgets.
+        // face, not motion; turning to it first), but it never fidgets.
         if (!bug.wander.travelling) {
           expect(
             bug.pose,
-            bug.wander.lookingAtPlant ? CritterPose.curious : CritterPose.rest,
+            bug.wander.lookingAtPlant && !bug.wander.turning
+                ? CritterPose.curious
+                : CritterPose.rest,
           );
         }
       }

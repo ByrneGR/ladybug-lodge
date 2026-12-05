@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/terrarium_art.dart';
+import 'package:little_critters/scene/critter_sprite.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/flight.dart';
 import 'package:little_critters/world/plants.dart';
@@ -13,33 +14,56 @@ import 'content_helper.dart';
 void main() {
   const map = TerrariumMap.sunsetJar;
   const dt = 1 / 60;
+  final grown = testContent.critter('ladybug').grown;
 
-  test('it opens up, flies over in an arc, and folds away on landing', () {
+  /// Every flight between two different nodes, [seeds] random routes each.
+  Iterable<(PathNode, PathNode, Flight)> everyFlight({int seeds = 2}) sync* {
+    for (final a in map.nodes) {
+      for (final b in map.nodes) {
+        if (a == b) continue;
+        for (var seed = 0; seed < seeds; seed++) {
+          yield (
+            a,
+            b,
+            Flight(
+              from: a.at,
+              to: b.at,
+              facing: Facing.right,
+              random: math.Random(seed * 101 + a.at.dx.round()),
+              hills: map.occluders,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  test('it opens up, flies up and over, and folds away on landing', () {
     const from = Offset(79, 181), to = Offset(152, 177);
     final f = Flight(
       from: from,
       to: to,
       facing: Facing.left,
       random: math.Random(1),
+      sights: const [],
+      circles: false,
     );
-    // It faces the way it's going, the whole way.
+    // A straight hop: it faces the way it's going, the whole way.
     expect(f.facing, Facing.right);
+    expect(f.turns, isEmpty);
     expect(f.at, from);
     expect(f.lift, 0);
-    expect(
-      f.cruise,
-      inInclusiveRange(Flight.cruiseFor.$1, Flight.cruiseFor.$2),
-    );
     final poses = <CritterPose>[f.pose];
-    var lastX = f.at.dx, top = 0.0, beats = 0;
+    var lastX = f.at.dx, highest = double.infinity, beats = 0;
     var lastPose = f.pose;
     while (!f.done) {
       f.update(dt);
       if (f.pose != poses.last) poses.add(f.pose);
       // Sideways it only ever goes one way.
       expect(f.at.dx, greaterThanOrEqualTo(lastX));
+      expect(f.facing, Facing.right);
       lastX = f.at.dx;
-      top = math.max(top, f.lift);
+      highest = math.min(highest, f.at.dy - f.lift);
       if (f.airborne) {
         expect(f.pose.airborne, isTrue);
         if (f.pose != lastPose) beats++;
@@ -62,127 +86,210 @@ void main() {
       CritterPose.liftoff1,
       CritterPose.liftoff0,
     ]);
-    // Up near its cruising height, flutter and all.
-    expect(top, greaterThan(f.cruise * 0.9));
-    expect(top, lessThan(f.cruise + Flight.bob + 0.01));
+    // Up at its cruising row, give or take its drift and flutter.
+    expect(
+      f.cruiseRow,
+      inInclusiveRange(Flight.cruiseRows.$1, Flight.cruiseRows.$2),
+    );
+    const slack = Flight.wave + Flight.bob + 0.01;
+    expect(highest, inInclusiveRange(f.cruiseRow - slack, f.cruiseRow + slack));
     // Its wings beat at their own pace.
     final expected = f.airTime * Flight.beatRate * CritterPose.fly.length;
     expect(beats, closeTo(expected, 3));
   });
 
-  test('it rises and falls gently, and flies higher the further it goes', () {
-    final near = Flight(
-      from: const Offset(60, 163),
-      to: const Offset(79, 181),
-      facing: Facing.right,
-      random: math.Random(2),
-    );
-    final far = Flight(
-      from: const Offset(24, 161),
-      to: const Offset(163, 170),
-      facing: Facing.right,
-      random: math.Random(2),
-    );
-    expect(far.cruise, greaterThan(near.cruise));
-    expect(near.duration, Flight.minAirTime);
-    expect(far.duration, greaterThan(near.duration));
-    // No sudden jumps in height.
-    var last = 0.0;
-    while (!far.done) {
-      far.update(dt);
-      expect((far.lift - last).abs(), lessThan(1.5));
-      last = far.lift;
+  test('it climbs well up toward the window, and cruises a while', () {
+    // About half the open air above the moss: the glass starts at row 0,
+    // the back hills' tops at about row 138.
+    const halfway = 138 / 2;
+    for (final (a, b, f) in everyFlight(seeds: 1)) {
+      var highest = double.infinity, cruising = 0.0;
+      var last = f.at;
+      while (!f.done) {
+        f.update(dt);
+        final drawn = f.at - Offset(0, f.lift);
+        highest = math.min(highest, drawn.dy);
+        if (f.cruising) cruising += dt;
+        // No sudden jumps where it's drawn (under 75 art pixels a second).
+        expect(
+          (drawn - last).distance,
+          lessThan(1.25),
+          reason: '${a.id}>${b.id}',
+        );
+        last = drawn;
+      }
+      expect(highest, lessThan(Flight.cruiseRows.$2 + Flight.wave + 0.5));
+      expect(highest, greaterThan(halfway - Flight.wave - Flight.bob - 4));
+      expect(cruising, greaterThan(1.5), reason: '${a.id} to ${b.id}');
+      expect(f.duration, greaterThanOrEqualTo(Flight.minCrossing));
     }
   });
 
-  test('it never passes a hill\'s front where it overlaps the hill', () {
-    // Where the ground under it passes a hill's front, it goes from
-    // sorting behind the hill to in front (or back): drawn over the hill's
-    // outline there, it would pop through it.
-    final height = testContent.critter('ladybug').grown.size.height;
-    var climbs = 0;
-    for (final a in map.nodes) {
-      for (final b in map.nodes) {
-        if (a == b) continue;
-        for (var seed = 0; seed < 2; seed++) {
-          final f = Flight(
-            from: a.at,
-            to: b.at,
-            facing: Facing.right,
-            random: math.Random(seed),
-            hills: map.occluders,
-          );
-          if (f.climb > 0 || f.settle > 0) climbs++;
-          var last = f.at;
-          while (!f.done) {
-            f.update(dt);
-            final drawn = f.at - Offset(0, f.lift);
-            for (final h in map.occluders) {
-              if ((last.dy < h.baseY) == (f.at.dy < h.baseY)) continue;
-              for (var dx = -f.reach; dx <= f.reach; dx++) {
-                expect(
-                  h.contains(drawn + Offset(dx, 0)),
-                  isFalse,
-                  reason: '${a.id} to ${b.id} over ${h.id}',
-                );
-              }
+  test(
+    'it takes sightseeing routes across the jar, some ending in a circle',
+    () {
+      var hops = 0, tours = 0, circles = 0, wide = 0, deep = 0;
+      var total = 0;
+      for (final (_, _, f) in everyFlight()) {
+        total++;
+        if (f.sights.isEmpty) hops++;
+        if (f.sights.length >= 2) tours++;
+        if (f.circles) circles++;
+        for (final s in f.sights) {
+          expect(Flight.sightArea.inflate(1e-9).contains(s), isTrue);
+        }
+        // How much of the jar it covers, sideways and in depth.
+        var l = double.infinity, r = -l, t = l, btm = -l;
+        for (var i = 0; i <= 200; i++) {
+          final p = f.groundAt(i / 200);
+          l = math.min(l, p.dx);
+          r = math.max(r, p.dx);
+          t = math.min(t, p.dy);
+          btm = math.max(btm, p.dy);
+        }
+        if (r - l > 60) wide++;
+        if (btm - t > 20) deep++;
+        // It still sets off and lands where it was going.
+        expect((f.groundAt(0) - f.from).distance, lessThan(1e-9));
+        expect((f.groundAt(1) - f.to).distance, lessThan(1e-9));
+      }
+      expect(hops, greaterThan(0));
+      expect(hops, lessThan(total * 0.3));
+      expect(tours, greaterThan(total * 0.25));
+      expect(circles, inInclusiveRange(total * 0.2, total * 0.5));
+      expect(wide, greaterThan(total * 0.6));
+      expect(deep, greaterThan(total * 0.6));
+    },
+  );
+
+  test(
+    'it stays inside the glass, under the jar\'s top, and clear of hills',
+    () {
+      // Where the ground under it passes a hill's front, it goes from
+      // sorting behind the hill to in front (or back): drawn over the hill's
+      // outline there, it would pop through it.
+      final height = grown.size.height;
+      // Its shell's half width, inside its outline (its wings fold away
+      // within it at the ends).
+      final half = grown.size.width * CritterSprite.bodyShare / 2 - 1;
+      var climbs = 0;
+      for (final (a, b, f) in everyFlight()) {
+        if (f.climb > 0 || f.settle > 0) climbs++;
+        var last = f.at;
+        final why = '${a.id} to ${b.id}';
+        while (!f.done) {
+          f.update(dt);
+          final drawn = f.at - Offset(0, f.lift);
+          for (final h in map.occluders) {
+            if ((last.dy < h.baseY) == (f.at.dy < h.baseY)) continue;
+            for (var dx = -f.reach; dx <= f.reach; dx++) {
+              expect(
+                h.contains(drawn + Offset(dx, 0)),
+                isFalse,
+                reason: '$why over ${h.id}',
+              );
             }
-            // Up high, it's still inside the glass.
-            expect(
-              TerrariumArt.glass.contains(drawn - Offset(0, height)),
-              isTrue,
-            );
-            last = f.at;
           }
+          // Its body, top to toe, is inside the glass, and never above where
+          // the jar's air ends.
+          final top = drawn.dy - height;
+          expect(top, greaterThanOrEqualTo(Flight.ceiling), reason: why);
+          for (final corner in [
+            Offset(drawn.dx - half, top),
+            Offset(drawn.dx + half, top),
+            Offset(drawn.dx - half, drawn.dy - 1),
+            Offset(drawn.dx + half, drawn.dy - 1),
+          ]) {
+            expect(TerrariumArt.glass.contains(corner), isTrue, reason: why);
+          }
+          // Cruising, it's well inside the jar's sides.
+          if (f.cruising) {
+            expect(
+              drawn.dx - half,
+              greaterThanOrEqualTo(TerrariumArt.core.left),
+            );
+            expect(drawn.dx + half, lessThanOrEqualTo(TerrariumArt.core.right));
+          }
+          last = f.at;
         }
       }
+      expect(climbs, greaterThan(10), reason: 'some flights must climb');
+    },
+  );
+
+  test('it turns round in the air only in a turn beat', () {
+    var turned = 0;
+    for (final (a, b, f) in everyFlight()) {
+      var facing = f.facing, beat = 0.0, wasTurning = false;
+      final why = '${a.id} to ${b.id}';
+      for (var i = 1; i < f.turns.length; i++) {
+        expect(
+          f.turns[i].$1 - f.turns[i - 1].$1,
+          greaterThanOrEqualTo(Flight.turnTime + Flight.turnGap - 1e-9),
+        );
+      }
+      while (!f.done) {
+        f.update(dt);
+        if (f.turning) {
+          expect(f.pose, CritterPose.fly1, reason: 'gliding round');
+          beat += dt;
+        } else if (wasTurning) {
+          expect(beat, closeTo(Flight.turnTime, 2 * dt), reason: why);
+          beat = 0;
+        }
+        if (f.facing != facing) {
+          // Only ever halfway through a turn beat.
+          expect(f.turning, isTrue, reason: why);
+          expect(beat, closeTo(Flight.turnTime / 2, 2 * dt), reason: why);
+          turned++;
+        }
+        facing = f.facing;
+        wasTurning = f.turning;
+      }
+      expect(f.turning, isFalse);
     }
-    expect(climbs, greaterThan(10), reason: 'some flights must climb');
+    expect(turned, greaterThan(100), reason: 'tours turn round');
   });
 
   test('by a hill\'s foot, it climbs straight up first, and settles down', () {
-    // middleWest is just in front of the center hill's foot: flying off
-    // behind the hill, it must clear the hill before the ground under it
-    // passes behind the hill's front.
-    final nook = map.node('leftNook').at, mid = map.node('middleWest').at;
-    final off = Flight(
-      from: mid,
-      to: nook,
-      facing: Facing.left,
-      random: math.Random(1),
-      hills: map.occluders,
-    );
-    expect(off.climb, greaterThan(10));
-    var last = 0.0;
-    while (true) {
-      off.update(dt);
-      if (off.progress > 0) break;
-      expect((off.at - mid).distance, lessThan(1e-9), reason: 'straight up');
-      expect(off.lift, greaterThanOrEqualTo(last));
-      last = off.lift;
+    // Setting off just in front of a hill's foot and flying off behind it,
+    // it must clear the hill before the ground under it passes behind the
+    // hill's front (and the other way landing). Rising toward the window
+    // usually clears it anyway; where it doesn't, it climbs or settles.
+    var climbs = 0, settles = 0;
+    for (final (a, b, f) in everyFlight()) {
+      if (f.climb < 5 && f.settle < 5) continue;
+      final why = '${a.id} to ${b.id}';
+      var last = 0.0;
+      if (f.climb >= 5) {
+        climbs++;
+        while (true) {
+          f.update(dt);
+          if (f.progress > 0) break;
+          expect((f.at - a.at).distance, lessThan(1e-9), reason: why);
+          expect(f.lift, greaterThanOrEqualTo(last), reason: why);
+          last = f.lift;
+        }
+        expect(last, closeTo(f.climb, 0.5), reason: why);
+      }
+      if (f.settle >= 5) {
+        settles++;
+        while (f.progress < 1) {
+          f.update(dt);
+        }
+        last = f.lift;
+        expect(last, greaterThan(5), reason: why);
+        while (!f.done) {
+          f.update(dt);
+          expect((f.at - b.at).distance, lessThan(1e-9), reason: why);
+          expect(f.lift, lessThanOrEqualTo(last), reason: why);
+          last = f.lift;
+        }
+        expect(last, 0);
+      }
     }
-    expect(last, closeTo(off.climb, 0.5));
-
-    final back = Flight(
-      from: nook,
-      to: mid,
-      facing: Facing.right,
-      random: math.Random(1),
-      hills: map.occluders,
-    );
-    expect(back.settle, greaterThan(10));
-    while (back.progress < 1) {
-      back.update(dt);
-    }
-    last = back.lift;
-    expect(last, greaterThan(10));
-    while (!back.done) {
-      back.update(dt);
-      expect((back.at - mid).distance, lessThan(1e-9), reason: 'straight down');
-      expect(back.lift, lessThanOrEqualTo(last));
-      last = back.lift;
-    }
-    expect(last, 0);
+    expect(climbs, greaterThan(5));
+    expect(settles, greaterThan(5));
   });
 
   test('its shadow is smaller and fainter the higher it flies', () {
@@ -205,12 +312,42 @@ void main() {
     expect(shadow.raised(99).halfWidth, high.halfWidth);
   });
 
+  test('cruising toward the window, its shadow still reads', () {
+    final shadow = grown.shadow;
+    expect(CritterShadow.high(shadow, 0).halfWidth, shadow.halfWidth);
+    expect(CritterShadow.high(shadow, 0).steps, shadow.steps);
+    var last = CritterShadow.high(shadow, 0);
+    for (var lift = 1.0; lift <= 140; lift++) {
+      final up = CritterShadow.high(shadow, lift);
+      expect(up.halfWidth, lessThanOrEqualTo(last.halfWidth));
+      expect(up.steps, lessThanOrEqualTo(last.steps));
+      expect(up.offset, shadow.offset, reason: 'still under it');
+      last = up;
+    }
+    // At its highest: smaller and a little fainter, but a dot a dozen
+    // pixels wide and nearly as dark as on the ground, so it doesn't
+    // vanish on the speckled path.
+    expect(
+      last.halfWidth,
+      closeTo(shadow.halfWidth * CritterShadow.highSize, 1e-9),
+    );
+    expect(last.halfWidth, lessThan(shadow.halfWidth * 0.75));
+    expect(last.halfWidth, greaterThanOrEqualTo(5.5));
+    // A soft dot a few rows deep, not a one-pixel line.
+    expect(last.halfHeight, CritterShadow.minHalfHeight);
+    expect(last.steps, closeTo(shadow.steps * CritterShadow.highSteps, 1e-9));
+    expect(last.steps, greaterThan(2));
+    expect(last.steps, lessThan(shadow.steps));
+  });
+
   test('going straight up the jar, it keeps facing the way it was', () {
     for (final facing in Facing.values) {
       final f = Flight(
         from: const Offset(100, 184),
         to: const Offset(101, 160),
         facing: facing,
+        sights: const [],
+        circles: false,
       );
       expect(f.facing, facing);
     }
@@ -222,29 +359,35 @@ void main() {
     expect(Wander.flyChanceFor(1000), Wander.maxFlyChance);
   });
 
-  test('it turns to face the way first, flies over, and rests there', () {
-    // middleWest to leftNook: to the left, and it starts facing right.
-    final w = Wander(map: map, node: 'middleWest', random: math.Random(1));
+  test('it turns to face the way first, flies round, and rests there', () {
+    // middleWest to leftNook: it starts facing right.
+    final w = Wander(map: map, node: 'middleWest', random: math.Random(4));
     expect(w.facing, Facing.right);
     w.flyTo('leftNook');
+    final flight = w.flight!;
     expect(w.flying, isTrue);
     expect(w.walking, isFalse);
     expect(w.travelling, isTrue);
-    expect(w.turning, isTrue);
     final start = w.at;
-    while (w.turning) {
-      w.update(dt);
-      expect(w.at, start);
-      expect(w.lift, 0);
+    if (flight.startFacing != Facing.right) {
+      expect(w.turning, isTrue);
+      while (w.turning) {
+        w.update(dt);
+        expect(w.at, start);
+        expect(w.lift, 0);
+      }
     }
-    expect(w.facing, Facing.left);
+    expect(w.facing, flight.startFacing);
     var top = 0.0;
-    for (var t = 0.0; w.flying && t < 20; t += dt) {
+    for (var t = 0.0; w.flying && t < 60; t += dt) {
+      final was = w.facing;
       w.update(dt);
-      expect(w.facing, Facing.left, reason: 'it never turns in the air');
+      if (w.facing != was) {
+        expect(flight.turning, isTrue, reason: 'only in a turn beat');
+      }
       top = math.max(top, w.lift);
     }
-    expect(top, greaterThan(Flight.cruiseFor.$1 * 0.9));
+    expect(top, greaterThan(60));
     expect(w.flying, isFalse);
     expect(w.travelling, isFalse);
     expect(w.node, 'leftNook');
@@ -253,20 +396,19 @@ void main() {
     expect(w.pose.airborne, isFalse);
   });
 
-  test('left to itself it sometimes flies, but never with Reduce Motion', () {
+  test('left to itself it often flies, but never with Reduce Motion', () {
     var flights = 0, walks = 0;
     for (var seed = 0; seed < 32; seed++) {
       final w = Wander(map: map, node: 'middleWest', random: math.Random(seed));
       var was = false;
-      for (var t = 0.0; t < 120; t += 1 / 30) {
+      for (var t = 0.0; t < 240; t += 1 / 30) {
         w.update(1 / 30);
         if (w.travelling && !was) w.flying ? flights++ : walks++;
         was = w.travelling;
       }
     }
-    expect(flights, greaterThan(8));
-    // Over many seeds it flies about as often as it walks (longer trips
-    // are likelier flights), and it still walks plenty.
+    // Flying is its showpiece, but it still walks plenty.
+    expect(flights, greaterThan(40));
     expect(walks, greaterThan(flights * 0.6));
 
     final still = Wander(
@@ -280,6 +422,7 @@ void main() {
     for (var t = 0.0; t < 300; t += 1 / 30) {
       still.update(1 / 30);
       expect(still.flying, isFalse);
+      expect(still.lift, 0);
       if (still.travelling && !was) trips++;
       was = still.travelling;
     }
@@ -304,5 +447,30 @@ void main() {
       }
     }
     expect(trips, greaterThan(10));
+  });
+
+  test('the adolescent never flies: it only hop-flutters on its spot', () {
+    final adolescent = testContent.critter('ladybug').stages.first;
+    expect(adolescent.flies, isFalse);
+    expect(adolescent.flutters, isTrue);
+    var flutters = 0;
+    for (var seed = 0; seed < 8; seed++) {
+      final w = Wander(
+        map: map,
+        node: 'middleWest',
+        random: math.Random(seed),
+        canFly: adolescent.flies,
+        canFlutter: adolescent.flutters,
+      );
+      var was = false;
+      for (var t = 0.0; t < 240; t += 1 / 30) {
+        w.update(1 / 30);
+        expect(w.flying, isFalse);
+        expect(w.lift, lessThan(5), reason: 'only a little hop');
+        if (w.fluttering != null && !was) flutters++;
+        was = w.fluttering != null;
+      }
+    }
+    expect(flutters, greaterThan(8));
   });
 }
