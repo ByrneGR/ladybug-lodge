@@ -81,6 +81,24 @@ class TerrariumMap {
 
   PathNode node(String id) => nodes.firstWhere((n) => n.id == id);
 
+  PlantingSpot spot(String id) => spots.firstWhere((s) => s.id == id);
+
+  /// The hill or rock whose top [p] stands on: the front-most (largest
+  /// `baseY`) whose outline holds it, or null on the open floor. Something
+  /// standing there sorts in front of that hill, not by its own row, or the
+  /// hill's front would cover it.
+  Occluder? standingOn(Offset p) {
+    Occluder? on;
+    for (final o in occluders) {
+      if (o.contains(p) && (on == null || o.baseY > on.baseY)) on = o;
+    }
+    return on;
+  }
+
+  /// The row on the ground [p] stands on, for depth sorting and the haze:
+  /// the `baseY` of the hill it stands on ([standingOn]), or its own row.
+  double groundRowAt(Offset p) => standingOn(p)?.baseY ?? p.dy;
+
   /// Each node's neighbors along the paths.
   Map<String, List<String>> get links {
     final out = {for (final n in nodes) n.id: <String>[]};

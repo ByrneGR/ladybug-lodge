@@ -15,7 +15,10 @@ Steps:
    taller or wider than 2:3 see more wall instead of a cropped jar.
    Before that, the window moves to be centered over the jar
    (`center_window`) and the town's church steeple, too fine to survive the
-   snap, is drawn by hand (`draw_steeple`).
+   snap, is drawn by hand (`draw_steeple`). The lower panes are snapped
+   again at the town's own grid offset (`resnap_town`), and the town's
+   roof outlines and shaded walls step darker (`darken_town`), so its
+   houses read as houses.
 4. Write the palette as JSON, a swatch PNG and `lib/art/palette.dart`.
 
 Rerun this rather than editing its outputs.
@@ -50,6 +53,24 @@ ROOM_W, ROOM_H = 216, 480
 ART_X, ART_Y = 20, 108
 PALETTE_SIZE = 48
 SEED = 7
+# A warm cream ramp, darkest first, for sprites: mushroom spots and stems,
+# eyes, wing highlights. The background has nothing this light, so it isn't
+# in the k-means colors; it's added after them and never used to lock the
+# background or the room, which stay exactly as they were.
+CREAM = [(0xC4, 0x9A, 0x7E), (0xDD, 0xB6, 0x93), (0xEF, 0xD2, 0xA8), (0xFC, 0xEB, 0xC8)]
+# One dark purple for the town's roof outlines (`darken_town`), darker
+# than any color the painting gives the town. Added after the k-means
+# colors (so no other color's name or place moves), never used to lock
+# the background, and no other color steps into it when lit.
+INK = [(0x5C, 0x36, 0x66)]
+# Pale pinks, darkest first, for sprites: the highlights of rosy things
+# (mushroom caps) lit by the sun. The background's lightest roses are as
+# light as its pinks go, so a lit cap would otherwise step into orange glow.
+# Added after everything else, kept out of the lock, and no background
+# color steps into it (only the sprite ramps do: `build_plants.py`).
+BLUSH = [(0xF8, 0x96, 0xA4), (0xFB, 0xB0, 0xB8), (0xFD, 0xCA, 0xC8)]
+# Colors added by hand after the k-means colors, kept out of the lock.
+EXTRA_FAMILIES = ("cream", "ink", "blush")
 
 # Window geometry in the art (native pixels), measured from the snapped art.
 # The painting has the window a little right of the jar's middle; it's
@@ -87,26 +108,90 @@ STEEPLE = [
     ".lrrre.",
 ]
 STEEPLE_COLORS = {
-    "d": "dusk0",  # the spire
+    "d": "ink0",  # the spire, as dark as the town's roof outlines
     "L": "rose4",  # the ledge, catching the light
     "l": "rose2",  # the tower's lit side
     "r": "rose1",  # the tower
-    "e": "dusk1",  # its shaded side
+    "e": "dusk0",  # its shaded side, as dark as the town's
     "g": "glow3",  # the window
 }
+# The lower panes' columns in the art after the window moves (their
+# glass, inside the frame), and their rows. Keep in step with
+# `TerrariumArt.windowPanes`.
+LOWER_PANES = [(17, 79), (93, 160)]
+LOWER_PANE_ROWS = (57, 119)
+# The painting's town sits off the even grid: its pixel edges fall about
+# half a cell right and a quarter cell down from where `snap` cuts, so
+# every sample straddled two painted pixels and the one-pixel roof lines
+# and window bars were lost. The lower panes are snapped again this many
+# source pixels over (x, y), the offset that matches the town best (fitted
+# by least squares over both panes' town rows; the painting's grid wanders
+# from house to house, so one offset is as close as it gets).
+TOWN_GRID_OFFSET = (2.84, 1.59)
+# The town's rows in the lower panes, and how its darkest colors step down
+# there: in the painting its roof outlines are hardly darker than the walls,
+# so the houses ran together into the hill behind them. The darkest steps
+# to ink only along the tops of dark shapes (TOWN_OUTLINE: the pixel above
+# is lighter), the roof lines; inside a dark mass, like the strip of ground
+# under the houses, it stays, or the town's foot turns into a heavy band.
+TOWN_ROWS = (94, 119)
+TOWN_DARKEN = {"dusk1": "dusk0", "rose0": "dusk0"}
+TOWN_OUTLINE = ("dusk0", "ink0")
 CROSSBAR = (42, 57)  # rows of the window's middle crossbar
 WINDOW_BOTTOM = 126  # first row below the window's bottom rail
 SHELF_TOP = 258  # first row of the shelf surface under the jar
 
 
-def snap(src: np.ndarray) -> np.ndarray:
+def snap_cell(src: np.ndarray, i: int, j: int, dx: float = 0, dy: float = 0) -> np.ndarray:
+    """Native pixel (i, j): the median of the middle of its cell, the cell
+    moved (dx, dy) source pixels."""
     px, py = src.shape[1] / ART_W, src.shape[0] / ART_H
+    y0, y1 = int(j * py + dy + 0.2 * py), int(np.ceil((j + 1) * py + dy - 0.2 * py))
+    x0, x1 = int(i * px + dx + 0.2 * px), int(np.ceil((i + 1) * px + dx - 0.2 * px))
+    return np.median(src[y0:y1, x0:x1].reshape(-1, 3), axis=0)
+
+
+def snap(src: np.ndarray) -> np.ndarray:
     out = np.zeros((ART_H, ART_W, 3))
     for j in range(ART_H):
-        y0, y1 = int(j * py + 0.2 * py), int(np.ceil((j + 1) * py - 0.2 * py))
         for i in range(ART_W):
-            x0, x1 = int(i * px + 0.2 * px), int(np.ceil((i + 1) * px - 0.2 * px))
-            out[j, i] = np.median(src[y0:y1, x0:x1].reshape(-1, 3), axis=0)
+            out[j, i] = snap_cell(src, i, j)
+    return out
+
+
+def resnap_town(src: np.ndarray, raw: np.ndarray) -> np.ndarray:
+    """The lower panes snapped again at TOWN_GRID_OFFSET (in the art before
+    the window moves). Each pane's last column is left as it was: moved half
+    a cell right, it would reach into the frame."""
+    out = raw.copy()
+    dx, dy = TOWN_GRID_OFFSET
+    for left, right in LOWER_PANES:
+        for j in range(*LOWER_PANE_ROWS):
+            for i in range(left + WINDOW_SHIFT, right + WINDOW_SHIFT - 1):
+                out[j, i] = snap_cell(src, i, j, dx, dy)
+    return out
+
+
+def darken_town(art: np.ndarray, colors: dict[str, tuple[int, int, int]]) -> np.ndarray:
+    """Steps the town's dark colors down in the lower panes' town rows, after
+    the window moves: TOWN_DARKEN everywhere there, and TOWN_OUTLINE's
+    color to its outline color along the tops of dark shapes."""
+    out = art.copy()
+    swap = {tuple(colors[a]): colors[b] for a, b in TOWN_DARKEN.items()}
+    edge, ink = tuple(colors[TOWN_OUTLINE[0]]), colors[TOWN_OUTLINE[1]]
+    dark = {edge, *swap}
+
+    def at(x: int, y: int) -> tuple[int, ...]:
+        return tuple(int(v) for v in art[y, x])
+
+    for left, right in LOWER_PANES:
+        for y in range(*TOWN_ROWS):
+            for x in range(left, right):
+                c = at(x, y)
+                if c == edge and at(x, y - 1) not in dark:
+                    out[y, x] = ink
+                elif c in swap:
+                    out[y, x] = swap[c]
     return out
 
 
@@ -126,7 +211,7 @@ def family(rgb: np.ndarray) -> str:
     return "wood"
 
 
-FAMILY_ORDER = ["wood", "stone", "moss", "glow", "rose", "dusk"]
+FAMILY_ORDER = ["wood", "stone", "moss", "glow", "rose", "dusk", "cream", "ink", "blush"]
 
 
 def luminance(rgb) -> float:
@@ -140,6 +225,9 @@ def build_palette(pixels: np.ndarray) -> list[tuple[str, tuple[int, int, int]]]:
     by_family: dict[str, list] = {f: [] for f in FAMILY_ORDER}
     for c in colors:
         by_family[family(c)].append(tuple(int(v) for v in c))
+    by_family["cream"] = list(CREAM)
+    by_family["ink"] = list(INK)
+    by_family["blush"] = list(BLUSH)
     named = []
     for f in FAMILY_ORDER:
         for i, c in enumerate(sorted(by_family[f], key=luminance)):
@@ -322,9 +410,10 @@ def write_palette(named) -> None:
     lines = [
         "// GENERATED by art/pipeline/build_background.py. Do not edit by hand.",
         "//",
-        "// The game's palette, taken from the terrarium background. Plants,",
-        "// critters and effects should use these colors (see",
-        "// art/pipeline/lock_palette.py to snap a sprite to them).",
+        "// The game's palette, taken from the terrarium background, plus",
+        "// cream and blush ramps for sprites. Plants, critters and effects use",
+        "// these colors (see art/pipeline/lock_palette.py to snap a sprite",
+        "// to them).",
         "",
         "import 'dart:ui';",
         "",
@@ -382,8 +471,11 @@ def main() -> None:
     src = np.asarray(Image.open(SOURCE).convert("RGB")).astype(float)
     raw = snap(src)
     named = build_palette(raw)
-    palette = np.array([c for _, c in named])
-    art = draw_steeple(center_window(lock(raw, palette)), dict(named))
+    # The background is locked to its own colors only, never those added by
+    # hand (the sprite ramps and the town's ink, placed by `darken_town`).
+    palette = np.array([c for n, c in named if not n.startswith(EXTRA_FAMILIES)])
+    town = resnap_town(src, raw)
+    art = draw_steeple(darken_town(center_window(lock(town, palette)), dict(named)), dict(named))
     room = lock(draw_room(art, dict(named)), palette)
     OUT_ART.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(cut_outside(art)).save(OUT_ART, optimize=True)

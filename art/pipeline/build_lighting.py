@@ -10,7 +10,9 @@ pushes saturated colors to neon). For every palette color (a column, in
 `palette.json` order) the rows are it after -RAMP_STEPS .. +RAMP_STEPS steps
 of light: each step is the nearest palette color a little lighter (or
 darker) with the closest hue, so moss stays moss and wood stays wood. Any
-sprite snapped to the palette can be lit with it.
+sprite snapped to the palette can be lit with it. The sprite-only cream
+ramp may step down into the background's colors, but they never step into
+it, so the background lights exactly as it did before cream was added.
 
 Normal map: writes `assets/images/terrarium_normal.png`, the same size as
 `terrarium.png`, fully opaque (Flutter premultiplies alpha, which would
@@ -142,6 +144,15 @@ def palette_colors() -> np.ndarray:
     return np.array([[int(c["hex"][i : i + 2], 16) for i in (1, 3, 5)] for c in data["colors"]], float)
 
 
+def sprite_only() -> np.ndarray:
+    """Which palette colors no other color steps into: the sprite-only cream
+    and blush ramps, and the town's ink, which only `darken_town` places."""
+    import json
+
+    data = json.loads(PALETTE.read_text())
+    return np.array([c["name"].startswith(("cream", "ink", "blush")) for c in data["colors"]])
+
+
 def lab(rgb: np.ndarray) -> np.ndarray:
     """sRGB 0..255 to CIELAB."""
     c = rgb / 255
@@ -155,12 +166,15 @@ def lab(rgb: np.ndarray) -> np.ndarray:
 def light_ramps() -> np.ndarray:
     """(2 * RAMP_STEPS + 1, palette size, 3): each color stepped by light."""
     pal = palette_colors()
+    sprite = sprite_only()
     L = lab(pal)
     lum = (pal @ np.array([0.2126, 0.7152, 0.0722])) / 255
 
     def step(i: int, up: bool) -> int:
         best, cost = i, np.inf
         for j in range(len(pal)):
+            if sprite[j] and not sprite[i]:
+                continue
             gap = lum[j] - lum[i] if up else lum[i] - lum[j]
             if gap < RAMP_MIN_GAP:
                 continue

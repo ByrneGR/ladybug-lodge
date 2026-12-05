@@ -1,3 +1,4 @@
+import 'dart:async' as async;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -6,8 +7,10 @@ import 'package:flame/game.dart';
 
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
+import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import 'depth.dart';
+import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
 import 'layers/dust_motes.dart';
 import 'layers/glass_shine.dart';
@@ -15,10 +18,12 @@ import 'layers/light_beams.dart';
 import 'layers/sun_glow.dart';
 import 'layers/town_glow.dart';
 import 'lighting.dart';
+import 'light_pass.dart';
 import 'lit_art.dart';
 import 'map_debug.dart';
 import 'occluders.dart';
 import 'pixel_fit.dart';
+import 'plant_sprite.dart';
 import 'scene_light.dart';
 
 /// The terrarium scene. World coordinates are art pixels (the background's
@@ -26,15 +31,25 @@ import 'scene_light.dart';
 /// physical pixels ([PixelFit]) so the art stays crisp.
 ///
 /// Layers, back to front ([Depth]): the room, the art, the depth-sorted
-/// ground band (hill fronts and rocks now; plants and critters later), then
+/// ground band (hill fronts, rocks and plants now; critters later), then
 /// the light: glow and shade, beams, town lights, dust and the glass.
 class TerrariumGame extends FlameGame {
   TerrariumGame({
     this.map = TerrariumMap.sunsetJar,
     TimeOfDay time = TimeOfDay.sunset,
+    this.plants = startingPlants,
   }) : clock = LightingClock(time);
 
   final TerrariumMap map;
+
+  /// The plants in the jar, each on its planting spot.
+  final List<Plant> plants;
+
+  /// What grows in the jar before there are rules for planting: the
+  /// mushroom cluster in the middle.
+  static const startingPlants = [
+    Plant(PlantType.mushroomCluster, spot: 'center'),
+  ];
   final LightingClock clock;
 
   Lighting get lighting => clock.current;
@@ -45,6 +60,24 @@ class TerrariumGame extends FlameGame {
   /// Reduce Motion: the light holds still and the dust doesn't drift.
   bool reduceMotion = false;
 
+  /// A debug build in the iOS Simulator, which draws on the Mac's CPU: it
+  /// can't keep up with the phone's frame rate, so it would run flat out
+  /// (and loud). With this on it draws [devFrameRate] frames a second
+  /// instead. Each frame looks the same, the motion is just less smooth.
+  /// Never set in a release build or on a phone (`isDebugInIosSimulator`).
+  bool get devSimulator => _devSimulator;
+  bool _devSimulator = false;
+  set devSimulator(bool on) {
+    if (on == _devSimulator) return;
+    _devSimulator = on;
+    if (isLoaded) _applyDevTicker();
+  }
+
+  /// Frames a second with [devSimulator].
+  static const devFrameRate = 20.0;
+
+  async.Timer? _devTicker;
+
   PixelFit? fit;
   late final LitArt litArt;
   LightBeams? _beams;
@@ -53,6 +86,7 @@ class TerrariumGame extends FlameGame {
   /// The sunbeams as the light shader sees them now (none before load).
   List<BeamLight> get beamLights => _beams?.lights ?? const [];
   final occluderSprites = <OccluderSprite>[];
+  final plantSprites = <PlantSprite>[];
 
   static final crisp = ui.Paint()
     ..filterQuality = ui.FilterQuality.none
@@ -66,9 +100,18 @@ class TerrariumGame extends FlameGame {
     final art = await images.load(TerrariumArt.artFile);
     final normal = await images.load(TerrariumArt.normalFile);
     final ramps = await images.load(TerrariumArt.rampsFile);
-    final occlusion = await images.load(TerrariumArt.occlusionFile);
+    // The plants' shadows on the ground are drawn into the art's own
+    // contact shadows, so the moss under them steps darker on its ramps.
+    final occlusion = await withFootShadows(
+      await images.load(TerrariumArt.occlusionFile),
+      [
+        for (final plant in plants)
+          (plant.type.shadow, map.spot(plant.spot).at),
+      ],
+    );
     final depth = await images.load(TerrariumArt.depthFile);
     final room = await images.load(TerrariumArt.roomFile);
+    final program = await _program();
     camera.viewfinder.anchor = Anchor.topLeft;
     camera.postProcess = GlowAndGrade(this);
     _applyFit();
@@ -91,7 +134,7 @@ class TerrariumGame extends FlameGame {
         ramps: ramps,
         occlusion: occlusion,
         depth: depth,
-        program: await _program(),
+        program: program,
       ),
     );
 
@@ -116,6 +159,23 @@ class TerrariumGame extends FlameGame {
     }
     world.addAll(occluderSprites);
 
+    final spriteRamps = await images.load(LightPass.spriteRampsFile);
+    for (final plant in plants) {
+      plantSprites.add(
+        PlantSprite(
+          plant: plant,
+          map: map,
+          albedo: await images.load(plant.current.sprite),
+          normal: await images.load(plant.current.normal),
+          occlusion: await images.load(plant.current.occlusion),
+          haze: await images.load(plant.current.haze),
+          ramps: spriteRamps,
+          program: program,
+        ),
+      );
+    }
+    world.addAll(plantSprites);
+
     world.addAll([
       SunGlow(),
       _beams = LightBeams(),
@@ -123,6 +183,7 @@ class TerrariumGame extends FlameGame {
       DustMotes(),
       GlassShine(),
     ]);
+    _applyDevTicker();
   }
 
   /// The light shader, or null if it can't load (the art is drawn unlit).
@@ -218,6 +279,41 @@ class TerrariumGame extends FlameGame {
       f.cameraTopLeft.dx,
       f.cameraTopLeft.dy,
     );
+  }
+
+  /// Whether the game is stepped by the [devSimulator] ticker.
+  bool get devTicking => _devTicker != null;
+
+  /// With [devSimulator], stops Flame's own loop (one frame per screen
+  /// refresh) and steps the game [devFrameRate] times a second instead;
+  /// without, gives the loop back.
+  void _applyDevTicker() {
+    if (!devSimulator) {
+      if (_devTicker == null) return;
+      _devTicker!.cancel();
+      _devTicker = null;
+      resumeEngine();
+      return;
+    }
+    if (_devTicker != null) return;
+    pauseEngine();
+    final since = Stopwatch()..start();
+    _devTicker = async.Timer.periodic(
+      Duration(microseconds: 1000000 ~/ devFrameRate),
+      (_) {
+        final dt = since.elapsedMicroseconds / 1e6;
+        since.reset();
+        // Timers stop while the app is in the background: no catching up.
+        stepEngine(stepTime: math.min(dt, 0.25));
+      },
+    );
+  }
+
+  @override
+  void onRemove() {
+    _devTicker?.cancel();
+    _devTicker = null;
+    super.onRemove();
   }
 
   @override

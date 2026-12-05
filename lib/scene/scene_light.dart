@@ -111,6 +111,59 @@ class SceneLight {
   /// The painted luminance (0..1) the haze flattens colors toward.
   static const hazePivot = 0.55;
 
+  /// The ground rows mapped to depth 0 (the front hills) and 1 (the
+  /// furthest back), and how the rows between are eased. Keep in step with
+  /// `DEPTH_FRONT`, `DEPTH_BACK` and `DEPTH_EASE` in `build_lighting.py`,
+  /// which bakes the art's depth map with them.
+  static const depthFront = 193.0;
+  static const depthBack = 153.0;
+  static const depthEase = 1.0;
+
+  /// How far back (0..1, for the haze) something standing on ground [row]
+  /// is: the depth map's value for a hill whose `baseY` is [row].
+  static double depthOfRow(double row) => math
+      .pow(
+        ((depthFront - row) / (depthFront - depthBack)).clamp(0.0, 1.0),
+        depthEase,
+      )
+      .toDouble();
+
+  /// The share of the haze's color sprites take ([forSprites]): the haze
+  /// still lifts and softens a plant like the ground it stands on, but a
+  /// full cool tint turns warm pinks magenta.
+  static const spriteHazeTint = 0.4;
+
+  /// This light for sprites (plants, later critters): the same, with
+  /// [spriteHazeTint] of the haze's tint. Only the uniforms' values change.
+  SceneLight get forSprites => SceneLight(
+    sunPos: sunPos,
+    sunColor: sunColor,
+    sunStrength: sunStrength,
+    sunReach: sunReach,
+    ambient: ambient,
+    rimColor: rimColor,
+    rimStrength: rimStrength,
+    rimPower: rimPower,
+    townColor: townColor,
+    townStrength: townStrength,
+    beamColor: beamColor,
+    beamStrength: beamStrength,
+    beamZ: beamZ,
+    townReach: townReach,
+    townZ: townZ,
+    lightMin: lightMin,
+    lightMax: lightMax,
+    rampSpan: rampSpan,
+    tint: tint,
+    shadeSteps: shadeSteps,
+    hazeColor: hazeColor,
+    hazeStrength: hazeStrength,
+    hazeLift: hazeLift,
+    hazeFlatten: hazeFlatten,
+    hazeSoften: hazeSoften,
+    hazeTint: hazeTint * spriteHazeTint,
+  );
+
   /// The tint the haze gives where it's full: [hazeColor] relative to its
   /// own brightness, by [hazeTint].
   (double, double, double) get hazeTintFull {

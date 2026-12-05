@@ -74,22 +74,31 @@ TINT = 0.35
 HAZE_COLOR = np.array([0.84, 0.94, 1.3])
 HAZE_STRENGTH, HAZE_LIFT, HAZE_FLATTEN, HAZE_PIVOT = 1.0, 1.0, 2.5, 0.55
 HAZE_SOFTEN, HAZE_TINT = 0.5, 1.0
+# The share of the haze's tint sprites take. Keep in step with
+# `SceneLight.spriteHazeTint`.
+SPRITE_HAZE_TINT = 0.4
 
 
 def _lum(c):
     return c[..., 0] * 0.2126 + c[..., 1] * 0.7152 + c[..., 2] * 0.0722
 
 
-def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarray, shade=None, depth=None) -> np.ndarray:
+def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarray, shade=None, depth=None, offset=(0.0, 0.0), haze_tint=HAZE_TINT) -> np.ndarray:
     """Steps each palette color along its light ramp, then tints it. [shade]
     is the occlusion map in ramp steps darker (`build_lighting.occlusion`),
-    [depth] the depth map, 0..1 (`build_lighting.depth`)."""
+    [depth] the depth map, 0..1 (`build_lighting.depth`), or one depth for
+    the whole image. [offset] is where the image's top-left sits in the jar
+    (the shader's uOffset), for a sprite lit at its own size. [haze_tint]
+    is how strongly the haze tints (HAZE_TINT * SPRITE_HAZE_TINT for a
+    sprite: `SceneLight.forSprites`)."""
     if shade is None:
         shade = np.zeros(n.shape[:2])
     if depth is None:
-        depth = np.zeros(n.shape[:2])
+        depth = 0.0
     h, w = n.shape[:2]
+    depth = np.broadcast_to(np.asarray(depth, float), (h, w))
     py, px = np.mgrid[0:h, 0:w].astype(float) + 0.5
+    px, py = px + offset[0], py + offset[1]
     l = np.clip(rig(n, px, py) / neutral(), LIGHT_MIN, LIGHT_MAX)
     ll = _lum(l)
     haze = depth * HAZE_STRENGTH
@@ -104,8 +113,8 @@ def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarra
     found = d.min(-1) < 2 / 255
     stepped = ramps[RAMP_STEPS + shift, idx]
     tint = 1 + (l / ll[..., None] - 1) * (TINT * response)[..., None]
-    haze_tint = 1 + (HAZE_COLOR / _lum(HAZE_COLOR) - 1) * HAZE_TINT
-    tint = tint + (haze_tint - tint) * haze[..., None]
+    full = 1 + (HAZE_COLOR / _lum(HAZE_COLOR) - 1) * haze_tint
+    tint = tint + (full - tint) * haze[..., None]
     out = art.copy()
     dim = (1 + (haze_steps - shade) / RAMP_SPAN)[..., None]
     lit = np.where(found[..., None], stepped, rgb * (1 + (l - 1) * response[..., None]) * dim)

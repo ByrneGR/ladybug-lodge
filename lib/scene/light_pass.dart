@@ -1,0 +1,161 @@
+import 'dart:ui' as ui;
+
+import 'scene_light.dart';
+import 'terrarium_game.dart';
+
+/// Lights one image through the light shader (`shaders/light.frag`) at its
+/// own size, one fragment per art pixel, into [image]: the jar's art
+/// ([LitArt]), a plant ([PlantSprite]), later critters.
+///
+/// [update] relights only when the light or the sunbeams change (with
+/// Reduce Motion the beams hold still, so it's lit once). Without the
+/// shader (it failed to load) [image] is the albedo as painted.
+class LightPass {
+  LightPass({
+    required this.albedo,
+    required this.normal,
+    required this.ramps,
+    required this.occlusion,
+    required this.depth,
+    this.offset = ui.Offset.zero,
+    this.sprite = false,
+    ui.FragmentProgram? program,
+  }) : _shader = program?.fragmentShader();
+
+  final ui.Image albedo;
+
+  /// Its normal map (`build_lighting.py`'s format).
+  final ui.Image normal;
+
+  /// The palette's light ramps (`light_ramps.png`).
+  final ui.Image ramps;
+
+  /// Its contact shadows, in shares of `SceneLight.shadeSteps`.
+  final ui.Image occlusion;
+
+  /// How far back each pixel is, for the haze (any size: it's sampled by
+  /// the albedo's coordinates, so a 1 × 1 image is one depth for all).
+  final ui.Image depth;
+
+  /// Where the image's top-left sits in the jar, in art pixels, so each
+  /// pixel is lit where it is.
+  final ui.Offset offset;
+
+  /// Lit as a sprite ([SceneLight.forSprites]): a gentler haze tint.
+  final bool sprite;
+
+  ui.FragmentShader? _shader;
+  ui.Image? _lit;
+  SceneLight? _litWith;
+  List<BeamLight> _litBeams = const [];
+  double _sinceRelight = double.infinity;
+
+  /// The light ramps for sprites (`art/pipeline/build_plants.py`): the
+  /// palette's ramps with steps up kept within each color's own family, so
+  /// the palest roses hold rather than turning orange. The jar's art uses
+  /// `TerrariumArt.rampsFile`.
+  static const spriteRampsFile = 'sprite_ramps.png';
+
+  bool get hasShader => _shader != null;
+
+  /// The image as lit now (as painted until the first light, or without
+  /// the shader).
+  ui.Image get image => _lit ?? albedo;
+
+  /// How many times it has been lit (for tests).
+  int relights = 0;
+
+  /// With `game.devSimulator`, how many times a second it's relit as the
+  /// beams drift. They drift over many seconds, so this looks the same. A
+  /// new time of day still relights at once.
+  static const devRelightRate = 10.0;
+
+  /// Relights if the light or the beams changed since the last time.
+  void update(TerrariumGame game, double dt) {
+    _sinceRelight += dt;
+    final shader = _shader;
+    if (shader == null) return;
+    final light = game.lighting.scene;
+    final beams = game.beamLights;
+    if (identical(light, _litWith)) {
+      if (_sameBeams(beams, _litBeams)) return;
+      if (game.devSimulator && _sinceRelight < 1 / devRelightRate) return;
+    }
+    _sinceRelight = 0;
+    _litWith = light;
+    _litBeams = beams;
+    final size = ui.Size(albedo.width.toDouble(), albedo.height.toDouble());
+    (sprite ? light.forSprites : light).apply(
+      shader,
+      size: size,
+      offset: offset,
+      albedo: albedo,
+      normal: normal,
+      ramps: ramps,
+      occlusion: occlusion,
+      depth: depth,
+      beams: beams,
+    );
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder)
+        .drawRect(ui.Offset.zero & size, ui.Paint()..shader = shader);
+    final picture = recorder.endRecording();
+    final lit = picture.toImageSync(albedo.width, albedo.height);
+    picture.dispose();
+    _lit?.dispose();
+    _lit = lit;
+    relights++;
+  }
+
+  static bool _sameBeams(List<BeamLight> a, List<BeamLight> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  void dispose() {
+    _lit?.dispose();
+    _lit = null;
+    _shader?.dispose();
+    _shader = null;
+  }
+
+  /// [image] with its color scaled by [k] (0..1), opaque: a haze-share map
+  /// times a plant's haze depth is its depth map.
+  static ui.Image scaled(ui.Image image, double k) {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawImage(
+      image,
+      ui.Offset.zero,
+      ui.Paint()
+        ..filterQuality = ui.FilterQuality.none
+        ..colorFilter = ui.ColorFilter.matrix([
+          k, 0, 0, 0, 0, //
+          0, k, 0, 0, 0, //
+          0, 0, k, 0, 0, //
+          0, 0, 0, 1, 0, //
+        ]),
+    );
+    final picture = recorder.endRecording();
+    final out = picture.toImageSync(image.width, image.height);
+    picture.dispose();
+    return out;
+  }
+
+  /// A [width] × [height] image of one gray (0..1, rounded to 1/255) in
+  /// every channel, opaque: a flat occlusion or depth map.
+  static ui.Image gray(double value, {int width = 1, int height = 1}) {
+    final g = (value.clamp(0.0, 1.0) * 255).round();
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawRect(
+      ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      ui.Paint()..color = ui.Color.fromARGB(255, g, g, g),
+    );
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+    return image;
+  }
+}

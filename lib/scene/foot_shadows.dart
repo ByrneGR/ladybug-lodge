@@ -1,0 +1,63 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import '../world/plants.dart';
+import 'scene_light.dart';
+
+/// Draws plants' shadows on the ground ([FootShadow]) into the art's
+/// occlusion map's raw RGBA bytes ([occlusion], [width] wide), in place: each
+/// pixel keeps the darker of its own contact shadow and the plants'. The map
+/// holds steps over [SceneLight.shadeSteps], like `build_lighting.py`'s.
+void addFootShadows(
+  Uint8List occlusion,
+  int width,
+  Iterable<(FootShadow, ui.Offset)> shadows, {
+  double shadeSteps = 3,
+}) {
+  final height = occlusion.length ~/ (4 * width);
+  for (final (shadow, foot) in shadows) {
+    final b = shadow.boundsAt(foot);
+    final top = math.max(0, b.top.floor()),
+        bottom = math.min(height, b.bottom.ceil());
+    final left = math.max(0, b.left.floor()),
+        right = math.min(width, b.right.ceil());
+    for (var y = top; y < bottom; y++) {
+      for (var x = left; x < right; x++) {
+        final steps = shadow.stepsAt(foot, ui.Offset(x + 0.5, y + 0.5));
+        if (steps <= 0) continue;
+        final g = (steps / shadeSteps * 255).round().clamp(0, 255);
+        final i = (y * width + x) * 4;
+        if (g <= occlusion[i]) continue;
+        occlusion[i] = occlusion[i + 1] = occlusion[i + 2] = g;
+        occlusion[i + 3] = 255;
+      }
+    }
+  }
+}
+
+/// The art's occlusion map with [shadows] drawn in ([addFootShadows]).
+Future<ui.Image> withFootShadows(
+  ui.Image occlusion,
+  Iterable<(FootShadow, ui.Offset)> shadows,
+) async {
+  if (shadows.isEmpty) return occlusion;
+  final data = await occlusion.toByteData(format: ui.ImageByteFormat.rawRgba);
+  final bytes = Uint8List.fromList(data!.buffer.asUint8List());
+  addFootShadows(
+    bytes,
+    occlusion.width,
+    shadows,
+    shadeSteps: SceneLight.sunset.shadeSteps,
+  );
+  final done = Completer<ui.Image>();
+  ui.decodeImageFromPixels(
+    bytes,
+    occlusion.width,
+    occlusion.height,
+    ui.PixelFormat.rgba8888,
+    done.complete,
+  );
+  return done.future;
+}

@@ -192,6 +192,38 @@
     {
       "name": "dusk4",
       "hex": "#b86cb3"
+    },
+    {
+      "name": "cream0",
+      "hex": "#c49a7e"
+    },
+    {
+      "name": "cream1",
+      "hex": "#ddb693"
+    },
+    {
+      "name": "cream2",
+      "hex": "#efd2a8"
+    },
+    {
+      "name": "cream3",
+      "hex": "#fcebc8"
+    },
+    {
+      "name": "ink0",
+      "hex": "#5c3666"
+    },
+    {
+      "name": "blush0",
+      "hex": "#f896a4"
+    },
+    {
+      "name": "blush1",
+      "hex": "#fbb0b8"
+    },
+    {
+      "name": "blush2",
+      "hex": "#fdcac8"
     }
   ]
 }

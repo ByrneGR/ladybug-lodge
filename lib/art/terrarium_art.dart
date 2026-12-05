@@ -53,18 +53,20 @@ abstract final class TerrariumArt {
     Rect.fromLTRB(93, 57, 160, 119),
   ];
 
-  /// Lit windows in the town through the glass, centered on each.
+  /// Lit windows in the town through the glass, centered on each. The
+  /// pipeline snaps the town at its own grid offset (`resnap_town`), which
+  /// sets it half a pixel left of the rest of the art.
   static const townWindows = [
-    Offset(28, 115.5),
-    Offset(38, 111.5),
-    Offset(49.5, 113.5),
-    Offset(66, 114),
-    Offset(72.5, 116),
-    Offset(109, 111.5),
-    Offset(117, 117),
-    Offset(141.5, 112.5),
-    Offset(143.5, 116),
-    Offset(157, 111.5),
+    Offset(27.5, 115.5),
+    Offset(37.5, 111.5),
+    Offset(49, 113.5),
+    Offset(65.5, 114),
+    Offset(72, 116),
+    Offset(108.5, 111.5),
+    Offset(116.5, 117),
+    Offset(141, 112.5),
+    Offset(143, 116),
+    Offset(156.5, 111.5),
     Offset(124.5, 105), // the church steeple's (`STEEPLE`)
   ];
 

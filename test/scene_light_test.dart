@@ -140,6 +140,40 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
+    'the background colors never light into the sprite-only cream ramp',
+    TerrariumGame.new,
+    (game) async {
+      await game.ready();
+      final ramps = game.litArt.ramps;
+      final px = await bytesOf(ramps);
+      final cream = {
+        for (final c in Palette.ramps['cream']!) c.toARGB32() & 0xFFFFFF,
+      };
+      expect(cream, hasLength(4));
+      // The other sprite-only ramp, blush, may light up into cream.
+      final spriteOnly = {
+        ...cream,
+        for (final c in Palette.ramps['blush']!) c.toARGB32() & 0xFFFFFF,
+      };
+      for (var c = 0; c < ramps.width; c++) {
+        final own = Palette.all[c].toARGB32() & 0xFFFFFF;
+        for (var r = 0; r < ramps.height; r++) {
+          final i = (r * ramps.width + c) * 4;
+          final rgb = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2];
+          if (!spriteOnly.contains(own)) {
+            expect(cream, isNot(contains(rgb)), reason: 'column $c, row $r');
+          }
+        }
+      }
+      // Cream lights up to its palest and shades down into the browns.
+      final palest = Palette.ramps['cream']!.last.toARGB32() & 0xFFFFFF;
+      final first = Palette.all.indexOf(Palette.ramps['cream']!.first);
+      final top = ((ramps.height - 1) * ramps.width + first) * 4;
+      expect((px[top] << 16) | (px[top + 1] << 8) | px[top + 2], palest);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
     'the shader lights the art as the rig works it out',
     TerrariumGame.new,
     (game) async {

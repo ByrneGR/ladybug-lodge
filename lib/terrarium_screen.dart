@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dev_simulator.dart';
 import 'scene/terrarium_game.dart';
 import 'settings.dart';
 
@@ -16,6 +17,14 @@ class TerrariumScreen extends ConsumerStatefulWidget {
 
 class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   final game = TerrariumGame();
+
+  @override
+  void initState() {
+    super.initState();
+    isDebugInIosSimulator().then((on) {
+      if (mounted) game.devSimulator = on;
+    });
+  }
 
   @override
   void didChangeDependencies() {
