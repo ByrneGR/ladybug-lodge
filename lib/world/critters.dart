@@ -39,7 +39,18 @@ enum CritterPose {
   /// over it.
   fly0,
   fly1,
-  fly2;
+  fly2,
+
+  /// Happy: eyes shut in upturned curves, a grin and rosier cheeks (tapped,
+  /// or now and then at rest).
+  happy,
+
+  /// Curious: looking up a pixel, antennae perked out and a little "o" of a
+  /// mouth (beside a plant it went to see).
+  curious,
+
+  /// Sleepy: half-lidded (resting at night).
+  sleepy;
 
   /// The walk cycle, in order.
   static const walk = [walk0, walk1, walk2, walk3];
@@ -49,6 +60,10 @@ enum CritterPose {
 
   /// The wing beat, in order.
   static const fly = [fly0, fly1, fly2];
+
+  /// The faces it makes, each on its standing frame with only its face (and
+  /// the curious one's antennae) changed.
+  static const expressions = [happy, curious, sleepy];
 
   /// Off the ground: its feet don't reach the bottom of the frame.
   bool get airborne => fly.contains(this);

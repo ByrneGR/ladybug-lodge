@@ -3,11 +3,13 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 
+import '../art/terrarium_art.dart';
 import '../world/critters.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import '../world/wander.dart';
 import 'depth.dart';
+import 'lighting.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
 import 'terrarium_game.dart';
@@ -27,6 +29,10 @@ import 'terrarium_game.dart';
 /// ([physicalAt]), as the view slides when dragged: still crisp, but it
 /// glides rather than hopping an art pixel at a time. Its shadow on the
 /// ground is a [CritterShadow], which stays on the art's grid.
+///
+/// It can be tapped ([hitBox], [tap]): it turns to the finger, hops and
+/// beams ([Wander.cheer]). It knows where the plants are, to go and see
+/// them, and the window, to glance up at; at night it's sleepy at rest.
 class CritterSprite extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   CritterSprite({
@@ -34,8 +40,15 @@ class CritterSprite extends PositionComponent
     required this.type,
     required this.map,
     required this.slot,
+    List<ui.Offset> plants = const [],
     math.Random? random,
-  }) : wander = Wander(map: map, node: critter.node, random: random) {
+  }) : wander = Wander(
+         map: map,
+         node: critter.node,
+         random: random,
+         plants: plants,
+         windowX: TerrariumArt.windowMiddleX,
+       ) {
     size = Vector2(type.size.width, type.size.height);
     _place();
   }
@@ -131,6 +144,32 @@ class CritterSprite extends PositionComponent
   @override
   double get footY => at.dy;
 
+  /// The smallest a tap target gets, in logical pixels (v1's), so a
+  /// critter stays easy to tap.
+  static const minTapSize = 44.0;
+
+  /// The share of its canvas's width that's the critter itself (the rest
+  /// is room for its wings): a tap there counts.
+  static const bodyShare = 0.7;
+
+  /// Where a tap counts as on it, in art pixels: its frame where it's drawn
+  /// now, narrowed to its body ([bodyShare]), but at least [minTapSize]
+  /// logical pixels each way at [zoom] logical pixels per art pixel.
+  ui.Rect hitBox({double zoom = 1}) {
+    final frame = topLeft & type.size;
+    final least = minTapSize / zoom;
+    return ui.Rect.fromCenter(
+      center: frame.center,
+      width: math.max(frame.width * bodyShare, least),
+      height: math.max(frame.height, least),
+    );
+  }
+
+  /// Tapped at [point] (art pixels): it turns toward it, hops and beams.
+  /// Returns whether it reacted (not in the air).
+  bool tap(ui.Offset point) =>
+      wander.cheer(toward: point.dx < at.dx ? Facing.left : Facing.right);
+
   /// How far back it is for the haze (0..1): the depth map's value for the
   /// row it stands on (whole rows, so it's relit once a row).
   double get hazeDepth => SceneLight.depthOfRow(at.dy.roundToDouble());
@@ -162,6 +201,7 @@ class CritterSprite extends PositionComponent
     reduceMotion = game.reduceMotion;
     wander
       ..reduceMotion = game.reduceMotion
+      ..night = game.clock.time == TimeOfDay.night
       ..update(dt);
     _place();
     _light();

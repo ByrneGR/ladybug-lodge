@@ -12,6 +12,7 @@
     "rest", "breathe", "blink", "twitch",
     "walk0", "walk1", "walk2", "walk3",
     "liftoff0", "liftoff1",
-    "fly0", "fly1", "fly2"
+    "fly0", "fly1", "fly2",
+    "happy", "curious", "sleepy"
   ]
 }

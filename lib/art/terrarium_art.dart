@@ -120,6 +120,10 @@ abstract final class TerrariumArt {
     Rect.fromLTRB(93, 57, 160, 119),
   ];
 
+  /// The window's middle, sideways: where critters glance up to.
+  static double get windowMiddleX =>
+      (windowPanes.first.left + windowPanes.last.right) / 2;
+
   /// Lit windows in the town through the glass, centered on each. The
   /// pipeline snaps the town at its own grid offset (`resnap_town`), which
   /// sets it half a pixel left of the rest of the art.

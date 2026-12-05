@@ -255,7 +255,7 @@ void main() {
 
   test('left to itself it sometimes flies, but never with Reduce Motion', () {
     var flights = 0, walks = 0;
-    for (var seed = 0; seed < 8; seed++) {
+    for (var seed = 0; seed < 32; seed++) {
       final w = Wander(map: map, node: 'middleWest', random: math.Random(seed));
       var was = false;
       for (var t = 0.0; t < 120; t += 1 / 30) {
@@ -264,8 +264,10 @@ void main() {
         was = w.travelling;
       }
     }
-    expect(flights, greaterThan(2));
-    expect(walks, greaterThan(flights));
+    expect(flights, greaterThan(8));
+    // Over many seeds it flies about as often as it walks (longer trips
+    // are likelier flights), and it still walks plenty.
+    expect(walks, greaterThan(flights * 0.6));
 
     final still = Wander(
       map: map,

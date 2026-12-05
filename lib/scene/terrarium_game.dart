@@ -261,6 +261,7 @@ class TerrariumGame extends FlameGame {
           type: type,
           map: map,
           slot: (await _critterBatch(type)).add(),
+          plants: plantFeet,
           random: random,
         ),
       );
@@ -416,6 +417,26 @@ class TerrariumGame extends FlameGame {
       _probe?.removeFromParent();
       _mapDebug = _probe = null;
     }
+  }
+
+  /// The critter a tap at [point] (art pixels) lands on: the front-most
+  /// whose [CritterSprite.hitBox] holds it, or null.
+  CritterSprite? critterAt(ui.Offset point) {
+    final zoom = fit?.zoom ?? 1;
+    CritterSprite? best;
+    for (final c in critterSprites) {
+      if (!c.hitBox(zoom: zoom).contains(point)) continue;
+      if (best == null || c.footY > best.footY) best = c;
+    }
+    return best;
+  }
+
+  /// A tap at [screenPoint] (logical pixels on the game's widget): a
+  /// critter there turns to it, hops and beams. Returns whether one did.
+  bool tapAt(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded) return false;
+    return critterAt(f.toArt(screenPoint))?.tap(f.toArt(screenPoint)) ?? false;
   }
 
   /// Updates the screen's pixel density, refitting if it changed.

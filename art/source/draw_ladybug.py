@@ -6,7 +6,7 @@ From `art/source/ladybug_upright_reference.webp`: a chibi ladybug standing
 upright, facing the viewer and turned a little to the right. The bug is
 24 x 32 on a 34 x 32 canvas (its wings unfold to the sides), feet at
 (17, 32). Frames in `CritterPose` order: rest, breathe, blink, twitch,
-walk0-3, liftoff0-1, fly0-2. Writes `art/source/ladybug.png` by default,
+walk0-3, liftoff0-1, fly0-2, happy, curious, sleepy. Writes `art/source/ladybug.png` by default,
 and beside it `ladybug_parts.png`, the parts sheet the pipeline shapes the
 light from (`art/pipeline/parts.py`), since every pixel here knows its part.
 Rerun it, then `art/pipeline/build_critters.py`, after changing the bug.
@@ -66,9 +66,26 @@ HEAD = {
 FACE_LIGHT = [(5, 11, "f"), (6, 11, "f"), (7, 11, "f"), (5, 12, "f")]  # forehead's lit corner
 EYE = [".KK.", "KFKK", "KKKK", "KsSK", ".KK."]
 EYE_SHUT = ["....", "....", "KKKK", "....", "...."]
+# The expressions' eyes: happy shut in upturned curves, sleepy half-lidded
+# (the lid's edge across the middle, the eye's lower half under it).
+EYE_HAPPY = ["....", ".KK.", "K..K", "....", "...."]
+EYE_SLEEPY = ["....", "....", "cccc", "KKKK", ".KK."]
 EYES = [(5, 12), (12, 12)]  # top-left corners, bug columns
 MOUTH = (["KKK", ".m."], (9, 16))
 BLUSH = [(["bb"], (4, 17)), (["bb"], (15, 17))]
+# The expressions' own mouths and blush: a wide grin with bigger cheeks
+# (happy), a little "o" (curious).
+MOUTH_HAPPY = (["K...K", ".KmK."], (8, 16))
+MOUTH_CURIOUS = ([".K.", "KmK", ".K."], (9, 15))
+BLUSH_HAPPY = [(["bbb", "bbb"], (4, 16)), (["bbb", "bbb"], (14, 16))]
+FACES = {
+    "rest": dict(eyes=EYE, mouth=MOUTH, blush=BLUSH, look=0),
+    "shut": dict(eyes=EYE_SHUT, mouth=MOUTH, blush=BLUSH, look=0),
+    "happy": dict(eyes=EYE_HAPPY, mouth=MOUTH_HAPPY, blush=BLUSH_HAPPY, look=0),
+    # looking up: its eyes a pixel higher
+    "curious": dict(eyes=EYE, mouth=MOUTH_CURIOUS, blush=BLUSH, look=-1),
+    "sleepy": dict(eyes=EYE_SLEEPY, mouth=MOUTH, blush=BLUSH, look=0),
+}
 # Antennae: a bead (".KK.", "KLRK", ".KK.") and a stalk down to where it
 # meets the hood.
 BEADS = [(1, 0), (15, 0)]  # bead top-left corners
@@ -163,7 +180,8 @@ def shell(g, open_=0):
             put(g, OX + x + shift, y, ch, part, ch == "k" and not edge)
 
 
-def head(g, eyes=EYE):
+def head(g, face="rest"):
+    f = FACES[face]
     for y, runs in HEAD.items():
         for a, b, ch in runs:
             for x in range(a, b + 1):
@@ -178,12 +196,10 @@ def head(g, eyes=EYE):
                 if ch != ".":
                     put(g, OX + at[0] + dx, at[1] + dy, ch, "round_dome", ch in "Km")
 
-    for at in EYES:
-        if eyes is EYE_SHUT:
-            stamp(["CCCC"] * 5, at)
-        stamp(eyes, at)
-    stamp(*MOUTH)
-    for rows, at in BLUSH:
+    for x, y in EYES:
+        stamp(f["eyes"], (x, y + f["look"]))
+    stamp(*f["mouth"])
+    for rows, at in f["blush"]:
         stamp(rows, at)
 
 
@@ -208,7 +224,8 @@ def line(a, b):
 
 def antennae(g, twitch=False, sway=(0, 0)):
     """The antennae; [sway] moves each bead sideways (a wobble as it
-    walks), [twitch] the right one out a pixel."""
+    walks, or both spread out, perked), [twitch] the right one out a
+    pixel."""
     for i, ((bx, by), root) in enumerate(zip(BEADS, ROOTS)):
         bx += sway[i] + (1 if twitch and i == 1 else 0)
         for dy, row in enumerate([".KK.", "KLRK", ".KK."]):
@@ -242,7 +259,7 @@ def gait(phase):
     return {ahead: (0, False), behind: (0, True)}
 
 
-def frame(*, eyes=EYE, twitch=False, step=None, sway=(0, 0), wings=None, open_=0, airborne=False, settle=0):
+def frame(*, face="rest", twitch=False, step=None, sway=(0, 0), wings=None, open_=0, airborne=False, settle=0):
     """One frame: the feet, then the body (wings, shell, head, antennae)
     over them, [settle] rows lower (its feet stay put)."""
     g = blank()
@@ -253,7 +270,7 @@ def frame(*, eyes=EYE, twitch=False, step=None, sway=(0, 0), wings=None, open_=0
         wing(b, (OX + 1.5 - open_, 20.5), -1, length, angle)
         wing(b, (OX + 18.5 + open_, 20.5), 1, length, angle)
     shell(b, open_)
-    head(b, eyes)
+    head(b, face)
     antennae(b, twitch, sway)
     for y in range(H):
         for x in range(W):
@@ -267,7 +284,7 @@ def frames():
         frame(),
         # breathe: the body settles a pixel onto its feet
         frame(settle=1),
-        frame(eyes=EYE_SHUT),
+        frame(face="shut"),
         frame(twitch=True),
         # walk: the feet take turns, the antennae wobbling with it (the passing
         # frames are drawn a pixel higher by the game)
@@ -283,6 +300,12 @@ def frames():
         frame(wings=(9, 55), open_=1, airborne=True),
         frame(wings=(9, 20), open_=1, airborne=True),
         frame(wings=(8, -20), open_=1, airborne=True),
+        # expressions: happy (eyes shut in curves, a grin, rosier cheeks),
+        # curious (looking up, antennae perked out, a little "o"), sleepy
+        # (half-lidded)
+        frame(face="happy"),
+        frame(face="curious", sway=(-1, 1)),
+        frame(face="sleepy"),
     ]
 
 

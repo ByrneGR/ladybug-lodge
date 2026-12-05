@@ -187,6 +187,49 @@ void main() {
       }
     }
     expect(feet(CritterPose.breathe), 2);
+    // Its faces change only its face (the cream between its eyes' tops and
+    // its chin, inside the hood), and the curious one its antennae too
+    // (perked out, up top): the hood, shell and feet stay pixel for pixel.
+    const faceRows = (11, 18), faceColumns = (11, 23);
+    bool inFace((int, int) p) =>
+        p.$2 >= faceRows.$1 &&
+        p.$2 <= faceRows.$2 &&
+        p.$1 >= faceColumns.$1 &&
+        p.$1 <= faceColumns.$2;
+    for (final pose in CritterPose.expressions) {
+      final moved = changed(pose);
+      expect(moved, isNotEmpty, reason: '$pose');
+      final antennae = pose == CritterPose.curious;
+      expect(
+        moved.where((p) => !inFace(p) && !(antennae && p.$2 <= top + 4)),
+        isEmpty,
+        reason: '$pose',
+      );
+      // Both eyes change, either side of its middle.
+      expect(moved.any((p) => p.$1 < ladybug.foot.dx && inFace(p)), isTrue);
+      expect(moved.any((p) => p.$1 > ladybug.foot.dx && inFace(p)), isTrue);
+      expect(feet(pose), 2, reason: '$pose');
+    }
+    // Curious perks both antennae out.
+    final perked = changed(CritterPose.curious).where((p) => p.$2 <= top + 4);
+    expect(perked.any((p) => p.$1 < ladybug.foot.dx), isTrue);
+    expect(perked.any((p) => p.$1 > ladybug.foot.dx), isTrue);
+    // Happy is rosier: more blush than resting.
+    int blush(CritterPose pose) {
+      var n = 0;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          if (at(pose, x, y) >> 8 == Palette.blush0.toARGB32() & 0xFFFFFF) n++;
+        }
+      }
+      return n;
+    }
+
+    expect(blush(CritterPose.happy), greaterThan(blush(CritterPose.rest) * 2));
+    // Sleepy is half-lidded: its eyes' upper halves are shut (face cream),
+    // the lower halves still dark.
+    final sleepy = changed(CritterPose.sleepy).map((p) => p.$2);
+    expect(sleepy.reduce(math.max) - sleepy.reduce(math.min), lessThan(4));
   });
 
   test('the ladybug is drawn on the palette, in its own colors', () async {
@@ -596,7 +639,14 @@ void main() {
       game.reduceMotion = true;
       for (var t = 0.0; t < 30; t += 1 / 30) {
         run(bug, shadow, 1 / 30);
-        if (!bug.wander.travelling) expect(bug.pose, CritterPose.rest);
+        // Still, it may be standing by the plant with its curious face (a
+        // face, not motion), but it never fidgets.
+        if (!bug.wander.travelling) {
+          expect(
+            bug.pose,
+            bug.wander.lookingAtPlant ? CritterPose.curious : CritterPose.rest,
+          );
+        }
       }
     },
   );
