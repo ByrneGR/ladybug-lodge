@@ -60,4 +60,6 @@ flutter test
 
 ## Git
 
+**One chat, one worktree.** Several chats often run on this repo at once, and in one folder they share one working tree, so they overwrite each other's edits and break each other's tests. So when a new chat starts work that edits files, first give it its own worktree on a new feature branch cut from `main`, and work only there: `git worktree add ../ladybug-lodge-<topic> -b feature/<topic> main`, then work in that folder (run `flutter pub get` there first). Never `git checkout` or `git switch` in the main folder (`ladybug-lodge/`): that changes the branch for every chat in it. A chat that only reads or answers questions needs none. When its work is approved and committed, it goes to `main` as below; then remove the worktree (`git worktree remove ../ladybug-lodge-<topic>`) and delete the branch once it's merged.
+
 Commit in small steps; commit and push only when asked. A commit the user approves goes straight to `main` and is pushed there, unless they say otherwise (another branch, a PR, or not to push): if you're on a side branch, fast-forward `main` to it (`git push origin HEAD:main`, and update the local `main`). Never force-push `main`; if it can't fast-forward, stop and ask.
