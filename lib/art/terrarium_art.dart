@@ -65,6 +65,7 @@ abstract final class TerrariumArt {
     Offset(141.5, 112.5),
     Offset(143.5, 116),
     Offset(157, 111.5),
+    Offset(124.5, 105), // the church steeple's (`STEEPLE`)
   ];
 
   /// The part of the jar that always stays on screen: every planting spot

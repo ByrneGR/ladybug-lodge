@@ -72,7 +72,7 @@ uniform vec4 uHazeTint;
 uniform vec4 uHazeShape;
 // The town's windows, two to a vec4 (xy, then zw). Last, and vec4s, because
 // Impeller pads smaller array elements and would shift what follows.
-uniform vec4 uTownAt[5];
+uniform vec4 uTownAt[6];
 // Each beam: x where its middle crosses uBeamTop, half its width, how
 // bright it is now (0..1), unused.
 uniform vec4 uBeams[8];
@@ -138,7 +138,7 @@ void main() {
   light += uRim * edge * max(-n.y, 0.0);
 
   vec3 town = vec3(0.0);
-  for (int i = 0; i < 10; i++) {
+  for (int i = 0; i < 12; i++) {  // SceneLight.maxTownWindows
     if (float(i) >= uTownCount) break;
     vec4 pair = uTownAt[i / 2];
     vec2 at = (i - (i / 2) * 2) == 0 ? pair.xy : pair.zw;

@@ -410,7 +410,7 @@ class SceneLight {
   }
 
   /// The shader's room for town windows and beams.
-  static const maxTownWindows = 10;
+  static const maxTownWindows = 12; // uTownAt[6] in light.frag
   static const maxBeams = 8;
 
   static (double, double, double) _mix3(

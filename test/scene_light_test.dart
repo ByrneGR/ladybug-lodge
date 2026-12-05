@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
+import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/scene_light.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
@@ -36,6 +37,18 @@ void main() {
         .map((l) => l.trim())
         .where((l) => l.startsWith('uniform ') && !l.contains('sampler2D'));
     expect(uniforms.length, lessThanOrEqualTo(31));
+  });
+
+  test('the shader has room for every lit town window', () {
+    expect(
+      TerrariumArt.townWindows.length,
+      lessThanOrEqualTo(SceneLight.maxTownWindows),
+    );
+    // Two windows to a vec4, and the loop over them, match the Dart side.
+    final source = File('shaders/light.frag').readAsStringSync();
+    const max = SceneLight.maxTownWindows;
+    expect(source, contains('uniform vec4 uTownAt[${max ~/ 2}];'));
+    expect(source, contains('for (int i = 0; i < $max; i++)'));
   });
 
   test('a flat surface in the middle keeps its painted colors', () {

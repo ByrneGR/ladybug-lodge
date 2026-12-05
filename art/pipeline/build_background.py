@@ -13,6 +13,9 @@ Steps:
 3. Draw the room around the jar (`room.png`): wall planks, the window's top
    rail and the shelf the jar sits on, using only palette colors, so phones
    taller or wider than 2:3 see more wall instead of a cropped jar.
+   Before that, the window moves to be centered over the jar
+   (`center_window`) and the town's church steeple, too fine to survive the
+   snap, is drawn by hand (`draw_steeple`).
 4. Write the palette as JSON, a swatch PNG and `lib/art/palette.dart`.
 
 Rerun this rather than editing its outputs.
@@ -58,6 +61,39 @@ WINDOW_LEFT, WINDOW_RIGHT = SOURCE_WINDOW_LEFT - WINDOW_SHIFT, SOURCE_WINDOW_RIG
 # those pixels stay put when the window moves.
 GLASS_OUTLINE = [(180, 127, 101), (163, 113, 94), (206, 140, 105)]
 GLASS_EDGE = 3
+# The church steeple in the town, placed by hand (`draw_steeple`): in the
+# painting it's only about 4 native pixels wide and its pixels sit off the
+# even grid, so snapping loses the spire and the window. The scene's haze
+# and grade lift its colors close together, so they're kept well apart: a
+# dark spire, a ledge that catches the light, and a tower lit on the left
+# (toward the sun) and shaded on the right. Its window glows like the town's
+# (`TerrariumArt.townWindows`). Top-left in the art after the window moves;
+# '.' keeps the snapped pixel, 's' is the sky (the pixel left of the
+# steeple on that row), painted over what's left of the snapped tower.
+STEEPLE_AT = (121, 96)
+STEEPLE = [
+    "...ds..",  # the finial
+    "...ds..",
+    "...ds..",
+    "..ddd..",  # the spire
+    "..ddd..",
+    ".ddddd.",
+    "LLLLLLL",  # the ledge
+    ".lrrre.",  # the tower, its lit window at (124, 104..105)
+    ".lrgre.",
+    ".lrgre.",
+    ".lrrre.",
+    ".lrrre.",
+    ".lrrre.",
+]
+STEEPLE_COLORS = {
+    "d": "dusk0",  # the spire
+    "L": "rose4",  # the ledge, catching the light
+    "l": "rose2",  # the tower's lit side
+    "r": "rose1",  # the tower
+    "e": "dusk1",  # its shaded side
+    "g": "glow3",  # the window
+}
 CROSSBAR = (42, 57)  # rows of the window's middle crossbar
 WINDOW_BOTTOM = 126  # first row below the window's bottom rail
 SHELF_TOP = 258  # first row of the shelf surface under the jar
@@ -237,6 +273,19 @@ def center_window(art: np.ndarray) -> np.ndarray:
     return out
 
 
+def draw_steeple(art: np.ndarray, colors: dict[str, tuple[int, int, int]]) -> np.ndarray:
+    """Draws the town's church steeple (STEEPLE) over the snapped art."""
+    out = art.copy()
+    x0, y0 = STEEPLE_AT
+    for dy, row in enumerate(STEEPLE):
+        for dx, key in enumerate(row):
+            if key == "s":
+                out[y0 + dy, x0 + dx] = art[y0 + dy, x0 - 1]
+            elif key != ".":
+                out[y0 + dy, x0 + dx] = colors[STEEPLE_COLORS[key]]
+    return out
+
+
 def cut_outside(art: np.ndarray) -> np.ndarray:
     """RGBA art, clear outside the glass, so the room's wall shows there.
     The window frame and the shelf under the jar stay."""
@@ -334,7 +383,7 @@ def main() -> None:
     raw = snap(src)
     named = build_palette(raw)
     palette = np.array([c for _, c in named])
-    art = center_window(lock(raw, palette))
+    art = draw_steeple(center_window(lock(raw, palette)), dict(named))
     room = lock(draw_room(art, dict(named)), palette)
     OUT_ART.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(cut_outside(art)).save(OUT_ART, optimize=True)
