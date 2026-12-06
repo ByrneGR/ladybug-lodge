@@ -26,7 +26,9 @@ class SoilDrape {
   /// The drape of a patch [width] by [height] whose pixels are [opaque]
   /// (row by row), its foot on row [footRow], on ground that faces the
   /// viewer by [facing] under each of its pixels (-1 facing up to 1 facing
-  /// out; may be asked just past its edge).
+  /// out; may be asked just past its edge). [step] is how many of its
+  /// pixels make an art pixel (its density): it sinks, and crumbs fall, by
+  /// whole art pixels.
   factory SoilDrape.of({
     required int width,
     required int height,
@@ -34,6 +36,7 @@ class SoilDrape {
     required int footRow,
     required double Function(int x, int y) facing,
     required int seed,
+    int step = 1,
   }) {
     bool at(int x, int y) =>
         x >= 0 && y >= 0 && x < width && y < height && opaque[y * width + x];
@@ -80,23 +83,27 @@ class SoilDrape {
         if (!sinks || end <= footRow + 1) {
           piece(x, y, end - y, y);
         } else if (y > footRow) {
-          piece(x, y, end - y, y + 1);
+          piece(x, y, end - y, y + step);
         } else {
           piece(x, y, footRow + 1 - y, y);
-          piece(x, footRow, end - footRow, footRow + 1);
+          for (var k = 1; k < step; k++) {
+            piece(x, footRow, 1, footRow + k);
+          }
+          piece(x, footRow, end - footRow, footRow + step);
         }
         y = end;
       }
       if (slope <= slopeFrom) continue;
       // Crumbs tumbling downhill: one just under the edge, and on a steep
       // slope another a row further, with a gap.
-      final bottom = rim + (sinks ? 1 : 0);
+      final bottom = rim + (sinks ? step : 0);
       final tries = slope > steepFrom ? 2 : 1;
       for (var k = 1; k <= tries; k++) {
-        if (_chance(seed, x, k, 1) >= crumbShare) continue;
+        // As many crumbs to an art pixel of edge at any density.
+        if (_chance(seed, x, k, 1) >= crumbShare / step) continue;
         final from = rim - (_chance(seed, x, k, 2) < 0.5 ? 0 : 1);
         if (from < 0 || !keep[from * width + x]) continue;
-        piece(x, from, 1, bottom + (k == 1 ? 1 : 3));
+        piece(x, from, 1, bottom + (k == 1 ? 1 : 3) * step);
       }
     }
     return SoilDrape(pieces);

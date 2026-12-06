@@ -460,7 +460,7 @@ class SceneLight {
     put(batch?.columns.toDouble() ?? 1);
     put(batch?.sheet.width ?? 0);
     put(batch?.sheet.height ?? 0);
-    put(0);
+    put(batch?.density.toDouble() ?? 1);
     put(0);
     for (var w = 0; w < maxTownWindows; w++) {
       final at = w < windows.length ? windows[w] : Offset.zero;
@@ -579,12 +579,19 @@ class SpriteBatchLayout {
     required this.columns,
     required this.sheet,
     required this.slots,
+    this.density = 1,
   });
 
+  /// Each cell's size and the sheet's, in the sheet's own pixels.
   final Size cell;
   final int columns;
   final Size sheet;
   final List<SlotLight> slots;
+
+  /// The sheet's pixels per art pixel each way: 2 for a fine-pixel sprite
+  /// (`CritterStage.density`), so each of its pixels is lit where it is in
+  /// the jar, half an art pixel apart.
+  final int density;
 }
 
 /// One slot of a batch: which cell of the sheet it shows (row by row), where

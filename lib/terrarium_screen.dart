@@ -366,7 +366,21 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       onGardenChanged: (garden) => store.write(Garden.section, garden.toJson()),
       onNurseryChanged: (nursery) =>
           store.write(Nursery.section, nursery.toJson()),
+      lookAs: !kReleaseMode && ref.read(settingsProvider).freshLadybug
+          ? TerrariumGame.freshLadybug
+          : const {},
     );
+  }
+
+  /// Debug: swaps the jar's ladybugs between the first one and the fresh
+  /// one ([TerrariumGame.freshLadybug]), with a new jar to show it.
+  void _toggleFresh() {
+    ref.read(settingsProvider.notifier).toggleFreshLadybug();
+    setState(() {
+      _stress = null;
+      game = _jarGame();
+      _configure();
+    });
   }
 
   /// Debug: moves the jar's clock an hour on, so the plants grow.
@@ -437,6 +451,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               top: MediaQuery.paddingOf(context).top + 6,
               right: kDebugMode ? 94 : 52,
               child: _ClockSkip(hours: game.skipped.inHours, onTap: _skipHour),
+            ),
+          if (!kReleaseMode)
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 6,
+              right: kDebugMode ? 136 : 94,
+              child: _FreshToggle(
+                on: ref.watch(settingsProvider.select((s) => s.freshLadybug)),
+                onTap: _toggleFresh,
+              ),
             ),
           if (_stress == null &&
               !_trayOpen &&
@@ -701,6 +724,37 @@ class _ClockSkip extends StatelessWidget {
   }
 }
 
+/// Debug: swaps the jar's ladybugs for the fresh one and back, to
+/// compare ([TerrariumGame.freshLadybug]).
+class _FreshToggle extends StatelessWidget {
+  const _FreshToggle({required this.on, required this.onTap});
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    excludeSemantics: true,
+    label: on ? 'Show the first ladybug' : 'Show the fresh ladybug',
+    child: Material(
+      color: Colors.black.withValues(alpha: on ? 0.55 : 0.3),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(
+            on ? Icons.auto_awesome : Icons.auto_awesome_outlined,
+            size: 20,
+            color: Colors.white.withValues(alpha: on ? 1 : 0.7),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Cozy colors for the jar's own buttons, from the palette.
 abstract final class _Cozy {
   static const panel = Palette.wood2;
@@ -935,7 +989,7 @@ class _PlantCard extends StatelessWidget {
                     needed: steps.needed,
                     current: steps.current,
                     sprite: 'assets/images/${type.stages.last.sprite}',
-                    size: type.size,
+                    size: type.cell,
                   ),
                 ),
                 if (p.canWater(type, now))
@@ -966,7 +1020,8 @@ class _WateringSlots extends StatelessWidget {
   final int done, needed;
   final double current;
 
-  /// The plant's sprite (grown), [size] art pixels.
+  /// The plant's sprite (grown), [size] of its own pixels (each shown as
+  /// whole physical pixels).
   final String sprite;
   final Size size;
 
@@ -1121,6 +1176,16 @@ class _SeedTile extends StatelessWidget {
   final bool hasRoom;
   final VoidCallback onTap;
 
+  /// About how many logical pixels an art pixel of the plant is shown.
+  static const zoom = 3.0;
+
+  /// How many logical pixels one of its sprite's pixels is shown: about
+  /// [zoom] an art pixel, as whole physical pixels so it stays crisp.
+  double _pixel(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    return math.max(1, (zoom * ratio / kind.density).round()) / ratio;
+  }
+
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
@@ -1145,8 +1210,8 @@ class _SeedTile extends StatelessWidget {
               children: [
                 Image.asset(
                   'assets/images/${kind.stages.last.sprite}',
-                  width: kind.size.width * 3,
-                  height: kind.size.height * 3,
+                  width: kind.cell.width * _pixel(context),
+                  height: kind.cell.height * _pixel(context),
                   fit: BoxFit.contain,
                   filterQuality: FilterQuality.none,
                 ),

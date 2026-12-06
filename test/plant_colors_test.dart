@@ -197,7 +197,7 @@ void main() {
         final batch = plant.slot.batch;
         expect(
           batch.sheet.size.height,
-          mushroom.size.height * mushroom.colors.length,
+          mushroom.cell.height * mushroom.colors.length,
           reason: 'a row of stages per color',
         );
 

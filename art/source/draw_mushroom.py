@@ -4,7 +4,10 @@
 
 One rosy toadstool, grown from a nub in the soil to a big open cap the
 ladybug can stand beside: four stages, every one on the same 26 x 32 canvas
-with its foot at (13, 32), so it stays put on its squares as it grows.
+(art pixels) with its foot at (13, 32), so it stays put on its plot as it
+grows. Drawn at the manifest's `density` pixels to an art pixel (2: fine
+pixels, like the ladybug, so the outline, gills and spots are finer than
+the jar's pixels); the shapes below are in art pixels.
 
 - nub: a tiny cap just poking out of the soil;
 - button: a round cap on a stub of stem;
@@ -15,7 +18,7 @@ with its foot at (13, 32), so it stays put on its squares as it grows.
 Only rose (cap, `rose2` the outline) and cream (spots, gills, stem), as
 `art/pipeline/build_plants.py` reads them. The painted shading is gentle:
 the light shader adds the rest. Writes `art/source/mushroom_<stage>.png`;
-`--big` also writes them 12x for a look. Rerun it, then
+`--big` also writes them 12x an art pixel for a look. Rerun it, then
 `art/pipeline/build_plants.py`, after changing the mushroom.
 """
 
@@ -30,8 +33,10 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
-W, H = 26, 32
-CX = W / 2  # the middle, between columns 12 and 13
+MANIFEST = json.loads((ROOT / "assets/content/plants/mushroom.json").read_text())
+D = MANIFEST.get("density", 1)  # pixels to an art pixel
+W, H = 26 * D, 32 * D
+CX = W / 2  # the middle
 LIGHT = (-0.6, -0.6, 0.53)  # from the upper left, like the jar's sun
 
 OUTLINE = "rose2"
@@ -61,8 +66,10 @@ class Canvas:
     def cap(self, top: float, base: float, half: float, rim: float, spots: list[tuple[float, float, float]], shoulder: float = SHOULDER) -> None:
         """A dome from row [top] down to [base], [half] wide either side of
         the middle, its front rim bowing [rim] rows lower in the middle (the
-        jar is seen a little from above). [spots]: (x, y, radius) in canvas
-        pixels, squashed as they near the rim."""
+        jar is seen a little from above). [spots]: (x, y, radius), squashed
+        as they near the rim. All in art pixels."""
+        top, base, half, rim = top * D, base * D, half * D, rim * D
+        spots = [(x * D, y * D, r * D) for x, y, r in spots]
         tall = base - top
         for y in range(H):
             for x in range(W):
@@ -79,7 +86,7 @@ class Canvas:
                     continue
                 ny = min(0.0, v) * 0.75 + (0.35 if y + 0.5 > base else 0.0)
                 color = lit(u * 0.8, ny, CAP)
-                if y + 1.5 > bottom:  # the rim's underside, in shade
+                if y + 0.5 + D > bottom:  # the rim's underside, in shade
                     color = CAP[0]
                 self.put(x, y, color)
         # No one-pixel-thin brim at its sides: a cap pixel with no cap above
@@ -97,16 +104,20 @@ class Canvas:
                     if dx * dx + dy * dy <= 1 and self.px.get((x, y), "").startswith("rose"):
                         self.put(x, y, SPOT[1] if dx + dy < -0.3 else SPOT[0])
 
-    def gills(self, y: int, left: int, right: int) -> None:
-        """A row of gills under a cap, fine lines in two creams."""
-        for x in range(left, right + 1):
-            self.put(x, y, GILLS[(x - left) % 2] if 0 < x - left < right - left else GILLS[0])
+    def gills(self, top: int, bottom: int, left: int, right: int) -> None:
+        """Gills under a cap, art rows [top]..[bottom] and columns
+        [left]..[right]: fine lines in two creams, a pixel each."""
+        left, right = left * D, (right + 1) * D - 1
+        for y in range(top * D, (bottom + 1) * D):
+            for x in range(left, right + 1):
+                self.put(x, y, GILLS[(x - left) % 2] if 0 < x - left < right - left else GILLS[0])
 
-    def stem(self, top: int, bottom: int, widths: dict[int, int]) -> None:
-        """An upright stem, rows [top]..[bottom], centered; [widths] gives a
-        row's width from that row down."""
+    def stem(self, top: float, bottom: float, widths: dict[float, float]) -> None:
+        """An upright stem, art rows [top]..[bottom], centered; [widths]
+        gives its width (art pixels) from that row down."""
+        widths = {round(y * D): round(w * D) for y, w in widths.items()}
         width = widths[min(widths)]
-        for y in range(top, bottom + 1):
+        for y in range(round(top * D), round((bottom + 1) * D)):
             width = widths.get(y, width)
             left = int(CX - width / 2)
             for x in range(left, left + width):
@@ -147,7 +158,7 @@ def nub() -> Canvas:
 
 def button() -> Canvas:
     c = Canvas()
-    c.stem(28, 31, {28: 6, 31: 8})
+    c.stem(28, 31, {28: 6, 30.5: 7, 31: 8})
     c.cap(top=21, base=28, half=5.6, rim=0.8, spots=[(10.6, 23.6, 1.3), (14.8, 24.2, 1.0), (12.4, 26.4, 0.8)], shoulder=2.0)
     c.outline()
     return c
@@ -155,7 +166,7 @@ def button() -> Canvas:
 
 def pin() -> Canvas:
     c = Canvas()
-    c.stem(22, 31, {22: 6, 30: 8})
+    c.stem(22, 31, {22: 6, 29.5: 7, 30.5: 8})
     # Closed: taller than wide, its rim tucked against the stem.
     c.cap(top=10, base=22, half=6.6, rim=0.6, spots=[(9.6, 13.4, 1.6), (14.6, 12.6, 1.3), (12.4, 17.0, 1.3), (16.6, 17.6, 1.0), (8.4, 18.4, 0.9)])
     c.outline()
@@ -164,16 +175,16 @@ def pin() -> Canvas:
 
 def grown() -> Canvas:
     c = Canvas()
-    c.stem(18, 31, {18: 8, 30: 10})
-    # The skirt: a frill round the stem, a little below the gills.
-    for x in range(7, 19):
-        u = (x + 0.5 - CX) / 6
-        c.put(x, 21, lit(u * 0.9, -0.4, STEM))
-        c.put(x, 22, lit(u * 0.9, 0.3, STEM))
-        c.put(x, 23, STEM[0])
+    c.stem(18, 31, {18: 8, 29: 8.5, 30: 9, 30.5: 10})
+    # The skirt: a frill round the stem, a little below the gills, turning
+    # from up to down its rows, its lower edge in shade.
+    rows = range(21 * D, 24 * D)
+    for i, y in enumerate(rows):
+        for x in range(7 * D, 19 * D):
+            u = (x + 0.5 - CX) / (6 * D)
+            c.put(x, y, STEM[0] if y >= rows[-1] - (D - 1) else lit(u * 0.9, -0.5 + 0.9 * i / (len(rows) - D), STEM))
     # The gills: the cap's underside, the rim bowing down over them.
-    for y in (15, 16, 17):
-        c.gills(y, 5, 20)
+    c.gills(15, 17, 5, 20)
     c.cap(
         top=2,
         base=14,
@@ -197,7 +208,7 @@ def main() -> None:
             big.mkdir(parents=True, exist_ok=True)
             bg = Image.new("RGBA", im.size, (64, 90, 40, 255))
             bg.alpha_composite(im)
-            bg.resize((W * 12, H * 12), Image.NEAREST).save(big / f"mushroom_{name}.png")
+            bg.resize((W * 12 // D, H * 12 // D), Image.NEAREST).save(big / f"mushroom_{name}.png")
 
 
 if __name__ == "__main__":

@@ -14,8 +14,10 @@ import 'plants_test.dart' show bytesOf;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final soil = testContent.plant('mushroom').patch;
-  final w = soil.size.width.toInt(), h = soil.size.height.toInt();
-  final footRow = soil.foot.dy.floor();
+  // In the patch's own pixels: [SoilPatch.density] to an art pixel.
+  final d = soil.density;
+  final w = soil.cell.width.toInt(), h = soil.cell.height.toInt();
+  final footRow = (soil.foot.dy * d).floor();
   late List<bool> opaque;
 
   setUpAll(() async {
@@ -33,6 +35,7 @@ void main() {
     footRow: footRow,
     facing: (_, _) => slope,
     seed: seed,
+    step: d,
   );
 
   Set<ui.Offset> drawn(SoilDrape d) => d.drawn.toSet();
@@ -83,7 +86,7 @@ void main() {
     expect(crumbs, isNotEmpty);
     expect(crumbs.length, lessThan(w), reason: 'a few');
     for (final c in crumbs) {
-      expect(c.dy, lessThanOrEqualTo(h + 3), reason: 'a row or two down');
+      expect(c.dy, lessThan(h + 4 * d), reason: 'an art pixel or two down');
     }
     // Every piece is a palette pixel of the patch, drawn from inside it.
     for (final (from, _) in slope.pieces) {
@@ -122,7 +125,10 @@ void main() {
         (p) => p.plant.plant.plot == 'bed4',
       );
       expect(
-        game.groundFacing(front.x.round() + 13, front.y.round() + h),
+        game.groundFacing(
+          front.x.round() + soil.size.width ~/ 2,
+          front.y.round() + soil.size.height.toInt(),
+        ),
         greaterThan(SoilDrape.slopeFrom),
       );
       expect(front.drape!.drawn.any((p) => p.dy >= h), isTrue);
@@ -133,4 +139,47 @@ void main() {
       recorder.endRecording().dispose();
     },
   );
+
+  test('at fine pixels it sinks and drops crumbs by whole art pixels', () {
+    // A 4 x 6 block, two pixels to an art pixel, its foot on row 1.
+    SoilDrape block(int step) => SoilDrape.of(
+      width: 4,
+      height: 6,
+      opaque: List.filled(24, true),
+      footRow: 1,
+      facing: (_, _) => 0.5,
+      seed: 3,
+      step: step,
+    );
+    final fine = block(2);
+    for (final (from, to) in fine.pieces) {
+      expect(to.size, from.size);
+      // Every move is by whole art pixels: down two rows, or a crumb's
+      // drop from the rim (its last row or the one above) two or six past
+      // the sunken edge.
+      if (to.top != from.top) {
+        expect(to.top - from.top, isIn([1, 2, 4, 5, 8, 9]), reason: '$from');
+      }
+    }
+    // From the foot down it sinks a whole art pixel (two rows), and the
+    // foot's row fills the gap.
+    expect(
+      fine.pieces.where((p) => p.$1.top == 1 && p.$2.top == 3),
+      isNotEmpty,
+    );
+    expect(
+      fine.pieces.where((p) => p.$1.top == 1 && p.$2.top == 2),
+      isNotEmpty,
+    );
+    // (Inside its ragged edge.)
+    for (var x = 1; x < 3; x++) {
+      for (final y in [2, 3]) {
+        expect(
+          fine.drawn,
+          contains(ui.Offset(x.toDouble(), y.toDouble())),
+          reason: 'no gap at ($x, $y)',
+        );
+      }
+    }
+  });
 }

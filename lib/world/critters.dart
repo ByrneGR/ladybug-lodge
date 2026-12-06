@@ -246,7 +246,8 @@ enum CritterFlight {
 }
 
 /// One stage of a critter's growing up (egg, baby, adolescent, grown): its
-/// look, on a canvas of [size] art pixels with its feet at [foot], the
+/// look, on a canvas of [size] art pixels (drawn at [density] pixels to an
+/// art pixel) with its feet at [foot], the
 /// shadow it casts, and the poses its sheet holds ([poses], a subset of
 /// [CritterPose] in that order: an egg has no walk, a baby no flight).
 class CritterStage {
@@ -254,6 +255,7 @@ class CritterStage {
     required this.name,
     required this.look,
     required this.size,
+    this.density = 1,
     required this.foot,
     this.mouth,
     required this.shadow,
@@ -263,7 +265,7 @@ class CritterStage {
   });
 
   /// From a manifest's stage: its `name`, `sheet`, `size`, `foot`,
-  /// `shadow`, `poses`, optionally `flight` ([CritterFlight]'s name: by
+  /// `shadow`, `poses`, optionally `density` (1 or 2), `flight` ([CritterFlight]'s name: by
   /// default `fly` if it has the flight's poses, else `none`) and, on all
   /// but the last, `growHours`. Its `poses` must be in [CritterPose] order,
   /// start with `rest`, and hold a whole walk cycle and a whole flight if
@@ -318,6 +320,7 @@ class CritterStage {
       name: json.string('name'),
       look: CritterLook.named(json.string('sheet')),
       size: json.size('size'),
+      density: json.density(),
       foot: json.offset('foot'),
       mouth: map['mouth'] == null ? null : json.offset('mouth'),
       shadow: FootShadow.fromJson(json.object('shadow').map),
@@ -338,6 +341,15 @@ class CritterStage {
   /// room around the critter for anything that reaches out of it (the
   /// ladybug's wings, above and behind).
   final Size size;
+
+  /// Its sheet's pixels per art pixel each way: 1, or 2 for a fine-pixel
+  /// critter (its pixels half the jar's, still crisp: the fresh ladybug,
+  /// traced from its mockup at its own resolution). Its sheet's frames are
+  /// [size] times this.
+  final int density;
+
+  /// One frame's size on its sheet, in the sheet's own pixels.
+  Size get cell => size * density.toDouble();
 
   /// Where it meets the ground on the canvas, in art pixels from its
   /// top-left: on a path node, this lands on the node's `at`.
@@ -379,8 +391,8 @@ class CritterStage {
   /// Whether its sheet has a frame for [pose].
   bool has(CritterPose pose) => poses.contains(pose);
 
-  /// Where [pose]'s frame starts on the sheet, in art pixels.
-  double frameLeft(CritterPose pose) => _column(pose) * size.width;
+  /// Where [pose]'s frame starts on the sheet, in the sheet's pixels.
+  double frameLeft(CritterPose pose) => _column(pose) * cell.width;
 
   /// The cell of its sprite batch showing [pose] facing [facing]: every
   /// pose facing right, then every one facing left. A frame its sheet

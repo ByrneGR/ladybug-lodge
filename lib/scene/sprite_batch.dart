@@ -5,8 +5,10 @@ import 'offscreen.dart';
 import 'scene_light.dart';
 import 'terrarium_game.dart';
 
-/// A sprite sheet and its maps for the light shader: cells of [cell] art
-/// pixels, [columns] to a row, read row by row. [colors] is as painted;
+/// A sprite sheet and its maps for the light shader: cells of [cell]
+/// pixels, [columns] to a row, read row by row; [density] of its pixels to
+/// an art pixel each way (1, or 2 for a fine-pixel sprite: drawn [drawn]
+/// art pixels, half the cell). [colors] is as painted;
 /// [index] the same as palette indices ([PaletteIndex]); [haze] each pixel's
 /// share of its sprite's haze.
 class SpriteSheet {
@@ -18,6 +20,7 @@ class SpriteSheet {
     required this.haze,
     required this.cell,
     required this.columns,
+    this.density = 1,
   });
 
   final ui.Image colors;
@@ -27,8 +30,12 @@ class SpriteSheet {
   final ui.Image haze;
   final ui.Size cell;
   final int columns;
+  final int density;
 
-  /// Where cell [n] starts on the sheet, in art pixels.
+  /// A cell's size where it's drawn in the jar, in art pixels.
+  ui.Size get drawn => cell / density.toDouble();
+
+  /// Where cell [n] starts on the sheet, in its own pixels.
   ui.Offset cellOrigin(int n) =>
       ui.Offset((n % columns) * cell.width, (n ~/ columns) * cell.height);
 
@@ -51,7 +58,7 @@ class SpriteSlot {
   SlotLight get light => SlotLight(cell, offset, depth);
 
   /// Draws it as lit (or as painted, without the shader) at the canvas's
-  /// origin, a cell in size.
+  /// origin, a cell in size ([SpriteSheet.drawn] art pixels).
   void render(ui.Canvas canvas) => batch.render(canvas, this);
 
   void remove() => batch.remove(this);
@@ -129,6 +136,7 @@ class SpriteBatch {
           columns: sheet.columns,
           sheet: sheet.size,
           slots: lights,
+          density: sheet.density,
         ),
       );
       final recorder = ui.PictureRecorder();
@@ -168,10 +176,12 @@ class SpriteBatch {
     );
   }
 
-  void render(ui.Canvas canvas, SpriteSlot slot) {
-    final all = ui.Offset.zero & sheet.cell;
-    renderPart(canvas, slot, all, all);
-  }
+  void render(ui.Canvas canvas, SpriteSlot slot) => renderPart(
+    canvas,
+    slot,
+    ui.Offset.zero & sheet.cell,
+    ui.Offset.zero & sheet.drawn,
+  );
 
   /// Draws the part [part] of [slot]'s cell (in the cell's own pixels) at
   /// [dst], as lit (or as painted, without the shader).

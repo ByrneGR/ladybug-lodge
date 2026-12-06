@@ -124,6 +124,15 @@ class FootShadow {
     );
   }
 
+  /// The same shadow [k] times as big, for a map [k] pixels to an art
+  /// pixel (a fine-pixel soil patch's).
+  FootShadow scaled(double k) => FootShadow(
+    halfWidth: halfWidth * k,
+    halfHeight: halfHeight * k,
+    offset: offset * k,
+    steps: steps,
+  );
+
   /// The art pixels it can touch around [foot].
   Rect boundsAt(Offset foot) => Rect.fromCenter(
     center: foot + offset,
@@ -152,6 +161,7 @@ class SoilPatch {
     required this.maps,
     required this.size,
     required this.foot,
+    this.density = 1,
   });
 
   /// From its manifest (`assets/content/soil_patches/<id>.json`): its
@@ -164,6 +174,7 @@ class SoilPatch {
       maps: PlantStage.named(id),
       size: json.size('size'),
       foot: json.offset('foot'),
+      density: json.density(),
     );
   }
 
@@ -174,6 +185,13 @@ class SoilPatch {
 
   /// Its canvas, in art pixels.
   final Size size;
+
+  /// How many of its sprite's pixels make one art pixel each way (the
+  /// manifest's `density`: 2 for fine pixels).
+  final int density;
+
+  /// Its canvas in its sprite's own pixels.
+  Size get cell => size * density.toDouble();
 
   /// Where the plant's foot lands on it: most of the patch shows in front
   /// of the stems, and a little at their sides.
@@ -240,6 +258,7 @@ class PlantType implements Footprint {
     required this.patch,
     this.colors = const [PlantColor(name: 'Natural')],
     this.wetTime = defaultWetTime,
+    this.density = 1,
   }) : name = name ?? id;
 
   /// How long a watering keeps a kind's soil wet when its manifest doesn't
@@ -260,6 +279,7 @@ class PlantType implements Footprint {
       name: map['name'] as String?,
       size: json.size('size'),
       foot: json.offset('foot'),
+      density: json.density(),
       stages: [
         for (final s in json.list('stages'))
           PlantStage.fromJson(s! as Map<String, Object?>),
@@ -286,6 +306,14 @@ class PlantType implements Footprint {
 
   /// Every stage's canvas, in art pixels.
   final Size size;
+
+  /// How many of its sprites' pixels make one art pixel each way (the
+  /// manifest's `density`: 2 for fine pixels, drawn twice as finely as
+  /// the jar).
+  final int density;
+
+  /// Every stage's canvas in its sprites' own pixels.
+  Size get cell => size * density.toDouble();
 
   /// Where the plant meets the ground on the canvas, in art pixels from its
   /// top-left: on the moss bed, this lands on its plot's foot

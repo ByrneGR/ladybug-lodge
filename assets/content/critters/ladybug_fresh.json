@@ -1,0 +1,25 @@
+{
+  "id": "ladybug_fresh",
+  "name": "Ladybug",
+  "about": "A fresh start on the ladybug, traced from the mockup at its own resolution: a big round plum hood with a glossy streak, a cream face with big, tall, sparkly eyes, an open smile and rosy cheeks, a bright red shell with big maroon spots, two small plum feet and round coral-tipped antennae. Its pixels are half the jar's (density 2), so it keeps the mockup's detail at the first ladybug's size. It doesn't fly. A debug button swaps it in for the first ladybug, to compare.",
+  "paintedLight": ["shell", "chitin", "rose", "glow", "blush", "coral"],
+  "stages": [
+    {
+      "name": "grown",
+      "sheet": "ladybug_fresh",
+      "source": "ladybug_fresh.png",
+      "parts": "ladybug_fresh_parts.png",
+      "size": [18, 32],
+      "density": 2,
+      "foot": [9, 32],
+      "mouth": [9, 17],
+      "shadow": { "halfWidth": 8, "halfHeight": 2.5, "offset": [1, 0] },
+      "poses": [
+        "rest", "breatheHalf", "breathe", "blinkHalf", "blink",
+        "twitchHalf", "twitch",
+        "walk0", "walk1", "walk2", "walk3", "walk4", "walk5", "walk6", "walk7",
+        "happy", "crouch", "curious", "sleepy"
+      ]
+    }
+  ]
+}

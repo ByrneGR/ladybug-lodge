@@ -83,6 +83,10 @@ PLANTS = {s["name"]: SOURCE / s["source"] for m in manifests("plants") for s in 
 # cap doesn't wash out under the frame's grade and its spots stand out.
 # Each stage's `tones` in its manifest.
 TONES = {s["name"]: s.get("tones", {}) for m in manifests("plants") for s in m["stages"]}
+# How many of a stage's pixels make an art pixel each way (its kind's
+# `density`: 2 for fine pixels). The contact shadows' rows below are in art
+# pixels, and stretched to it.
+DENSITY = {s["name"]: m.get("density", 1) for m in manifests("plants") for s in m["stages"]}
 
 # Soil patches: the canvas (w, h) and the oval of earth on it (its middle
 # and half its width and height, in canvas pixels). Keep in step with
@@ -92,7 +96,12 @@ TONES = {s["name"]: s.get("tones", {}) for m in manifests("plants") for s in m["
 # shows at the sides too, and low enough that the hill still reads.
 # From the patches' manifests (`assets/content/soil_patches/`).
 PATCHES = {
-    m["id"]: {"size": tuple(m["size"]), "middle": tuple(map(float, m["oval"]["middle"])), "half": tuple(map(float, m["oval"]["half"]))}
+    m["id"]: {
+        "size": tuple(m["size"]),
+        "middle": tuple(map(float, m["oval"]["middle"])),
+        "half": tuple(map(float, m["oval"]["half"])),
+        "density": m.get("density", 1),
+    }
     for m in manifests("soil_patches")
 }
 # The patch's colors, from the jar's cutaway soil: its top (most of it,
@@ -101,9 +110,11 @@ PATCHES = {
 # make it read as turned earth rather than a flat stain (CRUMBS: every
 # few pixels on the top, staggered row to row).
 SOIL = {"top": "wood3", "body": "wood2", "front": "wood1", "edge": "wood0", "clod": "wood7", "pit": "wood0", "crumb": "wood5"}
-# Where the clods sit (canvas pixels): on the top and upper body, off the
-# middle (where the stems stand).
+# Where the clods sit (art pixels on the canvas): on the top and upper
+# body, off the middle (where the stems stand). At fine pixels a clod is a
+# little lump (a pixel wide and two, lit on top) and there are more, smaller.
 CLODS = [(4, 2), (21, 2), (7, 4), (18, 4), (12, 5), (15, 3)]
+FINE_CLODS = [(3.2, 2.1), (21.6, 1.8), (6.6, 4.4), (18.4, 4.2), (11.4, 5.2), (15.2, 2.6), (9.2, 1.6), (24.0, 3.6), (2.0, 4.0), (13.8, 4.8)]
 CRUMBS = 4
 
 # The line art's color.
@@ -277,9 +288,17 @@ def owners(part: np.ndarray, line: np.ndarray) -> np.ndarray:
     return np.where(line, out[iy, ix], out)
 
 
-def occlusion(part: np.ndarray, line: np.ndarray) -> np.ndarray:
+def stretch(steps: list[float], density: int) -> list[float]:
+    """A row-by-row fade in art pixels ([steps]) at [density] pixels to an
+    art pixel: each step held for its art pixel's rows, so a contact shadow
+    reaches as far into a fine-pixel sprite."""
+    return [v for v in steps for _ in range(density)]
+
+
+def occlusion(part: np.ndarray, line: np.ndarray, density: int = 1) -> np.ndarray:
     """Light-ramp steps darker per pixel: stems under their gills, and their
     feet. From the parts, not the colors."""
+    under_cap, foot, under_other = (stretch(v, density) for v in (UNDER_CAP, FOOT, UNDER_OTHER))
     h, w = part.shape
     out = np.zeros((h, w))
     stem = part == PARTS.index("stem")
@@ -288,15 +307,17 @@ def occlusion(part: np.ndarray, line: np.ndarray) -> np.ndarray:
     for k in range(1, count + 1):
         m = stems == k
         rows = np.unique(np.nonzero(m)[0])
-        top = rows.min()
-        # Under a cap: the stem's first rows below gills.
-        if top > 0 and (gills[top - 1] & (m[top] | np.roll(m[top], 1) | np.roll(m[top], -1))).any():
-            for i, steps in enumerate(UNDER_CAP):
-                if top + i in rows:
-                    out[top + i][m[top + i] & ~line[top + i]] = steps
+        # Under a cap: the stem's first rows below its gills, column by
+        # column (a stem's top row may be its gills' ends, beside them).
+        below = gills
+        for steps in under_cap:
+            shifted = np.zeros_like(below)
+            shifted[1:] = below[:-1]
+            below = shifted & m
+            out[below & ~line] = np.maximum(out[below & ~line], steps)
         # The foot, if it reaches the bottom row.
         if rows.max() == h - 1:
-            for i, steps in enumerate(FOOT):
+            for i, steps in enumerate(foot):
                 y = h - 1 - i
                 sel = m[y] & ~line[y]
                 out[y][sel] = np.maximum(out[y][sel], steps)
@@ -307,7 +328,7 @@ def occlusion(part: np.ndarray, line: np.ndarray) -> np.ndarray:
     for k in range(1, count + 1):
         m = caps == k
         above = gills_or & (own != k)
-        for d, steps in enumerate(UNDER_OTHER, start=1):
+        for d, steps in enumerate(under_other, start=1):
             shifted = np.zeros_like(above)
             shifted[d:] = above[:-d]
             hit = m & shifted
@@ -381,7 +402,7 @@ def encode_gray(v: np.ndarray) -> Image.Image:
     return Image.fromarray(np.dstack([g, g, g, np.full(g.shape, 255, np.uint8)]))
 
 
-def preview(name: str, rgba, part, line, n, response, out_dir: Path) -> None:
+def preview(name: str, rgba, part, line, n, response, out_dir: Path, density: int = 1) -> None:
     """The sprite, its parts, its normals, and lit at sunset where the
     mushroom stands (light_model.py's math, no beams), 12x: before (the
     first draft: steep domes, full response, full haze, the background's
@@ -391,7 +412,7 @@ def preview(name: str, rgba, part, line, n, response, out_dir: Path) -> None:
     from light_model import HAZE_TINT, SPRITE_HAZE_TINT, light
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    s = 12
+    s = 12 // density
     art = rgba.astype(float) / 255
     colors = np.array([[0, 0, 0, 0], [200, 60, 80, 255], [255, 240, 200, 255], [240, 200, 150, 255], [120, 80, 200, 255], [40, 20, 30, 255]], np.uint8)
     depth = (DEPTH_FRONT - 179) / (DEPTH_FRONT - DEPTH_BACK)
@@ -411,15 +432,18 @@ def preview(name: str, rgba, part, line, n, response, out_dir: Path) -> None:
     RESPONSE = {k: 1.0 for k in RESPONSE} | {"outline": 0.7}
     n0, r0 = normals(part, line)
     CAP_ROUND, CAP_TOP, RESPONSE = kept
-    save(light(art, n0, r0, light_ramps() / 255, depth=depth, offset=(90, 146)), "before")
-    shade = occlusion(part, line)
+    save(light(art, n0, r0, light_ramps() / 255, depth=depth, offset=(90, 146), density=density), "before")
+    shade = occlusion(part, line, density)
     far = haze_share(part, line) * depth
     sprite = HAZE_TINT * SPRITE_HAZE_TINT
-    save(light(art, n, response, sprite_ramps() / 255, shade, far, offset=(90, 146), haze_tint=sprite), "after")
+    save(light(art, n, response, sprite_ramps() / 255, shade, far, offset=(90, 146), haze_tint=sprite, density=density), "after")
 
 
-def soil_patch(size, middle, half):
-    """A patch of turned earth: RGBA, normals and response."""
+def soil_patch(size, middle, half, density=1):
+    """A patch of turned earth: RGBA, normals and response, [density]
+    pixels to an art pixel ([size], [middle] and [half] are in art pixels)."""
+    d = density
+    size, middle, half = (size[0] * d, size[1] * d), (middle[0] * d, middle[1] * d), (half[0] * d, half[1] * d)
     w, h = size
     names = {v: k for k, v in palette_names().items()}
     ys, xs = np.mgrid[0:h, 0:w].astype(float) + 0.5
@@ -434,14 +458,21 @@ def soil_patch(size, middle, half):
     edge = inside & ~ndimage.binary_erosion(inside, structure=np.array([[0, 0, 0], [1, 1, 1], [0, 1, 0]]))
     color[edge] = SOIL["edge"]
     for y in range(h):
-        for x in range((y * 2) % CRUMBS, w, CRUMBS):
+        # At fine pixels, finer grain: a little further apart, staggered more.
+        every, stagger = (CRUMBS + 1, 3) if d > 1 else (CRUMBS, 2)
+        for x in range((y * stagger) % every, w, every):
             if color[y, x] in (SOIL["top"], SOIL["body"]) and not edge[y, x]:
                 color[y, x] = SOIL["crumb"]
-    for x, y in CLODS:
-        if inside[y, x] and not edge[y, x]:
-            color[y, x] = SOIL["clod"]
-            if y + 1 < h and inside[y + 1, x] and not edge[y + 1, x]:
-                color[y + 1, x] = SOIL["pit"]
+    clods = [(round(x * d), round(y * d)) for x, y in FINE_CLODS] if d > 1 else CLODS
+    for x, y in clods:
+        # A lump: lit on top, its shade under it (at fine pixels, a pixel
+        # of each beside it too, rounding it off).
+        lump = [(x, y), (x + 1, y)] if d > 1 else [(x, y)]
+        for cx, cy in lump:
+            if inside[cy, cx] and not edge[cy, cx]:
+                color[cy, cx] = SOIL["clod"]
+                if cy + 1 < h and inside[cy + 1, cx] and not edge[cy + 1, cx]:
+                    color[cy + 1, cx] = SOIL["pit"]
     rgba = np.zeros((h, w, 4), np.uint8)
     for y in range(h):
         for x in range(w):
@@ -467,15 +498,16 @@ def main() -> None:
         part, line = parts(names)
         n, response = normals(part, line)
         rgba = tone(rgba, TONES.get(name, {}))
+        density = DENSITY.get(name, 1)
         Image.fromarray(rgba).save(OUT / f"{name}.png", optimize=True)
         encode(n, response).save(OUT / f"{name}_normal.png", optimize=True)
-        encode_gray(occlusion(part, line) / SHADE_MAX).save(OUT / f"{name}_occlusion.png", optimize=True)
+        encode_gray(occlusion(part, line, density) / SHADE_MAX).save(OUT / f"{name}_occlusion.png", optimize=True)
         encode_gray(haze_share(part, line)).save(OUT / f"{name}_haze.png", optimize=True)
         print(f"wrote assets/images/plants/{name}.png and its normal, occlusion and haze maps")
         if out_dir:
-            preview(name, rgba, part, line, n, response, out_dir)
+            preview(name, rgba, part, line, n, response, out_dir, density)
     for name, spec in PATCHES.items():
-        rgba, n, response = soil_patch(spec["size"], spec["middle"], spec["half"])
+        rgba, n, response = soil_patch(spec["size"], spec["middle"], spec["half"], spec["density"])
         Image.fromarray(rgba).save(OUT / f"{name}.png", optimize=True)
         encode(n, response).save(OUT / f"{name}_normal.png", optimize=True)
         encode_gray(np.zeros(response.shape)).save(OUT / f"{name}_occlusion.png", optimize=True)

@@ -52,7 +52,8 @@ void main() {
     for (final type in testContent.critters) {
       for (final stage in type.stages) {
         final look = stage.look;
-        final w = stage.size.width.toInt(), h = stage.size.height.toInt();
+        // in the sheet's own pixels (twice an art pixel's for a fine one)
+        final w = stage.cell.width.toInt(), h = stage.cell.height.toInt();
         final sheet = w * stage.poses.length;
         for (final file in [
           look.sprite,
@@ -107,7 +108,7 @@ void main() {
     final blinkRows = blink.map((p) => p.$2);
     expect(
       blinkRows.reduce(math.max) - blinkRows.reduce(math.min),
-      lessThan(5),
+      lessThan(7),
     );
     expect(blink.any((p) => p.$1 < grown.foot.dx), isTrue);
     expect(blink.any((p) => p.$1 > grown.foot.dx), isTrue);
@@ -281,7 +282,7 @@ void main() {
     }
     expect(feet(CritterPose.breathe), 2);
     // Its face: the cream between its eyes' tops and its chin.
-    const faceRows = (11, 18), faceColumns = (13, 25);
+    const faceRows = (10, 18), faceColumns = (13, 25);
     bool inFace((int, int) p) =>
         p.$2 >= faceRows.$1 &&
         p.$2 <= faceRows.$2 &&

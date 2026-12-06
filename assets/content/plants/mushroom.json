@@ -5,6 +5,7 @@
   "wetHours": 4,
   "size": [26, 32],
   "foot": [13, 32],
+  "density": 2,
   "stages": [
     {
       "name": "mushroom_nub",

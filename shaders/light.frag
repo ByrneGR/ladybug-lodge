@@ -70,7 +70,8 @@ uniform vec4 uHazeShape;
 // A batch: each slot's size (xy), how many slots (z, 0 for a single image),
 // the sheet's cells to a row (w).
 uniform vec4 uBatch;
-// The sheet's size (xy).
+// The sheet's size (xy), and its pixels per art pixel each way (z: 2 for a
+// fine-pixel sprite, whose pixels are half an art pixel apart in the jar).
 uniform vec4 uSheet;
 // The town's windows, two to a vec4 (xy, then zw).
 uniform vec4 uTownAt[6];
@@ -144,7 +145,7 @@ void main() {
     float row = floor(s.x / uBatch.w);
     vec2 cell = vec2(s.x - row * uBatch.w, row) * uBatch.xy;
     uv = (cell + local + 0.5) / uSheet.xy;
-    p = s.yz + local + 0.5;
+    p = s.yz + (local + 0.5) / max(uSheet.z, 1.0);
     hazeScale = s.w;
   }
 

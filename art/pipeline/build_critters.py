@@ -49,12 +49,14 @@ OUT = ROOT / "assets/images/critters"
 
 # Every critter, from its manifest (`assets/content/critters/`): its source
 # and the name its sheet is written under. Each source is a sheet of frames
-# side by side, every one on the same canvas (FRAME: width, height) with the
-# feet in the same place (FOOT, facing right), in its stage's `poses`
-# order.
+# side by side, every one on the same canvas (FRAME: width, height, in the
+# sheet's own pixels: the manifest's `size` times its `density`, its pixels
+# per art pixel each way) with the feet in the same place (FOOT, facing
+# right, art pixels), in its stage's `poses` order.
 CRITTERS = {m["sheet"]: SOURCE / m["source"] for m in critter_stages()}
 PARTS_SHEETS = {m["sheet"]: SOURCE / m["parts"] for m in critter_stages()}
-FRAME = {m["sheet"]: tuple(m["size"]) for m in critter_stages()}
+DENSITY = {m["sheet"]: m.get("density", 1) for m in critter_stages()}
+FRAME = {m["sheet"]: tuple(v * DENSITY[m["sheet"]] for v in m["size"]) for m in critter_stages()}
 FOOT = {m["sheet"]: tuple(m["foot"]) for m in critter_stages()}
 # The palette families that carry each dome's painted light (a shell's reds
 # and highlight): facing left, they stay lit from the upper left
@@ -211,9 +213,10 @@ def preview(name: str, rgba, names, part, n, response, shade, haze, width: int, 
     art = rgba.astype(float) / 255
     colors = np.array([[0, 0, 0, 0], [220, 60, 50, 255], [240, 210, 160, 255], [255, 140, 60, 255], [90, 60, 160, 255], [30, 20, 30, 255], [120, 220, 240, 255]], np.uint8)
     foot = (79, 181)
-    h = part.shape[0]
     critter = name.removesuffix("_left")
-    fx = FOOT[critter][0] if critter == name else width - FOOT[critter][0]
+    density = DENSITY[critter]
+    h = part.shape[0] / density
+    fx = FOOT[critter][0] if critter == name else width / density - FOOT[critter][0]
     offset = (foot[0] - fx, foot[1] - h)
     depth = np.clip((DEPTH_FRONT - foot[1]) / (DEPTH_FRONT - DEPTH_BACK), 0, 1) ** DEPTH_EASE
 
@@ -228,7 +231,7 @@ def preview(name: str, rgba, names, part, n, response, shade, haze, width: int, 
     save(np.dstack([n * 0.5 + 0.5, art[..., 3:]]), "normals")
     # Each frame is lit where the critter stands, like the game does.
     lit = np.concatenate(
-        [light(art[:, c], n[:, c], response[:, c], sprite_ramps() / 255, shade[:, c], haze[:, c] * depth, offset=offset, haze_tint=HAZE_TINT * SPRITE_HAZE_TINT) for c in frames(names, width)],
+        [light(art[:, c], n[:, c], response[:, c], sprite_ramps() / 255, shade[:, c], haze[:, c] * depth, offset=offset, haze_tint=HAZE_TINT * SPRITE_HAZE_TINT, density=density) for c in frames(names, width)],
         axis=1,
     )
     save(lit, "lit")

@@ -39,8 +39,10 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
   TerrariumGame game,
   SlotPixels px,
   ui.Offset topLeft,
-  double hazeDepth,
-) async {
+  double hazeDepth, {
+  // the sprite's pixels per art pixel each way (2 for a fine-pixel one)
+  int density = 1,
+}) async {
   const steps = SceneLight.rampSteps;
   final sunset = SceneLight.sunset.forSprites;
   final w = px.width;
@@ -73,7 +75,10 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
       final response = normal[i + 2] / 255;
       final nx = normal[i] / 255 * 2 - 1, ny = normal[i + 1] / 255 * 2 - 1;
       final n = (nx, ny, math.sqrt(math.max(0, 1 - nx * nx - ny * ny)));
-      final p = ui.Offset(topLeft.dx + x + 0.5, topLeft.dy + y + 0.5);
+      final p = ui.Offset(
+        topLeft.dx + (x + 0.5) / density,
+        topLeft.dy + (y + 0.5) / density,
+      );
       final beam = game.beams.intensityAt(p);
       final shade = occlusion[i] / 255;
       final far = depth[i] / 255;
@@ -139,12 +144,15 @@ void main() {
           await decode(stage.haze),
         ];
         for (final image in [sprite, ...maps]) {
-          expect(image.width, type.size.width, reason: stage.sprite);
-          expect(image.height, type.size.height, reason: stage.sprite);
+          expect(image.width, type.cell.width, reason: stage.sprite);
+          expect(image.height, type.cell.height, reason: stage.sprite);
         }
         // Something stands on the foot: the bottom row is opaque there.
         final px = await bytesOf(sprite);
-        final x = type.foot.dx.floor().clamp(0, sprite.width - 1);
+        final x = (type.foot.dx * type.density).floor().clamp(
+          0,
+          sprite.width - 1,
+        );
         final bottom = (sprite.height - 1) * sprite.width;
         final near = [
           for (var dx = -3; dx <= 3; dx++)
@@ -191,17 +199,17 @@ void main() {
       expect(mushroom.stages.length, 4);
       for (final s in mushroom.stages) {
         final image = await decode(s.sprite);
-        expect(image.width, mushroom.size.width, reason: s.sprite);
-        expect(image.height, mushroom.size.height, reason: s.sprite);
+        expect(image.width, mushroom.cell.width, reason: s.sprite);
+        expect(image.height, mushroom.cell.height, reason: s.sprite);
       }
       // Each stage stands taller than the one before.
       Future<int> top(PlantStage s) async {
         final px = await bytesOf(await decode(s.sprite));
-        final w = mushroom.size.width.toInt();
+        final w = mushroom.cell.width.toInt();
         for (var i = 3; i < px.length; i += 4) {
           if (px[i] > 0) return (i ~/ 4) ~/ w;
         }
-        return mushroom.size.height.toInt();
+        return mushroom.cell.height.toInt();
       }
 
       final tops = [for (final s in mushroom.stages) await top(s)];
@@ -209,7 +217,11 @@ void main() {
         expect(tops[i], lessThan(tops[i - 1]), reason: 'stage $i');
       }
       // Grown, it's about as tall as the ladybug.
-      expect(mushroom.size.height - tops.last, inInclusiveRange(28, 32));
+      // (Its tops are in its sprite's pixels.)
+      expect(
+        mushroom.size.height - tops.last / mushroom.density,
+        inInclusiveRange(28, 32),
+      );
     });
 
     test('over about a day, never shrinking', () {
@@ -244,8 +256,11 @@ void main() {
   test('the mushroom\'s normal map follows its shapes', () async {
     const stage = 'plants/mushroom_grown_normal.png';
     final n = await bytesOf(await decode(stage));
+    final mushroom = testContent.plant('mushroom');
+    final d = mushroom.density, w = mushroom.cell.width.toInt();
+    // At art pixel (x, y): its sprite's pixel there.
     (double, double) at(int x, int y) {
-      final i = (y * 26 + x) * 4;
+      final i = (y * d * w + x * d) * 4;
       return (n[i] / 255 * 2 - 1, n[i + 1] / 255 * 2 - 1);
     }
 
@@ -336,6 +351,7 @@ void main() {
         await batch.pixelsOf(plant.slot),
         ui.Offset(plant.x, plant.y),
         plant.hazeDepth,
+        density: plant.type.density,
       );
       expect(lit.checked, greaterThan(250));
       expect(lit.stepped, greaterThan(lit.checked ~/ 4), reason: 'lit');
@@ -377,15 +393,18 @@ void main() {
       final shade = px.occlusion;
       final w = px.width;
       int at(int x, int y) => shade[(y * w + x) * 4];
-      final fx = soil.foot.dx.floor(), fy = soil.foot.dy.floor();
-      expect(at(fx + 1, fy), greaterThan(at(1, fy)));
-      expect(at(fx + 1, fy), greaterThan(100));
+      // In its sprite's pixels.
+      final d = soil.density;
+      final fx = (soil.foot.dx * d).floor(), fy = (soil.foot.dy * d).floor();
+      expect(at(fx + d, fy), greaterThan(at(d, fy)));
+      expect(at(fx + d, fy), greaterThan(100));
 
       final lit = await checkLit(
         game,
         px,
         ui.Offset(patch.x, patch.y),
         plant.hazeDepth,
+        density: d,
       );
       expect(lit.checked, greaterThan(120));
       expect(lit.stepped, greaterThan(lit.checked ~/ 4), reason: 'lit');
@@ -434,8 +453,8 @@ void main() {
   test('the soil patch is turned earth in the jar\'s soil browns', () async {
     final soil = testContent.patch('soil_patch');
     final sprite = await decode(soil.maps.sprite);
-    expect(sprite.width, soil.size.width);
-    expect(sprite.height, soil.size.height);
+    expect(sprite.width, soil.cell.width);
+    expect(sprite.height, soil.cell.height);
     for (final file in [
       soil.maps.normal,
       soil.maps.occlusion,
@@ -534,7 +553,10 @@ void main() {
       final shade = await bytesOf(await decode('${name}_occlusion.png'));
       final haze = await bytesOf(await decode('${name}_haze.png'));
       final art = await bytesOf(await decode('$name.png'));
-      int at(Uint8List px, int x, int y) => px[(y * 26 + x) * 4];
+      final mushroom = testContent.plant('mushroom');
+      final d = mushroom.density, w = mushroom.cell.width.toInt();
+      // At art pixel (x, y): its sprite's top-left pixel there.
+      int at(Uint8List px, int x, int y) => px[(y * d * w + x * d) * 4];
       // The stem: under its gills, then lighter, then none mid-stem.
       expect(at(shade, 12, 16), greaterThan(at(shade, 12, 17)));
       expect(at(shade, 12, 17), greaterThan(0));
@@ -640,4 +662,43 @@ void main() {
       expect(batch.relights, greaterThan(before));
     },
   );
+
+  group('fine pixels', () {
+    final mushroom = testContent.plant('mushroom');
+
+    test('the mushroom and its soil are drawn two pixels to an art pixel', () {
+      expect(mushroom.density, 2);
+      expect(mushroom.cell, mushroom.size * 2);
+      expect(mushroom.patch.density, 2);
+      expect(mushroom.patch.cell, mushroom.patch.size * 2);
+    });
+
+    test('a shadow scales to a fine-pixel map', () {
+      const s = FootShadow(halfWidth: 5, halfHeight: 2);
+      final f = s.scaled(2);
+      const foot = ui.Offset(10, 3);
+      for (final p in [const ui.Offset(12, 4), const ui.Offset(8, 2.5)]) {
+        expect(f.stepsAt(foot * 2, p * 2), closeTo(s.stepsAt(foot, p), 1e-9));
+      }
+    });
+
+    testWithGame<TerrariumGame>(
+      'its canvas, top and tap bounds stay in art pixels',
+      () => TerrariumGame(
+        critters: const [],
+        plants: const [Plant('mushroom', plot: Garden.startingPlot, stage: 3)],
+      ),
+      (game) async {
+        await game.ready();
+        final plant = game.plantSprites.single;
+        expect(plant.size.x, mushroom.size.width);
+        expect(plant.slot.batch.sheet.drawn, mushroom.size);
+        // Grown, its cap's top is about the ladybug's height over its foot.
+        final top = game.topOf(plant);
+        expect(plant.foot.dy - top.dy, inInclusiveRange(28, 32));
+        // A tap on its cap finds it.
+        expect(game.plantAt(plant.foot - const ui.Offset(0, 20)), plant);
+      },
+    );
+  });
 }
