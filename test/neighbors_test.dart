@@ -248,7 +248,13 @@ void main() {
       for (var t = 0.0; t < 900; t += dt) {
         for (final w in jar) {
           w.update(dt);
-          if (w.lookingAtCritter && w.pose != CritterPose.blink) {
+          // (facing straight out for a beat as it swings round to look)
+          if (w.lookingAtCritter &&
+              !{
+                CritterPose.blink,
+                CritterPose.blinkHalf,
+                CritterPose.front,
+              }.contains(w.pose)) {
             expect(w.pose, CritterPose.curious);
             expect(w.walking && !w.pausing, isFalse);
           }
@@ -287,7 +293,11 @@ void main() {
         w.update(dt);
       }
       expect(w.facing, Facing.left);
-      expect([CritterPose.curious, CritterPose.blink], contains(w.pose));
+      expect([
+        CritterPose.curious,
+        CritterPose.blinkHalf,
+        CritterPose.blink,
+      ], contains(w.pose));
       for (var t = 0.0; t < Wander.noticeFor.$2 + 0.5; t += dt) {
         w.update(dt);
       }
@@ -333,7 +343,7 @@ void main() {
       final [cheering] = jarOf(['middleWest']);
       cheering.cheer(toward: Facing.left);
       expect(cheering.notice(plant), isFalse);
-      expect(cheering.pose, CritterPose.happy);
+      expect(cheering.cheering, isNotNull);
 
       final [flying] = jarOf(['middleWest'], canFly: true);
       flying.flyTo('rockEast');

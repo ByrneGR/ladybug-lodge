@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/world/critters.dart';
+import 'package:little_critters/world/idle.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
@@ -152,14 +153,40 @@ void main() {
     expect(c.pose, CritterPose.rest);
     var held = 0.0;
     var flippedAt = -1.0;
+    // It swings round through facing straight out (the middle half of the
+    // turn), so the flip halfway doesn't show.
+    final runs = <(CritterPose, double)>[(c.pose, 0)];
     while (c.turning) {
       c.update(dt);
       held += dt;
       expect(c.at, at);
       if (c.facing != from && flippedAt < 0) flippedAt = held;
+      if (!c.turning) break;
+      if (c.pose == runs.last.$1) {
+        runs.last = (c.pose, runs.last.$2 + dt);
+      } else {
+        runs.add((c.pose, dt));
+      }
+      if (c.pose == CritterPose.front) {
+        expect(
+          held,
+          inInclusiveRange(
+            Wander.turnTime / 4 - dt,
+            Wander.turnTime * 3 / 4 + dt,
+          ),
+        );
+      }
     }
     expect(held, closeTo(Wander.turnTime, 2 * dt));
     expect(flippedAt, closeTo(Wander.turnTime / 2, 2 * dt));
+    expect(
+      [for (final r in runs) r.$1],
+      [CritterPose.rest, CritterPose.front, CritterPose.rest],
+    );
+    // Each long enough to see.
+    for (final (_, t) in runs.skip(1)) {
+      expect(t, greaterThanOrEqualTo(IdleAnimation.minHold));
+    }
     // Then it sets off gently the new way.
     c.update(dt);
     expect(c.velocity, lessThan(Wander.speed / 2));
@@ -177,7 +204,10 @@ void main() {
         if (w.glancing && !was) {
           glances++;
           expect(w.facing, isNot(facing));
+          // Facing straight out for a beat as it swings round.
+          expect(w.pose, CritterPose.front);
         }
+        if (!w.glancing && was) expect(w.pose, CritterPose.front);
         if (!w.glancing) expect(w.facing, facing, reason: 'it looks back');
         was = w.glancing;
       }

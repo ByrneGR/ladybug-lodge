@@ -1,27 +1,42 @@
 import 'dart:math' as math;
 
 import 'critters.dart';
+import 'idle.dart';
 
 /// A young critter trying its wings, which are still too soft to fly on
-/// (`CritterFlight.flutter`): on its spot, its shell cracks open
-/// ([crack], the first liftoff frame), its wings come out ([open]), it
-/// buzzes up a little for [buzzTime], beating fast ([beatRate]) and
-/// wobbling ([wobble]), then drops back down with a bump: a squash on
-/// landing ([bump], the breathe frame), and it folds its wings away again
-/// ([tuck], [close]). It never leaves its spot.
+/// (`CritterFlight.flutter`): on its spot, its wings slide out and its
+/// shell parts a pixel at a time ([opening], the liftoff frames), it buzzes
+/// up a little for [buzzTime], beating fast ([beatRate]) and wobbling
+/// ([wobble]), then drops back down with a bump ([closing]: a squash on
+/// landing, [CritterPose.flutterLand]) and folds its wings away again. It
+/// never leaves its spot.
 class HopFlutter {
   HopFlutter();
 
-  /// Seconds for each beat of it, in order.
-  static const crack = 0.25;
-  static const open = 0.2;
+  /// Opening up on its spot, each frame and how long it's held.
+  static const opening = <HeldPose>[
+    (CritterPose.liftoff0, 0.15),
+    (CritterPose.liftoff1, 0.1),
+    (CritterPose.liftoff2, 0.08),
+    (CritterPose.liftoff3, 0.08),
+  ];
+
+  /// Seconds buzzing in the air.
   static const buzzTime = 0.7;
-  static const bump = 0.12;
-  static const tuck = 0.2;
-  static const close = 0.12;
+
+  /// Landing: the bump down, then its wings folding away and its shell
+  /// closing a pixel at a time.
+  static const closing = <HeldPose>[
+    (CritterPose.flutterLand, 0.12),
+    (CritterPose.liftoff1, 0.12),
+    (CritterPose.liftoff0, 0.12),
+  ];
+
+  static final _openTime = IdleAnimation.timeOf(opening);
+  static final _closeTime = IdleAnimation.timeOf(closing);
 
   /// The whole of it, in seconds.
-  static const duration = crack + open + buzzTime + bump + tuck + close;
+  static final duration = _openTime + buzzTime + _closeTime;
 
   /// How high it gets, in art pixels: about the joy hop's height.
   static const height = 3.0;
@@ -32,7 +47,8 @@ class HopFlutter {
   static const wobbles = 3;
 
   /// Wing beats a second: faster than a grown bug's (`Flight.beatRate`),
-  /// soft little wings working hard.
+  /// soft little wings working hard (every other frame of the beat,
+  /// [CritterPose.buzz], so 24 frames a second).
   static const beatRate = 8.0;
 
   double _t = 0;
@@ -42,8 +58,8 @@ class HopFlutter {
 
   bool get done => _t >= duration;
 
-  static const _buzzFrom = crack + open;
-  static const _buzzTo = _buzzFrom + buzzTime;
+  static final _buzzFrom = _openTime;
+  static final _buzzTo = _buzzFrom + buzzTime;
 
   /// Whether it's off the ground.
   bool get airborne => _t > _buzzFrom && _t < _buzzTo;
@@ -62,16 +78,13 @@ class HopFlutter {
 
   /// The frame it shows now.
   CritterPose get pose {
-    if (_t < crack) return CritterPose.liftoff0;
-    if (_t < _buzzFrom) return CritterPose.liftoff1;
+    if (_t < _buzzFrom) return IdleAnimation.frameAt(opening, _t);
     if (_t < _buzzTo) {
       final beat = ((_t - _buzzFrom) * beatRate * CritterPose.buzz.length)
           .floor();
       return CritterPose.buzz[beat % CritterPose.buzz.length];
     }
-    if (_t < _buzzTo + bump) return CritterPose.breathe;
-    if (_t < _buzzTo + bump + tuck) return CritterPose.liftoff1;
-    if (_t < duration) return CritterPose.liftoff0;
+    if (_t < duration) return IdleAnimation.frameAt(closing, _t - _buzzTo);
     return CritterPose.rest;
   }
 

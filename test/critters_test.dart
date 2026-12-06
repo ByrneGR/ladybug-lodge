@@ -146,17 +146,34 @@ void main() {
     }
 
     expect(feet(CritterPose.rest), 2);
-    expect(feet(CritterPose.walk[0]), 2);
-    expect(feet(CritterPose.walk[1]), 1);
-    expect(feet(CritterPose.walk[2]), 2);
-    expect(feet(CritterPose.walk[3]), 1);
-    // Walking moves only its feet, under the shell, and wobbles its
-    // antennae.
+    // Eight frames: one foot is always down, the other swinging past it.
+    expect(CritterPose.walk, hasLength(8));
+    for (final pose in CritterPose.walk) {
+      expect(feet(pose), 1, reason: '$pose');
+    }
+    // Each foot is down for four frames in a row, a pixel further back on
+    // the canvas each frame as the bug moves a pixel on, so it stays put
+    // on the ground (the left one first, then the right).
+    Set<int> sole(CritterPose pose) => {
+      for (var x = 0; x < w; x++)
+        if (!clearAt(pose, x, h - 1)) x,
+    };
+    for (final i in [0, 1, 2, 4, 5, 6]) {
+      final a = sole(CritterPose.walk[i]), b = sole(CritterPose.walk[i + 1]);
+      expect({for (final x in b) x + 1}, a, reason: 'walk$i to walk${i + 1}');
+    }
+    expect(
+      sole(CritterPose.walk[0]).reduce(math.min),
+      lessThan(grown.foot.dx),
+      reason: 'the left foot down first',
+    );
+    // Walking moves only its feet, under the shell (a lifted one a row
+    // higher), and wobbles its antennae.
     const legRows = 3;
     for (final pose in CritterPose.walk) {
       expect(changed(pose), isNotEmpty);
       expect(
-        changed(pose).every((p) => p.$2 >= h - legRows || p.$2 <= top + 4),
+        changed(pose).every((p) => p.$2 >= h - legRows - 1 || p.$2 <= top + 4),
         isTrue,
         reason: '$pose',
       );
@@ -217,6 +234,44 @@ void main() {
       }
       expect(differ, greaterThan(0), reason: '$a to $b');
     }
+    // Every other move steps from frame to frame, never showing the same
+    // picture twice in a row: the walk (round and round), taking off (from
+    // standing into the beat), breathing, blinking, twitching, turning,
+    // the cheer's crouch and the hop-flutter's landing.
+    int differences(CritterPose a, CritterPose b) {
+      var n = 0;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          if (at(a, x, y) != at(b, x, y)) n++;
+        }
+      }
+      return n;
+    }
+
+    for (final run in [
+      [...CritterPose.walk, CritterPose.walk0],
+      [CritterPose.rest, ...CritterPose.liftoff, CritterPose.fly0],
+      [CritterPose.rest, CritterPose.breatheHalf, CritterPose.breathe],
+      [CritterPose.rest, CritterPose.blinkHalf, CritterPose.blink],
+      [CritterPose.rest, CritterPose.twitchHalf, CritterPose.twitch],
+      [CritterPose.rest, CritterPose.front],
+      [CritterPose.rest, CritterPose.crouch, CritterPose.happy],
+      [
+        CritterPose.fly4,
+        CritterPose.flutterLand,
+        CritterPose.liftoff1,
+        CritterPose.liftoff0,
+        CritterPose.rest,
+      ],
+    ]) {
+      for (var i = 1; i < run.length; i++) {
+        expect(
+          differences(run[i - 1], run[i]),
+          greaterThan(0),
+          reason: '${run[i - 1]} to ${run[i]}',
+        );
+      }
+    }
     // Breathing settles its body a pixel lower onto its feet; they stay
     // put.
     for (var y = 1; y < h - legRows; y++) {
@@ -225,15 +280,64 @@ void main() {
       }
     }
     expect(feet(CritterPose.breathe), 2);
-    // Its faces change only its face (the cream between its eyes' tops and
-    // its chin, inside the hood), and the curious one its antennae too
-    // (perked out, up top): the hood, shell and feet stay pixel for pixel.
+    // Its face: the cream between its eyes' tops and its chin.
     const faceRows = (11, 18), faceColumns = (13, 25);
     bool inFace((int, int) p) =>
         p.$2 >= faceRows.$1 &&
         p.$2 <= faceRows.$2 &&
         p.$1 >= faceColumns.$1 &&
         p.$1 <= faceColumns.$2;
+    // Halfway, only its shell sags under its head; its head and feet stay.
+    final sag = changed(CritterPose.breatheHalf);
+    expect(sag, isNotEmpty);
+    expect(sag.every((p) => p.$2 >= headRows - 2 && p.$2 < h - 1), isTrue);
+    expect(feet(CritterPose.breatheHalf), 2);
+    // A half blink changes only the eyes, and not as a blink does: between
+    // open and shut.
+    final half = changed(CritterPose.blinkHalf);
+    expect(half, isNotEmpty);
+    expect(half.every(inFace), isTrue);
+    expect(half, isNot(blink));
+    // The twitch's in-between moves the same antenna tip, less far.
+    final flick = changed(CritterPose.twitchHalf);
+    expect(flick, isNotEmpty);
+    expect(flick.every((p) => p.$2 <= top + 4), isTrue);
+    int reach(Set<(int, int)> moved) => moved.map((p) => p.$1).reduce(math.max);
+    expect(reach(flick), lessThan(reach(twitch)));
+    // Facing straight out, only its face moves (its cheeks a column
+    // wider): centered, its eyes as far in from either side of the canvas,
+    // so the left-facing sheet's mirror of it lands in the same place.
+    final front = changed(CritterPose.front);
+    expect(front, isNotEmpty);
+    expect(
+      front.every(
+        (p) =>
+            p.$2 >= faceRows.$1 &&
+            p.$2 <= faceRows.$2 &&
+            p.$1 >= faceColumns.$1 - 1 &&
+            p.$1 <= faceColumns.$2 + 1,
+      ),
+      isTrue,
+    );
+    final eyeRow = [
+      for (var x = faceColumns.$1; x <= faceColumns.$2; x++)
+        if (at(CritterPose.front, x, 14) >> 8 ==
+            Palette.chitin0.toARGB32() & 0xFFFFFF)
+          x,
+    ];
+    expect(eyeRow.first + eyeRow.last, w - 1);
+    // Crouched, it's happy and settled a pixel onto its feet; landing a
+    // hop-flutter, its wings are out and it's settled a pixel too.
+    for (var y = 1; y < h - legRows; y++) {
+      for (var x = 0; x < w; x++) {
+        expect(at(CritterPose.crouch, x, y), at(CritterPose.happy, x, y - 1));
+      }
+    }
+    expect(feet(CritterPose.crouch), 2);
+    expect(feet(CritterPose.flutterLand), 2);
+    // Its faces change only its face (the cream between its eyes' tops and
+    // its chin, inside the hood), and the curious one its antennae too
+    // (perked out, up top): the hood, shell and feet stay pixel for pixel.
     for (final pose in CritterPose.expressions) {
       final moved = changed(pose);
       expect(moved, isNotEmpty, reason: '$pose');
@@ -393,7 +497,7 @@ void main() {
       };
       // The shell's brightest red: painted where the sun hits it.
       final highlight = Palette.shell4.toARGB32() & 0xFFFFFF;
-      for (final pose in [CritterPose.rest, CritterPose.walk1]) {
+      for (final pose in [CritterPose.rest, CritterPose.walk2]) {
         final sheet = bug.slot.batch.sheet;
         final ra = await cellOf(sheet.colors, sheet, pose.index);
         final la = await cellOf(sheet.colors, sheet, n + pose.index);
@@ -741,7 +845,7 @@ void main() {
       // Every pose on the ground (it doesn't fly yet).
       expect(
         seen,
-        containsAll(CritterPose.values.take(CritterPose.walk3.index + 1)),
+        containsAll(CritterPose.values.take(CritterPose.walk7.index + 1)),
         reason: 'in a minute',
       );
 
@@ -753,7 +857,9 @@ void main() {
         if (!bug.wander.travelling) {
           expect(
             bug.pose,
-            bug.wander.lookingAtPlant && !bug.wander.turning
+            bug.wander.turning
+                ? anyOf(CritterPose.rest, CritterPose.front)
+                : bug.wander.lookingAtPlant
                 ? CritterPose.curious
                 : CritterPose.rest,
           );

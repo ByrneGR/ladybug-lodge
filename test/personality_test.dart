@@ -34,22 +34,43 @@ void main() {
       final w = resting();
       expect(w.facing, Facing.right);
       expect(w.cheer(toward: Facing.left), isTrue);
-      expect(w.pose, CritterPose.happy, reason: 'beaming at once');
-      var top = 0.0, hopEnd = 0.0;
+      // It swings round through facing straight out, beaming as it comes
+      // round.
+      final turn = <CritterPose>[];
+      for (var t = 0.0; w.turning; t += dt) {
+        if (turn.isEmpty || turn.last != w.pose) turn.add(w.pose);
+        w.update(dt);
+      }
+      expect(turn, [CritterPose.rest, CritterPose.front, CritterPose.happy]);
+      var top = 0.0, hopStart = -1.0, hopEnd = 0.0;
       final at = w.at;
-      for (var t = 0.0; t < Wander.turnTime + Cheer.happyFor + 0.1; t += dt) {
+      final poses = <CritterPose>[];
+      for (var t = 0.0; t < Cheer.happyFor + 0.1; t += dt) {
+        if (w.cheering != null && (poses.isEmpty || poses.last != w.pose)) {
+          poses.add(w.pose);
+        }
         w.update(dt);
         if (w.lift > top) top = w.lift;
+        if (w.lift > 0 && hopStart < 0) hopStart = t;
         if (w.lift > 0) hopEnd = t;
         expect(w.at, at, reason: 'it hops on the spot');
-        if (w.cheering != null) expect(w.pose, CritterPose.happy);
       }
+      // It crouches, springs up, squashes as it lands, beams, and
+      // half-blinks out of it.
+      expect(poses, [
+        CritterPose.crouch,
+        CritterPose.happy,
+        CritterPose.crouch,
+        CritterPose.happy,
+        CritterPose.blinkHalf,
+      ]);
+      expect(hopStart, closeTo(Cheer.crouchTime, 2 * dt));
       expect(w.facing, Facing.left);
       // A 2-3 art pixel arc, like the walk's bounce but bigger, done well
       // before the beaming is.
       expect(top, inInclusiveRange(2, 3));
       expect(top, greaterThan(CritterSprite.stepRise));
-      expect(hopEnd, lessThan(Wander.turnTime + Cheer.hopTime + dt));
+      expect(hopEnd, lessThan(Cheer.crouchTime + Cheer.hopTime + dt));
       expect(w.cheering, isNull);
       expect(w.lift, 0);
       expect(w.pose, isNot(CritterPose.happy));
@@ -58,8 +79,10 @@ void main() {
     test('facing the finger already, it hops straight away', () {
       final w = resting()..cheer(toward: Facing.right);
       expect(w.turning, isFalse);
-      w.update(Cheer.hopTime / 2);
+      expect(w.pose, CritterPose.crouch, reason: 'crouching to spring');
+      w.update(Cheer.crouchTime + Cheer.hopTime / 2);
       expect(w.lift, closeTo(Cheer.hopHeight, 0.01));
+      expect(w.pose, CritterPose.happy);
     });
 
     test('with Reduce Motion, just the face', () {
@@ -168,7 +191,14 @@ void main() {
         looked += dt;
         if (w.lookingAtPlant && !w.turning) {
           expect(w.facing, faceIt);
-          expect(w.pose, anyOf(CritterPose.curious, CritterPose.blink));
+          expect(
+            w.pose,
+            anyOf(
+              CritterPose.curious,
+              CritterPose.blink,
+              CritterPose.blinkHalf,
+            ),
+          );
           if (w.pose == CritterPose.curious) curious += dt;
         }
       }
@@ -230,7 +260,16 @@ void main() {
             expect(w.travelling, isFalse);
           }
           if (now) {
-            expect(w.pose, anyOf(CritterPose.curious, CritterPose.blink));
+            // (facing straight out for a beat as it swings round to look)
+            expect(
+              w.pose,
+              anyOf(
+                CritterPose.curious,
+                CritterPose.blink,
+                CritterPose.blinkHalf,
+                CritterPose.front,
+              ),
+            );
           }
           // Then it looks back the way it faced.
           if (!now && was) expect(w.facing, before);
@@ -277,12 +316,21 @@ void main() {
         seen.add(w.pose);
         expect(w.glancing, isFalse);
       }
-      expect(seen, containsAll([CritterPose.sleepy, CritterPose.blink]));
+      expect(
+        seen,
+        containsAll([
+          CritterPose.sleepy,
+          CritterPose.blinkHalf,
+          CritterPose.blink,
+        ]),
+      );
       expect(
         seen.difference({
           CritterPose.sleepy,
+          CritterPose.blinkHalf,
           CritterPose.blink,
           CritterPose.rest, // turning round
+          CritterPose.front,
         }),
         isEmpty,
       );
@@ -290,7 +338,7 @@ void main() {
       final tapped = resting()
         ..night = true
         ..cheer(toward: Facing.right);
-      expect(tapped.pose, CritterPose.happy);
+      expect(tapped.pose, CritterPose.crouch);
     });
   });
 
@@ -318,8 +366,12 @@ void main() {
         final shell = bug.at + const Offset(-3, -8);
         expect(game.critterAt(shell), bug);
         expect(game.tapAt(onScreen(shell)), isTrue);
-        expect(bug.pose, CritterPose.happy);
-        for (var t = 0.0; t < Wander.turnTime + Cheer.hopTime / 2; t += dt) {
+        expect(bug.wander.cheering, isNotNull);
+        for (
+          var t = 0.0;
+          t < Wander.turnTime + Cheer.crouchTime + Cheer.hopTime / 2;
+          t += dt
+        ) {
           bug.update(dt);
         }
         expect(bug.facing, Facing.left);

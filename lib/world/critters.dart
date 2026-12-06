@@ -9,30 +9,48 @@ enum CritterPose {
   /// Standing still: most of the time.
   rest,
 
+  /// Breathing out, halfway: its shell sags a pixel under its head.
+  breatheHalf,
+
   /// Settled a pixel lower, as if breathing out.
   breathe,
+
+  /// Eyes half shut, on the way into a blink and out of it (and of a smile).
+  blinkHalf,
 
   /// Eyes shut.
   blink,
 
-  /// An antenna stretched up a pixel.
+  /// An antenna flicking out a pixel, on the way to [twitch] and back.
+  twitchHalf,
+
+  /// An antenna flicked out two pixels.
   twitch,
 
-  /// The walk cycle, four frames, legs in two sets that take turns: one
-  /// set forward while the other's back, then passing (one set lifted).
-  /// Each frame moves the critter one pixel on, so the planted feet stay
-  /// put on the ground.
+  /// Facing straight out, its face in the middle of its head: halfway
+  /// through turning round, so the turn doesn't snap (the same either way).
+  front,
+
+  /// The walk cycle, eight frames: each foot is planted for four (sliding
+  /// back a pixel a frame on the canvas as the critter moves a pixel on, so
+  /// it stays put on the ground) and swings forward for four, lifted a row,
+  /// then two, then one. One foot is always down.
   walk0,
   walk1,
   walk2,
   walk3,
+  walk4,
+  walk5,
+  walk6,
+  walk7,
 
-  /// Taking off, still on its feet: the shell lifts a pixel and a wing tip
-  /// peeks out from under its front, where it meets the head, then the
-  /// shell lifts another and the wing unfolds back over it. Landing plays
-  /// them the other way.
+  /// Taking off, still on its feet: its wings slide out from under its
+  /// shell, then the shell parts at the seam a pixel at a time as they
+  /// rise, up to [fly0]'s. Landing plays them the other way.
   liftoff0,
   liftoff1,
+  liftoff2,
+  liftoff3,
 
   /// The wing beat, six frames, legs tucked up and the shell held up: the
   /// wings, hinged at the shell's front, start up and sweep out and down a
@@ -63,9 +81,16 @@ enum CritterPose {
   flyReach4,
   flyReach5,
 
+  /// A hop-flutter's bump back down: wings out a little below level, its
+  /// body squashed a pixel onto its feet.
+  flutterLand,
+
   /// Happy: eyes shut in upturned curves, a grin and rosier cheeks (tapped,
   /// or now and then at rest).
   happy,
+
+  /// Happy, crouched a pixel onto its feet: before a joy hop, and landing.
+  crouch,
 
   /// Curious: looking up a pixel, antennae perked out and a little "o" of a
   /// mouth (beside a plant it went to see).
@@ -75,10 +100,10 @@ enum CritterPose {
   sleepy;
 
   /// The walk cycle, in order.
-  static const walk = [walk0, walk1, walk2, walk3];
+  static const walk = [walk0, walk1, walk2, walk3, walk4, walk5, walk6, walk7];
 
   /// Taking off, in order (landing is the same, backwards).
-  static const liftoff = [liftoff0, liftoff1];
+  static const liftoff = [liftoff0, liftoff1, liftoff2, liftoff3];
 
   /// The wing beat, in order.
   static const fly = [fly0, fly1, fly2, fly3, fly4, fly5];
@@ -136,6 +161,22 @@ enum CritterPose {
     }
     return this;
   }
+
+  /// The frame a sheet without this in-between or variant shows instead
+  /// (null for the frames every sheet with them needs): a half frame its
+  /// whole one, [front] the standing frame, [crouch] the happy face, a
+  /// hop-flutter's landing the breath out, and a kick or reach frame the
+  /// plain wing beat ([wings]).
+  CritterPose? get fallback => switch (this) {
+    breatheHalf => breathe,
+    blinkHalf => blink,
+    twitchHalf => twitch,
+    front => rest,
+    crouch => happy,
+    flutterLand => breathe,
+    _ when wings != this => wings,
+    _ => null,
+  };
 }
 
 /// Which way a critter faces. Sheets are drawn facing right; the pipeline
@@ -307,10 +348,23 @@ class CritterStage {
   double frameLeft(CritterPose pose) => _column(pose) * size.width;
 
   /// The cell of its sprite batch showing [pose] facing [facing]: every
-  /// pose facing right, then every one facing left. A kick or reach frame
-  /// its sheet doesn't have shows the plain wing beat ([CritterPose.wings]).
+  /// pose facing right, then every one facing left. A frame its sheet
+  /// doesn't have shows its [CritterPose.fallback] (a kick or reach frame
+  /// the plain wing beat, an in-between the frame it eases into).
   int cellOf(Facing facing, CritterPose pose) =>
-      facing.index * poses.length + _column(has(pose) ? pose : pose.wings);
+      facing.index * poses.length + _column(shown(pose));
+
+  /// The frame its sheet shows for [pose]: [pose], or the first of its
+  /// fallbacks it has.
+  CritterPose shown(CritterPose pose) {
+    var p = pose;
+    while (!has(p)) {
+      final next = p.fallback;
+      if (next == null) return pose;
+      p = next;
+    }
+    return p;
+  }
 
   int _column(CritterPose pose) {
     final i = poses.indexOf(pose);

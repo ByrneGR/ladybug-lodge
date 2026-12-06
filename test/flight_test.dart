@@ -78,15 +78,8 @@ void main() {
     expect(f.lift, 0);
     // Opening up, the wing beat (its feet reaching down, just off the
     // ground), then folding away backwards.
-    expect(poses.take(3), [
-      CritterPose.liftoff0,
-      CritterPose.liftoff1,
-      CritterPose.flyReach0,
-    ]);
-    expect(poses.skip(poses.length - 2), [
-      CritterPose.liftoff1,
-      CritterPose.liftoff0,
-    ]);
+    expect(poses.take(5), [...CritterPose.liftoff, CritterPose.flyReach0]);
+    expect(poses.skip(poses.length - 4), CritterPose.liftoff.reversed.toList());
     // Up at its cruising row, give or take its drift and flutter.
     expect(
       f.cruiseRow,

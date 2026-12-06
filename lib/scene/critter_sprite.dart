@@ -103,13 +103,24 @@ class CritterSprite extends PositionComponent
     );
   }
 
-  /// The walk's passing frames (one set of legs lifted), when it bounces
-  /// up off its planted feet, [stepRise] art pixels.
-  static const bobPoses = {CritterPose.walk1, CritterPose.walk3};
+  /// The walk's passing frames (a foot swinging past the other, lifted
+  /// highest), when it bounces up off its planted foot, [stepRise] art
+  /// pixels.
+  static const bobPoses = {CritterPose.walk2, CritterPose.walk6};
 
-  /// The walk's planted frames (every foot down), when it sinks a little,
+  /// The frames either side of them, on the way up and back down, when
+  /// it's [halfRise] of [stepRise] up.
+  static const risingPoses = {
+    CritterPose.walk1,
+    CritterPose.walk3,
+    CritterPose.walk5,
+    CritterPose.walk7,
+  };
+  static const halfRise = 0.5;
+
+  /// The walk's planted frames (a foot just down), when it sinks a little,
   /// [plantDrop] art pixels, as it lands from the bounce.
-  static const plantedPoses = {CritterPose.walk0, CritterPose.walk2};
+  static const plantedPoses = {CritterPose.walk0, CritterPose.walk4};
 
   /// How far its bounce lifts it on [bobPoses] and sinks it on
   /// [plantedPoses], in art pixels (each to whole physical pixels).
@@ -132,7 +143,8 @@ class CritterSprite extends PositionComponent
 
   /// How far [pose] is drawn above where its feet are, in art pixels, at
   /// [scale] physical pixels per art pixel (whole physical pixels): up on
-  /// the walk's passing frames, down a touch on its planted ones, heaving
+  /// the walk's passing frames (half as far either side of them), down a
+  /// touch on its planted ones, heaving
   /// with its wings in the air ([wingLift], [wingDip]), 0 on any other. It
   /// still sorts by its feet.
   static double riseOf(
@@ -150,6 +162,9 @@ class CritterSprite extends PositionComponent
       return -math.max(1, (wingDip * scale).round()) / scale;
     }
     if (bobPoses.contains(pose)) return (stepRise * scale).round() / scale;
+    if (risingPoses.contains(pose)) {
+      return (halfRise * stepRise * scale).round() / scale;
+    }
     if (plantedPoses.contains(pose)) {
       return -(plantDrop * scale).round() / scale;
     }

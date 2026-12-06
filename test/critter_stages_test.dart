@@ -26,16 +26,14 @@ CritterType kind(List<Map<String, Object?>> stages) => CritterType.fromJson(
 
 void main() {
   final walkAndFly = [for (final p in CritterPose.values) p.name];
+  final walk = [for (final p in CritterPose.walk) p.name];
+  final liftoff = [for (final p in CritterPose.liftoff) p.name];
 
   group('a critter manifest\'s stages', () {
     test('read first to last, each with its own sheet and poses', () {
       final bug = kind([
         stage('egg', growHours: 2),
-        stage(
-          'baby',
-          poses: ['rest', 'walk0', 'walk1', 'walk2', 'walk3'],
-          growHours: 12,
-        ),
+        stage('baby', poses: ['rest', ...walk], growHours: 12),
         stage('grown', poses: walkAndFly),
       ]);
       expect([for (final s in bug.stages) s.name], ['egg', 'baby', 'grown']);
@@ -55,18 +53,24 @@ void main() {
 
     test('a stage\'s frames are its own poses, side by side', () {
       final baby = kind([
-        stage(
-          'baby',
-          poses: ['rest', 'blink', 'walk0', 'walk1', 'walk2', 'walk3'],
-        ),
+        stage('baby', poses: ['rest', 'blink', ...walk]),
       ]).grown;
       expect(baby.frameLeft(CritterPose.rest), 0);
       expect(baby.frameLeft(CritterPose.walk0), 20);
       expect(baby.cellOf(Facing.right, CritterPose.blink), 1);
-      // Facing left, a row down: after all six facing right.
-      expect(baby.cellOf(Facing.left, CritterPose.blink), 7);
+      // Facing left, a row down: after all ten facing right.
+      expect(baby.cellOf(Facing.left, CritterPose.blink), 11);
       expect(baby.has(CritterPose.fly0), isFalse);
       expect(() => baby.frameLeft(CritterPose.fly0), throwsArgumentError);
+      // An in-between it hasn't drawn shows the frame it eases into.
+      expect(baby.shown(CritterPose.blinkHalf), CritterPose.blink);
+      expect(baby.shown(CritterPose.front), CritterPose.rest);
+      expect(baby.cellOf(Facing.right, CritterPose.blinkHalf), 1);
+      expect(
+        () => baby.cellOf(Facing.right, CritterPose.twitchHalf),
+        throwsArgumentError,
+        reason: 'nor the twitch it eases into',
+      );
     });
 
     test('poses must be in order, start with rest, and be whole cycles', () {
@@ -77,7 +81,14 @@ void main() {
         ['breathe'],
         ['rest', 'hop'],
         ['rest', 'walk0', 'walk1'],
+        ['rest', 'walk0', 'walk1', 'walk2', 'walk3'],
         ['rest', 'liftoff0', 'liftoff1', 'fly0'],
+        [
+          'rest',
+          'liftoff0',
+          'liftoff1',
+          ...[for (var i = 0; i < 6; i++) 'fly$i'],
+        ],
       ]) {
         expect(
           () => kind([stage('grown', poses: poses)]),
@@ -90,8 +101,7 @@ void main() {
     test('a stage flies if it has wings, unless it only flutters', () {
       final flight = [
         'rest',
-        'liftoff0',
-        'liftoff1',
+        ...liftoff,
         ...[for (var i = 0; i < 6; i++) 'fly$i'],
       ];
       Map<String, Object?> with_(String? f, List<String> poses) =>

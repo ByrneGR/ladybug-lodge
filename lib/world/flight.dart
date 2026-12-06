@@ -2,15 +2,15 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'critters.dart';
+import 'idle.dart';
 import 'terrarium_map.dart';
 import 'wander.dart';
 
 /// One flight from one spot on the ground to another, the grown bug's
 /// showpiece: it opens its shell and unfolds its wings
-/// ([CritterPose.liftoff], held long enough to see: [takeOffCrack], then
-/// [takeOffOpen]), rises well up into the jar toward the window, takes a
+/// ([CritterPose.liftoff], each held long enough to see: [takeOff]), rises well up into the jar toward the window, takes a
 /// sightseeing tour across it, comes down and folds its wings away again
-/// (the liftoff frames backwards: [landingTuck], then [landingClose]). It
+/// (the liftoff frames backwards: [landing]). It
 /// stays on its spot through those beats.
 ///
 /// Where it is has two parts: [at], the point on the ground under it (what
@@ -126,19 +126,28 @@ class Flight {
   /// The row of the jar its feet cruise at (before its [wave]).
   late final double cruiseRow;
 
-  /// How long it shows each takeoff frame, on its spot: its shell cracking
-  /// open with its wings peeking out ([CritterPose.liftoff0]), then open with
-  /// its wings unfolding ([CritterPose.liftoff1]), before it lifts off. Then
-  /// landing, the other way: its wings tucking away ([CritterPose.liftoff1],
-  /// held longer so they're seen going), then its shell closing.
-  static const takeOffCrack = 0.3;
-  static const takeOffOpen = 0.3;
-  static const landingTuck = 0.35;
-  static const landingClose = 0.14;
+  /// Each takeoff frame and how long it's shown, on its spot, before it
+  /// lifts off: its wings sliding out from under its shell (held longest,
+  /// so it's seen getting ready), then its shell parting a pixel at a time
+  /// as they rise to the wing beat's first frame ([CritterPose.liftoff]).
+  /// Then landing, the other way: its wings coming down and tucking away
+  /// as its shell closes.
+  static const takeOff = <HeldPose>[
+    (CritterPose.liftoff0, 0.2),
+    (CritterPose.liftoff1, 0.14),
+    (CritterPose.liftoff2, 0.12),
+    (CritterPose.liftoff3, 0.12),
+  ];
+  static const landing = <HeldPose>[
+    (CritterPose.liftoff3, 0.1),
+    (CritterPose.liftoff2, 0.12),
+    (CritterPose.liftoff1, 0.14),
+    (CritterPose.liftoff0, 0.14),
+  ];
 
   /// Seconds opening up before lifting off, and folding away after landing.
-  static const takeOffTime = takeOffCrack + takeOffOpen;
-  static const landingTime = landingTuck + landingClose;
+  static final takeOffTime = IdleAnimation.timeOf(takeOff);
+  static final landingTime = IdleAnimation.timeOf(landing);
 
   /// About how often it dawdles crossing, in seconds, and how much: its
   /// pace dips to (1 - [dawdle]) of what it was, then rises as far above.
@@ -480,11 +489,9 @@ class Flight {
 
   /// The frame it shows now.
   CritterPose get pose {
-    if (_t < takeOffCrack) return CritterPose.liftoff0;
-    if (_t < takeOffTime) return CritterPose.liftoff1;
+    if (_t < takeOffTime) return IdleAnimation.frameAt(takeOff, _t);
     final landed = _air - airTime;
-    if (landed >= landingTuck) return CritterPose.liftoff0;
-    if (landed >= 0) return CritterPose.liftoff1;
+    if (landed >= 0) return IdleAnimation.frameAt(landing, landed);
     final feet = reaching
         ? CritterPose.flyReach
         : kicking

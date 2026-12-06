@@ -3,8 +3,11 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
+import 'package:little_critters/world/cheer.dart';
 import 'package:little_critters/world/critters.dart';
+import 'package:little_critters/world/flight.dart';
 import 'package:little_critters/world/hop_flutter.dart';
+import 'package:little_critters/world/idle.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
@@ -28,18 +31,42 @@ void main() {
       if (!f.airborne) expect(f.lift, 0);
       f.update(dt);
     }
-    expect(poses.first, CritterPose.liftoff0);
-    expect(poses[1], CritterPose.liftoff1);
+    // Its wings slide out and its shell parts a pixel at a time.
+    expect(poses.take(4), CritterPose.liftoff);
     expect(poses.where(CritterPose.fly.contains), isNotEmpty);
     // Down with a squash, then folding away the way it opened.
     expect(poses.sublist(poses.length - 3), [
-      CritterPose.breathe,
+      CritterPose.flutterLand,
       CritterPose.liftoff1,
       CritterPose.liftoff0,
     ]);
     expect(top, inInclusiveRange(HopFlutter.height, HopFlutter.height + 1));
     expect(f.pose, CritterPose.rest);
     expect(f.lift, 0);
+  });
+
+  test('every frame is held long enough to see, at 30 fps or slower', () {
+    for (final (pose, held) in [...HopFlutter.opening, ...HopFlutter.closing]) {
+      expect(
+        held,
+        greaterThanOrEqualTo(IdleAnimation.minHold),
+        reason: '$pose',
+      );
+    }
+    // Buzzing, a frame every 1/24 s.
+    expect(
+      1 / (HopFlutter.beatRate * CritterPose.buzz.length),
+      greaterThanOrEqualTo(IdleAnimation.minHold),
+    );
+    for (final t in [
+      Cheer.crouchTime,
+      Cheer.squashTime,
+      Cheer.blinkTime,
+      Flight.turnTime / 2,
+      1 / (Flight.beatRate * CritterPose.fly.length),
+    ]) {
+      expect(t, greaterThanOrEqualTo(IdleAnimation.minHold - 1e-9));
+    }
   });
 
   /// Runs [w] for [seconds], calling [each] every step.

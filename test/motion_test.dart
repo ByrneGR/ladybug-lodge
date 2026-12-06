@@ -6,6 +6,7 @@ import 'package:little_critters/scene/critter_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/flight.dart';
+import 'package:little_critters/world/idle.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -112,7 +113,7 @@ void main() {
     record();
     while (!f.done) {
       final before = f.pose;
-      if (before == CritterPose.liftoff0 || before == CritterPose.liftoff1) {
+      if (CritterPose.liftoff.contains(before)) {
         // On the ground for every takeoff and landing beat.
         expect(f.lift, 0);
         expect(f.at == from || f.at == to, isTrue);
@@ -120,17 +121,25 @@ void main() {
       f.update(dt);
       record();
     }
-    final start = runs.take(2).toList(), end = runs.reversed.take(2).toList();
-    expect(start[0].$1, CritterPose.liftoff0);
-    expect(start[0].$2, closeTo(Flight.takeOffCrack, 2 * dt));
-    expect(start[1].$1, CritterPose.liftoff1);
-    expect(start[1].$2, closeTo(Flight.takeOffOpen, 2 * dt));
-    expect(end[1].$1, CritterPose.liftoff1);
-    expect(end[1].$2, closeTo(Flight.landingTuck, 2 * dt));
-    expect(end[0].$1, CritterPose.liftoff0);
-    expect(Flight.takeOffCrack, closeTo(0.3, 1e-9));
-    expect(Flight.takeOffOpen, closeTo(0.3, 1e-9));
-    expect(Flight.landingTuck, closeTo(0.35, 1e-9));
+    // Every liftoff frame, in order, each held as long as it says; the last
+    // landing one runs until the flight's done.
+    final start = runs.take(4).toList();
+    final end = runs.skip(runs.length - 4).toList();
+    for (var i = 0; i < 4; i++) {
+      expect(start[i].$1, Flight.takeOff[i].$1);
+      expect(start[i].$2, closeTo(Flight.takeOff[i].$2, 2 * dt));
+      expect(end[i].$1, Flight.landing[i].$1);
+      if (i < 3) expect(end[i].$2, closeTo(Flight.landing[i].$2, 2 * dt));
+    }
+    expect(start.map((r) => r.$1), CritterPose.liftoff);
+    expect(end.map((r) => r.$1), CritterPose.liftoff.reversed);
+    // Each long enough to see (and to show steadily at 60 Hz), and about
+    // as long in all as the two frames it had.
+    for (final (_, held) in [...Flight.takeOff, ...Flight.landing]) {
+      expect(held, greaterThanOrEqualTo(IdleAnimation.minHold));
+    }
+    expect(Flight.takeOffTime, closeTo(0.58, 1e-9));
+    expect(Flight.landingTime, closeTo(0.5, 1e-9));
   });
 
   test('walking, it bounces up a pixel and sinks a touch', () {
@@ -138,6 +147,18 @@ void main() {
       for (final pose in CritterSprite.bobPoses) {
         expect(CritterSprite.riseOf(pose, scale), 1.0);
       }
+      // Half as high on the way up and down, to whole physical pixels.
+      for (final pose in CritterSprite.risingPoses) {
+        final rise = CritterSprite.riseOf(pose, scale);
+        expect(rise * scale, (rise * scale).roundToDouble());
+        expect(rise, closeTo(0.5, 0.5 / scale));
+      }
+      // Every walk frame is one of the bounce's, up, half up or down.
+      expect({
+        ...CritterSprite.bobPoses,
+        ...CritterSprite.risingPoses,
+        ...CritterSprite.plantedPoses,
+      }, CritterPose.walk.toSet());
       for (final pose in CritterSprite.plantedPoses) {
         final drop = CritterSprite.riseOf(pose, scale);
         expect(drop, lessThan(0));
@@ -186,7 +207,7 @@ void main() {
       }
       // With Reduce Motion, it bobs as gently as it did: a screen pixel.
       expect(
-        CritterSprite.riseOf(CritterPose.walk1, scale, reduceMotion: true),
+        CritterSprite.riseOf(CritterPose.walk2, scale, reduceMotion: true),
         1 / scale,
       );
       expect(

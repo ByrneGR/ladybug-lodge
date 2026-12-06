@@ -200,8 +200,14 @@ class Wander {
   /// way (so a path running mostly up or down the jar doesn't flip it).
   static const turnShare = 0.3;
 
-  /// How long a turn takes, stopped: it faces the new way halfway.
+  /// How long a turn takes, stopped: it faces the new way halfway, and
+  /// over the middle half of it faces straight out ([CritterPose.front]),
+  /// so it swings round rather than flipping.
   static const turnTime = 0.24;
+
+  /// Glancing the other way (or back), it faces straight out this long
+  /// first ([CritterPose.front]), so the glance doesn't snap.
+  static const glanceSwivel = 0.07;
 
   /// How often it glances the other way while resting or paused, and for
   /// how long.
@@ -337,10 +343,21 @@ class Wander {
 
   /// The frame it shows now.
   CritterPose get pose {
-    if (_cheer != null) return CritterPose.happy;
+    if (turning) {
+      // Facing straight out over the middle half of the turn; a cheer's
+      // turn ends beaming.
+      final into = turnTime - _turnLeft;
+      if (into >= turnTime / 4 && into < turnTime * 3 / 4) {
+        return CritterPose.front;
+      }
+      return _cheer != null && into >= turnTime / 2
+          ? CritterPose.happy
+          : CritterPose.rest;
+    }
+    if (_cheer case final c?) return c.pose;
     if (_flutter case final f?) return f.pose;
-    if (turning) return CritterPose.rest;
     if (_flight case final f?) return f.pose;
+    if (_swivelLeft > 0 && !(walking && !pausing)) return CritterPose.front;
     if (_noticeLeft > 0) return _blinkOr(CritterPose.curious);
     if (walking && !pausing) return CritterPose.walk[_frame];
     if (lookingAtPlant || lookingAtWindow || lookingAtCritter) {
@@ -350,15 +367,17 @@ class Wander {
     return reduceMotion ? CritterPose.rest : idle.pose;
   }
 
-  /// [face], or a blink if its idle loop is blinking.
+  /// [face], or a blink (or half of one) if its idle loop is blinking.
   CritterPose _blinkOr(CritterPose face) =>
-      !reduceMotion && idle.pose == CritterPose.blink
-      ? CritterPose.blink
+      !reduceMotion &&
+          (idle.pose == CritterPose.blink || idle.pose == CritterPose.blinkHalf)
+      ? idle.pose
       : face;
 
   double _restLeft = 0;
   double _pauseLeft = 0;
   double _turnLeft = 0;
+  double _swivelLeft = 0;
   Facing _turnTo = Facing.right;
   double _glanceLeft = 0;
   bool _glancing = false;
@@ -385,6 +404,7 @@ class Wander {
   void update(double dt) {
     _untilVisit -= dt;
     _untilCritterGlance -= dt;
+    _swivelLeft -= dt;
     _meet();
     if (_turnLeft > 0) {
       _turnLeft -= dt;
@@ -432,6 +452,7 @@ class Wander {
       if (_restLeft <= 0 &&
           idle.pose == CritterPose.rest &&
           !glancing &&
+          _swivelLeft <= 0 &&
           _flutter == null) {
         _setOff();
       }
@@ -509,6 +530,7 @@ class Wander {
     _glanceCritter = false;
     _glanceLeft = seconds;
     _glanceTurned = to != _facing;
+    if (_glanceTurned) _swivelLeft = glanceSwivel;
     _facing = to;
   }
 
@@ -519,7 +541,10 @@ class Wander {
     _glanceUp = false;
     _glanceCritter = false;
     _glanceLeft = 0;
-    if (_glanceTurned) _facing = _other(_facing);
+    if (_glanceTurned) {
+      _facing = _other(_facing);
+      _swivelLeft = glanceSwivel;
+    }
     _glanceTurned = false;
   }
 
