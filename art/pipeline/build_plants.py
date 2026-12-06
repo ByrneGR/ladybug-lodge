@@ -66,7 +66,7 @@ from PIL import Image
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
-from content import manifests  # noqa: E402
+from content import manifests, plant_looks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "art/source"
@@ -74,20 +74,21 @@ OUT = ROOT / "assets/images/plants"
 OUT_RAMPS = ROOT / "assets/images/sprite_ramps.png"
 PALETTE = ROOT / "art/palette/palette.json"
 
-# Every plant stage, from the plants' manifests (`assets/content/plants/`):
-# its source and the name it's written under.
-PLANTS = {s["name"]: SOURCE / s["source"] for m in manifests("plants") for s in m["stages"]}
+# Every plant stage, from the plants' manifests (`assets/content/plants/`),
+# then each kind's grown stage bitten (`content.plant_looks`): its source and
+# the name it's written under.
+PLANTS = {s["name"]: SOURCE / s["source"] for s in plant_looks()}
 
 # Recolors applied as a stage's sprite is written (its parts are found
 # from the source's colors first): the mushroom's cap a step darker than
 # painted, into the sprite-only coral ramp, keeping its highlight, so the
 # cap doesn't wash out under the frame's grade and its spots stand out.
 # Each stage's `tones` in its manifest.
-TONES = {s["name"]: s.get("tones", {}) for m in manifests("plants") for s in m["stages"]}
+TONES = {s["name"]: s.get("tones", {}) for s in plant_looks()}
 # How many of a stage's pixels make an art pixel each way (its kind's
 # `density`: 2 for fine pixels). The contact shadows' rows below are in art
 # pixels, and stretched to it.
-DENSITY = {s["name"]: m.get("density", 1) for m in manifests("plants") for s in m["stages"]}
+DENSITY = {s["name"]: s["density"] for s in plant_looks()}
 
 # Soil patches: the canvas (w, h) and the oval of earth on it (its middle
 # and half its width and height, in canvas pixels). Keep in step with

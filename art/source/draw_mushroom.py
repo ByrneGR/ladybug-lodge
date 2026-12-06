@@ -15,10 +15,19 @@ the jar's pixels); the shapes below are in art pixels.
 - grown: the cap opened wide (24 across) over a band of gills, a thick stem
   with a skirt, flaring at its foot.
 
-Only rose (cap, `rose2` the outline) and cream (spots, gills, stem), as
-`art/pipeline/build_plants.py` reads them. The painted shading is gentle:
-the light shader adds the rest. Writes `art/source/mushroom_<stage>.png`;
-`--big` also writes them 12x an art pixel for a look. Rerun it, then
+Grown, it can be eaten: each bitten look (`bitten`: so many bites taken
+from each side, the manifest's `bites`) is the grown mushroom with its
+bites carved out of its cap ([carve]): a few overlapping circles a bite,
+so the cut is scalloped like tooth marks, outlined in the cap's outline
+with its cream flesh just inside, as a bitten mushroom shows white. The
+stem, skirt and gills stay whole, and every bite is below the crown, so
+the dome's round top does too. Written as `mushroom_grown_bitten_<left>_<right>.png`.
+
+Only rose (cap, `rose2` the outline) and cream (spots, gills, stem,
+flesh), as `art/pipeline/build_plants.py` reads them. The painted shading
+is gentle: the light shader adds the rest. Writes
+`art/source/mushroom_<stage>.png` and the bitten looks; `--big` also
+writes them 12x an art pixel for a look. Rerun it, then
 `art/pipeline/build_plants.py`, after changing the mushroom.
 """
 
@@ -32,6 +41,9 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "art/pipeline"))
+from content import bitten_looks  # noqa: E402
+
 PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
 MANIFEST = json.loads((ROOT / "assets/content/plants/mushroom.json").read_text())
 D = MANIFEST.get("density", 1)  # pixels to an art pixel
@@ -45,6 +57,11 @@ SPOT = ["cream2", "cream3"]
 STEM = ["cream0", "cream1", "cream2", "cream3"]
 GILLS = ["cream0", "cream1"]
 SHOULDER = 2.6  # how square a cap's shoulders are (2: an ellipse)
+FLESH = ["cream2", "cream3"]  # a bite's cut face, just inside its outline: deeper, then at the edge
+# The bites: each a list of circles (x, y, radius), art pixels, on the left
+# side (mirrored for the right), eaten in order (the manifest's `bites`).
+SITES = MANIFEST.get("bites", {}).get("sites", [])
+UNBITTEN_ROWS = 15  # the cap's rows: below them (gills, skirt, stem) stays whole
 
 
 def lit(nx: float, ny: float, ramp: list[str], bias: float = 0.0) -> str:
@@ -196,7 +213,54 @@ def grown() -> Canvas:
     return c
 
 
+def near(p: tuple[int, int], cells) -> bool:
+    return any((p[0] + ox, p[1] + oy) in cells for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+
+
+def carve(c: Canvas, circles: list[tuple[float, float, float]]) -> None:
+    """Carves [circles] (art pixels) out of [c]'s cap, then outlines the
+    cut and shows the flesh in the two rows of pixels just inside it. A pixel left
+    with fewer than two neighbors goes too, so no sliver hangs off."""
+    rows = UNBITTEN_ROWS * D
+    cut = set()
+    for x, y in list(c.px):
+        if y >= rows:
+            continue
+        if any(((x + 0.5) / D - cx) ** 2 + ((y + 0.5) / D - cy) ** 2 <= r * r for cx, cy, r in circles):
+            cut.add((x, y))
+    if not cut:
+        return
+    for p in cut:
+        del c.px[p]
+    sides = ((1, 0), (-1, 0), (0, 1), (0, -1))
+    while lone := [p for p in c.px if p[1] < rows and sum((p[0] + ox, p[1] + oy) in c.px for ox, oy in sides) < 2]:
+        for p in lone:
+            del c.px[p]
+            cut.add(p)
+    rim = {p for p in c.px if near(p, cut)}
+    for p in rim:
+        c.px[p] = OUTLINE
+    flesh = [p for p in c.px if p not in rim and p[1] < rows and near(p, rim) and c.px[p] != OUTLINE]
+    for p in flesh:
+        c.px[p] = FLESH[1]
+    # A second row of it where the cut is into the cap's rose, so it reads
+    # as the cap's thickness rather than a line.
+    for p in [p for p in c.px if p not in rim and p not in flesh and near(p, set(flesh)) and c.px[p].startswith("rose")]:
+        c.px[p] = FLESH[0]
+
+
+def bitten(left: int, right: int) -> Canvas:
+    """The grown mushroom with its first [left] bites taken from its left
+    side and [right] from its right ([SITES])."""
+    c = grown()
+    circles = [circle for site in SITES[:left] for circle in site]
+    circles += [(W / D - x, y, r) for site in SITES[:right] for x, y, r in site]
+    carve(c, circles)
+    return c
+
+
 STAGES = {"nub": nub, "button": button, "pin": pin, "grown": grown}
+STAGES |= {f"grown_bitten_{l}_{r}": (lambda l=l, r=r: bitten(l, r)) for l, r in bitten_looks(MANIFEST)}
 
 
 def main() -> None:

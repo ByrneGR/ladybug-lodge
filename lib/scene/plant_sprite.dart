@@ -34,6 +34,10 @@ import 'terrarium_game.dart';
 /// stage's cell and it pops: a few frames of squash and stretch about its
 /// foot ([pop]), to whole physical pixels, still crisp. With Reduce Motion
 /// it just changes.
+///
+/// Grown, it shows the bites out of it ([bitten]): its kind's bitten look
+/// ([PlantType.lookOf]). Bitten ([eat]) or growing one back ([showBites]),
+/// it pops too.
 class PlantSprite extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   PlantSprite({
@@ -42,6 +46,7 @@ class PlantSprite extends PositionComponent
     required TerrariumMap map,
     required Offset foot,
     required this.slot,
+    Bitten bitten = Bitten.none,
   }) : hill = switch (map.bed.plot(plant.plot).hill) {
          final id? => map.occluder(id),
          null => null,
@@ -49,10 +54,37 @@ class PlantSprite extends PositionComponent
        tuckedBack = map.bed.inBackRow(map.bed.plot(plant.plot)),
        _plant = plant,
        // ignore: prefer_initializing_formals
+       _bitten = bitten,
+       // ignore: prefer_initializing_formals
        _foot = foot {
     size = Vector2(type.size.width, type.size.height);
-    slot.cell = type.cellOf(plant.stage, plant.color);
+    _show();
     _place();
+  }
+
+  /// The bites out of it it shows (`Plant.bittenAt` as the jar last
+  /// checked).
+  Bitten get bitten => _bitten;
+  Bitten _bitten;
+
+  void _show() => slot.cell = type.cellOf(stage, color, _bitten);
+
+  /// Shows [now] (the bites out of it, as `Plant.bittenAt` says), popping
+  /// if [animate] and it changed. Returns whether it changed.
+  bool showBites(Bitten now, {bool animate = true}) {
+    if (now == _bitten) return false;
+    _bitten = now;
+    _show();
+    _popTime = animate ? 0 : null;
+    return true;
+  }
+
+  /// It's eaten: it shows [eaten] (the same plant with a bite out of it,
+  /// `Plant.eaten`) and its bites at [now], popping if [animate].
+  void eat(Plant eaten, DateTime now, {bool animate = true}) {
+    assert(eaten.plot == _plant.plot && eaten.type == _plant.type);
+    _plant = eaten.copyWith(stage: math.max(eaten.stage, stage));
+    showBites(_plant.bittenAt(type, now), animate: animate);
   }
 
   /// The plant it shows, at the stage it's grown to.
@@ -154,7 +186,7 @@ class PlantSprite extends PositionComponent
   bool growTo(int next, {bool animate = true}) {
     if (next <= stage) return false;
     _plant = _plant.copyWith(stage: next);
-    slot.cell = type.cellOf(next, color);
+    _show();
     _popTime = animate ? 0 : null;
     return true;
   }
@@ -164,7 +196,7 @@ class PlantSprite extends PositionComponent
   int paintNext({bool animate = true}) {
     final next = (color + 1) % type.colors.length;
     _plant = _plant.copyWith(color: next);
-    slot.cell = type.cellOf(stage, next);
+    _show();
     _popTime = animate ? 0 : null;
     return next;
   }

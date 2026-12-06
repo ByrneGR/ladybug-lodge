@@ -3,7 +3,9 @@ import 'plants.dart';
 
 /// The jar's plants as saved, under the save's [section]: each one's kind,
 /// plot, planting time, the furthest it has grown, its color, its wet
-/// growth (whole seconds) and when it was last watered.
+/// growth (whole seconds), when it was last watered, and, eaten, the
+/// bites out of it (`[left, right]`), when they were set and its wet time
+/// toward growing the next back (whole seconds).
 class Garden {
   const Garden(this.plants);
 
@@ -47,6 +49,16 @@ class Garden {
     final (plantedOk, plantedAt) = _time(json['plantedAt']);
     final (wateredOk, wateredAt) = _time(json['wateredAt']);
     if (!plantedOk || !wateredOk) return null;
+    // Bites it can't read are none: it's whole, and still grows.
+    final (bitesAtOk, bitesAt) = _time(json['bitesAt']);
+    final bites = switch (json['bites']) {
+      [final int l, final int r] when l >= 0 && r >= 0 && bitesAtOk => Bitten(
+        l,
+        r,
+      ),
+      _ => Bitten.none,
+    };
+    final regrowth = json['regrowth'];
     return Plant(
       kind,
       plot: plot,
@@ -55,6 +67,11 @@ class Garden {
       color: hue,
       growth: Duration(seconds: growth),
       wateredAt: wateredAt,
+      bites: bites,
+      bitesAt: bites.total == 0 ? null : bitesAt,
+      regrowth: bites.total > 0 && regrowth is int && regrowth >= 0
+          ? Duration(seconds: regrowth)
+          : Duration.zero,
     );
   }
 
@@ -81,6 +98,11 @@ class Garden {
           'growth': p.growth.inSeconds,
           if (p.wateredAt case final t?)
             'wateredAt': t.toUtc().toIso8601String(),
+          if (p.bites.total > 0) ...{
+            'bites': [p.bites.left, p.bites.right],
+            if (p.bitesAt case final t?) 'bitesAt': t.toUtc().toIso8601String(),
+            if (p.regrowth > Duration.zero) 'regrowth': p.regrowth.inSeconds,
+          },
         },
     ],
   };
@@ -89,7 +111,8 @@ class Garden {
   /// is dropped, a stage past its kind's last is its last, a color its
   /// kind doesn't come in is its first, its wet growth is at least what
   /// its stage took (a plant saved before watering keeps what it grew,
-  /// from there), and a plant
+  /// from there), its bites are within its kind's (none for a kind that
+  /// isn't eaten), and a plant
   /// whose plot is taken (or too low for it) moves to the nearest open one
   /// ([MossBed.nearestSpot]; [MossBed.findSpot] if its plot is gone), or
   /// is dropped if there's no room.
@@ -117,6 +140,10 @@ class Garden {
           stage: stage,
           color: type.colorIndex(p.color),
           growth: p.growth < floor ? floor : p.growth,
+          bites: switch (type.bites) {
+            final b? => p.bites.clamp(b.perSide),
+            null => Bitten.none,
+          },
         ),
       );
     }

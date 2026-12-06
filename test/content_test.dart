@@ -26,7 +26,8 @@ void main() {
 
   test('every manifest\'s files exist', () {
     for (final plant in testContent.plants) {
-      for (final stage in plant.stages) {
+      // Its stages, and grown and bitten (`PlantType.looks`).
+      for (final stage in plant.looks) {
         for (final f in [
           stage.sprite,
           stage.normal,

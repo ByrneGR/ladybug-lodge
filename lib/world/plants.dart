@@ -244,9 +244,105 @@ class PlantColor {
   };
 }
 
+/// A side of a plant: a critter eating it stands on that side, and the
+/// bite comes out of that side of its cap.
+enum PlantSide { left, right }
+
+/// How many bites have been taken from each side of a grown plant.
+class Bitten {
+  const Bitten(this.left, this.right);
+
+  /// Whole.
+  static const none = Bitten(0, 0);
+
+  final int left, right;
+
+  /// Bites taken in all.
+  int get total => left + right;
+
+  /// Bites taken from [side].
+  int on(PlantSide side) => side == PlantSide.left ? left : right;
+
+  /// With one more taken from [side].
+  Bitten plus(PlantSide side) => side == PlantSide.left
+      ? Bitten(left + 1, right)
+      : Bitten(left, right + 1);
+
+  /// With [n] bites grown back, each on the side missing more (the left on
+  /// a tie), never past whole.
+  Bitten regrown(int n) {
+    var l = left, r = right;
+    for (var i = 0; i < n && l + r > 0; i++) {
+      if (l >= r) {
+        l--;
+      } else {
+        r--;
+      }
+    }
+    return Bitten(l, r);
+  }
+
+  /// With no side past [perSide] or below none.
+  Bitten clamp(int perSide) =>
+      Bitten(left.clamp(0, perSide), right.clamp(0, perSide));
+
+  @override
+  bool operator ==(Object other) =>
+      other is Bitten && other.left == left && other.right == right;
+
+  @override
+  int get hashCode => Object.hash(left, right);
+
+  @override
+  String toString() => 'Bitten($left, $right)';
+}
+
+/// How a kind of plant is eaten, grown (the manifest's `bites`): [perSide]
+/// bites a side, growing back one per [regrowTime] of wet soil. Each way
+/// it can look bitten ([looks]) is its own sprite and maps, drawn by its
+/// draw script (`draw_mushroom.py`) from the manifest's `sites`.
+class PlantBites {
+  const PlantBites({required this.perSide, required this.regrowTime});
+
+  /// From a manifest's `bites`: `perSide` (at least 1) and `regrowHours`.
+  factory PlantBites.fromJson(Map<String, Object?> map) {
+    final json = Json(map);
+    final per = json.number('perSide').round();
+    final hours = json.number('regrowHours');
+    if (per < 1) throw const FormatException('bites: perSide under 1');
+    if (hours <= 0) {
+      throw const FormatException('bites: regrowHours not over 0');
+    }
+    return PlantBites(
+      perSide: per,
+      regrowTime: Duration(seconds: (hours * Duration.secondsPerHour).round()),
+    );
+  }
+
+  final int perSide;
+  final Duration regrowTime;
+
+  /// Bites a whole one has.
+  int get total => perSide * 2;
+
+  /// Every bitten look, in the order its sheet holds them after its
+  /// stages: left-major, whole left out (`content.bitten_looks`).
+  List<Bitten> get looks => [
+    for (var l = 0; l <= perSide; l++)
+      for (var r = 0; r <= perSide; r++)
+        if (l + r > 0) Bitten(l, r),
+  ];
+
+  /// [bitten]'s place in [looks].
+  int lookOf(Bitten bitten) {
+    final b = bitten.clamp(perSide);
+    return b.left * (perSide + 1) + b.right - 1;
+  }
+}
+
 /// A kind of plant: its growth stages, first to last, all drawn on one
 /// canvas of [size] art pixels with the foot at [foot], so a plant stays put
-/// on its plot as it grows.
+/// on its plot as it grows. Grown, it may be eaten ([bites]).
 class PlantType implements Footprint {
   const PlantType({
     required this.id,
@@ -259,6 +355,7 @@ class PlantType implements Footprint {
     this.colors = const [PlantColor(name: 'Natural')],
     this.wetTime = defaultWetTime,
     this.density = 1,
+    this.bites,
   }) : name = name ?? id;
 
   /// How long a watering keeps a kind's soil wet when its manifest doesn't
@@ -296,7 +393,45 @@ class PlantType implements Footprint {
       wetTime: wet == null
           ? defaultWetTime
           : Duration(minutes: (wet * 60).round()),
+      bites: map['bites'] == null
+          ? null
+          : PlantBites.fromJson(json.object('bites').map),
     );
+  }
+
+  /// How it's eaten once grown, or null if it isn't.
+  final PlantBites? bites;
+
+  /// Whether a plant of it at [stage] can be eaten: it's grown and its
+  /// kind has [bites].
+  bool edibleAt(int stage) => bites != null && stage >= stages.length - 1;
+
+  /// Every look its sheet holds, in order: its [stages], then its last
+  /// stage bitten ([PlantBites.looks]), each `<last>_bitten_<left>_<right>`
+  /// (`content.plant_looks`).
+  List<PlantStage> get looks {
+    final last = stages.last;
+    final file = last.sprite;
+    final name = file.substring(file.lastIndexOf('/') + 1).split('.').first;
+    return [
+      ...stages,
+      for (final b in bites?.looks ?? const <Bitten>[])
+        PlantStage.named(
+          '${name}_bitten_${b.left}_${b.right}',
+          shadow: last.shadow,
+        ),
+    ];
+  }
+
+  /// How many looks its sheet holds a color ([looks]).
+  int get lookCount => stages.length + (bites?.looks.length ?? 0);
+
+  /// Which look a plant at [stage] with [bitten] shows: its stage, or
+  /// grown with bites out of it, its bitten look.
+  int lookOf(int stage, [Bitten bitten = Bitten.none]) {
+    final b = bites;
+    if (b == null || bitten.total == 0 || !edibleAt(stage)) return stage;
+    return stages.length + b.lookOf(bitten);
   }
 
   final String id;
@@ -421,8 +556,10 @@ class PlantType implements Footprint {
   /// color a kind no longer comes in).
   int colorIndex(int color) => color >= 0 && color < colors.length ? color : 0;
 
-  /// Its batch's cell for [stage] in [color]: a row of stages per color.
-  int cellOf(int stage, int color) => colorIndex(color) * stages.length + stage;
+  /// Its batch's cell for [stage] in [color], [bitten] if grown: a row of
+  /// [looks] per color.
+  int cellOf(int stage, int color, [Bitten bitten = Bitten.none]) =>
+      colorIndex(color) * lookCount + lookOf(stage, bitten);
 }
 
 /// A plant in the jar: which kind (a [PlantType]'s id), on which plot of
@@ -432,6 +569,12 @@ class PlantType implements Footprint {
 /// one step ([PlantType.stepEnd]) over the time that takes, then the soil
 /// is dry and it waits for the next. Dry soil only pauses it: nothing is
 /// ever undone.
+///
+/// Grown, a kind with [PlantType.bites] can be eaten ([eaten]): a bite out
+/// of one side of its cap. Bites grow back only while its soil is wet, one
+/// per [PlantBites.regrowTime] ([bittenAt]); watering a grown plant keeps
+/// its soil wet for [PlantType.wetTime]. Being eaten never touches its
+/// growth.
 class Plant {
   const Plant(
     this.type, {
@@ -441,6 +584,9 @@ class Plant {
     this.color = 0,
     this.growth = Duration.zero,
     this.wateredAt,
+    this.bites = Bitten.none,
+    this.bitesAt,
+    this.regrowth = Duration.zero,
   });
   final String type;
 
@@ -464,8 +610,88 @@ class Plant {
   final Duration growth;
 
   /// When it was last watered, or null if never. The soil stays wet until
-  /// that watering's growth is done ([PlantType.stepEnd] of [growth]).
+  /// that watering's growth is done ([PlantType.stepEnd] of [growth]), or
+  /// for [PlantType.wetTime] if it was grown then ([wetUntil]).
   final DateTime? wateredAt;
+
+  /// The bites out of it as of [bitesAt] (it may have grown some back
+  /// since: [bittenAt]).
+  final Bitten bites;
+
+  /// When [bites] was last set (a bite, or a watering), or null if never.
+  final DateTime? bitesAt;
+
+  /// Wet time toward growing back its next bite, as of [bitesAt].
+  final Duration regrowth;
+
+  /// When its soil dries from its last watering, or null if it's never
+  /// been watered. A watering while growing lasts its step's growth
+  /// ([PlantType.stepEnd]); one when grown (its [growth] then, which it
+  /// keeps, was all its stages'), [PlantType.wetTime].
+  DateTime? wetUntil(PlantType type) {
+    final at = wateredAt;
+    if (at == null) return null;
+    final grown = type.stageAt(growth) >= type.stages.length - 1;
+    return at.add(grown ? type.wetTime : type.stepEnd(growth) - growth);
+  }
+
+  /// How long its soil was wet between [from] and [to].
+  Duration wetBetween(PlantType type, DateTime from, DateTime to) {
+    final at = wateredAt, until = wetUntil(type);
+    if (at == null || until == null) return Duration.zero;
+    final start = at.isAfter(from) ? at : from;
+    final end = until.isBefore(to) ? until : to;
+    final wet = end.difference(start);
+    return wet.isNegative ? Duration.zero : wet;
+  }
+
+  /// The bites out of it at [now]: [bites], less those its wet soil has
+  /// grown back since [bitesAt] (one per [PlantBites.regrowTime], with
+  /// [regrowth] toward the next).
+  Bitten bittenAt(PlantType type, DateTime now) => _regrown(type, now).bitten;
+
+  ({Bitten bitten, Duration toward}) _regrown(PlantType type, DateTime now) {
+    final b = type.bites;
+    final at = bitesAt;
+    if (b == null || bites.total == 0 || at == null) {
+      return (bitten: b == null ? Bitten.none : bites, toward: Duration.zero);
+    }
+    final wet = regrowth + wetBetween(type, at, now);
+    final back = wet.inMicroseconds ~/ b.regrowTime.inMicroseconds;
+    final bitten = bites.regrown(back);
+    return (
+      bitten: bitten,
+      toward: bitten.total == 0
+          ? Duration.zero
+          : Duration(
+              microseconds:
+                  wet.inMicroseconds - back * b.regrowTime.inMicroseconds,
+            ),
+    );
+  }
+
+  /// How many bites it has left at [now] on [side], or in all with none
+  /// given: none if it isn't grown or can't be eaten.
+  int bitesLeft(PlantType type, DateTime now, [PlantSide? side]) {
+    final b = type.bites;
+    if (b == null || !type.edibleAt(stageAt(type, now))) return 0;
+    final bitten = bittenAt(type, now);
+    return side == null ? b.total - bitten.total : b.perSide - bitten.on(side);
+  }
+
+  /// It with a bite taken out of its [side] at [now] (it must have one
+  /// left there: [bitesLeft]). What its wet soil had grown back by then is
+  /// kept.
+  Plant eaten(PlantType type, DateTime now, PlantSide side) {
+    assert(bitesLeft(type, now, side) > 0);
+    final r = _regrown(type, now);
+    return _with(
+      wateredAt: wateredAt,
+      bites: r.bitten.plus(side),
+      bitesAt: now,
+      regrowth: r.toward,
+    );
+  }
 
   /// Its wet growth at [now]: [growth], plus however much of its last
   /// watering's step has grown since [wateredAt] (none for a clock set
@@ -481,25 +707,37 @@ class Plant {
 
   /// How long until its soil is dry at [now], or null if it's dry.
   Duration? dryIn(PlantType type, DateTime now) {
-    final at = wateredAt;
-    if (at == null) return null;
-    final since = now.difference(at);
-    final left =
-        type.stepEnd(growth) -
-        growth -
-        (since.isNegative ? Duration.zero : since);
+    final at = wateredAt, until = wetUntil(type);
+    if (at == null || until == null) return null;
+    // A clock set before the watering: the whole of it is still to come.
+    final left = until.difference(now.isBefore(at) ? at : now);
     return left > Duration.zero ? left : null;
   }
 
-  /// Whether it can be watered at [now]: its soil is dry and it isn't
-  /// grown yet (a grown plant needs no more).
+  /// Whether it can be watered at [now]: its soil is dry, and it isn't
+  /// grown yet or has bites to grow back (a whole grown plant needs no
+  /// more).
   bool canWater(PlantType type, DateTime now) =>
-      stageAt(type, now) < type.stages.length - 1 && dryIn(type, now) == null;
+      dryIn(type, now) == null &&
+      (stageAt(type, now) < type.stages.length - 1 ||
+          needsRegrowing(type, now));
+
+  /// Whether it's grown and has bites out of it at [now] to grow back.
+  bool needsRegrowing(PlantType type, DateTime now) =>
+      type.edibleAt(stageAt(type, now)) && bittenAt(type, now).total > 0;
 
   /// It, watered at [now]: what it grew from its last watering is kept and
-  /// a new step starts.
-  Plant watered(PlantType type, DateTime now) =>
-      _with(growth: growthAt(type, now), wateredAt: now);
+  /// a new step starts; so are the bites it had grown back.
+  Plant watered(PlantType type, DateTime now) {
+    final r = _regrown(type, now);
+    return _with(
+      growth: growthAt(type, now),
+      wateredAt: now,
+      bites: r.bitten,
+      bitesAt: r.bitten.total == 0 ? null : now,
+      regrowth: r.toward,
+    );
+  }
 
   /// Which watering of its stage's [PlantType.wateringsAt] the next one is
   /// (from 1), at [now].
@@ -548,14 +786,22 @@ class Plant {
     return math.max(stage.clamp(0, last), type.stageAt(growthAt(type, now)));
   }
 
-  Plant copyWith({String? plot, int? stage, int? color, Duration? growth}) =>
-      _with(
-        plot: plot,
-        stage: stage,
-        color: color,
-        growth: growth,
-        wateredAt: wateredAt,
-      );
+  Plant copyWith({
+    String? plot,
+    int? stage,
+    int? color,
+    Duration? growth,
+    Bitten? bites,
+  }) => _with(
+    plot: plot,
+    stage: stage,
+    color: color,
+    growth: growth,
+    wateredAt: wateredAt,
+    bites: bites,
+    bitesAt: bitesAt,
+    regrowth: regrowth,
+  );
 
   Plant _with({
     String? plot,
@@ -563,6 +809,9 @@ class Plant {
     int? color,
     Duration? growth,
     required DateTime? wateredAt,
+    Bitten? bites,
+    DateTime? bitesAt,
+    Duration? regrowth,
   }) => Plant(
     type,
     plot: plot ?? this.plot,
@@ -571,5 +820,8 @@ class Plant {
     color: color ?? this.color,
     growth: growth ?? this.growth,
     wateredAt: wateredAt,
+    bites: bites ?? this.bites,
+    bitesAt: bitesAt ?? (bites == null ? this.bitesAt : null),
+    regrowth: regrowth ?? this.regrowth,
   );
 }

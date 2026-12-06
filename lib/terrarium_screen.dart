@@ -452,6 +452,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() {});
   }
 
+  /// Debug: a bite out of a grown plant ([TerrariumGame.biteAny]), as a
+  /// critter will take, or says there's none to take.
+  void _biteOne() {
+    if (!game.biteAny()) _showNote('Nothing grown to nibble');
+  }
+
   TerrariumGame _stressGame(int bugs) {
     if (bugs == 0) return _jarGame();
     final scene = StressScene.of(bugs);
@@ -514,6 +520,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               top: MediaQuery.paddingOf(context).top + 6,
               right: kDebugMode ? 94 : 52,
               child: _ClockSkip(hours: game.skipped.inHours, onTap: _skipHour),
+            ),
+          if (!kReleaseMode)
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 6,
+              right: kDebugMode ? 178 : 136,
+              child: _BiteDebug(onTap: _biteOne),
             ),
           if (!kReleaseMode)
             Positioned(
@@ -706,6 +718,36 @@ class _ClockSkip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Debug: takes a bite out of a grown plant each tap, to check the
+/// bitten looks and their growing back without a hungry bug.
+class _BiteDebug extends StatelessWidget {
+  const _BiteDebug({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    excludeSemantics: true,
+    label: 'Take a bite out of a plant',
+    child: Material(
+      color: Colors.black.withValues(alpha: 0.3),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: 36,
+          child: Icon(
+            Icons.cookie_outlined,
+            size: 20,
+            color: Colors.white.withValues(alpha: 0.7),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Debug: swaps the jar's ladybugs for the fresh one and back, to
@@ -913,6 +955,15 @@ class _PlantCard extends StatelessWidget {
             soilNote(type, p, now),
             style: const TextStyle(color: _Cozy.text, fontSize: 15),
           ),
+          // Grown and nibbled: water it so its bites grow back.
+          if (steps == null && p.canWater(type, now))
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: _WaterButton(onTap: onWater),
+              ),
+            ),
           if (steps != null) ...[
             const SizedBox(height: 12),
             const Text(

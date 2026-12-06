@@ -338,6 +338,7 @@ class TerrariumGame extends FlameGame {
         map: map,
         foot: plantFeet[i],
         slot: (await _plantBatch(type)).add(),
+        bitten: plant.bittenAt(type, opened),
       );
       plantSprites.add(sprite);
       final patch = SoilPatchSprite(
@@ -448,13 +449,14 @@ class TerrariumGame extends FlameGame {
     program: _program,
   );
 
-  /// A plant kind's stages, side by side, a row for each color it comes
-  /// in ([PlantType.cellOf]): each row past the first is the painted row
+  /// A plant kind's looks (its stages, then grown and bitten:
+  /// [PlantType.looks]), side by side, a row for each color it comes in
+  /// ([PlantType.cellOf]): each row past the first is the painted row
   /// with that color's tones swapped in ([recolored]). The maps are the
   /// same for every color.
   Future<SpriteBatch> _plantBatch(PlantType type) =>
       _batch('plant:${type.id}', () async {
-        final stages = type.stages;
+        final stages = type.looks;
         final rows = type.colors.length;
         Future<ui.Image> row(String Function(PlantStage) file) async =>
             _sideBySide([for (final s in stages) await images.load(file(s))]);
@@ -685,8 +687,9 @@ class TerrariumGame extends FlameGame {
   /// only ever grows). One that grows shows its new stage and pops (not
   /// with Reduce Motion), critters near it turn to look
   /// (`Wander.notice`), its shadow on the ground and its soil patch
-  /// follow, and the garden is saved ([onGardenChanged]). Done when the
-  /// shadows are redrawn.
+  /// follow, and the garden is saved ([onGardenChanged]). One whose wet
+  /// soil has grown a bite back shows it, with a pop (`Plant.bittenAt`).
+  /// Done when the shadows are redrawn.
   Future<void> grow() async {
     if (!isLoaded) return;
     final at = gardenTime;
@@ -703,6 +706,10 @@ class TerrariumGame extends FlameGame {
           c.wander.notice(plantFeet[i]);
         }
       }
+      sprite.showBites(
+        sprite.plant.bittenAt(sprite.type, at),
+        animate: !reduceMotion,
+      );
     }
     if (grew) onGardenChanged?.call(Garden(plants));
     // After the plants, which grow on this frame.
@@ -1009,7 +1016,9 @@ class TerrariumGame extends FlameGame {
   }
 
   /// A tap at [at] (art pixels) while watering: a plant there ([plantAt])
-  /// with dry soil is watered ([water]); one still wet or grown says so.
+  /// with dry soil is watered ([water]); one still wet, or grown and whole,
+  /// says so. A grown one with bites out of it is watered so they grow
+  /// back.
   WateringTap wateringTapAt(ui.Offset at) {
     if (!isLoaded) return const WateringTap.missed();
     final sprite = plantAt(at);
@@ -1017,13 +1026,43 @@ class TerrariumGame extends FlameGame {
     final now = gardenTime;
     final plant = sprite.plant;
     final type = sprite.type;
-    if (plant.stageAt(type, now) >= type.stages.length - 1) {
+    if (plant.stageAt(type, now) >= type.stages.length - 1 &&
+        !plant.needsRegrowing(type, now)) {
       return WateringTap.grown(type.name);
     }
     if (plant.dryIn(type, now) case final wait?) {
       return WateringTap.stillWet(type.name, wait);
     }
     return water(sprite);
+  }
+
+  /// Takes a bite out of [sprite]'s plant on [side] just now (it must
+  /// have one left there: `Plant.bitesLeft`): it shows the bite and pops
+  /// (not with Reduce Motion), and the garden is saved.
+  void bite(PlantSprite sprite, PlantSide side) {
+    final now = gardenTime;
+    sprite.eat(
+      sprite.plant.eaten(sprite.type, now, side),
+      now,
+      animate: !reduceMotion,
+    );
+    onGardenChanged?.call(Garden(plants));
+  }
+
+  /// Debug: a bite out of the first grown plant with one left, from its
+  /// left side if it can, else its right. Returns whether it bit one.
+  bool biteAny() {
+    if (!isLoaded) return false;
+    final now = gardenTime;
+    for (final s in plantSprites) {
+      for (final side in PlantSide.values) {
+        if (s.plant.bitesLeft(s.type, now, side) > 0) {
+          bite(s, side);
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /// Waters [sprite]'s plant just now (it must be dry): its soil is wet

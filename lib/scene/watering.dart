@@ -57,7 +57,8 @@ class WateringTap {
   final String name;
 
   /// Watered: which watering of its stage this was (from 1), [of] how many
-  /// the stage takes.
+  /// the stage takes; both 0 for a grown plant watered to grow its bites
+  /// back.
   final int number, of;
 
   /// Watered: which watering of a run it was ([WateringRun], from 0).
@@ -68,7 +69,10 @@ class WateringTap {
 
   /// A few words for the player about it, or null for a miss.
   String? get note => switch (kind) {
-    WateringTapKind.watered => '$name · Watering $number of $of to grow',
+    WateringTapKind.watered =>
+      of == 0
+          ? '$name · Growing its bites back'
+          : '$name · Watering $number of $of to grow',
     WateringTapKind.stillWet =>
       'Still wet · Water again in ${waitLabel(dryIn!)}',
     WateringTapKind.grown => '$name is all grown',
@@ -87,10 +91,17 @@ class WateringTap {
 
 /// What a plant's card says about its soil at [now], after v1's: "All
 /// grown", "Wet · Water again in 40m", "Needs water", or on the last
-/// watering of a stage, "Needs water · Last one!".
+/// watering of a stage, "Needs water · Last one!". Grown with bites out of
+/// it: "Nibbled · Needs water", or while they grow back, "Wet · Growing
+/// back 2 bites".
 String soilNote(PlantType type, Plant plant, DateTime now) {
   final steps = plant.wateringSteps(type, now);
-  if (steps == null) return 'All grown';
+  if (steps == null) {
+    if (!plant.needsRegrowing(type, now)) return 'All grown';
+    if (plant.dryIn(type, now) == null) return 'Nibbled · Needs water';
+    final n = plant.bittenAt(type, now).total;
+    return 'Wet · Growing back $n ${n == 1 ? 'bite' : 'bites'}';
+  }
   if (plant.dryIn(type, now) case final wait?) {
     return 'Wet · Water again in ${WateringTap.waitLabel(wait)}';
   }

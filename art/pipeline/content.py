@@ -17,6 +17,37 @@ def manifests(kind: str) -> list[dict]:
     return [json.loads(p.read_text()) for p in sorted((CONTENT / kind).glob("*.json"))]
 
 
+def bitten_looks(plant: dict) -> list[tuple[int, int]]:
+    """A plant's bitten looks, as (left, right) bites taken, in the order
+    its sheet holds them after its stages (`PlantType.looks`): every pair
+    from 0 to its `bites.perSide` but (0, 0), left-major. None if it
+    can't be eaten."""
+    per = plant.get("bites", {}).get("perSide", 0)
+    return [(l, r) for l in range(per + 1) for r in range(per + 1) if (l, r) != (0, 0)]
+
+
+def plant_looks() -> list[dict]:
+    """Every plant's every look: each stage (its `name`, `source` and
+    `tones`), then its last stage bitten (`bitten_looks`), named and
+    sourced `<last>_bitten_<left>_<right>`, with the last stage's tones and
+    its `bitten` pair. Each with its plant's `density`."""
+    out = []
+    for m in manifests("plants"):
+        d = {"density": m.get("density", 1)}
+        out += [{**s, **d} for s in m["stages"]]
+        last = m["stages"][-1]
+        stem = last["source"].rsplit(".", 1)[0]
+        for l, r in bitten_looks(m):
+            out.append({
+                "name": f"{last['name']}_bitten_{l}_{r}",
+                "source": f"{stem}_bitten_{l}_{r}.png",
+                "tones": last.get("tones", {}),
+                "bitten": (l, r),
+                **d,
+            })
+    return out
+
+
 def critter_stages() -> list[dict]:
     """Every critter's every stage (its sheet, source, parts, size, foot
     and poses), first to last, each with its critter's `id` and

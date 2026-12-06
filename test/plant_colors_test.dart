@@ -192,13 +192,13 @@ void main() {
         final plant = game.plantSprites.single;
         expect(plant.color, 0);
         expect(plant.colorName, 'Rose');
-        final cells = mushroom.stages.length;
+        final cells = mushroom.lookCount;
         expect(plant.slot.cell, 3);
         final batch = plant.slot.batch;
         expect(
           batch.sheet.size.height,
           mushroom.cell.height * mushroom.colors.length,
-          reason: 'a row of stages per color',
+          reason: 'a row of looks per color',
         );
 
         final cap = plant.foot - const ui.Offset(0, 20);
@@ -240,7 +240,7 @@ void main() {
       (game) async {
         await game.ready();
         final plant = game.plantSprites.single;
-        final cells = mushroom.stages.length;
+        final cells = mushroom.lookCount;
         expect(plant.colorName, 'Violet');
         expect(plant.slot.cell, 3 * cells);
         plant.growTo(2, animate: false);

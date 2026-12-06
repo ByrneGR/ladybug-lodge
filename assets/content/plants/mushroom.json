@@ -35,6 +35,15 @@
     }
   ],
   "shadow": { "halfWidth": 13 },
+  "bites": {
+    "about": "Grown, it can be eaten: perSide bites a side, each a few circles (x, y, radius in art pixels on the canvas) carved from its cap, drawn for the left side and mirrored for the right, eaten in order. Bites grow back one per regrowHours of wet soil. Each look (left, right bites taken) is its own sprite, <last stage>_bitten_<left>_<right>.",
+    "perSide": 2,
+    "regrowHours": 1,
+    "sites": [
+      [[0.9, 12.8, 3.1], [3.0, 14.8, 1.6]],
+      [[0.1, 7.0, 2.5]]
+    ]
+  },
   "colors": [
     { "name": "Rose" },
     {

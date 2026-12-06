@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The ladybug's lunch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;700;800&display=swap">
+<style>
+/* VOICE: a cozy design note from the jar's own sketchbook, plain and specific.
+   IDEA: a page from the art pipeline's study folder: the sketch large, the plan under it.
+   PICTURE: the meal, animated at the phone's 8x, beside the beat-by-beat key frames.
+   COLOUR and TYPE: the jar's moss green and the shell's red on warm paper; Fredoka titles, Nunito text.
+   LAYOUT: hero GIF band, then one band per question: how it looks, the bites, the frames, where it stands, the rules, the build. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#fbf8f2,#17140f);--card:light-dark(#fffdf9,#221e18);--ink:light-dark(#2f2634,#f1ead9);
+  --soft:light-dark(#685c6d,#bfb4a2);--moss:light-dark(#3f7a31,#8cc46f);--mossbg:light-dark(#e6f1dd,#1d2a17);
+  --lady:light-dark(#b8402c,#f08a72);--ladybg:light-dark(#fde6e0,#2d1a16);--line:light-dark(#e6dfd3,#3a332a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Nunito",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Fredoka",system-ui,sans-serif;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(38px,6vw,56px);font-weight:700;color:var(--moss)}
+h2{font-size:clamp(28px,3.6vw,38px);font-weight:700;color:var(--lady)}
+h3{font-size:20px;font-weight:600}
+p{margin:0}p+p{margin-top:10px}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.alt{background:var(--mossbg)}.red{background:var(--ladybg)}
+img.px{image-rendering:pixelated;display:block;width:100%;height:auto;border-radius:12px}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center}
+.lede{font-size:19px;color:var(--soft);margin-top:14px;max-width:58ch}
+.note{font-size:14px;color:var(--soft);margin-top:10px}
+.head{display:grid;gap:10px;margin-bottom:24px;max-width:72ch}
+.grid{display:grid;gap:18px}.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.card{background:var(--card);border-radius:16px;padding:20px 22px}
+.card h3{color:var(--moss);margin-bottom:8px}
+ul{margin:0;padding-left:20px}li+li{margin-top:7px}
+.labels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));text-align:center;font-weight:800;font-size:14px;color:var(--soft);margin-top:8px}
+.labels.p8{grid-template-columns:repeat(8,minmax(0,1fr))}
+.new{color:var(--lady)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:16px;background:var(--card);border-radius:14px;overflow:hidden}
+th{text-align:left;font-family:"Fredoka",sans-serif;font-weight:600;padding:11px 14px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+td{padding:10px 14px;border-top:1px solid var(--line);vertical-align:top}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td:first-child{font-weight:800;white-space:nowrap}
+ol.steps{counter-reset:s;list-style:none;padding:0;display:grid;gap:14px}
+ol.steps>li{background:var(--card);border-radius:16px;padding:18px 20px 18px 64px;position:relative;margin:0}
+ol.steps>li::before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:16px;width:32px;height:32px;border-radius:50%;background:var(--moss);color:var(--bg);display:grid;place-items:center;font:700 16px "Fredoka",sans-serif}
+ol.steps h3{margin-bottom:6px}
+.q{border-left:5px solid var(--lady);padding-left:16px}
+.q+.q{margin-top:18px}
+code{font-size:.9em;overflow-wrap:anywhere;background:color-mix(in srgb,var(--ink) 8%,transparent);padding:1px 5px;border-radius:5px}
+.nav{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:20px;font-weight:800;font-size:15px}
+.nav a{color:var(--moss)}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.labels.p8{font-size:11px}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7em;font-weight:800;color:var(--soft)}.stack td:first-child{padding-inline-start:14px}.stack td:first-child::before{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>The ladybug's lunch</h1>
+      <p class="lede">A sketch of the ladybug eating the mushroom: bites carved out of the cap, three new lean-and-bite frames, and how it fits the jar's map, belly and watering. About five seconds a meal, one bite each.</p>
+      <p class="note">Drawn by <code>art/studies/ladybug_eating/eating_study.py</code> from the real sprites (<code>draw_mushroom.py</code>, <code>draw_ladybug_fresh.py</code>) on bed2, at 8x like an iPhone. Unlit: sprites as painted over the painted art.</p>
+      <nav class="nav" aria-label="Sections"><a href="#looks">The meal</a><a href="#bites">Bites</a><a href="#frames">Frames</a><a href="#spot">Where it stands</a><a href="#rules">Rules</a><a href="#build">Build</a><a href="#open">Open questions</a></nav>
+    </div>
+    <img class="px" src="img/meal.gif" alt="Animated: the ladybug walks up beside the mushroom, reaches up, bites the cap's lower corner, chews and smiles; a bite is left in the cap">
+  </div>
+</section>
+
+<section id="looks" class="band alt">
+  <div class="wrap">
+    <div class="head">
+      <h2>The meal, beat by beat</h2>
+      <p>It builds on what nectar feeding already does (<code>gulp</code>, <code>munch</code>, <code>munchDown</code>, <code>yum</code>). Only the reach, the chomp and the tug are new. The bite appears on the tug, beside its cheek, so you see it come away.</p>
+    </div>
+    <img class="px" src="img/meal_keys.png" alt="Six key frames: looking, reaching with mouth open, chomping, tugging as the bite comes away, chewing, licking its lips">
+    <div class="scroll" style="margin-top:20px">
+    <table class="stack">
+      <thead><tr><th>Beat</th><th>Pose</th><th>Time</th><th>What happens</th></tr></thead>
+      <tbody>
+        <tr><td>Arrive</td><td>walk</td><td class="n">—</td><td>Walks to its spot beside the plant and stops facing it, like a plant visit.</td></tr>
+        <tr><td>Look</td><td>curious</td><td class="n">0.7 s</td><td>Eyes up at the cap.</td></tr>
+        <tr><td>Reach</td><td class="new">reach</td><td class="n">0.3 s</td><td>On tiptoe, head leaning in, mouth wide, antennae perked.</td></tr>
+        <tr><td>Chomp</td><td class="new">chomp</td><td class="n">0.4 s</td><td>Head pushed into the cap's corner, mouth shut.</td></tr>
+        <tr><td>Tug</td><td class="new">tug</td><td class="n">0.35 s</td><td>Pulls back off its toes. The cap shows its next bite with a tiny pop; three crumbs tumble to the moss.</td></tr>
+        <tr><td>Chew</td><td>munch, munchDown</td><td class="n">1 s</td><td>Three bobbing chews, happy eyes, cheeks rosy.</td></tr>
+        <tr><td>Yum</td><td>yum, happy</td><td class="n">1.5 s</td><td>Licks its lips and beams. Its belly is full; it goes back to wandering.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<section id="bites" class="band">
+  <div class="wrap">
+    <div class="head">
+      <h2>Bites in the cap</h2>
+      <p>Carved from data in the mushroom's draw script: a few overlapping circles per bite, so the edge is scalloped like tooth marks, outlined in the cap's own outline with its cream flesh just inside, the way a bitten mushroom shows white.</p>
+    </div>
+    <img class="px" src="img/bites.png" alt="Five mushrooms: whole, one bite on the left, two on the left, one each side, two each side">
+    <div class="labels"><span>Whole</span><span>Nibbled</span><span>Two bites</span><span>Both sides</span><span>Well eaten</span></div>
+    <div class="grid g2" style="margin-top:24px">
+      <div class="card"><h3>How they're placed</h3><ul>
+        <li>Two round notches a side, eaten in order: the cap's lower corner (right at a ladybug's mouth), then a smaller one in the side above it, with a tooth of cap between. Both stay below the crown, so the dome's round top is always whole.</li>
+        <li>A bug eats from the side it stands on, so the bite always shows beside its face. The plant saves how many it's lost on each side, 0 to 2.</li>
+        <li>That's 9 looks: 8 new cells in the grown stage's batch, made by the script, with normal, occlusion and haze maps from <code>build_plants.py</code>.</li>
+      </ul></div>
+      <div class="card"><h3>What it never does</h3><ul>
+        <li>Only the grown stage is food, so a bite never touches growth or shrinks a stage.</li>
+        <li>Even "well eaten" keeps its stem, gills and most of the cap: a happy, chewed-on mushroom, never a stump.</li>
+        <li>The stem and skirt are never bitten.</li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="frames" class="band red">
+  <div class="wrap">
+    <div class="head">
+      <h2>Three new frames</h2>
+      <p>Drawn the way the faces are, from the ladybug's own drawing: its head shifted over its shell toward the plant (the lean), the body a row taller on tiptoe for the reach, and the gap under its chin filled with the shell's shade. The left-facing sheet comes from <code>face_left</code> as now.</p>
+    </div>
+    <img class="px" src="img/poses.png" alt="Eight ladybug frames: rest, curious, reach, chomp, tug, munch, munchDown, yum">
+    <div class="labels p8"><span>rest</span><span>curious</span><span class="new">reach</span><span class="new">chomp</span><span class="new">tug</span><span>munch</span><span>munch­Down</span><span>yum</span></div>
+    <p class="note">Sketch roughness: a stray shell pixel at the right of its neck on reach and chomp, and the lean is subtle (2 to 4 fine pixels). Both get tidied when they go into <code>draw_ladybug_fresh.py</code>.</p>
+  </div>
+</section>
+
+<section id="spot" class="band">
+  <div class="wrap">
+    <div class="head">
+      <h2>Where it stands: the real work</h2>
+      <p>The ladybug and the grown mushroom are about the same height, and its mouth sits about 3 art pixels below the cap's side rim. So it eats standing <strong>19 art pixels to the side of the plant's foot, a row in front</strong>, its face just under the cap's corner, far enough out that the bite shows once it pulls back.</p>
+    </div>
+    <div class="grid g2">
+      <img class="px" src="img/crowded.png" alt="The ladybug between two mushrooms on the center bed, biting the right one">
+      <div class="grid" style="align-content:start">
+        <div class="card"><h3>Crowding is fine</h3><p>Center-bed plots are 26 apart, so the spot is on the neighbor's soil patch. With bed1 planted too it still reads (left): it squeezes between the two, in front of one, eating the other.</p></div>
+        <div class="card"><h3>Getting there isn't</h3><p>Plots sit on hilltops; the paths are on the dirt below, with the hill's face between. A bug can't reach a cap from the path today: from <code>middle</code> it would be drawn in front of the hill, biting through it.</p></div>
+        <div class="card"><h3>So: eating spots on the hilltops</h3><ul>
+          <li>Each plot gets a spot on each side (<code>Plot.eatAt</code>), on its hill's top.</li>
+          <li>Hilltops get short paths, joined to the dirt by ramps at the hills' ends, under the same map tests as every edge.</li>
+          <li>A critter on a hilltop sorts like the plants there (just in front of its hill, by <code>standingOn</code>), one step in front of the plant it eats.</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="rules" class="band alt">
+  <div class="wrap">
+    <div class="head">
+      <h2>How it works</h2>
+      <p>Eating just happens, so it adds no new task: you plant and water, the bugs feed themselves, and you can still hand-feed nectar as a treat.</p>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3>Who eats, when</h3><ul>
+        <li>A critter that's hungry (its belly under a quarter), on the ground and not busy goes to the nearest grown plant of a kind it eats that has a bite left, on a side that's free.</li>
+        <li>One eater a side; the other side can have its own. It claims the spot like a node (<code>claimed</code>).</li>
+        <li>A bite fills its belly the way nectar does (<code>bellyTime</code>, 8 hours).</li>
+        <li>The hunger bubble shows only when there's no bite to be had, so it points you at watering or planting.</li>
+      </ul></div>
+      <div class="card"><h3>Bites come back</h3><ul>
+        <li>A grown mushroom has 4 bites. Like growing, they come back only while its soil is wet: one bite per hour of wet soil (<code>regrowHours</code>), each filling in with a small pop. A watering (4 wet hours) can bring back all 4.</li>
+        <li>So the Water tool stays useful after a plant is grown: a bitten one with dry soil shows its drop, a whole one says it's fine.</li>
+        <li>While you're away, a nursling whose belly runs out eats a bite if there is one, in time order, then waits. Nothing is lost.</li>
+      </ul></div>
+      <div class="card"><h3>Around it</h3><ul>
+        <li>Critters close by sometimes glance over at the munching, like other passings.</li>
+        <li>Never in the air, mid-cheer, mid-feeding or asleep at night.</li>
+        <li>A tap mid-meal cheers it once the bite's done, not before.</li>
+      </ul></div>
+      <div class="card"><h3>Reduce Motion</h3><ul>
+        <li>It still walks over and eats, with the faces: curious, munch, yum.</li>
+        <li>No tiptoe lean, no crumbs, no pop; the bite just appears.</li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="build" class="band">
+  <div class="wrap">
+    <div class="head"><h2>Build it in four steps</h2><p>Each one lands on its own with tests, in order.</p></div>
+    <ol class="steps">
+      <li><h3>Bitten mushrooms</h3><p>Bite sites in the manifest (<code>bites</code>), the carve in <code>draw_mushroom.py</code>, 9 grown cells, and <code>build_plants.py</code> treating the cut's cream as its own part (the cut face, facing out), not a spot or stem. <code>Plant.bitten</code> saved in the garden; bites regrow on wet soil, one per <code>regrowHours</code>, in the jar and while away. Softer shoulder bites, so a well-eaten cap keeps its round dome. A debug button takes a bite.</p></li>
+      <li><h3>Reach, chomp, tug</h3><p>The three frames in <code>draw_ladybug_fresh.py</code> (the head's lean over the shell), new <code>CritterPose</code>s, the manifest's poses, and a frame test that only the head and the shell's top moved.</p></li>
+      <li><h3>Hilltop spots</h3><p>Eating spots per plot, hilltop paths and ramps, sorting on a hilltop, all under <code>terrarium_map_test.dart</code>. Moved with the map overlay, like the paths.</p></li>
+      <li><h3>Going to eat</h3><p>A <code>Wander</code> habit: hungry, it claims a spot and walks there; the meal plays (a <code>Meal</code>, like <code>Cheer</code>); crumbs as palette pixels at <code>Depth.guide</code>; the belly fills; the nursery's catch-up eats while away; the hunger bubble's new rule.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="open" class="band red">
+  <div class="wrap">
+    <div class="head"><h2>Decide before building</h2></div>
+    <div class="q"><h3>Decided: the ladybug eats the mushroom, for now</h3><p>It's the jar's only plant. The Bug Nursery plan's ladybug eats flowers and its roly-poly eats mushrooms, so the ladybug's foods are a manifest list (<code>eats</code>), easy to change when a flower arrives. The bites and frames work the same either way.</p></div>
+    <div class="q"><h3>Refilled by watering, over time</h3><p>Decided: bites regrow over time, only while the soil is wet, one an hour. Watering starts it; it never refills them at once.</p></div>
+    <div class="q"><h3>Hilltop paths, or fly to dinner first?</h3><p>The grown ladybug could fly to its spot now: flights already land over hills. But the adolescent you raise first can't fly, so it would go hungry for plants until the hilltop paths exist. I'd build the paths.</p></div>
+  </div>
+</section>
+
+</body>
+</html>
