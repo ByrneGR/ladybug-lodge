@@ -35,6 +35,9 @@ void main() {
     for (final pose in [
       ...first.poses.where((p) => p != CritterPose.flutterLand),
       CritterPose.stretch,
+      CritterPose.squash,
+      CritterPose.pushOff,
+      CritterPose.touchdown,
       ...CritterPose.flyHappy,
       ...CritterPose.moreFaces,
     ]) {
@@ -73,6 +76,8 @@ void main() {
       ...CritterPose.fly,
       ...CritterPose.flyHappy,
       CritterPose.liftoff3,
+      CritterPose.pushOff,
+      CritterPose.touchdown,
     ]) {
       expect(opaqueIn(pose, 0, body.$1), isTrue, reason: '$pose');
       expect(opaqueIn(pose, body.$2, w), isTrue, reason: '$pose');
@@ -93,6 +98,18 @@ void main() {
         expect(at(CritterPose.wink, x, y), at(CritterPose.happy, x, y));
       }
     }
+    // Crouched to push off and touching down, it's two rows lower than
+    // taking off; landing a hop it squashes lower than its crouch.
+    int headTop(CritterPose pose) {
+      for (var y = 0; y < h; y++) {
+        if (at(pose, 38, y) & 0xFF != 0) return y;
+      }
+      return -1;
+    }
+
+    expect(headTop(CritterPose.pushOff), headTop(CritterPose.liftoff3) + 2);
+    expect(headTop(CritterPose.touchdown), headTop(CritterPose.liftoff3) + 2);
+    expect(headTop(CritterPose.squash), headTop(CritterPose.crouch) + 1);
     // Asleep, it breathes out a row lower (between its feet).
     int lowest(CritterPose pose, int x) {
       for (var y = h - 1; y >= 0; y--) {

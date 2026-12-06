@@ -52,6 +52,14 @@ enum CritterPose {
   liftoff2,
   liftoff3,
 
+  /// Its wings up and out, crouched onto its feet: pushing off, just before
+  /// it lifts into the air.
+  pushOff,
+
+  /// Its wings still out, squashed onto its feet: touching down, just
+  /// before it folds them away.
+  touchdown,
+
   /// The wing beat, six frames, legs tucked up and the shell held up: the
   /// wings, hinged at the shell's front, start up and sweep out and down a
   /// step a frame (the downstroke: up, high, out, level, down), then come
@@ -104,6 +112,9 @@ enum CritterPose {
   /// Happy, stretched a row taller with its legs hanging: the top of a joy
   /// hop.
   stretch,
+
+  /// Happy, squashed lower than a crouch: landing from a joy hop.
+  squash,
 
   /// Curious: looking up a pixel, antennae perked out and a little "o" of a
   /// mouth (beside a plant it went to see).
@@ -227,7 +238,8 @@ enum CritterPose {
   /// The frame a sheet without this in-between or variant shows instead
   /// (null for the frames every sheet with them needs): a half frame its
   /// whole one, [front] the standing frame, [crouch] and [stretch] the
-  /// happy face, a hop-flutter's landing the breath out, sleeping the
+  /// happy face, [squash] the crouch, pushing off and touching down the
+  /// last takeoff frame, a hop-flutter's landing the breath out, sleeping the
   /// sleepy face, the wink the happy one, surprise and the eating faces the
   /// nearest face it has (curious, or happy), and a kick, reach or happy
   /// flight frame the plain wing beat ([wings]).
@@ -238,6 +250,9 @@ enum CritterPose {
     front => rest,
     crouch => happy,
     stretch => happy,
+    squash => crouch,
+    pushOff => liftoff3,
+    touchdown => liftoff3,
     flutterLand => breathe,
     sleeping => sleepy,
     sleepingBreathe => sleeping,

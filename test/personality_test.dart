@@ -57,9 +57,14 @@ void main() {
       }
       // It crouches, springs up (stretched), squashes as it lands, beams,
       // and half-blinks out of it.
+      // Squash and stretch: stretched rising, its own shape at the top,
+      // stretched falling, squashed landing, crouched rising out of it.
       expect(poses, [
         CritterPose.crouch,
         CritterPose.stretch,
+        CritterPose.happy,
+        CritterPose.stretch,
+        CritterPose.squash,
         CritterPose.crouch,
         CritterPose.happy,
         CritterPose.blinkHalf,
@@ -80,9 +85,13 @@ void main() {
       final w = resting()..cheer(toward: Facing.right);
       expect(w.turning, isFalse);
       expect(w.pose, CritterPose.crouch, reason: 'crouching to spring');
-      w.update(Cheer.crouchTime + Cheer.hopTime / 2);
+      w.update(Cheer.crouchTime + Cheer.hopTime * Cheer.stretchShare / 2);
+      expect(w.pose, CritterPose.stretch, reason: 'stretched, rising');
+      w.update(Cheer.hopTime * (1 - Cheer.stretchShare) / 2);
       expect(w.lift, closeTo(Cheer.hopHeight, 0.01));
-      expect(w.pose, CritterPose.stretch);
+      expect(w.pose, CritterPose.happy, reason: 'its own shape at the top');
+      w.update(Cheer.hopTime / 2);
+      expect(w.pose, CritterPose.squash, reason: 'landing');
     });
 
     test('tapped again soon after, it winks; later, it beams again', () {
@@ -418,8 +427,8 @@ void main() {
         // Drawn higher, its feet (and its sorting) still on the ground.
         expect(bug.physicalAt.dy, lessThan(bug.at.dy - 2));
         expect(bug.footY, bug.at.dy);
-        // Stretched up mid-hop: the first ladybug shows its happy face.
-        expect(bug.pose, CritterPose.stretch);
+        // At the top of its hop, its own happy shape.
+        expect(bug.pose, CritterPose.happy);
         expect(bug.slot.cell, bug.stage.cellOf(Facing.left, CritterPose.happy));
       },
     );

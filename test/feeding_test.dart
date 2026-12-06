@@ -67,7 +67,13 @@ void main() {
       expect(chews, greaterThanOrEqualTo(2));
       final yum = poses.indexOf(CritterPose.yum);
       expect(yum, greaterThan(poses.lastIndexOf(CritterPose.munch)));
-      expect(poses.sublist(yum - 1, yum), [CritterPose.crouch]);
+      // Licking its lips at the top of its hop, stretched either side.
+      expect(poses.sublist(yum - 2, yum + 2), [
+        CritterPose.crouch,
+        CritterPose.stretch,
+        CritterPose.yum,
+        CritterPose.stretch,
+      ]);
       expect(poses.last, CritterPose.blinkHalf);
       expect(w.cheering, isNull);
     });

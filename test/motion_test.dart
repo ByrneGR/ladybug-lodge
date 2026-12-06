@@ -113,7 +113,7 @@ void main() {
     record();
     while (!f.done) {
       final before = f.pose;
-      if (CritterPose.liftoff.contains(before)) {
+      if (!before.airborne && !CritterPose.flyReach.contains(before)) {
         // On the ground for every takeoff and landing beat.
         expect(f.lift, 0);
         expect(f.at == from || f.at == to, isTrue);
@@ -123,23 +123,53 @@ void main() {
     }
     // Every liftoff frame, in order, each held as long as it says; the last
     // landing one runs until the flight's done.
-    final start = runs.take(4).toList();
-    final end = runs.skip(runs.length - 4).toList();
-    for (var i = 0; i < 4; i++) {
+    final n = Flight.takeOff.length, m = Flight.landing.length;
+    final start = runs.take(n).toList();
+    final end = runs.skip(runs.length - m).toList();
+    for (var i = 0; i < n; i++) {
       expect(start[i].$1, Flight.takeOff[i].$1);
       expect(start[i].$2, closeTo(Flight.takeOff[i].$2, 2 * dt));
-      expect(end[i].$1, Flight.landing[i].$1);
-      if (i < 3) expect(end[i].$2, closeTo(Flight.landing[i].$2, 2 * dt));
     }
-    expect(start.map((r) => r.$1), CritterPose.liftoff);
-    expect(end.map((r) => r.$1), CritterPose.liftoff.reversed);
+    for (var i = 0; i < m; i++) {
+      expect(end[i].$1, Flight.landing[i].$1);
+      if (i < m - 1) {
+        expect(end[i].$2, closeTo(Flight.landing[i].$2, 2 * dt));
+      }
+    }
+    // It opens up, crouches to push off; it touches down squashed, then
+    // folds away.
+    expect(start.map((r) => r.$1), [
+      ...CritterPose.liftoff,
+      CritterPose.pushOff,
+    ]);
+    expect(end.map((r) => r.$1), [
+      CritterPose.touchdown,
+      ...CritterPose.liftoff.reversed,
+    ]);
     // Each long enough to see (and to show steadily at 60 Hz), and about
     // as long in all as the two frames it had.
     for (final (_, held) in [...Flight.takeOff, ...Flight.landing]) {
       expect(held, greaterThanOrEqualTo(IdleAnimation.minHold));
     }
-    expect(Flight.takeOffTime, closeTo(0.58, 1e-9));
-    expect(Flight.landingTime, closeTo(0.5, 1e-9));
+    expect(Flight.takeOffTime, closeTo(0.64, 1e-9));
+    expect(Flight.landingTime, closeTo(0.6, 1e-9));
+  });
+
+  test('a fine-pixel critter bounces half as far, as fine as it\'s drawn', () {
+    for (final scale in [4, 6, 8]) {
+      for (final pose in CritterPose.walk) {
+        final fine = CritterSprite.riseOf(pose, scale, density: 2);
+        final art = CritterSprite.riseOf(pose, scale);
+        expect(fine * scale, (fine * scale).roundToDouble());
+        expect(fine, closeTo(art / 2, 0.5 / scale), reason: '$pose');
+      }
+      expect(CritterSprite.riseOf(CritterPose.walk2, scale, density: 2), 0.5);
+      // Its wings heave it as far as any critter's.
+      expect(
+        CritterSprite.riseOf(CritterPose.fly3, scale, density: 2),
+        CritterSprite.riseOf(CritterPose.fly3, scale),
+      );
+    }
   });
 
   test('walking, it bounces up a pixel and sinks a touch', () {

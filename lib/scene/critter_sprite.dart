@@ -125,7 +125,9 @@ class CritterSprite extends PositionComponent
   static const plantedPoses = {CritterPose.walk0, CritterPose.walk4};
 
   /// How far its bounce lifts it on [bobPoses] and sinks it on
-  /// [plantedPoses], in art pixels (each to whole physical pixels).
+  /// [plantedPoses], in its own pixels (each to whole physical pixels): an
+  /// art pixel for an art-pixel critter, half one for a fine-pixel one
+  /// (`density` 2), so its bounce is as fine as it's drawn.
   static const stepRise = 1.0;
   static const plantDrop = 0.25;
 
@@ -135,7 +137,7 @@ class CritterSprite extends PositionComponent
   /// Flying, its body heaves with its wings: up [wingLift] art pixels on
   /// the downstroke (wings level and down, [CritterPose.downstroke] and its
   /// kick and reach frames) and down [wingDip] with its wings up
-  /// ([CritterPose.wingsUp]),
+  /// ([CritterPose.wingsUp]), in art pixels whatever its density,
   /// each to whole physical pixels and at least one.
   static const wingLift = 0.25;
   static const wingDip = 0.125;
@@ -144,7 +146,8 @@ class CritterSprite extends PositionComponent
   bool reduceMotion = false;
 
   /// How far [pose] is drawn above where its feet are, in art pixels, at
-  /// [scale] physical pixels per art pixel (whole physical pixels): up on
+  /// [scale] physical pixels per art pixel (whole physical pixels), for a
+  /// critter drawn at [density] pixels to an art pixel: up on
   /// the walk's passing frames (half as far either side of them), down a
   /// touch on its planted ones, heaving
   /// with its wings in the air ([wingLift], [wingDip]), 0 on any other. It
@@ -152,6 +155,7 @@ class CritterSprite extends PositionComponent
   static double riseOf(
     CritterPose pose,
     int scale, {
+    int density = 1,
     bool reduceMotion = false,
   }) {
     if (reduceMotion) {
@@ -163,18 +167,20 @@ class CritterSprite extends PositionComponent
     if (pose.wings == CritterPose.wingsUp) {
       return -math.max(1, (wingDip * scale).round()) / scale;
     }
-    if (bobPoses.contains(pose)) return (stepRise * scale).round() / scale;
+    final step = stepRise / density, drop = plantDrop / density;
+    if (bobPoses.contains(pose)) return (step * scale).round() / scale;
     if (risingPoses.contains(pose)) {
-      return (halfRise * stepRise * scale).round() / scale;
+      return (halfRise * step * scale).round() / scale;
     }
     if (plantedPoses.contains(pose)) {
-      return -(plantDrop * scale).round() / scale;
+      return -(drop * scale).round() / scale;
     }
     return 0;
   }
 
   /// How far it's drawn above its feet now ([riseOf] its pose).
-  double get rise => riseOf(pose, _scale, reduceMotion: reduceMotion);
+  double get rise =>
+      riseOf(pose, _scale, density: stage.density, reduceMotion: reduceMotion);
 
   /// Whether it's on a walk frame that bounces up ([bobPoses]), with its
   /// full bounce (not with Reduce Motion): its shadow shrinks a little.

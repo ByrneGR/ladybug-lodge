@@ -130,17 +130,20 @@ class Flight {
   /// Each takeoff frame and how long it's shown, on its spot, before it
   /// lifts off: its wings sliding out from under its shell (held longest,
   /// so it's seen getting ready), then its shell parting a pixel at a time
-  /// as they rise to the wing beat's first frame ([CritterPose.liftoff]).
-  /// Then landing, the other way: its wings coming down and tucking away
-  /// as its shell closes.
+  /// as they rise ([CritterPose.liftoff]), then a crouch to push off
+  /// ([CritterPose.pushOff]) and up. Then landing, the other way: it
+  /// touches down squashed onto its feet ([CritterPose.touchdown]), rises
+  /// out of it, and its wings come down and tuck away as its shell closes.
   static const takeOff = <HeldPose>[
     (CritterPose.liftoff0, 0.2),
     (CritterPose.liftoff1, 0.14),
     (CritterPose.liftoff2, 0.12),
-    (CritterPose.liftoff3, 0.12),
+    (CritterPose.liftoff3, 0.08),
+    (CritterPose.pushOff, 0.1),
   ];
   static const landing = <HeldPose>[
-    (CritterPose.liftoff3, 0.1),
+    (CritterPose.touchdown, 0.12),
+    (CritterPose.liftoff3, 0.08),
     (CritterPose.liftoff2, 0.12),
     (CritterPose.liftoff1, 0.14),
     (CritterPose.liftoff0, 0.14),

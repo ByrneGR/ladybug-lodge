@@ -360,37 +360,59 @@ JOINTS = [(6.5, 44.5, -1), (29.5, 44.5, 1)]
 
 def wing(g, joint, side, length, angle, open_=0):
     """A wing from behind the shoulder, outward (side -1 left, +1 right),
-    [angle] degrees up from level: a teardrop of pale membrane, palest on
-    its leading edge, blushing at its tip, with a vein and a soft plum
-    outline. Drawn first, so the body covers its root."""
+    [angle] degrees up from level, like a real ladybug's hind wing: a long,
+    round-tipped membrane in smoky amber-tan (`C`), paler toward its root
+    (`f`) and smokier at its tip (`c`), with a thick dark vein along its
+    leading edge (the costa, `h`), a dark spot partway along it (`H`, where
+    the wing folds) and two thin veins fanning from the root toward the tip
+    (`H`); its trailing edge outlined softer (`H`). Drawn first, so the body
+    covers its root."""
     jx, jy = joint
     jx += OX + side * open_ * 0.5
     jy += OY
     a = math.radians(angle)
     dx, dy = side * math.cos(a), -math.sin(a)
     cx, cy = jx + dx * length / 2, jy + dy * length / 2
-    ra, rb = length / 2 + 0.6, max(2.2, min(5.2, length * 0.3))
+    ra = length / 2 + 0.6
+    rb = max(2.0, min(4.6, length * 0.21))
+
+    def half_width(u):
+        # narrow at the root, widest two-thirds out, round at the tip
+        return rb * (0.55 + 0.45 * min(1.0, (u / ra + 1) / 1.35))
+
+    def uv(x, y):
+        px, py = x + 0.5 - cx, y + 0.5 - cy
+        return px * dx + py * dy, -px * dy + py * dx
+
     inside = set()
     for y in range(CH):
         for x in range(CW):
-            px, py = x + 0.5 - cx, y + 0.5 - cy
-            u, v = px * dx + py * dy, -px * dy + py * dx
-            w = rb * (0.65 + 0.35 * (u / ra + 1) / 2)  # wider toward the tip
-            if (u / ra) ** 2 + (v / w) ** 2 <= 1:
+            u, v = uv(x, y)
+            if (u / ra) ** 2 + (v / half_width(u)) ** 2 <= 1:
                 inside.add((x, y))
+    lead = -side  # the leading edge is toward -side in v
     for x, y in inside:
-        px, py = x + 0.5 - cx, y + 0.5 - cy
-        u, v = px * dx + py * dy, -px * dy + py * dx
-        if any((x + ox, y + oy) not in inside for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-            put(g, x, y, "h", "outline")
-        elif abs(v) < 0.55 and u > -ra * 0.6:
-            put(g, x, y, "C", "wing")  # the vein
-        elif v * side < 0:
-            put(g, x, y, "F", "wing")  # the leading edge
-        elif u > ra * 0.55:
-            put(g, x, y, "p", "wing")  # a blush at the tip
+        u, v = uv(x, y)
+        w = half_width(u)
+        edge = any((x + ox, y + oy) not in inside for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        on_lead = v * lead > 0
+        t = (u / ra + 1) / 2  # 0 at the root, 1 at the tip
+        if edge and on_lead:
+            put(g, x, y, "h", "outline")  # the costa, thick and dark
+        elif edge:
+            put(g, x, y, "H", "outline")  # the trailing edge, softer
+        elif on_lead and abs(v * lead - w * 0.62) < 0.6 and 0.42 < t < 0.56:
+            put(g, x, y, "H", "wing", True)  # the fold spot on the costa
+        elif t < 0.72 and abs(v - lead * w * (0.15 - 0.25 * t)) < 0.45:
+            put(g, x, y, "H", "wing", True)  # a vein toward the tip
+        elif 0.3 < t < 0.8 and abs(v + lead * w * (1.3 * (t - 0.3))) < 0.45:
+            put(g, x, y, "H", "wing", True)  # a vein fanning back
+        elif t > 0.78:
+            put(g, x, y, "c", "wing")  # smoky at the tip
+        elif t < 0.32 or (on_lead and t < 0.6):
+            put(g, x, y, "f", "wing")  # paler toward the root
         else:
-            put(g, x, y, "f", "wing")
+            put(g, x, y, "C", "wing")
 
 
 def foot(g, left, bottom, extra=0):
@@ -447,12 +469,16 @@ def gait(i):
 # The wing beat's six frames (length, angle): from up, the downstroke
 # sweeps them out and down a step a frame, then the upstroke brings them
 # back up a little folded.
-BEAT = [(20, 55), (20, 38), (20, 20), (20, 0), (18, -20), (15, 22)]
+BEAT = [(24, 55), (24, 38), (24, 20), (24, 0), (22, -20), (18, 22)]
 # Taking off, on its feet: the wings slide out from behind the shoulders,
 # then the shell's halves part as they rise, up to fly0's:
 # (length, angle, parted).
-LIFTOFF = [(11, -25, 0), (14, -8, 1), (17, 12, 1), (20, 35, 2)]
+LIFTOFF = [(12, -25, 0), (16, -8, 1), (20, 12, 1), (24, 35, 2)]
 OPEN = 2  # the shell's halves in flight
+# Its wings crouched to push off (up and back, ready to sweep down), and
+# touching down (out a little below level, braking).
+PUSH_OFF = (23, 45)
+TOUCHDOWN = (23, -8)
 # In flight the body rides two rows up, so its legs hang below it (off the
 # bottom row, which only a foot on the ground or reaching for it touches):
 # hanging,
@@ -484,6 +510,11 @@ def frames():
         *[frame(wings=(n, a), open_=o, face_name="curious" if i == 3 else "rest",
                 sway=(-1, 1) if i >= 2 else (0, 0))
           for i, (n, a, o) in enumerate(LIFTOFF)],
+        # pushOff: wings out, crouched two rows onto its feet, antennae
+        # swung down by it, the moment before it springs up
+        frame(wings=PUSH_OFF, open_=OPEN, settle=2, sway=(2, -2), face_name="curious"),
+        # touchdown: wings still out, squashed onto its feet as it lands
+        frame(wings=TOUCHDOWN, open_=OPEN, settle=2, sway=(2, -2)),
         *[frame(wings=w, open_=OPEN, settle=UP, feet=HANG) for w in BEAT],
         *[frame(wings=w, open_=OPEN, settle=UP, feet=KICK) for w in BEAT],
         *[frame(wings=w, open_=OPEN, settle=UP - 1, feet=REACH) for w in BEAT],
@@ -495,6 +526,9 @@ def frames():
         # stretch: happy, a row taller, legs hanging (the top of a hop)
         frame(face_name="happy", stretch=1, sway=(-2, 2),
               feet={"left": (1, 0, 3), "right": (-1, 0, 3)}),
+        # squash: landing a hop, happy, three rows down onto its feet, its
+        # antennae carried on down
+        frame(face_name="happy", settle=3, sway=(3, -3)),
         # curious: looking up, antennae perked out
         frame(face_name="curious", sway=(-2, 2)),
         frame(face_name="sleepy"),

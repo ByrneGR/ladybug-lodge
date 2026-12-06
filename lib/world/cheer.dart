@@ -6,8 +6,10 @@ import 'critters.dart';
 /// face for [happyFor] seconds, hopping once at the start: it crouches
 /// ([crouchTime], [CritterPose.crouch]), springs up in an arc [hopHeight]
 /// art pixels high over [hopTime] seconds (v1's wake-up hop's timing),
-/// stretched a row taller in the air ([CritterPose.stretch]), squashes as
-/// it lands ([squashTime]) and beams, half-blinking out of it at the end
+/// stretched a row taller on the way up and down
+/// ([CritterPose.stretch], its own shape at the top, [stretchShare]),
+/// squashes as it lands ([CritterPose.squash], [squashTime]), rises out of
+/// it through a crouch ([recoverTime]) and beams, half-blinking out of it at the end
 /// ([blinkTime]). Tapped again soon after ([wink]), it winks instead of
 /// beaming ([CritterPose.wink]). With Reduce Motion ([hop] false) it's
 /// just the face.
@@ -43,8 +45,14 @@ class Cheer {
   /// How long the hop takes, in seconds.
   static const hopTime = 0.45;
 
-  /// How long it squashes as it lands, in seconds.
-  static const squashTime = 0.1;
+  /// How long it squashes as it lands, in seconds, then how long it
+  /// rises out of it, crouched.
+  static const squashTime = 0.08;
+  static const recoverTime = 0.07;
+
+  /// The share of the hop it's stretched at each end, rising and falling:
+  /// in between, at the top, it's its own shape.
+  static const stretchShare = 0.35;
 
   /// How long it half-blinks out of its happy face at the end.
   static const blinkTime = 0.06;
@@ -130,10 +138,7 @@ class Cheer {
     final face = wink ? CritterPose.wink : CritterPose.happy;
     if (!hop) return face;
     if (_t < crouchTime) return CritterPose.crouch;
-    if (hopping) return CritterPose.stretch;
-    final landed = _t - crouchTime - hopTime;
-    if (landed >= 0 && landed < squashTime) return CritterPose.crouch;
-    return face;
+    return _hopPose(_t - crouchTime, top: face) ?? face;
   }
 
   CritterPose get _sipPose {
@@ -145,11 +150,27 @@ class Cheer {
     }
     if (hop) {
       if (_t < hopAt) return CritterPose.crouch;
-      final landed = _t - hopAt - hopTime;
-      if (landed >= 0 && landed < squashTime) return CritterPose.crouch;
+      if (_hopPose(_t - hopAt, top: CritterPose.yum) case final p?) return p;
     }
     if (_t < yumUntil) return CritterPose.yum;
     return CritterPose.happy;
+  }
+
+  /// The hop's frame [t] seconds after it springs up: stretched rising and
+  /// falling, its face [top] at the top, squashed landing, then crouched
+  /// rising out of it; null once it has.
+  CritterPose? _hopPose(double t, {required CritterPose top}) {
+    if (t < 0) return null;
+    if (t < hopTime) {
+      final k = t / hopTime;
+      return k < stretchShare || k > 1 - stretchShare
+          ? CritterPose.stretch
+          : top;
+    }
+    final landed = t - hopTime;
+    if (landed < squashTime) return CritterPose.squash;
+    if (landed < squashTime + recoverTime) return CritterPose.crouch;
+    return null;
   }
 
   void update(double dt) => _t += dt;

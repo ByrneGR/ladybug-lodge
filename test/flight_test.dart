@@ -96,16 +96,28 @@ void main() {
       } else {
         // On the ground, its height is the ground's.
         expect(f.lift, 0);
-        expect(CritterPose.liftoff, contains(f.pose));
+        expect([
+          ...CritterPose.liftoff,
+          CritterPose.pushOff,
+          CritterPose.touchdown,
+        ], contains(f.pose));
       }
       lastWings = f.pose.wings;
     }
     expect(f.at, to);
     expect(f.lift, 0);
-    // Opening up, the wing beat (its feet reaching down, just off the
-    // ground), then folding away backwards.
-    expect(poses.take(5), [...CritterPose.liftoff, CritterPose.flyReach0]);
-    expect(poses.skip(poses.length - 4), CritterPose.liftoff.reversed.toList());
+    // Opening up and crouching to push off, the wing beat (its feet
+    // reaching down, just off the ground), then touching down squashed
+    // and folding away backwards.
+    expect(poses.take(6), [
+      ...CritterPose.liftoff,
+      CritterPose.pushOff,
+      CritterPose.flyReach0,
+    ]);
+    expect(poses.skip(poses.length - 5), [
+      CritterPose.touchdown,
+      ...CritterPose.liftoff.reversed,
+    ]);
     // Up at its cruising row, give or take its drift and flutter.
     expect(
       f.cruiseRow,
