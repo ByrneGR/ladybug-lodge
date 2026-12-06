@@ -23,7 +23,8 @@
         "flyKick0", "flyKick1", "flyKick2", "flyKick3", "flyKick4", "flyKick5",
         "flyReach0", "flyReach1", "flyReach2", "flyReach3", "flyReach4", "flyReach5",
         "flutterLand", "happy", "crouch", "curious", "sleepy",
-        "gulp", "munch", "munchDown", "yum"
+        "gulp", "munch", "munchDown", "yum",
+        "reach", "chomp", "tug"
       ],
       "growHours": 24
     },
@@ -45,7 +46,8 @@
         "flyKick0", "flyKick1", "flyKick2", "flyKick3", "flyKick4", "flyKick5",
         "flyReach0", "flyReach1", "flyReach2", "flyReach3", "flyReach4", "flyReach5",
         "flutterLand", "happy", "crouch", "curious", "sleepy",
-        "gulp", "munch", "munchDown", "yum"
+        "gulp", "munch", "munchDown", "yum",
+        "reach", "chomp", "tug"
       ]
     }
   ]

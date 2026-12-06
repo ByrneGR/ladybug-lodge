@@ -23,7 +23,8 @@
         "flyReach0", "flyReach1", "flyReach2", "flyReach3", "flyReach4", "flyReach5",
         "flyHappy0", "flyHappy1", "flyHappy2", "flyHappy3", "flyHappy4", "flyHappy5",
         "happy", "crouch", "stretch", "squash", "curious", "sleepy", "sleeping", "sleepingBreathe", "wink", "surprised",
-        "gulp", "munch", "munchDown", "yum"
+        "gulp", "munch", "munchDown", "yum",
+        "reach", "chomp", "tug"
       ]
     }
   ]

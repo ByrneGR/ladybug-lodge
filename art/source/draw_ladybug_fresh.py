@@ -427,13 +427,15 @@ def foot(g, left, bottom, extra=0):
 
 
 def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=0,
-          wings=None, open_=0, feet=None):
+          wings=None, open_=0, feet=None, lean=(0, 0)):
     """One frame on the canvas: the wings, the feet, then the body over
     them. [sag] stretches the shell that many rows down under the head,
     [stretch] up (the head rising with it), [settle] moves the whole body
     down (up if negative; the feet stay put). [wings] is (length, angle),
     [open_] how far the shell's halves part. [feet]: None stands (with
-    [step]); else per foot (dx, rows up off the ground, rows of leg)."""
+    [step]); else per foot (dx, rows up off the ground, rows of leg).
+    [lean] moves the head (right, down) over the shell, reaching for a
+    bite; where it leaves the shell's top, the shell's shade shows ([neck])."""
     g = [[None] * CW for _ in range(CH)]
     if wings:
         for jx, jy, side in JOINTS:
@@ -447,19 +449,51 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
             foot(g, left + dx, GROUND - up, extra)
     cells = open_shell(face(antennae(body(), sway), face_name), open_)
     layers = [cells]
-    if sag or stretch:
+    if sag or stretch or lean != (0, 0):
         shell = {p: v for p, v in cells.items() if p[1] > 38}
+        if lean != (0, 0):
+            # the shell's corners rise beside the chin: leaning, they stay
+            # with the shell, outline and all
+            reds = {p for p, v in cells.items() if v[0] in "rsSRL" and p[1] > 30}
+            shell.update({p: cells[p] for p in reds})
+            shell.update({(x + dx, y): cells[(x + dx, y)] for x, y in reds for dx in (1, 2)
+                          if cells.get((x + dx, y), ("",))[0] == "K"
+                          and (x + dx + 1, y) not in cells})
         head = {p: v for p, v in cells.items() if p not in shell}
         if sag:
             # the shell as it was, then moved down over it: stretched
             layers = [shell, {(x, y + sag): v for (x, y), v in shell.items()}, head]
         else:
-            layers = [shell, {(x, y - stretch): v for (x, y), v in shell.items()},
-                      {(x, y - stretch): v for (x, y), v in head.items()}]
+            # leaning on tiptoe: only the shell's top half rises (its middle
+            # row drawn again under it), so its top keeps its shape beside
+            # the moved head; standing tall, the whole shell's drawn again
+            top = {(x, y - stretch): v for (x, y), v in shell.items()
+                   if y <= MID or lean == (0, 0)}
+            layers = [shell, top,
+                      {(x + lean[0], y + lean[1] - stretch): v for (x, y), v in head.items()}]
     for layer in layers:
         for (x, y), v in layer.items():
             put(g, OX + x, OY + y + settle, *v)
+    if lean != (0, 0):
+        neck(g, settle)
     return g
+
+
+def neck(g, settle=0):
+    """Where a leaning head moved off the shell's top it leaves a gap, under
+    the chin: filled with the shell's shade (its outline at the row's ends),
+    as if the shell's top had been there under the hood."""
+    for y in range(OY + 32 + settle, min(CH, OY + 46 + settle)):
+        row = [x for x in range(CW) if g[y][x]]
+        if not row:
+            continue
+        for x in range(row[0], row[-1] + 1):
+            if g[y][x] is None and any(g[yy][x] for yy in range(y + 1, min(CH, y + 6))):
+                rim = g[y][x - 1] is None or g[y][x + 1] is None
+                g[y][x] = ("K", "outline", False) if rim else ("r", "dome", False)
+
+
+MID = 50  # the shell's widest row (body coordinates), where it stretches
 
 
 def gait(i):
@@ -545,6 +579,12 @@ def frames():
         frame(face_name="munch"),
         frame(face_name="munch", settle=1),
         frame(face_name="yum"),
+        # biting: on tiptoe, its head over its shell toward the plant, mouth
+        # wide (reach); pushed in further, shut on the cap's edge (chomp);
+        # then back off its toes, pulling the bite away (tug)
+        frame(face_name="gulp", lean=(3, 0), stretch=1, sway=(-1, 3)),
+        frame(face_name="munch", lean=(4, 1), stretch=1, sway=(0, 2)),
+        frame(face_name="munch", lean=(1, 1), sway=(1, 0)),
     ]
 
 

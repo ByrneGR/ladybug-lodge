@@ -149,7 +149,18 @@ enum CritterPose {
   munchDown,
 
   /// Licking its lips after: its happy face with its tongue poking out.
-  yum;
+  yum,
+
+  /// Biting a plant: on tiptoe, its head leaning over its shell toward the
+  /// plant, mouth wide.
+  reach,
+
+  /// Biting: its head pushed further in, mouth shut on the plant's edge.
+  chomp,
+
+  /// Pulling the bite away: back off its toes, its head still leaning a
+  /// little, chewing.
+  tug;
 
   /// The walk cycle, in order.
   static const walk = [walk0, walk1, walk2, walk3, walk4, walk5, walk6, walk7];
@@ -220,6 +231,10 @@ enum CritterPose {
   /// Eating nectar, in order: open wide, chew (and bob), lick its lips.
   static const eating = [gulp, munch, munchDown, yum];
 
+  /// Taking a bite of a plant, in order: reach, chomp, tug (then it chews,
+  /// [munch], and licks its lips, [yum]).
+  static const biting = [reach, chomp, tug];
+
   /// Off the ground: its feet don't reach the bottom of the frame (reaching
   /// for the ground, they do).
   bool get airborne =>
@@ -241,7 +256,8 @@ enum CritterPose {
   /// happy face, [squash] the crouch, pushing off and touching down the
   /// last takeoff frame, a hop-flutter's landing the breath out, sleeping the
   /// sleepy face, the wink the happy one, surprise and the eating faces the
-  /// nearest face it has (curious, or happy), and a kick, reach or happy
+  /// nearest face it has (curious, or happy), a bite's frames the eating
+  /// face each leans with (open wide, then chewing), and a kick, reach or happy
   /// flight frame the plain wing beat ([wings]).
   CritterPose? get fallback => switch (this) {
     breatheHalf => breathe,
@@ -262,6 +278,9 @@ enum CritterPose {
     munch => happy,
     munchDown => munch,
     yum => happy,
+    reach => gulp,
+    chomp => munch,
+    tug => munchDown,
     _ when wings != this => wings,
     _ => null,
   };

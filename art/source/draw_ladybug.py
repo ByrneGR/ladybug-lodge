@@ -10,7 +10,8 @@ upright, facing the viewer and turned a little to the right. The bug is
 (19, 32). Frames in `CritterPose` order ([frames]): rest, breatheHalf,
 breathe, blinkHalf, blink, twitchHalf, twitch, front, walk0-7, liftoff0-3,
 fly0-5, flyKick0-5, flyReach0-5, flutterLand, happy, crouch, curious,
-sleepy, then eating: gulp, munch, munchDown, yum. Writes each of its
+sleepy, then eating: gulp, munch, munchDown, yum, then biting: reach,
+chomp, tug. Writes each of its
 forms ([FORMS]) into `art/source/`: the grown ladybug as `ladybug.png`, the
 adolescent as `ladybug_adolescent.png` (no spots yet, a shell a column in
 at each side and a row shorter under its head, so it's a pixel shorter, and
@@ -383,10 +384,14 @@ def gait(i):
 
 
 def frame(*, face="rest", twitch=0, step=None, sway=(0, 0), wings=None, open_=(0, 0), airborne=False, settle=0,
-          sag=0):
+          sag=0, lean=(0, 0), stretch=0):
     """One frame: the feet, then the body (wings, shell, head, antennae)
     over them, [settle] rows lower (its feet stay put); [sag] lowers just
-    the wings and shell under the head, as the body starts to settle."""
+    the wings and shell under the head, as the body starts to settle.
+    [lean] moves the head and antennae (right, down) over the shell, as it
+    reaches for a bite, and [stretch] raises the shell's top and the head
+    that many rows (on tiptoe: the shell's bottom stays on its feet); where
+    the head leaves the shell's top it shows the shell's shade ([neck])."""
     g = blank()
     legs(g, step, dangle=airborne)
     s = blank()
@@ -402,13 +407,53 @@ def frame(*, face="rest", twitch=0, step=None, sway=(0, 0), wings=None, open_=(0
         for x in range(W):
             if s[y][x] and y + sag < H:
                 b[y + sag][x] = s[y][x]
-    head(b, face)
-    antennae(b, twitch, sway)
+    if lean != (0, 0) or stretch:
+        rest = [row[:] for row in b]
+        head(rest, face)
+        hd = blank()
+        head(hd, face)
+        antennae(hd, twitch, sway)
+        up = blank()
+        for y in range(H):
+            for x in range(W):
+                if b[y][x]:
+                    up[y][x] = b[y][x]
+                    if 0 <= y - stretch:
+                        up[y - stretch][x] = b[y][x]
+        top = min(y for y in range(H) if any(up[y])) if any(any(r) for r in up) else H
+        b = up
+        dx, dy = lean[0], lean[1] - stretch
+        for y in range(H):
+            for x in range(W):
+                if hd[y][x] and 0 <= x + dx < W and 0 <= y + dy < H:
+                    b[y + dy][x + dx] = hd[y][x]
+        neck(b, rest, stretch, top)
+    else:
+        head(b, face)
+        antennae(b, twitch, sway)
     for y in range(H):
         for x in range(W):
             if b[y][x] and y + settle < H:
                 g[y + settle][x] = b[y][x]
     return g
+
+
+def neck(b, rest, stretch, top):
+    """Fills where a leaning head left the body: a pixel the head covered
+    standing straight (in [rest], raised [stretch] rows), now empty but
+    with the body on both sides of it in its row and below it, shows the
+    shell's shade (its outline at the row's ends). Only from a few rows
+    above the shell's [top] down: under the chin, never the hood's top."""
+    for y in range(max(0, top - 3), H):
+        row = [x for x in range(W) if b[y][x]]
+        if not row:
+            continue
+        for x in range(row[0], row[-1] + 1):
+            was = y + stretch < H and rest[y + stretch][x]
+            below = any(b[yy][x] for yy in range(y + 1, min(H, y + 4)))
+            if b[y][x] is None and was and below:
+                rim = (x == 0 or b[y][x - 1] is None) or (x == W - 1 or b[y][x + 1] is None)
+                b[y][x] = ("K", "outline", False) if rim else ("r", "dome", False)
 
 
 # The wing beat's six frames (length, angle): from up, the downstroke
@@ -477,6 +522,12 @@ def frames():
         frame(face="munch"),
         frame(face="munch", settle=1),
         frame(face="yum"),
+        # biting: on tiptoe, its head over its shell toward the plant, mouth
+        # wide (reach); pushed in further, shut on the cap's edge (chomp);
+        # then back off its toes, pulling the bite away (tug)
+        frame(face="gulp", lean=(1, 0), stretch=1, sway=(-1, 1)),
+        frame(face="munch", lean=(2, 0), stretch=1),
+        frame(face="munch", lean=(1, 1)),
     ]
 
 
