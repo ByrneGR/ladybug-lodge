@@ -101,8 +101,8 @@ String soilNote(PlantType type, Plant plant, DateTime now) {
 }
 
 /// A run of waterings: each one within [gap] of the last is a step up (a
-/// wider splash, more drops, bubbles from the third on, a firmer tap), and
-/// a run [cheerAt] long has the jar's bugs cheer.
+/// wider splash, more drops, more sparkles, bubbles from the third on, a
+/// firmer tap), and a run [cheerAt] long has the jar's bugs cheer.
 abstract final class WateringRun {
   static const gap = Duration(milliseconds: 1400);
 
@@ -115,8 +115,11 @@ abstract final class WateringRun {
   /// How much wider a splash is on [step]: up to 1.4 times.
   static double splashScale(int step) => 1 + 0.1 * math.min(step, 4);
 
-  /// How many drops a splash on [step] throws: 6, up to 10.
-  static int splashDrops(int step) => 6 + math.min(step, 4);
+  /// How many drops a splash on [step] showers down: 9, up to 15.
+  static int splashDrops(int step) => 9 + math.min(step, 4) * 3 ~/ 2;
+
+  /// How many sparkles twinkle round the plant after it on [step]: 4, up to 8.
+  static int sparkles(int step) => 4 + math.min(step, 4);
 
   /// How many bubbles rise from the soil on [step]: none before the third.
   static int bubbles(int step) => step < 2 ? 0 : math.min(step, 4);
@@ -129,17 +132,26 @@ abstract final class WateringRun {
   };
 }
 
-/// Water splashing onto a plant's soil at [foot]: drops arc down onto it,
-/// a ripple spreads across the soil, and late in a run ([step]) bubbles
-/// rise. All on whole art pixels, in the sky's lavender (water at sunset)
-/// with cream glints, over the ground and under the light. It removes
-/// itself when done.
+/// One drop of a [WaterSplash]: where it lands and when.
+typedef SplashDrop = ({int x, int landY, double start, double startY});
+
+/// Water showering onto a plant: chunky drops fall from over its [top]
+/// onto its soil at [foot], each landing with a splat and a crown of two
+/// droplets hopping out; a double ripple spreads across the soil, sparkles
+/// twinkle round the plant, and late in a run ([step]) bubbles rise. All
+/// on whole art pixels, in the sky's lavender (water at sunset) with cream
+/// glints, over the ground and under the light. It removes itself when
+/// done.
 class WaterSplash extends Component with HasGameReference<TerrariumGame> {
-  WaterSplash(this.foot, {this.step = 0, this.width = 22})
-    : super(priority: Depth.guide + 1);
+  WaterSplash(this.foot, {ui.Offset? top, this.step = 0, this.width = 22})
+    : top = top ?? foot.translate(0, -20),
+      super(priority: Depth.guide + 1);
 
   /// Where the plant meets its soil, in art pixels.
   final ui.Offset foot;
+
+  /// The top of the plant: the drops start a little over it.
+  final ui.Offset top;
 
   /// Which watering of a run this is (from 0).
   final int step;
@@ -148,9 +160,23 @@ class WaterSplash extends Component with HasGameReference<TerrariumGame> {
   final double width;
 
   /// How long the whole splash lasts, in seconds.
-  static const duration = 0.95;
+  static const duration = 1.35;
 
-  static const water = Palette.dusk2, glint = Palette.cream3;
+  /// Seconds over which the drops set off, first to last.
+  static const shower = 0.4;
+
+  /// Seconds a drop takes to fall, speeding up as it goes.
+  static const fallTime = 0.26;
+
+  /// Seconds a landing's crown hops out.
+  static const crownTime = 0.24;
+
+  /// How far over the plant's top the drops start, in art pixels.
+  static const over = 8;
+
+  static const water = Palette.dusk2,
+      bright = Palette.dusk4,
+      glint = Palette.cream3;
 
   double _time = 0;
 
@@ -160,39 +186,89 @@ class WaterSplash extends Component with HasGameReference<TerrariumGame> {
     if (_time >= duration) removeFromParent();
   }
 
-  /// The drops in the air at [time] seconds: each one's art pixel, and
-  /// whether it's the glint at its top.
-  static List<(int, int)> dropsAt(
-    double time,
+  /// A little hash for spreading drops and sparkles evenly but not in rows.
+  static double _jitter(int i, int salt) {
+    final v = math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
+    return v - v.floorToDouble();
+  }
+
+  /// Every drop of a splash: spread across the soil (shuffled, so they
+  /// don't land left to right), setting off over [shower].
+  static List<SplashDrop> drops(
     ui.Offset foot,
+    ui.Offset top,
     double width,
     int step,
   ) {
     final w = width * WateringRun.splashScale(step);
     final n = WateringRun.splashDrops(step);
-    final out = <(int, int)>[];
-    for (var i = 0; i < n; i++) {
-      final fall = (time - i * 0.038 * 6 / n) / 0.26;
-      if (fall < 0 || fall >= 1) continue;
-      final x =
-          foot.dx + w * (i - (n - 1) / 2) * 0.72 / n + (1 - fall) * w * 0.37;
-      final y = foot.dy - w * (1 - fall * fall) * (0.6 + (i % 2) * 0.15);
-      out.add((x.floor(), y.floor()));
-    }
-    return out;
+    final half = (w * 0.42).floorToDouble();
+    return [
+      for (var i = 0; i < n; i++)
+        (
+          x: (foot.dx - half + (2 * half) * ((i * 7 % n) + _jitter(i, 1)) / n)
+              .floor(),
+          landY: (foot.dy + _jitter(i, 2) * 2 - 1).floor(),
+          start: shower * i / math.max(1, n - 1),
+          startY: top.dy - over - _jitter(i, 3) * 6,
+        ),
+    ];
   }
+
+  /// The drops in the air at [time] seconds: each one's bottom-left art
+  /// pixel (a drop is two wide and two tall, with a faint trail over it).
+  static List<(int, int)> dropsAt(
+    double time,
+    ui.Offset foot,
+    ui.Offset top,
+    double width,
+    int step,
+  ) => [
+    for (final d in drops(foot, top, width, step))
+      if (time >= d.start && time < d.start + fallTime)
+        (
+          d.x,
+          (d.startY +
+                  (d.landY - d.startY) *
+                      math.pow((time - d.start) / fallTime, 2))
+              .floor(),
+        ),
+  ];
 
   @override
   void render(ui.Canvas canvas) {
     final paint = ui.Paint()..isAntiAlias = false;
     void px(int x, int y, ui.Color c, [double alpha = 1]) => canvas.drawRect(
       ui.Rect.fromLTWH(x.toDouble(), y.toDouble(), 1, 1),
-      paint..color = c.withValues(alpha: alpha),
+      paint..color = c.withValues(alpha: alpha.clamp(0.0, 1.0)),
     );
     final w = width * WateringRun.splashScale(step);
+    final all = drops(foot, top, width, step);
+
+    // A double ripple across the soil from the first landing: a bright
+    // ring, then a fainter one after it, growing and fading.
+    final firstLand = fallTime;
+    for (final (delay, color, strength) in [
+      (0.0, glint, 0.9),
+      (0.18, bright, 0.7),
+    ]) {
+      final ripple = ((_time - firstLand - delay) / 0.75).clamp(0.0, 1.0);
+      if (ripple == 0 || ripple >= 1) continue;
+      final rx = w * (0.15 + ripple * 0.45), ry = math.max(1.0, rx * 0.28);
+      final seen = <(int, int)>{};
+      for (var a = 0; a < 64; a++) {
+        final t = a / 64 * 2 * math.pi;
+        final p = (
+          (foot.dx + math.cos(t) * rx).floor(),
+          (foot.dy + 1 + math.sin(t) * ry).floor(),
+        );
+        if (seen.add(p)) px(p.$1, p.$2, color, strength * (1 - ripple));
+      }
+    }
+
     // Bubbles rising from the soil, late in a run.
     for (var i = 0; i < WateringRun.bubbles(step); i++) {
-      final rise = (_time - 0.22 - i * 0.09) / 0.6;
+      final rise = (_time - 0.45 - i * 0.09) / 0.6;
       if (rise < 0 || rise >= 1) continue;
       final x = foot.dx + w * ((i.isEven ? -1 : 1) * (0.1 + 0.07 * i));
       final wobble = math.sin(rise * math.pi * 3 + i);
@@ -200,23 +276,53 @@ class WaterSplash extends Component with HasGameReference<TerrariumGame> {
       px((x + wobble).floor(), y.floor(), water, 1 - rise * rise);
       px((x + wobble).floor(), y.floor() - 1, glint, 1 - rise * rise);
     }
-    // The drops: a lavender pixel with a cream glint on top.
-    for (final (x, y) in dropsAt(_time, foot, width, step)) {
-      px(x, y, water);
-      px(x, y - 1, glint);
+
+    // Landings: a splat on the soil, then a crown of two droplets hopping
+    // out to each side.
+    for (final d in all) {
+      final since = _time - d.start - fallTime;
+      if (since < 0 || since >= crownTime) continue;
+      final p = since / crownTime;
+      if (p < 0.3) {
+        for (var dx = -1; dx <= 2; dx++) {
+          px(d.x + dx, d.landY, dx == 0 || dx == 1 ? bright : water);
+        }
+      }
+      final out = (1 + p * 3).floor();
+      final up = (math.sin(p * math.pi) * 3).round();
+      for (final (side, x) in [(-1, d.x - out), (1, d.x + 1 + out)]) {
+        px(x, d.landY - 1 - up, side < 0 ? glint : bright, 1 - p * p);
+      }
     }
-    // A ripple across the soil: a ring of pixels growing and fading.
-    final ripple = ((_time - 0.24) / 0.67).clamp(0.0, 1.0);
-    if (ripple == 0 || ripple >= 1) return;
-    final rx = w * (0.13 + ripple * 0.4), ry = math.max(1.0, rx * 0.25);
-    final seen = <(int, int)>{};
-    for (var a = 0; a < 48; a++) {
-      final t = a / 48 * 2 * math.pi;
-      final p = (
-        (foot.dx + math.cos(t) * rx).floor(),
-        (foot.dy + 1 + math.sin(t) * ry).floor(),
-      );
-      if (seen.add(p)) px(p.$1, p.$2, water, 0.75 * (1 - ripple));
+
+    // The drops: two wide and two tall, a cream glint at the top left,
+    // with a faint streak over them as they fall.
+    for (final (x, y) in dropsAt(_time, foot, top, width, step)) {
+      px(x, y - 3, water, 0.35);
+      px(x, y - 2, water, 0.7);
+      px(x, y - 1, glint);
+      px(x + 1, y - 1, bright);
+      px(x, y, water);
+      px(x + 1, y, water);
+    }
+
+    // Sparkles twinkling round the plant once it's soaked: each a cream
+    // plus at its brightest, a single pixel as it comes and goes.
+    final sparkleFrom = shower + fallTime;
+    final n = WateringRun.sparkles(step);
+    for (var i = 0; i < n; i++) {
+      final s = (_time - sparkleFrom - i * 0.06) / 0.4;
+      if (s < 0 || s >= 1) continue;
+      final x = (foot.dx + (_jitter(i, 4) - 0.5) * w * 0.9).floor();
+      final y = (top.dy + (foot.dy - top.dy) * _jitter(i, 5) - 2).floor();
+      final fade = math.sin(s * math.pi);
+      px(x, y, glint, fade + 0.3);
+      if (fade > 0.7) {
+        px(x - 1, y, glint, 0.8);
+        px(x + 1, y, glint, 0.8);
+        px(x, y - 1, glint, 0.8);
+        px(x, y + 1, glint, 0.8);
+      }
     }
   }
 }

@@ -157,10 +157,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   bool get _watering => game.watering;
 
-  /// While watering, where the finger last was (the can is drawn there), or
-  /// null before it's touched the jar.
-  final _canAt = ValueNotifier<Offset?>(null);
-
   /// The plot of the plant whose card is open, or null.
   String? _cardPlot;
   Timer? _cardTick;
@@ -211,7 +207,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   void _stopWatering() {
-    _canAt.value = null;
     game.stopWatering();
     _hintReset?.cancel();
     setState(() => _hint = null);
@@ -301,7 +296,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _noteReset?.cancel();
     _feedHintReset?.cancel();
     _cardTick?.cancel();
-    _canAt.dispose();
     super.dispose();
   }
 
@@ -420,26 +414,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: (e) {
-              if (_watering) _canAt.value = e.localPosition;
-            },
-            onPointerMove: (e) {
-              if (_watering) _canAt.value = e.localPosition;
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (d) => _tap(d.localPosition),
-              child: GameWidget(key: ObjectKey(game), game: game),
-            ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => _tap(d.localPosition),
+            child: GameWidget(key: ObjectKey(game), game: game),
           ),
-          if (_watering)
-            ValueListenableBuilder<Offset?>(
-              valueListenable: _canAt,
-              builder: (context, at, _) =>
-                  at == null ? const SizedBox.shrink() : _CanCursor(at: at),
-            ),
           if (kDebugMode)
             Positioned(
               top: MediaQuery.paddingOf(context).top + 6,
@@ -869,39 +848,6 @@ class PixelIcon extends StatelessWidget {
       height: icon.height * scale / ratio,
       filterQuality: FilterQuality.none,
       excludeFromSemantics: true,
-    );
-  }
-}
-
-/// The watering can at the finger while watering, its spout's rose just
-/// above it, so the water falls where the finger is. Crisp ([PixelIcon]).
-class _CanCursor extends StatelessWidget {
-  const _CanCursor({required this.at});
-
-  /// Where the finger is, in logical pixels on the jar.
-  final Offset at;
-
-  /// The art pixel of the can (48 × 31) the water pours from: just under
-  /// its rose, at the left.
-  static const pour = Offset(4, 15);
-
-  /// How far above the finger it pours from, in logical pixels.
-  static const lift = 26.0;
-
-  /// About how tall it's drawn, in logical pixels.
-  static const height = 44.0;
-
-  @override
-  Widget build(BuildContext context) {
-    const icon = PixelIcon(PixelIcon.wateringCan, height: height);
-    final ratio = MediaQuery.devicePixelRatioOf(context);
-    final k = icon.scaleAt(ratio) / ratio;
-    // Snapped to whole physical pixels, so it stays crisp.
-    double snap(double v) => (v * ratio).roundToDouble() / ratio;
-    return Positioned(
-      left: snap(at.dx - pour.dx * k),
-      top: snap(at.dy - lift - pour.dy * k),
-      child: const IgnorePointer(child: icon),
     );
   }
 }

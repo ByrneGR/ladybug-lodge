@@ -146,16 +146,31 @@ void main() {
     },
   );
 
-  test('the splash is on whole art pixels and grows with the run', () {
-    const foot = ui.Offset(80.4, 150.7);
-    for (var t = 0.0; t < 0.4; t += 0.02) {
-      for (final (x, y) in WaterSplash.dropsAt(t, foot, 26, 0)) {
-        expect(y, lessThanOrEqualTo(foot.dy.floor()), reason: 'above soil');
-        expect(x, inInclusiveRange(60, 100));
+  test('the splash showers from over the plant onto its soil', () {
+    const foot = ui.Offset(80.4, 150.7), top = ui.Offset(80.4, 125.2);
+    final seen = <int>{};
+    for (var t = 0.0; t < WaterSplash.duration; t += 0.01) {
+      for (final (x, y) in WaterSplash.dropsAt(t, foot, top, 26, 0)) {
+        expect(y, lessThanOrEqualTo(foot.dy.floor() + 1), reason: 'not below');
+        expect(y, greaterThan(top.dy - WaterSplash.over - 8));
+        expect(x, inInclusiveRange(66, 94), reason: 'over its soil');
+        seen.add(x);
       }
     }
-    expect(WateringRun.splashDrops(0), 6);
-    expect(WateringRun.splashDrops(9), 10);
+    expect(seen.length, greaterThan(5), reason: 'spread out, not a column');
+    final drops = WaterSplash.drops(foot, top, 26, 0);
+    expect(drops.length, WateringRun.splashDrops(0));
+    for (final d in drops) {
+      expect(d.startY, lessThan(top.dy), reason: 'starts over the plant');
+      expect(
+        d.start + WaterSplash.fallTime + WaterSplash.crownTime,
+        lessThan(WaterSplash.duration),
+      );
+    }
+    expect(WateringRun.splashDrops(0), 9);
+    expect(WateringRun.splashDrops(9), 15);
+    expect(WateringRun.sparkles(0), 4);
+    expect(WateringRun.sparkles(9), 8);
     expect(WateringRun.splashScale(4), closeTo(1.4, 1e-9));
     expect(
       [for (var i = 0; i < 6; i++) WateringRun.tap(i)],

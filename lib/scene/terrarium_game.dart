@@ -1001,7 +1001,12 @@ class TerrariumGame extends FlameGame {
     _lastWatering = _clockSeconds;
     if (!reduceMotion) {
       world.add(
-        WaterSplash(sprite.foot, step: step, width: type.patch.size.width),
+        WaterSplash(
+          sprite.foot,
+          top: topOf(sprite),
+          step: step,
+          width: type.patch.size.width,
+        ),
       );
     }
     for (final c in critterSprites) {
