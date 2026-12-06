@@ -143,11 +143,8 @@ abstract final class TerrariumArt {
 
   /// The part of the jar that always stays on screen: every planting spot
   /// and almost every path. The fit scales this to the screen's width; the
-  /// jar's sides beyond it are reached by sliding sideways.
+  /// jar's sides beyond it may run off-screen.
   static const core = Rect.fromLTRB(14, 0, 162, 264);
-
-  /// How far past the art's sides the view may slide (a little wall).
-  static const panMargin = 4.0;
 
   /// Where the moss and paths are: the band critters and plants live in.
   static const groundBand = Rect.fromLTRB(0, 125, 176, 214);

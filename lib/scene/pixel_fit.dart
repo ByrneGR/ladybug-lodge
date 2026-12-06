@@ -10,21 +10,17 @@ import '../art/terrarium_art.dart';
 /// The scale is the largest whole number at which the jar's core
 /// ([TerrariumArt.core]: every planting spot and almost every path) is
 /// still as wide as the screen and the art no taller than it. On a phone the
-/// jar's sides then run a little off-screen; [pan] slides the view sideways
-/// to them, by whole physical pixels.
+/// jar's sides then run a little off-screen.
 class PixelFit {
   const PixelFit({
     required this.scale,
     required this.devicePixelRatio,
     required this.artOrigin,
     required this.screen,
-    this.pan = 0,
-    this.panLimits = (0, 0),
   });
 
-  /// Fits the terrarium into a [screen] of logical size, slid sideways by
-  /// [pan] art pixels (positive looks right), kept within [panLimits].
-  factory PixelFit.of(Size screen, double devicePixelRatio, {double pan = 0}) {
+  /// Fits the terrarium into a [screen] of logical size, centered.
+  factory PixelFit.of(Size screen, double devicePixelRatio) {
     const art = TerrariumArt.size;
     final physW = screen.width * devicePixelRatio;
     final physH = screen.height * devicePixelRatio;
@@ -36,23 +32,13 @@ class PixelFit {
       ),
     );
 
-    // How far the view may slide: to the jar's edges and a little wall.
-    final view = physW / scale;
-    const margin = TerrariumArt.panMargin;
-    final slack = math.max(0.0, (art.width + 2 * margin - view) / 2);
-    final limits = (-slack, slack);
-
-    // Whole physical pixels only, so the art stays crisp while sliding.
-    final slid = (pan.clamp(-slack, slack) * scale).roundToDouble();
-    final left = ((physW - art.width * scale) / 2).floorToDouble() - slid;
+    final left = ((physW - art.width * scale) / 2).floorToDouble();
     final top = ((physH - art.height * scale) / 2).floorToDouble();
     return PixelFit(
       scale: scale,
       devicePixelRatio: devicePixelRatio,
       artOrigin: Offset(left / devicePixelRatio, top / devicePixelRatio),
       screen: screen,
-      pan: slid / scale,
-      panLimits: limits,
     );
   }
 
@@ -65,13 +51,6 @@ class PixelFit {
 
   /// The screen's logical size.
   final Size screen;
-
-  /// How far the view is slid sideways, in art pixels (after clamping and
-  /// rounding to a whole physical pixel).
-  final double pan;
-
-  /// How far [pan] may go each way, in art pixels.
-  final (double, double) panLimits;
 
   /// Logical pixels per art pixel: the camera's zoom.
   double get zoom => scale / devicePixelRatio;

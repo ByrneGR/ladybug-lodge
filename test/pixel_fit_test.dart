@@ -56,38 +56,16 @@ void main() {
       }
     });
 
-    test('slides to the jar edges and no further', () {
+    test('centers the jar (within the pixel it snaps to)', () {
       for (final MapEntry(key: name, value: (size, dpr)) in devices.entries) {
-        final (min, max) = PixelFit.of(size, dpr).panLimits;
-        final left = PixelFit.of(size, dpr, pan: -1000);
-        final right = PixelFit.of(size, dpr, pan: 1000);
-        expect(left.pan, closeTo(min, 1 / left.scale), reason: name);
-        expect(right.pan, closeTo(max, 1 / right.scale), reason: name);
+        final fit = PixelFit.of(size, dpr);
+        final seen = fit.visible;
         expect(
-          left.visible.left,
-          lessThanOrEqualTo(0.5),
-          reason: '$name hides the left edge',
+          seen.left,
+          closeTo(TerrariumArt.size.width - seen.right, 2 / fit.scale),
+          reason: '$name is off center',
         );
-        expect(
-          right.visible.right,
-          greaterThanOrEqualTo(TerrariumArt.size.width - 0.5),
-          reason: '$name hides the right edge',
-        );
-        if (max > 0) {
-          expect(
-            left.visible.left,
-            greaterThanOrEqualTo(-TerrariumArt.panMargin - 1),
-            reason: '$name slides too far',
-          );
-        }
       }
-    });
-
-    test('slides by whole physical pixels', () {
-      final fit = PixelFit.of(const Size(402, 874), 3, pan: 3.37);
-      final x = fit.artOrigin.dx * 3;
-      expect(x, closeTo(x.roundToDouble(), 1e-6));
-      expect(fit.pan * fit.scale, closeTo((fit.pan * fit.scale).round(), 1e-9));
     });
 
     test('iPhone 17 shows the art at 8x', () {

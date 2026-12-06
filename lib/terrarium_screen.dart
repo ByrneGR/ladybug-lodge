@@ -223,9 +223,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => _tap(d.localPosition),
-            onHorizontalDragUpdate: (d) => game.dragBy(d.delta.dx),
-            onHorizontalDragEnd: (_) => game.releaseDrag(),
-            onHorizontalDragCancel: game.releaseDrag,
             child: GameWidget(key: ObjectKey(game), game: game),
           ),
           if (kDebugMode)

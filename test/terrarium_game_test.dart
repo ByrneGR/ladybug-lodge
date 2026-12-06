@@ -214,68 +214,6 @@ void main() {
     expect(game.camera.viewfinder.zoom, closeTo(8 / 3, 1e-6));
   });
 
-  testWithGame<TerrariumGame>(
-    'drags sideways within the jar, then eases back to the middle',
-    TerrariumGame.new,
-    (game) async {
-      await game.ready();
-      game.setDevicePixelRatio(3);
-      game.onGameResize(Vector2(402, 874));
-      final (min, _) = game.fit!.panLimits;
-      expect(min, lessThan(0));
-
-      game.dragBy(30); // right: shows the left side
-      expect(game.pan, lessThan(0));
-      game.dragBy(10000);
-      expect(game.pan, closeTo(min, 1 / 8));
-      expect(game.fit!.visible.left, lessThanOrEqualTo(0.5));
-
-      game.releaseDrag();
-      game.update(0.1);
-      expect(game.pan, greaterThan(min));
-      expect(game.pan, lessThan(0));
-      for (var i = 0; i < 30; i++) {
-        game.update(0.1);
-      }
-      expect(game.pan, 0);
-      final centered = game.fit!.visible;
-      expect(
-        centered.left,
-        closeTo(TerrariumArt.size.width - centered.right, 1 / 8),
-      );
-    },
-  );
-
-  testWithGame<TerrariumGame>(
-    'a new drag stops the ease back',
-    TerrariumGame.new,
-    (game) async {
-      await game.ready();
-      game.setDevicePixelRatio(3);
-      game.onGameResize(Vector2(402, 874));
-      game.dragBy(40);
-      game.releaseDrag();
-      game.dragBy(0);
-      final held = game.pan;
-      game.update(0.5);
-      expect(game.pan, held);
-    },
-  );
-
-  testWithGame<TerrariumGame>(
-    'with Reduce Motion it is back in the middle at once',
-    TerrariumGame.new,
-    (game) async {
-      await game.ready();
-      game.setDevicePixelRatio(3);
-      game.onGameResize(Vector2(402, 874));
-      game.reduceMotion = true;
-      game.dragBy(40);
-      game.releaseDrag();
-      expect(game.pan, 0);
-    },
-  );
-
   test('OccluderCut keeps only moss inside the outline', () {
     final hill = TerrariumGameTestData.square;
     // 4 x 4 image: left half moss, right half dirt.

@@ -26,7 +26,7 @@ import 'terrarium_game.dart';
 /// walks forward or back a row into a new haze depth ([hazeDepth]).
 ///
 /// It's drawn where [Wander] has it to the nearest *physical* pixel
-/// ([physicalAt]), as the view slides when dragged: still crisp, but it
+/// ([physicalAt]): still crisp, but it
 /// glides rather than hopping an art pixel at a time. Its shadow on the
 /// ground is a [CritterShadow], which stays on the art's grid.
 ///

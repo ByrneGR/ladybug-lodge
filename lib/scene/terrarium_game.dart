@@ -739,50 +739,9 @@ class TerrariumGame extends FlameGame {
     _applyFit();
   }
 
-  /// How far the view is slid sideways, in art pixels (positive looks
-  /// right). Kept within the fit's limits.
-  double get pan => fit?.pan ?? _pan;
-  double _pan = 0;
-
-  /// Whether the view is easing back to the middle after a drag.
-  bool _returning = false;
-
-  /// How quickly the view eases back to the middle (the gap shrinks to
-  /// about a third every 1 / [returnRate] seconds).
-  static const returnRate = 5.0;
-
-  /// Slides the view by a drag of [dx] logical pixels (a drag to the right
-  /// moves the jar right, showing its left side).
-  void dragBy(double dx) {
-    _returning = false;
-    final zoom = fit?.zoom ?? 1;
-    _setPan(_pan - dx / zoom);
-  }
-
-  /// Lets go of a drag: the view eases back to the middle, so the jar rests
-  /// centered (with Reduce Motion it's back at once).
-  void releaseDrag() {
-    if (reduceMotion) {
-      _setPan(0);
-    } else {
-      _returning = true;
-    }
-  }
-
-  void _setPan(double value) {
-    final (min, max) = fit?.panLimits ?? (0.0, 0.0);
-    _pan = value.clamp(min, max);
-    _applyFit();
-  }
-
   void _applyFit() {
     if (!hasLayout) return;
-    final f = fit = PixelFit.of(
-      ui.Size(size.x, size.y),
-      devicePixelRatio,
-      pan: _pan,
-    );
-    _pan = _pan.clamp(f.panLimits.$1, f.panLimits.$2);
+    final f = fit = PixelFit.of(ui.Size(size.x, size.y), devicePixelRatio);
     camera.viewfinder.zoom = f.zoom;
     camera.viewfinder.position = Vector2(
       f.cameraTopLeft.dx,
@@ -828,12 +787,6 @@ class TerrariumGame extends FlameGame {
   @override
   void update(double dt) {
     clock.update(dt);
-    if (_returning) {
-      final next = _pan * math.exp(-returnRate * dt);
-      final scale = fit?.scale ?? 1;
-      _setPan(next.abs() * scale < 0.5 ? 0 : next);
-      if (_pan == 0) _returning = false;
-    }
     super.update(dt);
     // After the plants' own update, so a pop starts on this frame.
     _sinceGrowCheck += dt;
