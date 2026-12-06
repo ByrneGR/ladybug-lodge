@@ -47,6 +47,21 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What the hint says when nothing's gone wrong.
   String get _steadyHint => game.plantingPick == null ? plantHint : pickedHint;
 
+  /// A moment's note over the jar's buttons, or null.
+  String? _note;
+  Timer? _noteReset;
+
+  /// What the Water button says for now: there's no watering yet.
+  static const waterSoon = 'Watering is coming soon';
+
+  void _water() {
+    _noteReset?.cancel();
+    setState(() => _note = waterSoon);
+    _noteReset = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _note = null);
+    });
+  }
+
   void _openTray() => setState(() => _trayOpen = true);
   void _closeTray() => setState(() => _trayOpen = false);
 
@@ -92,6 +107,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   @override
   void dispose() {
     _hintReset?.cancel();
+    _noteReset?.cancel();
     super.dispose();
   }
 
@@ -236,7 +252,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               left: 0,
               right: 0,
               bottom: MediaQuery.paddingOf(context).bottom + 16,
-              child: Center(child: _PlantButton(onTap: _openTray)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_note != null) ...[
+                    _Note(text: _note!),
+                    const SizedBox(height: 8),
+                  ],
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _PlantButton(onTap: _openTray),
+                      const SizedBox(width: 10),
+                      _WaterButton(onTap: _water),
+                    ],
+                  ),
+                ],
+              ),
             ),
           if (_planting)
             Positioned(
@@ -435,6 +467,93 @@ class _PlantButton extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    ),
+  );
+}
+
+/// Waters the plants. There's no watering yet, so for now it only says so.
+class _WaterButton extends StatelessWidget {
+  const _WaterButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: _Cozy.panel.withValues(alpha: 0.92),
+    shape: const StadiumBorder(side: BorderSide(color: _Cozy.edge, width: 2)),
+    child: InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: onTap,
+      child: const Padding(
+        padding: EdgeInsets.fromLTRB(12, 8, 18, 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PixelIcon(PixelIcon.wateringCan, height: 22),
+            SizedBox(width: 8),
+            Text(
+              'Water',
+              style: TextStyle(
+                color: _Cozy.text,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// A pixel-art icon from `assets/images/icons/` (`build_icons.py`), drawn
+/// crisp: each art pixel a whole number of physical pixels, as many as fit
+/// in about [height] logical pixels (at least one).
+class PixelIcon extends StatelessWidget {
+  const PixelIcon(this.icon, {super.key, required this.height});
+
+  /// The watering can, 48 × 31 art pixels.
+  static const wateringCan = (
+    asset: 'assets/images/icons/watering_can.png',
+    width: 48,
+    height: 31,
+  );
+
+  final ({String asset, int width, int height}) icon;
+  final double height;
+
+  /// Physical pixels per art pixel at [ratio] physical pixels per logical.
+  int scaleAt(double ratio) =>
+      (height * ratio / icon.height).floor().clamp(1, 1 << 20);
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final scale = scaleAt(ratio);
+    return Image.asset(
+      icon.asset,
+      width: icon.width * scale / ratio,
+      height: icon.height * scale / ratio,
+      filterQuality: FilterQuality.none,
+      excludeFromSemantics: true,
+    );
+  }
+}
+
+/// A moment's note over the jar's buttons.
+class _Note extends StatelessWidget {
+  const _Note({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: _Cozy.panel.withValues(alpha: 0.92),
+    shape: const StadiumBorder(side: BorderSide(color: _Cozy.edge, width: 2)),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      child: Text(
+        text,
+        style: const TextStyle(color: _Cozy.text, fontSize: 15),
       ),
     ),
   );

@@ -1,0 +1,65 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/palette.dart';
+import 'package:little_critters/main.dart';
+import 'package:little_critters/save/save_store.dart';
+import 'package:little_critters/terrarium_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  test('the watering can is its size, every pixel on the palette', () async {
+    const can = PixelIcon.wateringCan;
+    final image = await _decode(can.asset);
+    expect((image.width, image.height), (can.width, can.height));
+    final px = (await image.toByteData())!.buffer.asUint8List();
+    final palette = {for (final c in Palette.all) c.toARGB32() & 0xFFFFFF};
+    var solid = 0;
+    for (var i = 0; i < px.length; i += 4) {
+      final a = px[i + 3];
+      expect(a == 0 || a == 255, isTrue, reason: 'alpha is on or off');
+      if (a == 0) continue;
+      solid++;
+      final rgb = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
+      expect(palette, contains(rgb), reason: 'pixel ${i ~/ 4}');
+    }
+    expect(solid, greaterThan(can.width * can.height ~/ 2));
+  });
+
+  test('a pixel icon scales by whole physical pixels, at least one', () {
+    const icon = PixelIcon(PixelIcon.wateringCan, height: 22);
+    expect(icon.scaleAt(3), 2, reason: '66 physical rows fit two of 31');
+    expect(icon.scaleAt(2), 1);
+    expect(icon.scaleAt(1), 1, reason: 'never smaller than the art');
+    expect(icon.scaleAt(6), 4);
+  });
+
+  testWidgets('the Water button says watering is coming, for a moment', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: const LittleCrittersApp(),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Water'), findsOneWidget);
+    expect(find.byType(PixelIcon), findsOneWidget);
+    await tester.tap(find.text('Water'));
+    await tester.pump();
+    expect(find.text('Watering is coming soon'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Watering is coming soon'), findsNothing);
+  });
+}
+
+/// Decodes the image at [asset].
+Future<ui.Image> _decode(String asset) async {
+  final codec = await ui.instantiateImageCodec(File(asset).readAsBytesSync());
+  return (await codec.getNextFrame()).image;
+}
