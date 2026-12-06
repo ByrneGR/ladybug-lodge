@@ -11,7 +11,9 @@ nearest color in its `families` (the can is warm: snapping it to every
 color speckles its orange with the background's browns and pinks). Written
 to `assets/images/icons/<name>.png`, one art pixel per pixel: the game
 scales it up by whole physical pixels. Rerun it after changing an
-icon's source; never edit the output.
+icon's source; never edit the output. The tool bar's icons
+(`tool_*`) are drawn on their grid already (`art/source/draw_icons.py`),
+so they come through as drawn.
 """
 
 import json
@@ -27,6 +29,9 @@ from build_background import OUT_JSON, load_palette
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets/images/icons"
 
+# Every family: the drawn icons are on the palette already.
+FAMILIES = ("wood", "stone", "moss", "glow", "rose", "dusk", "cream", "ink", "blush", "coral", "shell", "chitin")
+
 # name: (source, box in source pixels, size in art pixels, palette families)
 ICONS = {
     "watering_can": (
@@ -35,6 +40,11 @@ ICONS = {
         (48, 31),
         ("shell", "glow", "cream", "chitin", "moss"),
     ),
+    # The tool bar's icons, drawn on their grid by `art/source/draw_icons.py`.
+    **{
+        f"tool_{name}": (f"icon_{name}.png", (0, 0, 20, 20), (20, 20), FAMILIES)
+        for name in ("plant", "water", "paint", "feed")
+    },
 }
 CORE = 0.5
 

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/main.dart';
 import 'package:little_critters/save/save_store.dart';
 import 'package:little_critters/settings.dart';
+import 'package:little_critters/terrarium_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -54,49 +55,77 @@ void main() {
     expect(find.text('+2h'), findsOneWidget);
   });
 
+  testWidgets('the tools are icons, named only in their tooltips', (
+    tester,
+  ) async {
+    await _openJar(tester);
+    for (final tool in JarTool.values) {
+      expect(find.byTooltip(tool.label), findsOneWidget);
+      expect(find.text(tool.label), findsNothing, reason: 'no words');
+    }
+    expect(find.byType(PixelIcon), findsNWidgets(JarTool.values.length));
+  });
+
   testWidgets('the Plant button opens the seed tray, and it closes', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-        child: const LittleCrittersApp(),
-      ),
-    );
-    await tester.pump();
+    await _openJar(tester);
     expect(find.text('Seeds'), findsNothing);
-    await tester.tap(find.text('Plant'));
+    await tester.tap(find.byTooltip('Plant'));
     await tester.pump();
     expect(find.text('Seeds'), findsOneWidget);
-    expect(find.text('Plant'), findsNothing, reason: 'hidden under the tray');
-    expect(find.text('Feed'), findsNothing, reason: 'hidden under the tray');
+    expect(find.byTooltip('Feed'), findsNothing, reason: 'under the tray');
     await tester.tap(find.byTooltip('Close'));
     await tester.pump();
     expect(find.text('Seeds'), findsNothing);
-    expect(find.text('Plant'), findsOneWidget);
-    expect(find.text('Feed'), findsOneWidget, reason: 'beside Plant');
+    expect(find.byTooltip('Plant'), findsOneWidget);
+    expect(find.byTooltip('Feed'), findsOneWidget, reason: 'beside Plant');
   });
 
-  testWidgets('the Paint button gets the paintbrush out, and Done puts it '
-      'away', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-        child: const LittleCrittersApp(),
-      ),
-    );
-    await tester.pump();
-    await tester.tap(find.text('Paint'));
-    await tester.pump();
+  testWidgets('the Paint button lights up with its hint, and a second tap '
+      'puts it away', (tester) async {
+    await _openJar(tester);
+    _expectLit(tester, JarTool.paint, false);
+    await tester.tap(find.byTooltip('Paint'));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Tap a plant to change its color'), findsOneWidget);
-    expect(find.text('Plant'), findsNothing, reason: 'the hint stands in');
-    await tester.tap(find.text('Done'));
-    await tester.pump();
+    _expectLit(tester, JarTool.paint, true);
+    expect(find.byTooltip('Plant'), findsOneWidget, reason: 'the bar stays');
+    await tester.tap(find.byTooltip('Paint'));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Tap a plant to change its color'), findsNothing);
-    expect(find.text('Paint'), findsOneWidget);
+    _expectLit(tester, JarTool.paint, false);
   });
+
+  testWidgets('another tool swaps for the one that is out', (tester) async {
+    await _openJar(tester);
+    await tester.tap(find.byTooltip('Paint'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byTooltip('Plant'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Tap a plant to change its color'), findsNothing);
+    expect(find.text('Seeds'), findsOneWidget);
+  });
+}
+
+Future<void> _openJar(WidgetTester tester) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      child: const LittleCrittersApp(),
+    ),
+  );
+  await tester.pump();
+}
+
+/// Checks whether [tool]'s button is lit, as screen readers hear it.
+void _expectLit(WidgetTester tester, JarTool tool, bool lit) {
+  final handle = tester.ensureSemantics();
+  expect(
+    tester.getSemantics(find.bySemanticsLabel(tool.label)),
+    isSemantics(isButton: true, isSelected: lit),
+  );
+  handle.dispose();
 }

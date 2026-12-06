@@ -251,6 +251,64 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() => _hint = null);
   }
 
+  /// The tool that's out (its button lit), or null.
+  JarTool? get _activeTool {
+    if (_trayOpen || _planting) return JarTool.plant;
+    if (_watering) return JarTool.water;
+    if (_painting) return JarTool.paint;
+    if (_feeding) return JarTool.feed;
+    return null;
+  }
+
+  /// Whether [tool] has anything to do just now; one that hasn't is
+  /// dimmed on the bar.
+  bool _ready(JarTool tool) => switch (tool) {
+    JarTool.plant || JarTool.paint => true,
+    JarTool.water => game.isLoaded && game.anyToWater,
+    JarTool.feed => game.isLoaded && game.anyoneHasRoom,
+  };
+
+  /// A tap on [tool]'s button: puts it away if it's out; otherwise puts
+  /// away whatever is and takes [tool] out.
+  void _toolTap(JarTool tool) {
+    final was = _activeTool;
+    if (_trayOpen) _closeTray();
+    if (_planting) _cancelPlanting();
+    if (_watering) _stopWatering();
+    if (_painting) _stopPainting();
+    if (_feeding) _cancelFeeding();
+    if (was == tool) return;
+    switch (tool) {
+      case JarTool.plant:
+        _openTray();
+      case JarTool.water:
+        _water();
+      case JarTool.paint:
+        _startPainting();
+      case JarTool.feed:
+        _startFeeding();
+    }
+  }
+
+  /// What the hint over the tool bar says: what to do with the tool
+  /// that's out (or why that won't do), else a moment's note, or null.
+  String? get _toolHint {
+    if (_planting) return _hint ?? plantHint;
+    if (_watering) return _hint ?? waterHint;
+    if (_painting) return _painted ?? paintHint;
+    return _feedHint ?? _note;
+  }
+
+  /// Rebuilds now and then, so a tool dims or wakes as the jar changes (a
+  /// plant gets thirsty, a bug gets peckish).
+  Timer? _readyTick;
+  List<bool> _wasReady = const [];
+
+  void _checkReady() {
+    final now = [for (final t in JarTool.values) _ready(t)];
+    if (!listEquals(now, _wasReady)) setState(() => _wasReady = now);
+  }
+
   /// A tap on the jar: plants there while planting, paints the plant
   /// there while painting, feeds a bug there while feeding, otherwise a
   /// critter there cheers.
@@ -292,6 +350,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   @override
   void dispose() {
+    _readyTick?.cancel();
     _hintReset?.cancel();
     _noteReset?.cancel();
     _feedHintReset?.cancel();
@@ -317,6 +376,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       game = _jarGame();
     }
     _logLoad();
+    _readyTick = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _checkReady(),
+    );
     isDebugInIosSimulator().then((on) {
       _devSimulator = on;
       if (mounted) game.devSimulator = on;
@@ -461,99 +524,20 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 onTap: _toggleFresh,
               ),
             ),
-          if (_stress == null &&
-              !_trayOpen &&
-              !_planting &&
-              !_painting &&
-              !_watering &&
-              _cardPlot == null &&
-              _feedHint == null)
+          if (_stress == null && !_trayOpen && _cardPlot == null)
             Positioned(
-              left: 0,
-              right: 0,
+              left: 16,
+              right: 16,
               bottom: MediaQuery.paddingOf(context).bottom + 16,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (_note != null) ...[
-                    _Note(text: _note!),
-                    const SizedBox(height: 8),
+                  if (_toolHint case final text?) ...[
+                    _Note(key: const ValueKey('toolHint'), text: text),
+                    const SizedBox(height: 10),
                   ],
-                  // Wraps on a narrow screen rather than running off it.
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      _JarButton(
-                        icon: Icons.spa_outlined,
-                        label: 'Plant',
-                        onTap: _openTray,
-                      ),
-                      _WaterButton(onTap: _water),
-                      _PaintButton(onTap: _startPainting),
-                      _JarButton(
-                        icon: Icons.water_drop_outlined,
-                        label: 'Feed',
-                        onTap: _startFeeding,
-                      ),
-                    ],
-                  ),
+                  _ToolBar(lit: _activeTool, ready: _ready, onTap: _toolTap),
                 ],
-              ),
-            ),
-          if (_planting)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: MediaQuery.paddingOf(context).bottom + 16,
-              child: Center(
-                child: _PlantingHint(
-                  text: _hint ?? plantHint,
-                  onCancel: _cancelPlanting,
-                ),
-              ),
-            ),
-          if (_painting)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: MediaQuery.paddingOf(context).bottom + 16,
-              child: Center(
-                child: _PlantingHint(
-                  key: const ValueKey('paintHint'),
-                  text: _painted ?? paintHint,
-                  action: 'Done',
-                  onCancel: _stopPainting,
-                ),
-              ),
-            ),
-          if (_watering)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: MediaQuery.paddingOf(context).bottom + 16,
-              child: Center(
-                child: _PlantingHint(
-                  key: const ValueKey('waterHint'),
-                  text: _hint ?? waterHint,
-                  action: 'Done',
-                  onCancel: _stopWatering,
-                ),
-              ),
-            ),
-          if (_feedHint case final text?
-              when !_planting && !_painting && !_watering)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: MediaQuery.paddingOf(context).bottom + 16,
-              child: Center(
-                child: _PlantingHint(
-                  key: const ValueKey('feedHint'),
-                  text: text,
-                  onCancel: _feeding ? _cancelFeeding : null,
-                ),
               ),
             ),
           if (_trayOpen) ...[
@@ -761,47 +745,8 @@ abstract final class _Cozy {
   static const edge = Palette.wood8;
   static const text = Palette.cream3;
   static const soft = Palette.cream1;
-}
-
-/// One of the jar's buttons: Plant (opens the seed tray), Feed (the bugs
-/// that can eat glow).
-class _JarButton extends StatelessWidget {
-  const _JarButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: _Cozy.panel.withValues(alpha: 0.92),
-    shape: const StadiumBorder(side: BorderSide(color: _Cozy.edge, width: 2)),
-    child: InkWell(
-      customBorder: const StadiumBorder(),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: _Cozy.text),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                color: _Cozy.text,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+  static const litPanel = Palette.cream2;
+  static const litEdge = Palette.glow3;
 }
 
 /// Picks up the watering can, to water the plants.
@@ -821,7 +766,7 @@ class _WaterButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PixelIcon(PixelIcon.wateringCan, height: 22),
+            PixelIcon(PixelIcon.wateringCan, height: 31),
             SizedBox(width: 8),
             Text(
               'Water',
@@ -838,39 +783,8 @@ class _WaterButton extends StatelessWidget {
   );
 }
 
-/// Gets the paintbrush out, to change the plants' colors.
-class _PaintButton extends StatelessWidget {
-  const _PaintButton({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: _Cozy.panel.withValues(alpha: 0.92),
-    shape: const StadiumBorder(side: BorderSide(color: _Cozy.edge, width: 2)),
-    child: InkWell(
-      customBorder: const StadiumBorder(),
-      onTap: onTap,
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.brush_outlined, size: 18, color: _Cozy.text),
-            SizedBox(width: 8),
-            Text(
-              'Paint',
-              style: TextStyle(
-                color: _Cozy.text,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
+/// A pixel icon's file and its size in art pixels.
+typedef PixelIconArt = ({String asset, int width, int height});
 
 /// A pixel-art icon from `assets/images/icons/` (`build_icons.py`), drawn
 /// crisp: each art pixel a whole number of physical pixels, as many as fit
@@ -885,7 +799,30 @@ class PixelIcon extends StatelessWidget {
     height: 31,
   );
 
-  final ({String asset, int width, int height}) icon;
+  /// The tool bar's icons ([JarTool]), drawn by `art/source/draw_icons.py`
+  /// on one 20 × 20 canvas, so they scale alike and their pixels match.
+  static const plantTool = (
+    asset: 'assets/images/icons/tool_plant.png',
+    width: 20,
+    height: 20,
+  );
+  static const waterTool = (
+    asset: 'assets/images/icons/tool_water.png',
+    width: 20,
+    height: 20,
+  );
+  static const paintTool = (
+    asset: 'assets/images/icons/tool_paint.png',
+    width: 20,
+    height: 20,
+  );
+  static const feedTool = (
+    asset: 'assets/images/icons/tool_feed.png',
+    width: 20,
+    height: 20,
+  );
+
+  final PixelIconArt icon;
   final double height;
 
   /// Physical pixels per art pixel at [ratio] physical pixels per logical.
@@ -900,6 +837,9 @@ class PixelIcon extends StatelessWidget {
       icon.asset,
       width: icon.width * scale / ratio,
       height: icon.height * scale / ratio,
+      // Without a fit the image never scales up past one art pixel a
+      // logical pixel.
+      fit: BoxFit.fill,
       filterQuality: FilterQuality.none,
       excludeFromSemantics: true,
     );
@@ -1076,9 +1016,10 @@ class _WateringSlots extends StatelessWidget {
   }
 }
 
-/// A moment's note over the jar's buttons.
+/// A moment's note over the jar's buttons, or what to do with the tool
+/// that's out.
 class _Note extends StatelessWidget {
-  const _Note({required this.text});
+  const _Note({super.key, required this.text});
   final String text;
 
   @override
@@ -1233,49 +1174,160 @@ class _SeedTile extends StatelessWidget {
   );
 }
 
-/// While planting or watering: what to do (or why that spot won't do),
-/// and a way out. While painting, the same: what to do (or the plant
-/// painted last and its color), and Done. While feeding, what to do (or why that bug won't do),
-/// and Cancel; with nothing to cancel ([onCancel] null), just the words.
-class _PlantingHint extends StatelessWidget {
-  const _PlantingHint({
-    super.key,
-    required this.text,
-    required this.onCancel,
-    this.action = 'Cancel',
-  });
-  final String text;
-  final VoidCallback? onCancel;
+/// The jar's tools, one round icon button each on [_ToolBar].
+enum JarTool {
+  plant('Plant', PixelIcon.plantTool),
+  water('Water', PixelIcon.waterTool),
+  paint('Paint', PixelIcon.paintTool),
+  feed('Feed', PixelIcon.feedTool);
 
-  /// What the way out says.
-  final String action;
+  const JarTool(this.label, this.icon);
+
+  /// Its name, for its tooltip (a long press) and screen readers.
+  final String label;
+  final PixelIconArt icon;
+}
+
+/// The jar's tools as a row of round icon buttons, after v1's: no words,
+/// just the icon (a long press says its name). Tap one to take that tool
+/// out: its button lights up, with a little x in its corner, and the
+/// hint over the bar says what to do. Tap it again to put it away, or
+/// another to swap. A tool with nothing to do just now ([ready] false:
+/// no plant wants water, nobody has room for nectar) is dimmed; a tap
+/// still says why.
+class _ToolBar extends StatelessWidget {
+  const _ToolBar({required this.lit, required this.ready, required this.onTap});
+
+  /// The tool that's out, or null.
+  final JarTool? lit;
+  final bool Function(JarTool) ready;
+  final void Function(JarTool) onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: _Cozy.panel.withValues(alpha: 0.92),
-    shape: const StadiumBorder(side: BorderSide(color: _Cozy.edge, width: 2)),
-    child: Padding(
-      padding: const EdgeInsets.only(left: 18, right: 4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              text,
-              style: const TextStyle(color: _Cozy.text, fontSize: 15),
-            ),
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    spacing: 14,
+    runSpacing: 10,
+    children: [
+      for (final tool in JarTool.values)
+        _ToolButton(
+          key: ValueKey(tool),
+          tool: tool,
+          lit: tool == lit,
+          ready: ready(tool),
+          onTap: () => onTap(tool),
+        ),
+    ],
+  );
+}
+
+/// One of [_ToolBar]'s buttons: a wooden disc with its tool's pixel icon,
+/// lit up in cream while the tool is out.
+class _ToolButton extends StatelessWidget {
+  const _ToolButton({
+    super.key,
+    required this.tool,
+    required this.lit,
+    required this.ready,
+    required this.onTap,
+  });
+  final JarTool tool;
+  final bool lit;
+  final bool ready;
+  final VoidCallback onTap;
+
+  /// Its width and height, in logical pixels: more than v1's 44 to tap.
+  static const size = 56.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion =
+        MediaQuery.reduceMotionOf(context) ||
+        MediaQuery.disableAnimationsOf(context);
+    final time = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 160);
+    return Tooltip(
+      message: tool.label,
+      triggerMode: TooltipTriggerMode.longPress,
+      child: Semantics(
+        button: true,
+        selected: lit,
+        label: tool.label,
+        excludeSemantics: true,
+        child: AnimatedScale(
+          scale: lit ? 1.08 : 1,
+          duration: time,
+          curve: Curves.easeOut,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              AnimatedContainer(
+                duration: time,
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: lit
+                      ? _Cozy.litPanel
+                      : _Cozy.panel.withValues(alpha: 0.92),
+                  border: Border.all(
+                    color: lit ? _Cozy.litEdge : _Cozy.edge,
+                    width: lit ? 3 : 2,
+                  ),
+                  boxShadow: [
+                    if (lit)
+                      BoxShadow(
+                        color: _Cozy.litEdge.withValues(alpha: 0.55),
+                        blurRadius: 12,
+                      ),
+                  ],
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onTap();
+                    },
+                    child: Center(
+                      child: Opacity(
+                        opacity: ready || lit ? 1 : 0.5,
+                        child: PixelIcon(tool.icon, height: 40),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (lit)
+                const Positioned(
+                  right: -3,
+                  top: -3,
+                  child: IgnorePointer(child: _PutAwayMark()),
+                ),
+            ],
           ),
-          const SizedBox(width: 4),
-          if (onCancel != null)
-            TextButton(
-              onPressed: onCancel,
-              style: TextButton.styleFrom(foregroundColor: _Cozy.soft),
-              child: Text(action),
-            )
-          else
-            const SizedBox(height: 48, width: 14),
-        ],
+        ),
       ),
+    );
+  }
+}
+
+/// The little x on a lit tool's button: tap it again to put the tool away.
+class _PutAwayMark extends StatelessWidget {
+  const _PutAwayMark();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 20,
+    height: 20,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: _Cozy.panel,
+      border: Border.all(color: _Cozy.litEdge, width: 2),
     ),
+    child: const Icon(Icons.close, size: 12, color: _Cozy.text),
   );
 }
