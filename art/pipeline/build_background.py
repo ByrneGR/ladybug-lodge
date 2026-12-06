@@ -26,7 +26,12 @@ Steps:
    sideways (`CloudLayer`). The far hills' ridge and the sky above it are
    cut to `terrarium_haze.png` (`cut_haze`), whose rows the game shimmers
    (`HazeShimmer`).
-5. Write the palette as JSON, a swatch PNG and `lib/art/palette.dart`.
+5. Make the floor fine (`fine_floor`, at DENSITY pixels per art pixel each
+   way): the floor painting snapped again at the fine grid where it shows
+   (`floor_mask`) and redrawn as pixel art (`floor_polish.polish`); the rest
+   of `terrarium.png` (the window, the glass outline, the shelf) is the art
+   above doubled. The clouds, sky, haze and room stay at art pixels.
+6. Write the palette as JSON, a swatch PNG and `lib/art/palette.dart`.
 
 Rerun this rather than editing its outputs.
 """
@@ -44,6 +49,9 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 from scipy.cluster.vq import kmeans2
+
+import build_lighting
+import floor_polish
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "art/source/terrarium_sunset.webp"
@@ -209,22 +217,30 @@ FLOOR_SCALE = 0.882
 FLOOR_OFFSET = (-82, -107)
 FLOOR_TOP = WINDOW_BOTTOM
 FLOOR_INSET = 2
+# The floor's fine pixels per art pixel each way (`fine_floor`): the art is
+# written this much bigger, its floor snapped from the floor painting at
+# that grid and redrawn (`floor_polish.py`), the rest of it doubled. 1 is
+# the art as it was. The game reads it from the art's width
+# (`TerrariumArt.densityOf`), and `build_lighting.py` follows it.
+DENSITY = 2
 
 
-def snap_cell(src: np.ndarray, i: int, j: int, dx: float = 0, dy: float = 0) -> np.ndarray:
+def snap_cell(src: np.ndarray, i: int, j: int, dx: float = 0, dy: float = 0, d: int = 1) -> np.ndarray:
     """Native pixel (i, j): the median of the middle of its cell, the cell
-    moved (dx, dy) source pixels."""
-    px, py = src.shape[1] / ART_W, src.shape[0] / ART_H
+    moved (dx, dy) source pixels, on a grid of [d] pixels per art pixel."""
+    px, py = src.shape[1] / (ART_W * d), src.shape[0] / (ART_H * d)
     y0, y1 = int(j * py + dy + 0.2 * py), int(np.ceil((j + 1) * py + dy - 0.2 * py))
     x0, x1 = int(i * px + dx + 0.2 * px), int(np.ceil((i + 1) * px + dx - 0.2 * px))
     return np.median(src[y0:y1, x0:x1].reshape(-1, 3), axis=0)
 
 
-def snap(src: np.ndarray) -> np.ndarray:
-    out = np.zeros((ART_H, ART_W, 3))
-    for j in range(ART_H):
-        for i in range(ART_W):
-            out[j, i] = snap_cell(src, i, j)
+def snap(src: np.ndarray, d: int = 1, top: int = 0) -> np.ndarray:
+    """[src] on its grid of [d] pixels per art pixel, from row [top] of it
+    down (the rows above are left black)."""
+    out = np.zeros((ART_H * d, ART_W * d, 3))
+    for j in range(top, ART_H * d):
+        for i in range(ART_W * d):
+            out[j, i] = snap_cell(src, i, j, d=d)
     return out
 
 
@@ -239,18 +255,42 @@ def floor_source(size: tuple[int, int]) -> np.ndarray:
     return np.asarray(canvas).astype(float)
 
 
-def with_floor(art: np.ndarray, floor: np.ndarray) -> np.ndarray:
-    """[art] with the snapped [floor] from FLOOR_TOP down, inside the glass
-    and clear of its outline."""
-    out = art.copy()
-    for y in range(FLOOR_TOP, ART_H):
-        for x in range(ART_W):
-            cx, cy = x + 0.5, y + 0.5
-            if all(
+def floor_mask(d: int = 1) -> np.ndarray:
+    """Where the floor painting shows, at [d] pixels per art pixel: from
+    FLOOR_TOP down, inside the glass and FLOOR_INSET art pixels clear of
+    its outline."""
+    mask = np.zeros((ART_H * d, ART_W * d), bool)
+    for y in range(FLOOR_TOP * d, ART_H * d):
+        for x in range(ART_W * d):
+            cx, cy = (x + 0.5) / d, (y + 0.5) / d
+            mask[y, x] = all(
                 inside_glass(cx + dx * FLOOR_INSET, cy + dy * FLOOR_INSET)
                 for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))
-            ):
-                out[y, x] = floor[y, x]
+            )
+    return mask
+
+
+def with_floor(art: np.ndarray, floor: np.ndarray) -> np.ndarray:
+    """[art] with the snapped [floor] where it shows (`floor_mask`)."""
+    out = art.copy()
+    mask = floor_mask()
+    out[mask] = floor[mask]
+    return out
+
+
+def fine_floor(src: np.ndarray, art: np.ndarray, named, palette: np.ndarray) -> np.ndarray:
+    """[art] (RGBA, art pixels) at DENSITY: its floor snapped from the floor
+    painting at the fine grid and redrawn (`floor_polish.polish`, from the
+    occluders in `terrarium_map.dart`), everything else doubled."""
+    d = DENSITY
+    out = np.repeat(np.repeat(art, d, 0), d, 1)
+    mask = floor_mask(d)
+    floor = lock(snap(floor_source((src.shape[1], src.shape[0])), d, FLOOR_TOP * d), palette)
+    rgb = out[..., :3].copy()
+    rgb[mask] = floor[mask]
+    occluders = [(i, [(x * d, y * d) for x, y in poly], base * d) for i, poly, base in build_lighting.occluders()]
+    rgb = floor_polish.polish(rgb, mask, named, occluders, FLOOR_TOP * d, build_lighting.GROUND_BOTTOM * d)
+    out[..., :3] = np.where(mask[..., None], rgb, out[..., :3])
     return out
 
 
@@ -659,9 +699,9 @@ def check() -> bool:
             ok = False
             print(f"{path.relative_to(ROOT)}: {len(stray)} colors not in the palette")
     size = Image.open(OUT_ART).size
-    if size != (ART_W, ART_H):
+    if size != (ART_W * DENSITY, ART_H * DENSITY):
         ok = False
-        print(f"terrarium.png is {size}, expected {(ART_W, ART_H)}")
+        print(f"terrarium.png is {size}, expected {(ART_W * DENSITY, ART_H * DENSITY)}")
     print("palette check:", "ok" if ok else "FAILED")
     return ok
 
@@ -681,14 +721,17 @@ def main() -> None:
     room = lock(draw_room(art, dict(named)), palette)
     art, clouds, sky = split_clouds(art, dict(named))
     OUT_ART.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(cut_outside(art)).save(OUT_ART, optimize=True)
+    full = cut_outside(art)
+    if DENSITY > 1:
+        full = fine_floor(src, full, named, palette)
+    Image.fromarray(full).save(OUT_ART, optimize=True)
     Image.fromarray(clouds).save(OUT_CLOUDS, optimize=True)
     Image.fromarray(sky).save(OUT_SKY, optimize=True)
     Image.fromarray(cut_haze(art, dict(named))).save(OUT_HAZE, optimize=True)
     Image.fromarray(room).save(OUT_ROOM, optimize=True)
     write_palette(named)
     print(
-        f"wrote {OUT_ART.name} {ART_W}x{ART_H}, {OUT_CLOUDS.name}, {OUT_SKY.name}, {OUT_HAZE.name}, "
+        f"wrote {OUT_ART.name} {ART_W * DENSITY}x{ART_H * DENSITY}, {OUT_CLOUDS.name}, {OUT_SKY.name}, {OUT_HAZE.name}, "
         f"{OUT_ROOM.name} {ROOM_W}x{ROOM_H}, {len(named)} colors"
     )
     check()

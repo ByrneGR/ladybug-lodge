@@ -54,6 +54,40 @@ void main() {
     }
   });
 
+  test('the art ships with a fine floor and the window doubled', () async {
+    final (art, px) = await pixelsOf('assets/images/${TerrariumArt.artFile}');
+    expect(TerrariumArt.densityOf(art.width), 2);
+    final w = art.width;
+    int at(int x, int y) {
+      final i = (y * w + x) * 4;
+      return px[i] << 24 | px[i + 1] << 16 | px[i + 2] << 8 | px[i + 3];
+    }
+
+    bool whole(int ax, int ay) {
+      final c = at(ax * 2, ay * 2);
+      return at(ax * 2 + 1, ay * 2) == c &&
+          at(ax * 2, ay * 2 + 1) == c &&
+          at(ax * 2 + 1, ay * 2 + 1) == c;
+    }
+
+    // Above the floor (`WINDOW_BOTTOM` in build_background.py) every art
+    // pixel is one color: the window is the art-pixel art doubled.
+    const windowBottom = 126;
+    for (var y = 0; y < windowBottom; y++) {
+      for (var x = 0; x < TerrariumArt.size.width; x++) {
+        expect(whole(x, y), isTrue, reason: '($x, $y)');
+      }
+    }
+    // The floor is drawn in fine pixels: many art pixels hold two colors.
+    var split = 0;
+    for (var y = 140; y < 250; y++) {
+      for (var x = 20; x < 156; x++) {
+        if (!whole(x, y)) split++;
+      }
+    }
+    expect(split, greaterThan(1000));
+  });
+
   test('the window is centered over the jar, like the jar on screen', () {
     final panes = TerrariumArt.windowPanes;
     final left = panes.map((p) => p.left).reduce((a, b) => a < b ? a : b);
