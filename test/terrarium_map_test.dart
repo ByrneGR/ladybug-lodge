@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/terrarium_art.dart';
+import 'package:little_critters/world/moss_bed.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
@@ -29,12 +30,16 @@ List<Offset> samplesAlong(List<Offset> points, {double step = 0.25}) {
 }
 
 /// Where a walk along [points] goes through a hill's face: wherever its
-/// feet are behind [o] (above its `baseY`) and inside its outline on a
-/// stretch that comes out in front of it, or came from in front. (Behind a
-/// hill all the way, a critter may go inside its outline: it's hidden.)
-List<Offset> throughFace(List<Offset> points, Occluder o) {
+/// feet are behind [o] (above its `baseY`; on a hilltop, sorted so,
+/// [TerrariumMap.sortRowAt]) and inside its outline on a stretch that
+/// comes out in front of it, or came from in front, right up to where it does. (Behind a hill, a critter
+/// may go inside its outline: it's hidden, as long as it's out in the clear
+/// before it comes out in front. On a hilltop it sorts in front of its
+/// hill.)
+List<Offset> throughFace(TerrariumMap map, List<Offset> points, Occluder o) {
   final samples = samplesAlong(points);
-  bool behind(Offset p) => p.dy < o.baseY;
+  bool behind(Offset p) =>
+      (map.topAt(p) == null ? p.dy : map.sortRowAt(p)) < o.baseY;
   final bad = <Offset>[];
   var start = 0;
   while (start < samples.length) {
@@ -43,9 +48,21 @@ List<Offset> throughFace(List<Offset> points, Occluder o) {
         behind(samples[end + 1]) == behind(samples[start])) {
       end++;
     }
-    final crosses = start > 0 || end < samples.length - 1;
-    if (behind(samples[start]) && crosses) {
-      bad.addAll(samples.sublist(start, end + 1).where(o.contains));
+    // Behind it, where the walk comes out in front (or came from in
+    // front): its feet inside the outline right up to where it flips is
+    // walking through the face. (Hidden behind it earlier on, then out in
+    // the clear before it flips, is fine: it comes out from behind.)
+    if (behind(samples[start])) {
+      if (start > 0) {
+        for (var k = start; k <= end && o.contains(samples[k]); k++) {
+          bad.add(samples[k]);
+        }
+      }
+      if (end < samples.length - 1) {
+        for (var k = end; k >= start && o.contains(samples[k]); k--) {
+          bad.add(samples[k]);
+        }
+      }
     }
     start = end + 1;
   }
@@ -92,6 +109,9 @@ List<Offset> coveredAboveFeet(
 /// Every stretch a critter may walk without stopping: each part of each
 /// shortest route, as [Wander] smooths it, cut back into one piece per edge
 /// (at the point nearest each node it passes), since corners are rounded.
+/// Smoothing ([Wander.smooth], two passes of corner cutting) bends an edge
+/// only by the edges either side of it, so parts of up to three edges hold
+/// every shape a walk takes.
 Iterable<(String, List<Offset>)> walkedStretches(TerrariumMap map) sync* {
   final seen = <String>{};
   for (final a in map.nodes) {
@@ -99,7 +119,7 @@ Iterable<(String, List<Offset>)> walkedStretches(TerrariumMap map) sync* {
       final route = map.route(a.id, b.id);
       if (route == null) continue;
       for (var i = 0; i < route.length; i++) {
-        for (var j = i + 1; j < route.length; j++) {
+        for (var j = i + 1; j < route.length && j <= i + 3; j++) {
           final part = route.sublist(i, j + 1);
           if (!seen.add(part.join('>'))) continue;
           final walk = samplesAlong(Wander.smooth(map.pathOf(part)));
@@ -136,7 +156,7 @@ void main() {
       for (final e in map.edges) {
         final points = map.edgePoints(e.from, e.to);
         for (final o in map.occluders) {
-          final through = throughFace(points, o);
+          final through = throughFace(map, points, o);
           if (through.isNotEmpty) {
             bad.add('${e.from}>${e.to} through ${o.id} at ${through.first}');
           }
@@ -149,7 +169,7 @@ void main() {
       final bad = <String>[];
       for (final (name, points) in walkedStretches(map)) {
         for (final o in map.occluders) {
-          final through = throughFace(points, o);
+          final through = throughFace(map, points, o);
           if (through.isNotEmpty) {
             bad.add('$name through ${o.id} at ${through.first}');
           }
@@ -195,16 +215,17 @@ void main() {
     });
 
     test('no node is where walking sorts it differently from flying', () {
-      // A critter takes off and lands on nodes: sorted the same either way,
-      // so it never pops behind or in front of a hill as it does.
-      for (final n in map.nodes) {
+      // A critter takes off and lands on the dirt's nodes: sorted the same
+      // either way, so it never pops behind or in front of a hill as it
+      // does. (It never flies from or to a hilltop's.)
+      for (final n in map.restNodes) {
         expect(map.sortRowAt(n.at), n.at.dy, reason: n.id);
       }
     });
 
-    test('no node sits inside a hill or rock', () {
+    test('no node on the dirt sits inside a hill or rock', () {
       final bad = [
-        for (final n in map.nodes)
+        for (final n in map.restNodes)
           for (final o in map.occluders)
             if (o.contains(n.at)) '${n.id} in ${o.id}',
       ];
@@ -235,14 +256,20 @@ void main() {
         Offset(10, 10),
         Offset(0, 10),
       ], baseY: 9);
+      const map = TerrariumMap(
+        nodes: [],
+        edges: [],
+        plots: [],
+        occluders: [hill],
+      );
       // Straight down through it: caught.
       expect(
-        throughFace([const Offset(5, -2), const Offset(5, 12)], hill),
+        throughFace(map, [const Offset(5, -2), const Offset(5, 12)], hill),
         isNotEmpty,
       );
       // Round its end: fine.
       expect(
-        throughFace([
+        throughFace(map, [
           const Offset(5, -2),
           const Offset(12, -2),
           const Offset(12, 10),
@@ -250,11 +277,126 @@ void main() {
         ], hill),
         isEmpty,
       );
-      // Behind it all the way, hidden inside it: fine.
+      // Hidden inside it, then out past its end before coming round in
+      // front: fine.
       expect(
-        throughFace([const Offset(2, 5), const Offset(8, 6)], hill),
+        throughFace(map, [
+          const Offset(2, 5),
+          const Offset(12, 5),
+          const Offset(12, 12),
+        ], hill),
         isEmpty,
       );
+      // Behind it all the way, hidden inside it: fine.
+      expect(
+        throughFace(map, [const Offset(2, 5), const Offset(8, 6)], hill),
+        isEmpty,
+      );
+    });
+  });
+
+  group('hilltops', () {
+    final rest = {for (final n in map.restNodes) n.id};
+    final onTop = [
+      for (final n in map.nodes)
+        if (!rest.contains(n.id)) n,
+    ];
+
+    test('every center bed plot has a spot each side, on its hill\'s top', () {
+      for (final plot in map.plots.where((p) => p.hill == 'centerHill')) {
+        for (final side in PlantSide.values) {
+          final node = map.spotNode(plot.id, side);
+          expect(node, isNotNull, reason: '${plot.id} $side');
+          expect(node!.at, plot.eatAt(side), reason: node.id);
+          expect(map.topAt(node.at)?.hill, plot.hill, reason: node.id);
+          expect(map.occluder(plot.hill!).contains(node.at), isTrue);
+        }
+      }
+      // A plot on a hill with no walkable top has none.
+      expect(map.spotNode('front1', PlantSide.left), isNull);
+    });
+
+    test('a spot is a reach to the side of its plant, a row in front', () {
+      final plot = map.bed.plot('bed2');
+      expect(plot.eatAt(PlantSide.left), plot.foot + const Offset(-19, 1));
+      expect(plot.eatAt(PlantSide.right), plot.foot + const Offset(19, 1));
+    });
+
+    test('each top joins the dirt by one ramp, from outside its hill', () {
+      for (final top in map.tops) {
+        final hill = map.occluder(top.hill);
+        final ramps =
+            [
+              for (final e in map.edges)
+                if (rest.contains(e.from) != rest.contains(e.to)) e,
+            ].where(
+              (e) =>
+                  top.contains(map.node(e.from).at) ||
+                  top.contains(map.node(e.to).at),
+            );
+        expect(ramps, hasLength(1), reason: top.hill);
+        final foot = rest.contains(ramps.single.from)
+            ? ramps.single.from
+            : ramps.single.to;
+        expect(hill.contains(map.node(foot).at), isFalse);
+      }
+    });
+
+    test('walks between the dirt\'s nodes never go up a hilltop', () {
+      for (final a in rest) {
+        for (final b in rest) {
+          final route = map.route(a, b)!;
+          expect(route.every(rest.contains), isTrue, reason: '$a>$b');
+        }
+      }
+      // and the dirt's paths keep off the tops
+      for (final e in map.edges) {
+        if (!rest.contains(e.from) || !rest.contains(e.to)) continue;
+        for (final p in samplesAlong(map.edgePoints(e.from, e.to))) {
+          expect(map.topAt(p), isNull, reason: '${e.from}>${e.to} at $p');
+        }
+      }
+      expect(onTop, isNotEmpty);
+    });
+
+    test('a critter eating sorts in front of its hill and the plant it '
+        'eats, behind the plants in front and the next hill', () {
+      final hill = map.occluder('centerHill');
+      double plant(String plot) => map.standingRow(
+        hill,
+        map.bed.footOf(plot).dy,
+        TerrariumMap.plantSteps,
+      );
+      double soil(String plot) => plant(plot) - 1 / 16;
+      final bed1Right = map.bed.plot('bed1').eatAt(PlantSide.right);
+      final eater = map.sortRowAt(bed1Right);
+      expect(eater - 1 / 16, greaterThan(hill.baseY), reason: 'its shadow');
+      expect(eater, greaterThan(plant('bed1')));
+      // in front of its neighbor in the back row too, which it stands by
+      expect(eater, greaterThan(plant('bed2')));
+      // behind the front row and its soil
+      expect(eater, lessThan(soil('bed4')));
+      expect(eater, lessThan(soil('bed5')));
+      // and the big rock, in front of the hill
+      expect(eater, lessThan(map.occluder('bigRock').baseY));
+      // Eating from the front row, it's in front of all of them.
+      final bed5Right = map.bed.plot('bed5').eatAt(PlantSide.right);
+      expect(map.sortRowAt(bed5Right), greaterThan(plant('bed5')));
+      // Plants: the back row behind the front, each soil behind its plant.
+      expect(plant('bed1'), lessThan(soil('bed4')));
+      expect(soil('bed1'), greaterThan(hill.baseY));
+      // Coming down the ramp, behind the back row, it's behind its plants
+      // but still in front of the hill.
+      final ramp = map.sortRowAt(const Offset(112, 160));
+      expect(ramp, lessThan(soil('bed2')));
+      expect(ramp - 1 / 16, greaterThan(hill.baseY));
+    });
+
+    test('on a hilltop a critter hazes like its hill', () {
+      final spot = map.bed.plot('bed4').eatAt(PlantSide.left);
+      expect(map.hazeRowAt(spot), map.occluder('centerHill').baseY);
+      // on the dirt behind a hill, by its own row
+      expect(map.hazeRowAt(map.node('back').at), map.node('back').at.dy);
     });
   });
 

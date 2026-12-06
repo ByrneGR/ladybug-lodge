@@ -254,8 +254,11 @@ class CritterSprite extends PositionComponent
       wander.cheer(toward: point.dx < at.dx ? Facing.left : Facing.right);
 
   /// How far back it is for the haze (0..1): the depth map's value for the
-  /// row it stands on (whole rows, so it's relit once a row).
-  double get hazeDepth => SceneLight.depthOfRow(at.dy.roundToDouble());
+  /// row it stands on (whole rows, so it's relit once a row); walking on a
+  /// hilltop, its hill's, like the plants there ([TerrariumMap.hazeRowAt]).
+  double get hazeDepth => SceneLight.depthOfRow(
+    (wander.flying ? at.dy : map.hazeRowAt(at)).roundToDouble(),
+  );
 
   void _place() {
     final tl = topLeft;

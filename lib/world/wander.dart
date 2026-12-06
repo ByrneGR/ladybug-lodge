@@ -861,7 +861,7 @@ class Wander {
   String _nearestFreeNode(Offset point) {
     final taken = claimed..remove(_node);
     final free = [
-      for (final n in map.nodes)
+      for (final n in map.restNodes)
         if (!taken.contains(n.id)) n,
     ];
     if (free.isEmpty) return nearestNode(point);
@@ -872,10 +872,11 @@ class Wander {
         .id;
   }
 
-  /// The path node nearest [point].
+  /// The path node on the dirt ([TerrariumMap.restNodes]) nearest [point].
   String nearestNode(Offset point) {
-    var best = map.nodes.first;
-    for (final n in map.nodes) {
+    final nodes = map.restNodes;
+    var best = nodes.first;
+    for (final n in nodes) {
       if ((n.at - point).distance < (best.at - point).distance) best = n;
     }
     return best.id;
@@ -925,7 +926,7 @@ class Wander {
     }
     final taken = claimed;
     final reachable = [
-      for (final n in map.nodes)
+      for (final n in map.restNodes)
         if (n.id != _node && map.route(_node, n.id) != null) n.id,
     ];
     final free = [

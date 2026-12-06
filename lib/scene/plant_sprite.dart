@@ -4,7 +4,6 @@ import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flame/components.dart';
 
-import '../world/moss_bed.dart';
 import '../world/plants.dart';
 import '../world/soil_drape.dart';
 import '../world/terrarium_map.dart';
@@ -51,7 +50,14 @@ class PlantSprite extends PositionComponent
          final id? => map.occluder(id),
          null => null,
        },
-       tuckedBack = map.bed.inBackRow(map.bed.plot(plant.plot)),
+       _onHillRow = switch (map.bed.plot(plant.plot).hill) {
+         final id? => map.standingRow(
+           map.occluder(id),
+           foot.dy,
+           TerrariumMap.plantSteps,
+         ),
+         null => null,
+       },
        _plant = plant,
        // ignore: prefer_initializing_formals
        _bitten = bitten,
@@ -115,9 +121,9 @@ class PlantSprite extends PositionComponent
     updateDepth();
   }
 
-  /// Whether its plot is in a back row on its hill ([MossBed.inBackRow]),
-  /// behind the plants in front of it there.
-  final bool tuckedBack;
+  /// The row it sorts by on its hill's top ([TerrariumMap.standingRow]),
+  /// or null on the open floor.
+  final double? _onHillRow;
 
   /// The hill whose top its plot is on, or null on the open floor.
   final Occluder? hill;
@@ -136,13 +142,12 @@ class PlantSprite extends PositionComponent
   static const step = 1 / 16;
 
   /// On the open floor, its foot's row; on a hill's top, just in front of
-  /// that hill (whose front would otherwise cover it), behind anything
-  /// standing further forward: two steps, so its soil patch fits between,
-  /// or four if it isn't [tuckedBack], so it and its soil draw over the
-  /// neighbors tucked behind it.
+  /// that hill (whose front would otherwise cover it), then by its foot's
+  /// row among what stands there, as critters on the hilltop do
+  /// ([TerrariumMap.standingRow]): a plant in front and its soil draw over
+  /// one behind, and a critter beside it eating draws over it.
   @override
-  double get footY =>
-      onHill ? groundRow + (tuckedBack ? 2 : 4) * step : groundRow;
+  double get footY => _onHillRow ?? groundRow;
 
   /// How far back it is for the haze (0..1): the depth map's value for the
   /// ground it stands on, so it hazes like the hill under it. Its depth map

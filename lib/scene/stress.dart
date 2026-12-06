@@ -25,6 +25,8 @@ class StressScene {
     int seed = 1,
   }) {
     final random = math.Random(seed);
+    // On the dirt, not the hilltops (where critters only go to eat).
+    final rest = base.restNodes;
     final plantCount = critters * 3 ~/ 4;
     final strips = [
       for (var i = 0; i < plantCount; i++)
@@ -40,16 +42,14 @@ class StressScene {
       edges: base.edges,
       plots: [...base.plots, ...strips],
       occluders: base.occluders,
+      tops: base.tops,
     );
     return StressScene(
       map: map,
       plants: [for (final s in strips) Plant('mushroom', plot: s.id, stage: 3)],
       critters: [
         for (var i = 0; i < critters; i++)
-          Critter(
-            'ladybug',
-            node: base.nodes[random.nextInt(base.nodes.length)].id,
-          ),
+          Critter('ladybug', node: rest[random.nextInt(rest.length)].id),
       ],
     );
   }
@@ -62,9 +62,15 @@ class StressScene {
   /// the frame stats shown), then this many ladybugs.
   static const levels = [0, 10, 20, 40];
 
-  /// A whole-pixel point a little to one side of a random path edge.
+  /// A whole-pixel point a little to one side of a random path edge on the
+  /// dirt (not up a hilltop).
   static Offset _alongPaths(TerrariumMap map, math.Random random) {
-    final e = map.edges[random.nextInt(map.edges.length)];
+    final rest = {for (final n in map.restNodes) n.id};
+    final edges = [
+      for (final e in map.edges)
+        if (rest.contains(e.from) && rest.contains(e.to)) e,
+    ];
+    final e = edges[random.nextInt(edges.length)];
     final points = map.edgePoints(e.from, e.to);
     final i = random.nextInt(points.length - 1);
     final p = Offset.lerp(points[i], points[i + 1], random.nextDouble())!;

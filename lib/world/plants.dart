@@ -5,6 +5,8 @@ import '../art/palette.dart';
 import '../content/content.dart';
 import 'moss_bed.dart';
 
+export 'moss_bed.dart' show PlantSide;
+
 /// One stage of a plant's growth: its sprite and the maps the light shader
 /// reads, as image files under `assets/images/` (written by
 /// `art/pipeline/build_plants.py`).
@@ -243,10 +245,6 @@ class PlantColor {
           paletteColor(value)!.toARGB32() & 0xFFFFFF,
   };
 }
-
-/// A side of a plant: a critter eating it stands on that side, and the
-/// bite comes out of that side of its cap.
-enum PlantSide { left, right }
 
 /// How many bites have been taken from each side of a grown plant.
 class Bitten {

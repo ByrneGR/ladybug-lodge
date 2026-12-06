@@ -1,5 +1,9 @@
 import 'dart:ui';
 
+/// A side of a plant: a critter eating it stands on that side ([Plot.eatAt]),
+/// and the bite comes out of that side of its cap.
+enum PlantSide { left, right }
+
 /// What a plant needs from the moss bed: how tall it stands above its foot.
 abstract interface class Footprint {
   /// How far it reaches above its foot, in art pixels.
@@ -31,6 +35,13 @@ class Plot {
   /// The tallest plant that may grow here, in art pixels above its foot:
   /// low at the front, so plants there don't hide the jar.
   final double maxHeight;
+
+  /// Where a critter eating its plant from [side] stands: [MossBed.eatReach]
+  /// to that side of its foot, a row in front, so its head leaning in
+  /// reaches the cap's edge and it draws in front of the plant.
+  Offset eatAt(PlantSide side) =>
+      foot +
+      Offset(side == PlantSide.left ? -MossBed.eatReach : MossBed.eatReach, 1);
 }
 
 /// The planting rules: the jar has a fixed set of [plots], one plant each,
@@ -44,6 +55,11 @@ class MossBed {
 
   /// A plot's width in art pixels: its soil patch's.
   static const plotWidth = 26.0;
+
+  /// How far to the side of a plant's foot a critter eating it stands
+  /// ([Plot.eatAt]), in art pixels: the ladybug leaning in (`CritterPose.reach`)
+  /// reaches the cap's edge from there, clear of its stem.
+  static const eatReach = 19.0;
 
   Plot plot(String id) => plots.firstWhere((p) => p.id == id);
 

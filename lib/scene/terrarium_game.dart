@@ -363,7 +363,7 @@ class TerrariumGame extends FlameGame {
       final first = startingCritters.map((c) => c.node).toList();
       final nodes = [
         ...first,
-        for (final n in map.nodes)
+        for (final n in map.restNodes)
           if (!first.contains(n.id)) n.id,
       ];
       final raised = [

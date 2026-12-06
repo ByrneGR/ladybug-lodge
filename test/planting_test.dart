@@ -173,8 +173,6 @@ void main() {
       await game.ready();
       final back = game.plantSprites.first, front = game.plantSprites.last;
       expect(back.plant.plot, Garden.startingPlot);
-      expect(back.tuckedBack, isTrue);
-      expect(front.tuckedBack, isFalse);
       expect(back.priority, lessThan(front.priority));
       expect(game.soilPatches.first.priority, lessThan(back.priority));
     },
