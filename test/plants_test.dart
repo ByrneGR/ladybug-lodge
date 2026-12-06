@@ -450,7 +450,7 @@ void main() {
     }
   });
 
-  test('the soil patch is turned earth in the jar\'s soil browns', () async {
+  test('the soil patch is fresh turned earth in the jar\'s browns', () async {
     final soil = testContent.patch('soil_patch');
     final sprite = await decode(soil.maps.sprite);
     expect(sprite.width, soil.cell.width);
@@ -479,6 +479,29 @@ void main() {
     }
     expect(used.length, greaterThanOrEqualTo(4), reason: 'crumbs and clods');
     expect(opaque, greaterThan(sprite.width * sprite.height * 0.6));
+    // Fresh earth, not a hole: on average no darker than the middle of the
+    // wood ramp, and lit on its back (top) half more than down its front.
+    double lum(int i) =>
+        0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+    final ramp = Palette.ramps['wood']!;
+    final mid = ramp[ramp.length ~/ 3];
+    final midLum = 255 * (0.2126 * mid.r + 0.7152 * mid.g + 0.0722 * mid.b);
+    var sum = 0.0, back = 0.0, front = 0.0;
+    var backN = 0, frontN = 0;
+    for (var i = 0; i < px.length; i += 4) {
+      if (px[i + 3] == 0) continue;
+      sum += lum(i);
+      final y = i ~/ 4 ~/ sprite.width;
+      if (y < sprite.height ~/ 2) {
+        back += lum(i);
+        backN++;
+      } else {
+        front += lum(i);
+        frontN++;
+      }
+    }
+    expect(sum / opaque, greaterThanOrEqualTo(midLum), reason: 'not a hole');
+    expect(back / backN, greaterThan(front / frontN), reason: 'lit on top');
     // An oval: its corners are clear.
     expect(px[3], 0);
     expect(px[(sprite.width - 1) * 4 + 3], 0);

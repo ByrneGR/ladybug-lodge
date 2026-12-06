@@ -43,9 +43,10 @@ Rerun this after `build_lighting.py`.
 
 The soil patch every planted plant stands in (PATCHES; `SoilPatch` in
 `lib/world/plants.dart`) is drawn here from data, not painted: a low oval
-mound of turned earth in the jar's own soil browns (SOIL: the cutaway soil
-under the moss is these colors), lit on top, darker down its front, with a
-few clods. It gets the same four files as a plant stage: its normal map
+mound of fresh turned earth in the browns of the jar's sunlit paths, a
+little darker, so it reads as dug rather than as a hole: shaded in bands
+by how much it faces the sun (SOIL_RAMP, SOIL_LIGHT), darker down its front,
+outlined only along its lower edge, with a few clods and sparse grains. It gets the same four files as a plant stage: its normal map
 faces up on top and toward the viewer down its front; its occlusion map is
 empty (the game draws the plant's foot shadow into it) and its haze map is
 full.
@@ -104,18 +105,26 @@ PATCHES = {
     }
     for m in manifests("soil_patches")
 }
-# The patch's colors, from the jar's cutaway soil: its top (most of it,
-# seen from above), the top's nearer part, the front rim, the outline and
-# the clods (light, each with a dark pixel under it), and the crumbs that
-# make it read as turned earth rather than a flat stain (CRUMBS: every
-# few pixels on the top, staggered row to row).
-SOIL = {"top": "wood3", "body": "wood2", "front": "wood1", "edge": "wood0", "clod": "wood7", "pit": "wood0", "crumb": "wood5"}
+# The patch's colors: fresh turned earth, a little darker and richer than
+# the jar's sunlit paths (whose browns these are) so it reads as dug, never
+# as a hole. Its mound is shaded by how much it faces the sun (SOIL_LIGHT,
+# from the upper left), in SOIL_RAMP's bands, darkest first; its front rim
+# is SOIL["front"] and only its lower edge is outlined (SOIL["edge"]): its
+# back edge meets the moss (the game leaves some of its edge pixels out,
+# as if the moss grew over them: `SoilDrape`).
+SOIL_RAMP = ["wood4", "wood5", "wood7", "wood9"]
+SOIL_LIGHT = (-0.2, -0.75, 0.6)
+SOIL = {"front": "wood3", "edge": "wood1", "lump": "wood12", "pit": "wood3", "crumb": "wood12", "speck": "wood4"}
 # Where the clods sit (art pixels on the canvas): on the top and upper
-# body, off the middle (where the stems stand). At fine pixels a clod is a
-# little lump (a pixel wide and two, lit on top) and there are more, smaller.
+# body, off the middle (where the stems stand). Each is a little lump, lit
+# on top with its shade under it.
 CLODS = [(4, 2), (21, 2), (7, 4), (18, 4), (12, 5), (15, 3)]
 FINE_CLODS = [(3.2, 2.1), (21.6, 1.8), (6.6, 4.4), (18.4, 4.2), (11.4, 5.2), (15.2, 2.6), (9.2, 1.6), (24.0, 3.6), (2.0, 4.0), (13.8, 4.8)]
-CRUMBS = 4
+# Crumbs: lit grains on its top half and dark specks on its front half,
+# about one per CRUMBS pixels, never touching, seeded so the patch is the
+# same every build.
+CRUMBS = 24
+CRUMB_SEED = 11
 
 # The line art's color.
 OUTLINE = "rose2"
@@ -450,39 +459,43 @@ def soil_patch(size, middle, half, density=1):
     u = (xs - middle[0]) / half[0]
     v = (ys - middle[1]) / half[1]
     inside = u * u + v * v <= 1.0
-    color = np.full((h, w), "", object)
-    color[inside] = SOIL["body"]
-    color[inside & (v < 0.1)] = SOIL["top"]
-    color[inside & (v > 0.6)] = SOIL["front"]
-    # The outline: the oval's ends and its lower edge.
-    edge = inside & ~ndimage.binary_erosion(inside, structure=np.array([[0, 0, 0], [1, 1, 1], [0, 1, 0]]))
-    color[edge] = SOIL["edge"]
-    for y in range(h):
-        # At fine pixels, finer grain: a little further apart, staggered more.
-        every, stagger = (CRUMBS + 1, 3) if d > 1 else (CRUMBS, 2)
-        for x in range((y * stagger) % every, w, every):
-            if color[y, x] in (SOIL["top"], SOIL["body"]) and not edge[y, x]:
-                color[y, x] = SOIL["crumb"]
-    clods = [(round(x * d), round(y * d)) for x, y in FINE_CLODS] if d > 1 else CLODS
-    for x, y in clods:
-        # A lump: lit on top, its shade under it (at fine pixels, a pixel
-        # of each beside it too, rounding it off).
-        lump = [(x, y), (x + 1, y)] if d > 1 else [(x, y)]
-        for cx, cy in lump:
-            if inside[cy, cx] and not edge[cy, cx]:
-                color[cy, cx] = SOIL["clod"]
-                if cy + 1 < h and inside[cy + 1, cx] and not edge[cy + 1, cx]:
-                    color[cy + 1, cx] = SOIL["pit"]
-    rgba = np.zeros((h, w, 4), np.uint8)
-    for y in range(h):
-        for x in range(w):
-            if color[y, x]:
-                rgba[y, x] = (*names[color[y, x]], 255)
     # A low mound seen from above and in front: its top faces up, its front
     # rim toward the viewer, its ends a little out.
     n = np.dstack([u * 0.45, -0.55 + 0.4 * np.clip(v, -1, 1) ** 3, np.ones_like(u)])
     n[..., 2] = np.sqrt(np.clip(1 - n[..., 0] ** 2 - n[..., 1] ** 2, 0.05, 1))
     n /= np.linalg.norm(n, axis=2, keepdims=True)
+    sun = np.array(SOIL_LIGHT) / np.linalg.norm(SOIL_LIGHT)
+    lit = (n * sun).sum(-1)
+    lo, hi = np.percentile(lit[inside], [5, 95])
+    band = np.clip(((lit - lo) / max(hi - lo, 1e-6) * len(SOIL_RAMP)).astype(int), 0, len(SOIL_RAMP) - 1)
+    color = np.full((h, w), "", object)
+    for k, name in enumerate(SOIL_RAMP):
+        color[inside & (band == k)] = name
+    color[inside & (v > 0.55)] = SOIL["front"]
+    # The outline: only the oval's lower edge (the back meets the moss).
+    edge = inside & ~ndimage.binary_erosion(inside, structure=np.array([[0, 0, 0], [1, 1, 1], [0, 1, 0]]))
+    color[edge & (v > 0.2)] = SOIL["edge"]
+    top = inside & ~edge & (v <= 0.55)
+    # Crumbs: lit grains up top, dark specks in front, never touching.
+    rng = np.random.default_rng(CRUMB_SEED)
+    grains = np.zeros((h, w), bool)
+    for y, x in zip(*np.nonzero(top)):
+        if rng.random() < 1 / CRUMBS and not grains[max(0, y - 1) : y + 2, max(0, x - 1) : x + 2].any():
+            grains[y, x] = True
+            color[y, x] = SOIL["crumb"] if v[y, x] < 0 else SOIL["speck"]
+    clods = [(round(x * d), round(y * d)) for x, y in FINE_CLODS] if d > 1 else CLODS
+    for x, y in clods:
+        # A lump: lit on top, its shade under it (at fine pixels, two wide).
+        for cx in [x, x + 1] if d > 1 else [x]:
+            if top[y, cx]:
+                color[y, cx] = SOIL["lump"]
+                if y + 1 < h and inside[y + 1, cx] and not edge[y + 1, cx]:
+                    color[y + 1, cx] = SOIL["pit"]
+    rgba = np.zeros((h, w, 4), np.uint8)
+    for y in range(h):
+        for x in range(w):
+            if color[y, x]:
+                rgba[y, x] = (*names[color[y, x]], 255)
     response = inside.astype(float)
     return rgba, n, response
 
