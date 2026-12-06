@@ -489,9 +489,15 @@ void main() {
       final n = CritterPose.values.length;
       final w = grown.size.width.toInt();
       int hex(Uint8List b, int i) => (b[i] << 16) | (b[i + 1] << 8) | b[i + 2];
+      // Its painted light: the shell, cheeks, hood and the hood's rosy
+      // shine, the outline's lighter arc toward the sun (chitin1), the
+      // cool dusk rim on its shadow side and the shell's warm glint.
       final shading = {
-        for (final f in ['shell', 'blush'])
+        for (final f in ['shell', 'blush', 'rose', 'dusk'])
           for (final c in Palette.ramps[f]!) c.toARGB32() & 0xFFFFFF,
+        Palette.coral0.toARGB32() & 0xFFFFFF,
+        Palette.glow3.toARGB32() & 0xFFFFFF,
+        Palette.chitin1.toARGB32() & 0xFFFFFF,
         Palette.chitin2.toARGB32() & 0xFFFFFF,
         Palette.chitin3.toARGB32() & 0xFFFFFF,
       };
@@ -513,7 +519,7 @@ void main() {
           expect(la[j + 3], ra[i + 3], reason: '($x, $y)');
           if (ra[i + 3] == 0) continue;
           // Outline, marks and face mirrored as they are.
-          if (!shading.contains(hex(ra, i))) {
+          if (!shading.contains(hex(ra, i)) && !shading.contains(hex(la, j))) {
             expect(hex(la, j), hex(ra, i), reason: '($x, $y)');
           }
           // Its shapes face mirrored too.

@@ -160,16 +160,19 @@ def build(part: np.ndarray, mark: np.ndarray, width: int):
     return [np.concatenate(z, axis=1) for z in zip(*out)]
 
 
-def face_left(names: np.ndarray, part: np.ndarray, painted: tuple[str, ...]) -> np.ndarray:
+def face_left(names: np.ndarray, part: np.ndarray, painted: tuple[str, ...], mark: np.ndarray | None = None) -> np.ndarray:
     """One frame facing left: the frame mirrored, but with each dome's
     painted light kept on the sun's side (the upper left). Within each
     dome, a pixel in a [painted] family takes the color of the pixel
     mirrored back across that dome's own middle, where that's a painted
-    color too; marks, the outline and everything else stay mirrored.
-    [part] is the frame's parts facing right."""
+    color too; marks ([mark]: spots, eyes, a mouth) stay mirrored. The
+    outline keeps its lighter, sunward arc too: where the outline is the
+    same shape both ways (a head, a shell), each of its pixels keeps the
+    color drawn there. [part] is the frame's parts facing right."""
     m = names[:, ::-1].copy()
     out = m.copy()
-    shaded = np.vectorize(lambda n: bool(n) and family(n) in painted)(m)
+    marked = np.zeros(names.shape, bool) if mark is None else mark[:, ::-1]
+    shaded = np.vectorize(lambda n: bool(n) and family(n) in painted)(m) & ~marked
     left = part[:, ::-1]
     for kind in P.DOMES:
         labels, count = ndimage.label(left == PARTS.index(kind))
@@ -180,6 +183,9 @@ def face_left(names: np.ndarray, part: np.ndarray, painted: tuple[str, ...]) -> 
                 src = a + b - x
                 if shaded[y, x] and labels[y, src] == i and shaded[y, src]:
                     out[y, x] = m[y, src]
+    line = PARTS.index("outline")
+    both = (left == line) & (part == line)
+    out[both] = names[both]
     return out
 
 
@@ -242,7 +248,7 @@ def main() -> None:
         if ((part != 0) != (right_names != "")).any():
             sys.exit(f"{PARTS_SHEETS[critter].name} doesn't cover exactly {path.name}'s pixels")
         cols = frames(right_names, width)
-        left_names = np.concatenate([face_left(right_names[:, c], part[:, c], PAINTED[critter]) for c in cols], axis=1)
+        left_names = np.concatenate([face_left(right_names[:, c], part[:, c], PAINTED[critter], mark[:, c]) for c in cols], axis=1)
         left_part = np.concatenate([part[:, c][:, ::-1] for c in cols], axis=1)
         left_mark = np.concatenate([mark[:, c][:, ::-1] for c in cols], axis=1)
         for name, names, p, m in ((critter, right_names, part, mark), (f"{critter}_left", left_names, left_part, left_mark)):

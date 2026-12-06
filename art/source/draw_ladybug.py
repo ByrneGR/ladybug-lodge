@@ -2,7 +2,9 @@
 
     .venv/bin/python art/source/draw_ladybug.py [out.png] [--big preview.png]
 
-From `art/source/ladybug_upright_reference.webp`: a chibi ladybug standing
+From `art/source/ladybug_jrpg_reference.webp` (restyled like a 16-bit
+JRPG sprite: hard shading bands, a lighter outline toward the sun, a
+rosy shine on a hood wider than its shell): a chibi ladybug standing
 upright, facing the viewer and turned a little to the right. The bug is
 24 x 32 on a 38 x 32 canvas (its wings unfold to the sides), feet at
 (19, 32). Frames in `CritterPose` order ([frames]): rest, breatheHalf,
@@ -34,6 +36,8 @@ KEY = {
     "c": "cream0", "C": "cream1", "f": "cream2", "F": "cream3",
     "w": "wood2", "W": "wood4",
     "b": "blush0", "B": "blush1", "m": "coral0", "M": "coral1",
+    "l": "chitin1", "o": "rose2", "O": "coral0", "q": "shell0",
+    "d": "dusk0", "g": "glow3",
 }
 W, H = 38, 32
 OX = 9  # the bug's left column on the canvas (it's 20 wide)
@@ -52,27 +56,103 @@ def shade(nx, ny, ramp):
     return ramp[max(0, min(len(ramp) - 1, i))]
 
 
-# The head, in the bug's columns: per row, runs of (first, last, color).
-HEAD = {
-    5: [(6, 13, "K")],
-    6: [(4, 5, "K"), (6, 9, "H"), (10, 13, "h"), (14, 15, "K")],
-    7: [(3, 3, "K"), (4, 4, "h"), (5, 8, "H"), (9, 15, "h"), (16, 16, "K")],
-    8: [(2, 2, "K"), (3, 3, "h"), (4, 6, "H"), (7, 16, "h"), (17, 17, "K")],
-    9: [(1, 1, "K"), (2, 3, "h"), (4, 4, "H"), (5, 7, "h"), (8, 12, "C"), (13, 16, "h"), (17, 17, "k"), (18, 18, "K")],
-    10: [(1, 1, "K"), (2, 5, "h"), (6, 14, "C"), (15, 16, "h"), (17, 17, "k"), (18, 18, "K")],
-    11: [(1, 1, "K"), (2, 3, "h"), (4, 16, "C"), (17, 17, "k"), (18, 18, "K")],
-    12: [(1, 1, "K"), (2, 3, "h"), (4, 16, "C"), (17, 17, "k"), (18, 18, "K")],
-    13: [(1, 1, "K"), (2, 3, "h"), (4, 16, "C"), (17, 17, "k"), (18, 18, "K")],
-    14: [(1, 1, "K"), (2, 3, "h"), (4, 16, "C"), (17, 17, "k"), (18, 18, "K")],
-    15: [(1, 1, "K"), (2, 3, "h"), (4, 15, "C"), (16, 16, "c"), (17, 17, "k"), (18, 18, "K")],
-    16: [(1, 1, "K"), (2, 3, "h"), (4, 15, "C"), (16, 16, "c"), (17, 17, "k"), (18, 18, "K")],
-    17: [(2, 2, "K"), (3, 3, "h"), (4, 15, "C"), (16, 16, "c"), (17, 17, "K")],
-    18: [(3, 4, "K"), (5, 14, "c"), (15, 16, "K")],
-    19: [(5, 14, "K")],
-}
-# The face is an arched window in the hood (like v1's roly-poly's), tall
-# enough that the eyes have room under it, lit at the forehead's upper left.
-FACE_LIGHT = [(8, 9, "f"), (9, 9, "f"), (6, 10, "f"), (7, 10, "f"), (5, 11, "f")]
+# The head: a round hood, wider than the shell under it, an ellipse over
+# rows 5-19 of the bug's columns, with an arched face window in its lower
+# part. Shaded like a 16-bit sprite: hard bands from the upper left (lit,
+# base, shade, a dark rim on the lower right), a pink shine on the crown,
+# and the outline a step lighter where the light falls on it.
+HEAD_C, HEAD_R = (9.5, 12.5), (9.9, 7.6)
+HEAD_ROUND = 2.2  # a little squarer than an ellipse, like a helmet
+FACE_C, FACE_R = (9.5, 14.8), (7.4, 4.9)
+FACE_TOP = 10
+# The crown's shine: a few pixels of dusky rose, its middle the brightest.
+SHINE = {(5, 7): "O", (6, 7): "o", (4, 8): "O", (5, 8): "B", (6, 8): "o", (4, 9): "o"}
+
+
+def inside(x, y, c, r, n=2):
+    return abs((x + 0.5 - c[0]) / r[0]) ** n + abs((y + 0.5 - c[1]) / r[1]) ** n <= 1
+
+
+HEAD_CELLS = {(x, y) for y in range(H) for x in range(20) if inside(x, y, HEAD_C, HEAD_R, HEAD_ROUND)}
+
+
+def edge(cells, x, y):
+    return any((x + ox, y + oy) not in cells for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+
+
+def outline_of(x, y, c, r, lit, mid):
+    """An outline pixel's color: colored like the shape ([mid]), a step
+    lighter on the arc toward the sun ([lit]), and near black on the side
+    away from it, so the silhouette stays strong where it's in shadow."""
+    if lit_edge(x, y, c, r):
+        return lit
+    return "K" if facing(x, y, c, r, (-LIGHT[0], -LIGHT[1])) > 0.25 else mid
+
+
+def lit_edge(x, y, c, r):
+    """Whether an outline pixel at (x, y) faces the light (the upper left
+    of a shape centered at c, radii r), so it's drawn a step lighter: just
+    the arc nearest the sun."""
+    return (x + 0.5 - c[0]) / r[0] * LIGHT[0] + (y + 0.5 - c[1]) / r[1] * LIGHT[1] > 0.62
+
+
+def facing(x, y, c, r, way):
+    """How much (x, y) faces [way] on a shape centered at c, radii r: its
+    offset from the middle, in radii, along [way]."""
+    return (x + 0.5 - c[0]) / r[0] * way[0] + (y + 0.5 - c[1]) / r[1] * way[1]
+
+
+# The cool dusk light from the window, behind it: a thin rim of dusk
+# violet just inside the outline on the side away from the sun, so the
+# shadows lean cool and the lit side warm, like the jar itself.
+RIM = (0.85, 0.3)
+
+
+def rimmed(cells, outline, c, r):
+    """The pixels of [cells] (not [outline]) just inside the outline on the
+    shadow side, for the cool rim light."""
+    return {(x, y) for x, y in cells
+            if (x, y) not in outline and facing(x, y, c, r, RIM) > 0.6
+            and any((x + ox, y + oy) in outline for ox, oy in ((1, 0), (0, 1), (1, 1)))}
+
+
+def bands(d, ramp, limits=(-0.05, 0.42, 0.78)):
+    """A hard band of [ramp] (darkest first) for a light amount d."""
+    for limit, ch in zip(limits, ramp):
+        if d < limit:
+            return ch
+    return ramp[-1]
+
+
+def light_of(nx, ny):
+    nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
+    return nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]
+
+
+def head_cells():
+    """The hood and face, before the face's features: (x, y) -> (ch, part)."""
+    cells = {}
+    for x, y in HEAD_CELLS:
+        if edge(HEAD_CELLS, x, y):
+            cells[(x, y)] = ("l" if lit_edge(x, y, HEAD_C, HEAD_R) else "K", "outline")
+            continue
+        if y >= FACE_TOP and inside(x, y, FACE_C, FACE_R):
+            fx, fy = (x + 0.5 - FACE_C[0]) / FACE_R[0], (y + 0.5 - FACE_C[1]) / FACE_R[1]
+            d = light_of(fx * 0.8, fy * 0.8)
+            ch = "c" if d < 0.12 else "f" if d > 0.95 else "C"
+            cells[(x, y)] = (ch, "round_dome")
+            continue
+        nx, ny = (x + 0.5 - HEAD_C[0]) / HEAD_R[0], (y + 0.5 - HEAD_C[1]) / HEAD_R[1]
+        cells[(x, y)] = (bands(light_of(nx * 0.9, ny * 0.9), ["k", "h", "H", "H"]), "round_dome")
+    outline = {p for p, (ch, part) in cells.items() if part == "outline"}
+    hood = {p for p, (ch, part) in cells.items() if part == "round_dome" and ch in "khH"}
+    for p in rimmed(hood, outline, HEAD_C, HEAD_R):
+        cells[p] = ("d", "round_dome")
+    for p, ch in SHINE.items():
+        cells[p] = (ch, "round_dome")
+    return cells
+
+
 # Big dark eyes with a tall catchlight and a red glint low on the other
 # side (v1's roly-poly's sparkly eyes, at this size).
 EYE = [".KK.", "KFKK", "KFKK", "KKSK", ".KK."]
@@ -130,7 +210,12 @@ ROOTS = [(5, 4), (14, 4)]  # where each stalk meets the hood
 SHELL_ROWS = {17: (5, 14), 18: (3, 16), 19: (2, 17), 20: (1, 18), 21: (0, 19), 22: (0, 19),
               23: (0, 19), 24: (0, 19), 25: (1, 18), 26: (2, 17), 27: (3, 16), 28: (5, 14)}
 SEAM_X = 10
-SPOTS = [(4, 20), (2, 23), (5, 25), (13, 21), (16, 23), (12, 25)]  # 2 x 2 each
+# Round spots: a 3 x 3 with its corners off for the big ones, 2 x 2 at the
+# shell's sides, where it curves away. Each is its top-left corner.
+SPOTS = [(4, 20, 2), (2, 24, 2), (6, 25, 2), (13, 20, 2), (16, 24, 2), (12, 25, 2)]
+# The shell's shine, upper left: its brightest red.
+SHELL_SHINE = [(3, 20), (4, 20), (2, 21), (3, 21), (2, 22), (4, 21), (3, 22)]
+SHELL_GLINT = (3, 21)  # one warm pixel in the shine's middle
 # Two small feet under the shell, stubby, toes turned a little right (the
 # way it faces): a short brown leg, a brown foot (the wood ramp's darker
 # browns, so they read against the moss and the path) on a black
@@ -150,8 +235,8 @@ FEET = {"left": 5, "right": 12}  # each foot's left column
 # off the grown wings') and whether they're soft (pale, with a soft
 # outline).
 FORMS = {
-    "ladybug": dict(inset=0, drop=0, spots=True, wing=0, soft=False),
-    "ladybug_adolescent": dict(inset=1, drop=1, spots=False, wing=-2, soft=True),
+    "ladybug": dict(inset=1, drop=0, spots=True, wing=0, soft=False),
+    "ladybug_adolescent": dict(inset=2, drop=1, spots=False, wing=-2, soft=True),
 }
 FORM = FORMS["ladybug"]
 
@@ -211,13 +296,26 @@ def shell(g, open_=(0, 0)):
     for y, (a, b) in SHELL_ROWS.items():
         for x in range(a + inset, b - inset + 1):
             nx, ny = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
-            cells[(x, y)] = shade(nx * 0.85, ny * 0.85, ["r", "s", "S", "R", "R", "L"])
+            cells[(x, y)] = bands(light_of(nx * 0.85, ny * 0.85), ["r", "s", "S", "R"], (0.0, 0.3, 0.6))
+    outline = {p for p in cells if edge(cells, *p)}
+    for p in rimmed(set(cells), outline, (cx, cy), (rx, ry)):
+        cells[p] = "d"
+    for p in SHELL_SHINE:
+        if p in cells:
+            cells[p] = "L"
+    if SHELL_GLINT in cells:
+        cells[SHELL_GLINT] = "g"
     if not parted:
         for y in range(19, 28):
             cells[(SEAM_X, y)] = "r"
-    for sx, sy in SPOTS if FORM["spots"] else []:
-        for ox, oy in ((0, 0), (1, 0), (0, 1), (1, 1)):
-            cells[(sx + ox, sy + oy)] = "k"
+    for sx, sy, n in SPOTS if FORM["spots"] else []:
+        for ox in range(n):
+            for oy in range(n):
+                corner = n == 3 and ox != 1 and oy != 1
+                if (sx + ox, sy + oy) in cells:
+                    # rounded: its corners a darker red, between spot and shell
+                    if not corner:
+                        cells[(sx + ox, sy + oy)] = "k"
     halves = [{p for p in cells if p[0] < SEAM_X}, {p for p in cells if p[0] >= SEAM_X}] if parted else [set(cells)]
     if parted:
         for y in range(19, 28):
@@ -226,21 +324,17 @@ def shell(g, open_=(0, 0)):
     for i, half in enumerate(halves):
         shift = (-left if i == 0 else right) if parted else 0
         for x, y in half:
-            edge = any((x + ox, y + oy) not in half for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-            ch = "K" if edge else cells[(x, y)]
-            part = "outline" if edge else "dome"
-            put(g, OX + x + shift, y, ch, part, ch == "k" and not edge)
+            rim = edge(half, x, y)
+            ch = outline_of(x, y, (cx, cy), (rx, ry), "s", "q") if rim else cells[(x, y)]
+            part = "outline" if rim else "dome"
+            put(g, OX + x + shift, y, ch, part, ch == "k" and not rim)
 
 
 def head(g, face="rest"):
     f = FACES[face]
     drop = FORM["drop"]
-    for y, runs in HEAD.items():
-        for a, b, ch in runs:
-            for x in range(a, b + 1):
-                put(g, OX + x, y + drop, ch, "outline" if ch == "K" else "round_dome")
-    for x, y, ch in FACE_LIGHT:
-        put(g, OX + x, y + drop, ch, "round_dome")
+    for (x, y), (ch, part) in head_cells().items():
+        put(g, OX + x, y + drop, ch, part)
 
     def stamp(rows, at):
         # the eyes' and mouth's darks are marks: they stay dark in the light
