@@ -1,7 +1,7 @@
 {
   "id": "mushroom",
   "name": "Mushroom",
-  "about": "A rosy toadstool, from a nub in the soil to a cap as tall as the ladybug. Each stage's growHours is how long it takes to reach the next.",
+  "about": "A rosy toadstool, from a nub in the soil to a cap as tall as the ladybug. Each color past the first swaps the cap's palette colors (`tones`, as the sprites are written) when the game loads it. Each stage's growHours is how long it takes to reach the next.",
   "size": [26, 32],
   "foot": [13, 32],
   "stages": [
@@ -33,5 +33,24 @@
     }
   ],
   "shadow": { "halfWidth": 13 },
+  "colors": [
+    { "name": "Rose" },
+    {
+      "name": "Red",
+      "tones": { "rose8": "shell4", "coral1": "shell3", "coral0": "shell2", "rose2": "shell1" }
+    },
+    {
+      "name": "Amber",
+      "tones": { "rose8": "glow3", "coral1": "glow2", "coral0": "wood15", "rose2": "wood11" }
+    },
+    {
+      "name": "Violet",
+      "tones": { "rose8": "dusk4", "coral1": "dusk3", "coral0": "dusk2", "rose2": "dusk0" }
+    },
+    {
+      "name": "Cocoa",
+      "tones": { "rose8": "wood14", "coral1": "wood12", "coral0": "wood9", "rose2": "wood5" }
+    }
+  ],
   "patch": "soil_patch"
 }

@@ -2,7 +2,7 @@ import 'moss_bed.dart';
 import 'plants.dart';
 
 /// The jar's plants as saved, under the save's [section]: each one's kind,
-/// plot, planting time and the furthest it has grown.
+/// plot, planting time, the furthest it has grown and its color.
 class Garden {
   const Garden(this.plants);
 
@@ -37,8 +37,11 @@ class Garden {
     if (json is! Map) return null;
     final kind = json['kind'], plot = json['plot'] ?? '';
     final planted = json['plantedAt'], stage = json['stage'] ?? 0;
+    final color = json['color'] ?? 0;
     if (kind is! String || plot is! String) return null;
     if (stage is! int || stage < 0) return null;
+    // A color it can't read is the first: the plant still grows.
+    final hue = color is int && color >= 0 ? color : 0;
     final DateTime? plantedAt;
     if (planted == null) {
       plantedAt = null;
@@ -48,7 +51,13 @@ class Garden {
     } else {
       return null;
     }
-    return Plant(kind, plot: plot, stage: stage, plantedAt: plantedAt);
+    return Plant(
+      kind,
+      plot: plot,
+      stage: stage,
+      plantedAt: plantedAt,
+      color: hue,
+    );
   }
 
   Map<String, Object?> toJson() => {
@@ -60,12 +69,14 @@ class Garden {
           if (p.plantedAt case final t?)
             'plantedAt': t.toUtc().toIso8601String(),
           'stage': p.stage,
+          if (p.color != 0) 'color': p.color,
         },
     ],
   };
 
   /// The plants that fit on [bed], in order: a kind [kindOf] doesn't know
-  /// is dropped, a stage past its kind's last is its last, and a plant
+  /// is dropped, a stage past its kind's last is its last, a color its
+  /// kind doesn't come in is its first, and a plant
   /// whose plot is taken (or too low for it) moves to the nearest open one
   /// ([MossBed.nearestSpot]; [MossBed.findSpot] if its plot is gone), or
   /// is dropped if there's no room.
@@ -86,7 +97,11 @@ class Garden {
       }
       taken.add(plot);
       out.add(
-        p.copyWith(plot: plot, stage: p.stage.clamp(0, type.stages.length - 1)),
+        p.copyWith(
+          plot: plot,
+          stage: p.stage.clamp(0, type.stages.length - 1),
+          color: type.colorIndex(p.color),
+        ),
       );
     }
     return Garden(out);

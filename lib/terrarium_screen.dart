@@ -62,6 +62,27 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     });
   }
 
+  /// Whether the paintbrush is out: each tap on a plant gives it its next
+  /// color.
+  bool _painting = false;
+
+  /// While painting, the plant tapped last and its color, or null before
+  /// one is.
+  String? _painted;
+
+  /// What the hint says while painting, before a plant is tapped.
+  static const paintHint = 'Tap a plant to change its color';
+
+  void _startPainting() => setState(() {
+    _painting = true;
+    _painted = null;
+  });
+
+  void _stopPainting() => setState(() {
+    _painting = false;
+    _painted = null;
+  });
+
   void _openTray() => setState(() => _trayOpen = true);
   void _closeTray() => setState(() => _trayOpen = false);
 
@@ -80,9 +101,16 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() => _hint = null);
   }
 
-  /// A tap on the jar: plants there while planting, otherwise a critter
-  /// there cheers.
+  /// A tap on the jar: plants there while planting, paints the plant
+  /// there while painting, otherwise a critter there cheers.
   Future<void> _tap(Offset at) async {
+    if (_painting) {
+      final plant = game.paintTap(at);
+      if (plant != null) {
+        setState(() => _painted = '${plant.type.name}: ${plant.colorName}');
+      }
+      return;
+    }
     if (!_planting) {
       game.tapAt(at);
       return;
@@ -244,7 +272,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               right: kDebugMode ? 94 : 52,
               child: _ClockSkip(hours: game.skipped.inHours, onTap: _skipHour),
             ),
-          if (_stress == null && !_trayOpen && !_planting)
+          if (_stress == null && !_trayOpen && !_planting && !_painting)
             Positioned(
               left: 0,
               right: 0,
@@ -256,12 +284,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     _Note(text: _note!),
                     const SizedBox(height: 8),
                   ],
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  // Wraps on a narrow screen rather than running off it.
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
                     children: [
                       _PlantButton(onTap: _openTray),
-                      const SizedBox(width: 10),
                       _WaterButton(onTap: _water),
+                      _PaintButton(onTap: _startPainting),
                     ],
                   ),
                 ],
@@ -276,6 +307,20 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 child: _PlantingHint(
                   text: _hint ?? plantHint,
                   onCancel: _cancelPlanting,
+                ),
+              ),
+            ),
+          if (_painting)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: MediaQuery.paddingOf(context).bottom + 16,
+              child: Center(
+                child: _PlantingHint(
+                  key: const ValueKey('paintHint'),
+                  text: _painted ?? paintHint,
+                  action: 'Done',
+                  onCancel: _stopPainting,
                 ),
               ),
             ),
@@ -503,6 +548,40 @@ class _WaterButton extends StatelessWidget {
   );
 }
 
+/// Gets the paintbrush out, to change the plants' colors.
+class _PaintButton extends StatelessWidget {
+  const _PaintButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: _Cozy.panel.withValues(alpha: 0.92),
+    shape: const StadiumBorder(side: BorderSide(color: _Cozy.edge, width: 2)),
+    child: InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: onTap,
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.brush_outlined, size: 18, color: _Cozy.text),
+            SizedBox(width: 8),
+            Text(
+              'Paint',
+              style: TextStyle(
+                color: _Cozy.text,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// A pixel-art icon from `assets/images/icons/` (`build_icons.py`), drawn
 /// crisp: each art pixel a whole number of physical pixels, as many as fit
 /// in about [height] logical pixels (at least one).
@@ -685,10 +764,20 @@ class _SeedTile extends StatelessWidget {
 }
 
 /// While planting: what to do (or why that spot won't do), and a way out.
+/// While painting, the same: what to do (or the plant painted last and its
+/// color), and Done.
 class _PlantingHint extends StatelessWidget {
-  const _PlantingHint({required this.text, required this.onCancel});
+  const _PlantingHint({
+    super.key,
+    required this.text,
+    required this.onCancel,
+    this.action = 'Cancel',
+  });
   final String text;
   final VoidCallback onCancel;
+
+  /// What the way out says.
+  final String action;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -709,7 +798,7 @@ class _PlantingHint extends StatelessWidget {
           TextButton(
             onPressed: onCancel,
             style: TextButton.styleFrom(foregroundColor: _Cozy.soft),
-            child: const Text('Cancel'),
+            child: Text(action),
           ),
         ],
       ),

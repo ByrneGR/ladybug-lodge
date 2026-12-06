@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import '../art/palette.dart';
 import '../content/content.dart';
 import 'moss_bed.dart';
 
@@ -169,6 +170,52 @@ class SoilPatch {
   final Offset foot;
 }
 
+/// One of the colors a kind of plant comes in: its [name] for the player
+/// and the palette colors it swaps in ([tones]: a palette color's name, as
+/// the sprites are written, to the name of the one drawn in its place).
+/// The first color of a kind is as painted, with no tones. Swapped as the
+/// sprites load, so every color stays on the palette and is lit the same.
+class PlantColor {
+  const PlantColor({required this.name, this.tones = const {}});
+
+  /// From a manifest's color: its `name`, and optionally its `tones`.
+  /// Throws a [FormatException] for a tone that isn't a palette color.
+  factory PlantColor.fromJson(Map<String, Object?> map) {
+    final json = Json(map);
+    final tones = <String, String>{
+      for (final MapEntry(:key, :value)
+          in (map['tones'] as Map<String, Object?>? ?? {}).entries)
+        key: value! as String,
+    };
+    for (final name in [...tones.keys, ...tones.values]) {
+      if (paletteColor(name) == null) {
+        throw FormatException('no palette color "$name"');
+      }
+    }
+    return PlantColor(name: json.string('name'), tones: tones);
+  }
+
+  final String name;
+  final Map<String, String> tones;
+
+  /// The palette color called [name] (`rose8`: the family's ramp, darkest
+  /// first, and its place in it), or null if there's none.
+  static Color? paletteColor(String name) {
+    final m = RegExp(r'^([a-z]+)(\d+)$').firstMatch(name);
+    final ramp = m == null ? null : Palette.ramps[m[1]];
+    final i = m == null ? null : int.parse(m[2]!);
+    if (ramp == null || i == null || i >= ramp.length) return null;
+    return ramp[i];
+  }
+
+  /// [tones] as colors, each as 0xRRGGBB.
+  Map<int, int> get swaps => {
+    for (final MapEntry(:key, :value) in tones.entries)
+      paletteColor(key)!.toARGB32() & 0xFFFFFF:
+          paletteColor(value)!.toARGB32() & 0xFFFFFF,
+  };
+}
+
 /// A kind of plant: its growth stages, first to last, all drawn on one
 /// canvas of [size] art pixels with the foot at [foot], so a plant stays put
 /// on its plot as it grows.
@@ -181,6 +228,7 @@ class PlantType implements Footprint {
     required this.stages,
     required this.shadow,
     required this.patch,
+    this.colors = const [PlantColor(name: 'Natural')],
   }) : name = name ?? id;
 
   /// From its manifest (`assets/content/plants/<id>.json`); its `patch`
@@ -203,6 +251,12 @@ class PlantType implements Footprint {
       shadow: FootShadow.fromJson(json.object('shadow').map),
       patch:
           patches[patch] ?? (throw FormatException('no soil patch "$patch"')),
+      colors: map['colors'] == null
+          ? const [PlantColor(name: 'Natural')]
+          : [
+              for (final c in json.list('colors'))
+                PlantColor.fromJson(c! as Map<String, Object?>),
+            ],
     );
   }
 
@@ -252,13 +306,34 @@ class PlantType implements Footprint {
 
   /// The soil it's planted in.
   final SoilPatch patch;
+
+  /// The colors it comes in (the manifest's `colors`), as painted first.
+  /// A kind with none listed comes only as painted.
+  final List<PlantColor> colors;
+
+  /// [color] as one of its [colors]: the first if it's out of range (a
+  /// color a kind no longer comes in).
+  int colorIndex(int color) => color >= 0 && color < colors.length ? color : 0;
+
+  /// Its batch's cell for [stage] in [color]: a row of stages per color.
+  int cellOf(int stage, int color) => colorIndex(color) * stages.length + stage;
 }
 
 /// A plant in the jar: which kind (a [PlantType]'s id), on which plot of
 /// the moss bed, when it was planted and how far it has grown.
 class Plant {
-  const Plant(this.type, {required this.plot, this.stage = 0, this.plantedAt});
+  const Plant(
+    this.type, {
+    required this.plot,
+    this.stage = 0,
+    this.plantedAt,
+    this.color = 0,
+  });
   final String type;
+
+  /// Index into [PlantType.colors]: the color the player picked (the
+  /// first, as painted, until they do).
+  final int color;
 
   /// The id of the plot it grows on (`TerrariumMap.bed`).
   final String plot;
@@ -286,10 +361,11 @@ class Plant {
     );
   }
 
-  Plant copyWith({String? plot, int? stage}) => Plant(
+  Plant copyWith({String? plot, int? stage, int? color}) => Plant(
     type,
     plot: plot ?? this.plot,
     stage: stage ?? this.stage,
     plantedAt: plantedAt,
+    color: color ?? this.color,
   );
 }

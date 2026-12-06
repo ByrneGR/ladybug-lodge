@@ -25,6 +25,10 @@ import 'terrarium_game.dart';
 /// occlusion map and its soil patch's ([SoilPatchSprite]) by
 /// `withFootShadows`, and redrawn when it grows.
 ///
+/// Its kind's batch has a row of stages per color the kind comes in
+/// ([PlantType.cellOf]); painted ([paintNext]), it shows its stage in the
+/// next color and pops.
+///
 /// When it grows while the jar is open ([growTo]), its slot shows the new
 /// stage's cell and it pops: a few frames of squash and stretch about its
 /// foot ([pop]), to whole physical pixels, still crisp. With Reduce Motion
@@ -46,7 +50,7 @@ class PlantSprite extends PositionComponent
        // ignore: prefer_initializing_formals
        _foot = foot {
     size = Vector2(type.size.width, type.size.height);
-    slot.cell = plant.stage;
+    slot.cell = type.cellOf(plant.stage, plant.color);
     _place();
   }
 
@@ -56,6 +60,12 @@ class PlantSprite extends PositionComponent
 
   /// Its stage now (an index into its type's stages).
   int get stage => _plant.stage;
+
+  /// Its color now (an index into its type's colors).
+  int get color => type.colorIndex(_plant.color);
+
+  /// The name of its color.
+  String get colorName => type.colors[color].name;
 
   final PlantType type;
 
@@ -136,10 +146,41 @@ class PlantSprite extends PositionComponent
   bool growTo(int next, {bool animate = true}) {
     if (next <= stage) return false;
     _plant = _plant.copyWith(stage: next);
-    slot.cell = next;
+    slot.cell = type.cellOf(next, color);
     _popTime = animate ? 0 : null;
     return true;
   }
+
+  /// Puts it in its kind's next color (back to the first after the last),
+  /// popping if [animate]. Returns the new color.
+  int paintNext({bool animate = true}) {
+    final next = (color + 1) % type.colors.length;
+    _plant = _plant.copyWith(color: next);
+    slot.cell = type.cellOf(stage, next);
+    _popTime = animate ? 0 : null;
+    return next;
+  }
+
+  /// Where a tap counts as on it, in art pixels: [drawn] (where its
+  /// stage's painted pixels are on its canvas) and its soil patch, but at
+  /// least [minTapSize] logical pixels each way at [zoom] logical pixels
+  /// per art pixel, about their middle.
+  Rect hitBox(Rect drawn, {double zoom = 1}) {
+    final topLeft = _foot - type.foot;
+    final patch = type.patch;
+    final box = drawn
+        .shift(topLeft)
+        .expandToInclude((_foot - patch.foot) & patch.size);
+    final least = minTapSize / zoom;
+    return Rect.fromCenter(
+      center: box.center,
+      width: box.width < least ? least : box.width,
+      height: box.height < least ? least : box.height,
+    );
+  }
+
+  /// The least a finger needs, each way, in logical pixels (v1's).
+  static const minTapSize = 44.0;
 
   /// Where the canvas is drawn in the jar with the pop frame [k] (its
   /// width and height shares), squashed and stretched about [foot] (the

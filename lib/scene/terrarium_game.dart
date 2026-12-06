@@ -353,23 +353,95 @@ class TerrariumGame extends FlameGame {
     program: _program,
   );
 
-  /// A plant kind's stages, side by side.
+  /// A plant kind's stages, side by side, a row for each color it comes
+  /// in ([PlantType.cellOf]): each row past the first is the painted row
+  /// with that color's tones swapped in ([recolored]). The maps are the
+  /// same for every color.
   Future<SpriteBatch> _plantBatch(PlantType type) =>
       _batch('plant:${type.id}', () async {
         final stages = type.stages;
+        final rows = type.colors.length;
         Future<ui.Image> row(String Function(PlantStage) file) async =>
             _sideBySide([for (final s in stages) await images.load(file(s))]);
-        final colors = await row((s) => s.sprite);
+        Future<ui.Image> each(String Function(PlantStage) file) async {
+          final one = await row(file);
+          return _rows(List.filled(rows, one));
+        }
+
+        final painted = await row((s) => s.sprite);
+        final rgba = await _rgba(painted);
+        _stageBounds[type.id] = [
+          for (var i = 0; i < stages.length; i++)
+            _opaqueBounds(
+              rgba,
+              painted.width,
+              ui.Offset(i * type.size.width, 0) & type.size,
+            ),
+        ];
+        final colors = _rows([
+          painted,
+          for (final c in type.colors.skip(1))
+            await PaletteIndex.fromPixels(
+              recolored(rgba, c.swaps),
+              painted.width,
+              painted.height,
+            ),
+        ]);
         return SpriteSheet(
           colors: colors,
           index: await PaletteIndex.of(colors),
-          normal: await row((s) => s.normal),
-          occlusion: await row((s) => s.occlusion),
-          haze: await row((s) => s.haze),
+          normal: await each((s) => s.normal),
+          occlusion: await each((s) => s.occlusion),
+          haze: await each((s) => s.haze),
           cell: type.size,
           columns: stages.length,
         );
       });
+
+  /// Where each stage of a kind of plant has painted pixels on its canvas,
+  /// by kind ([PlantSprite.hitBox]).
+  final _stageBounds = <String, List<ui.Rect>>{};
+
+  /// [rgba] with each color in [swaps] (0xRRGGBB to 0xRRGGBB) swapped for
+  /// its own; clear pixels and other colors as they are.
+  static Uint8List recolored(Uint8List rgba, Map<int, int> swaps) {
+    final out = Uint8List.fromList(rgba);
+    for (var i = 0; i < out.length; i += 4) {
+      if (out[i + 3] == 0) continue;
+      final to = swaps[(out[i] << 16) | (out[i + 1] << 8) | out[i + 2]];
+      if (to == null) continue;
+      out[i] = (to >> 16) & 0xFF;
+      out[i + 1] = (to >> 8) & 0xFF;
+      out[i + 2] = to & 0xFF;
+    }
+    return out;
+  }
+
+  static Future<Uint8List> _rgba(ui.Image image) async =>
+      (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer
+          .asUint8List();
+
+  /// The smallest rect inside [area] holding every opaque pixel of [rgba]
+  /// ([width] wide), relative to [area]'s top-left; empty if none.
+  static ui.Rect _opaqueBounds(Uint8List rgba, int width, ui.Rect area) {
+    var l = 1 << 30, t = 1 << 30, r = -1, b = -1;
+    for (var y = area.top.toInt(); y < area.bottom; y++) {
+      for (var x = area.left.toInt(); x < area.right; x++) {
+        if (rgba[(y * width + x) * 4 + 3] == 0) continue;
+        l = math.min(l, x);
+        t = math.min(t, y);
+        r = math.max(r, x + 1);
+        b = math.max(b, y + 1);
+      }
+    }
+    if (r < 0) return ui.Rect.zero;
+    return ui.Rect.fromLTRB(
+      l - area.left,
+      t - area.top,
+      r - area.left,
+      b - area.top,
+    );
+  }
 
   /// A plant kind's soil patch, a cell per stage of the plant, side by
   /// side, each with the plant's shadow at that stage drawn in.
@@ -663,6 +735,22 @@ class TerrariumGame extends FlameGame {
     return out;
   }
 
+  /// [rows] one under another, in one image (all as wide).
+  static ui.Image _rows(List<ui.Image> rows) {
+    if (rows.length == 1) return rows.single;
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    var y = 0;
+    for (final r in rows) {
+      canvas.drawImage(r, ui.Offset(0, y.toDouble()), crisp);
+      y += r.height;
+    }
+    final picture = recorder.endRecording();
+    final out = Offscreen.image(picture, rows.first.width, y);
+    picture.dispose();
+    return out;
+  }
+
   /// [top] with [bottom] under it, in one image.
   static ui.Image _stacked(ui.Image top, ui.Image bottom) {
     final recorder = ui.PictureRecorder();
@@ -716,6 +804,47 @@ class TerrariumGame extends FlameGame {
       if (best == null || c.footY > best.footY) best = c;
     }
     return best;
+  }
+
+  /// The plant a tap at [point] (art pixels) lands on: the front-most
+  /// whose painted pixels' bounds hold it; failing that, the one whose
+  /// foot is nearest among those whose [PlantSprite.hitBox] (finger-sized,
+  /// with its soil patch) holds it; or null. So a tap on a plant picks it
+  /// even where a neighbor's finger-sized box reaches over it.
+  PlantSprite? plantAt(ui.Offset point) {
+    final zoom = fit?.zoom ?? 1;
+    ui.Rect drawnOf(PlantSprite p) =>
+        _stageBounds[p.type.id]?[p.stage] ?? ui.Offset.zero & p.type.size;
+    PlantSprite? on;
+    PlantSprite? near;
+    var nearest = double.infinity;
+    for (final p in plantSprites) {
+      final drawn = drawnOf(p);
+      if (drawn.shift(p.foot - p.type.foot).contains(point)) {
+        if (on == null || p.footY > on.footY) on = p;
+      } else if (p.hitBox(drawn, zoom: zoom).contains(point)) {
+        final d = (p.foot - point).distanceSquared;
+        if (d < nearest) {
+          nearest = d;
+          near = p;
+        }
+      }
+    }
+    return on ?? near;
+  }
+
+  /// A tap at [screenPoint] while painting: the plant there takes its
+  /// next color ([PlantSprite.paintNext], popping, not with Reduce
+  /// Motion) and the garden is saved ([onGardenChanged]). Returns the
+  /// plant, or null if the tap missed every plant.
+  PlantSprite? paintTap(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded) return null;
+    final plant = plantAt(f.toArt(screenPoint));
+    if (plant == null) return null;
+    plant.paintNext(animate: !reduceMotion);
+    onGardenChanged?.call(Garden(plants));
+    return plant;
   }
 
   /// A tap at [screenPoint] (logical pixels on the game's widget): a

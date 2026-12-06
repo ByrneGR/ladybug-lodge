@@ -73,4 +73,25 @@ void main() {
     expect(find.text('Seeds'), findsNothing);
     expect(find.text('Plant'), findsOneWidget);
   });
+
+  testWidgets('the Paint button gets the paintbrush out, and Done puts it '
+      'away', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: const LittleCrittersApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Paint'));
+    await tester.pump();
+    expect(find.text('Tap a plant to change its color'), findsOneWidget);
+    expect(find.text('Plant'), findsNothing, reason: 'the hint stands in');
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    expect(find.text('Tap a plant to change its color'), findsNothing);
+    expect(find.text('Paint'), findsOneWidget);
+  });
 }
