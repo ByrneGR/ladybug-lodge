@@ -74,7 +74,7 @@ class StressScene {
     final points = map.edgePoints(e.from, e.to);
     final i = random.nextInt(points.length - 1);
     final p = Offset.lerp(points[i], points[i + 1], random.nextDouble())!;
-    final side = (random.nextDouble() - 0.5) * 8;
+    final side = (random.nextDouble() - 0.5) * 16;
     return Offset(p.dx.roundToDouble(), (p.dy + side).roundToDouble());
   }
 }

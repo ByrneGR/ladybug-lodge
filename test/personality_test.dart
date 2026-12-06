@@ -71,9 +71,9 @@ void main() {
       ]);
       expect(hopStart, closeTo(Cheer.crouchTime, 2 * dt));
       expect(w.facing, Facing.left);
-      // A 2-3 art pixel arc, like the walk's bounce but bigger, done well
-      // before the beaming is.
-      expect(top, inInclusiveRange(2, 3));
+      // A 2-3 coarse pixel arc, like the walk's bounce but bigger, done
+      // well before the beaming is.
+      expect(top, inInclusiveRange(4, 6));
       expect(top, greaterThan(CritterSprite.stepRise));
       expect(hopEnd, lessThan(Cheer.crouchTime + Cheer.hopTime + dt));
       expect(w.cheering, isNull);
@@ -407,11 +407,11 @@ void main() {
         expect(box.width * fit.zoom, greaterThanOrEqualTo(44));
         expect(box.height * fit.zoom, greaterThanOrEqualTo(44));
 
-        expect(game.tapAt(onScreen(bug.at + const Offset(0, -40))), isFalse);
+        expect(game.tapAt(onScreen(bug.at + const Offset(0, -80))), isFalse);
         expect(bug.wander.cheering, isNull);
 
         // On its shell, a little left of its feet: it turns left.
-        final shell = bug.at + const Offset(-3, -8);
+        final shell = bug.at + const Offset(-6, -16);
         expect(game.critterAt(shell), bug);
         expect(game.tapAt(onScreen(shell)), isTrue);
         expect(bug.wander.cheering, isNotNull);
@@ -423,9 +423,9 @@ void main() {
           bug.update(dt);
         }
         expect(bug.facing, Facing.left);
-        expect(bug.lift, greaterThan(2));
+        expect(bug.lift, greaterThan(4));
         // Drawn higher, its feet (and its sorting) still on the ground.
-        expect(bug.physicalAt.dy, lessThan(bug.at.dy - 2));
+        expect(bug.physicalAt.dy, lessThan(bug.at.dy - 4));
         expect(bug.footY, bug.at.dy);
         // At the top of its hop, its own happy shape.
         expect(bug.pose, CritterPose.happy);

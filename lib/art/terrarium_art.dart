@@ -1,30 +1,23 @@
 import 'dart:ui';
 
-/// The terrarium background's geometry, in native art pixels.
+/// The terrarium background's geometry, in art pixels.
 ///
-/// The scene's world coordinates are art pixels with the art's top-left at
-/// (0, 0). Keep these in step with `art/pipeline/build_background.py`.
+/// The scene's world coordinates are art pixels, the art's own pixels, with
+/// its top-left at (0, 0). One is one pixel of every shipped image: the
+/// game's only pixel size (the fine pixel). Keep these in step with
+/// `art/pipeline/build_background.py`.
 abstract final class TerrariumArt {
   static const artFile = 'terrarium.png';
 
-  /// The finest pixels anything in the jar is drawn in, per art pixel each
-  /// way: fine-pixel sprites (a manifest's `density`), and the art itself
-  /// when its [densityOf] is 2. `PixelFit` scales by a whole multiple of
-  /// it, so every pixel of every density is a whole number of physical
-  /// pixels.
-  static const finest = 2;
+  /// The old, coarse pixel, in art pixels: the game's pixel used to be
+  /// twice as big. Things not yet redrawn at fine pixels still move and draw
+  /// on its grid, so they look as they did (the ladybug's sheets, doubled by
+  /// the pipeline, step and bounce by it; the dust, glass shine, birds and
+  /// smoke are drawn in coarse pixels). It goes away as they're redrawn.
+  static const coarse = 2;
 
-  /// How many of the art's own pixels make an art pixel each way, from an
-  /// image of it ([artFile], or its normal, occlusion or depth map), [width]
-  /// pixels wide: 1, or 2 for fine pixels. Its geometry here stays in art
-  /// pixels either way. The clouds, sky, haze and room are at art pixels.
-  static int densityOf(int width) {
-    final d = width ~/ size.width;
-    if (d * size.width != width || d < 1 || d > finest) {
-      throw ArgumentError.value(width, 'width', 'not the art at 1 or 2x');
-    }
-    return d;
-  }
+  /// [v] to the nearest whole coarse pixel ([coarse]).
+  static double snapCoarse(double v) => (v / coarse).roundToDouble() * coarse;
 
   static const roomFile = 'room.png';
 
@@ -56,23 +49,24 @@ abstract final class TerrariumArt {
   /// Each row of panes the clouds drift along. Keep in step with
   /// `CLOUD_BANDS` in `build_background.py`.
   static const cloudBands = [
-    CloudBand(panes: [0, 1], top: 0, bottom: 42, speed: 0.28),
+    CloudBand(panes: [0, 1], top: 0, bottom: 84, speed: 0.56),
     // Lower, nearer the horizon and so further off: a little slower.
-    CloudBand(panes: [2, 3], top: 57, bottom: 99, speed: 0.2),
+    CloudBand(panes: [2, 3], top: 114, bottom: 198, speed: 0.4),
   ];
 
   /// The far birds crossing the lower panes, above the town.
   static const birds = BirdSky(
-    area: Rect.fromLTRB(17, 68, 160, 90),
+    area: Rect.fromLTRB(34, 136, 320, 180),
     every: (20, 60),
-    speed: (3.5, 5.5),
+    speed: (7, 11),
     climb: 0.04,
     flap: 0.2,
     flock: 3,
   );
 
-  /// A far bird's two flapping frames, '#' its pixels, its body at
-  /// [birdBody] in both: wings up (a 'v'), then down.
+  /// A far bird's two flapping frames, '#' its pixels (coarse ones,
+  /// [coarse] art pixels across), its body at [birdBody] in both (in its
+  /// frame's pixels): wings up (a 'v'), then down.
   static const birdFrames = [
     ['#.#', '.#.'],
     ['...', '###'],
@@ -80,16 +74,16 @@ abstract final class TerrariumArt {
   static const birdBody = Offset(1, 1);
 
   /// Chimneys in the town that smoke: the pixel just above each one's top
-  /// (a thin stack at x 35 in the left pane, a dark one at x 103 in the
-  /// right), where its wisp starts.
-  static const chimneys = [Offset(35, 101), Offset(103, 104)];
+  /// (a thin stack at x 70 in the left pane, a dark one at x 206 in the
+  /// right), where its wisp starts: a coarse pixel's top-left.
+  static const chimneys = [Offset(70, 202), Offset(206, 208)];
 
   /// How the chimneys' smoke rises.
   static const smoke = SmokeWisp(
     every: 0.75,
-    rise: 1.3,
-    wind: 0.3,
-    sway: 0.6,
+    rise: 2.6,
+    wind: 0.6,
+    sway: 1.2,
     swayRate: 0.9,
     life: (3.5, 6.5),
     thin: 0.45,
@@ -103,41 +97,41 @@ abstract final class TerrariumArt {
   /// How the haze over the far hills shimmers. Keep its rows in step with
   /// `HAZE_ROWS` in `build_background.py`.
   static const hazeShimmer = ShimmerWave(
-    top: 99,
-    bottom: 107,
-    reach: 0.75,
+    top: 198,
+    bottom: 214,
+    reach: 1.5,
     period: 9,
     rowPhase: 0.8,
   );
 
   /// The background's true pixel size.
-  static const size = Size(176, 264);
+  static const size = Size(352, 528);
 
   /// The room drawn around the jar, and its top-left in art pixels.
-  static const roomSize = Size(216, 480);
-  static const roomOrigin = Offset(-20, -108);
+  static const roomSize = Size(432, 960);
+  static const roomOrigin = Offset(-40, -216);
 
   static Rect get roomRect => roomOrigin & roomSize;
 
   /// The inside of the glass jar (its outline runs along this shape).
   static final glass = RRect.fromLTRBAndCorners(
-    1.5,
-    -1,
-    174.5,
-    257.5,
-    topLeft: const Radius.elliptical(18, 31),
-    topRight: const Radius.elliptical(19, 31),
-    bottomLeft: const Radius.elliptical(26, 21),
-    bottomRight: const Radius.elliptical(26, 21),
+    3,
+    -2,
+    349,
+    515,
+    topLeft: const Radius.elliptical(36, 62),
+    topRight: const Radius.elliptical(38, 62),
+    bottomLeft: const Radius.elliptical(52, 42),
+    bottomRight: const Radius.elliptical(52, 42),
   );
 
   /// The four window panes (the sky). The pipeline moves the window to be
   /// centered over the jar (`WINDOW_SHIFT`).
   static const windowPanes = [
-    Rect.fromLTRB(17, 0, 79, 42),
-    Rect.fromLTRB(93, 0, 160, 42),
-    Rect.fromLTRB(17, 57, 79, 119),
-    Rect.fromLTRB(93, 57, 160, 119),
+    Rect.fromLTRB(34, 0, 158, 84),
+    Rect.fromLTRB(186, 0, 320, 84),
+    Rect.fromLTRB(34, 114, 158, 238),
+    Rect.fromLTRB(186, 114, 320, 238),
   ];
 
   /// The window's middle, sideways: where critters glance up to.
@@ -148,26 +142,26 @@ abstract final class TerrariumArt {
   /// pipeline snaps the town at its own grid offset (`resnap_town`), which
   /// sets it half a pixel left of the rest of the art.
   static const townWindows = [
-    Offset(27.5, 115.5),
-    Offset(37.5, 111.5),
-    Offset(49, 113.5),
-    Offset(65.5, 114),
-    Offset(72, 116),
-    Offset(108.5, 111.5),
-    Offset(116.5, 117),
-    Offset(141, 112.5),
-    Offset(143, 116),
-    Offset(156.5, 111.5),
-    Offset(124.5, 105), // the church steeple's (`STEEPLE`)
+    Offset(55, 231),
+    Offset(75, 223),
+    Offset(98, 227),
+    Offset(131, 228),
+    Offset(144, 232),
+    Offset(217, 223),
+    Offset(233, 234),
+    Offset(282, 225),
+    Offset(286, 232),
+    Offset(313, 223),
+    Offset(249, 210), // the church steeple's (`STEEPLE`)
   ];
 
   /// The part of the jar that always stays on screen: every planting spot
   /// and almost every path. The fit scales this to the screen's width; the
   /// jar's sides beyond it may run off-screen.
-  static const core = Rect.fromLTRB(14, 0, 162, 264);
+  static const core = Rect.fromLTRB(28, 0, 324, 528);
 
   /// Where the moss and paths are: the band critters and plants live in.
-  static const groundBand = Rect.fromLTRB(0, 125, 176, 214);
+  static const groundBand = Rect.fromLTRB(0, 250, 352, 428);
 }
 
 /// A row of window panes the clouds drift along, left to right, and the

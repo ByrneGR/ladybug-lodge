@@ -173,8 +173,8 @@ void main() {
         final w = stage.size.width.toInt() * stage.poses.length;
         const spot = Palette.chitin1;
         var n = 0;
-        for (var y = 21; y < 28; y++) {
-          for (var x = 9; x < 26; x++) {
+        for (var y = 42; y < 56; y++) {
+          for (var x = 18; x < 52; x++) {
             final i = (y * w + x) * 4;
             final c = Color.fromARGB(px[i + 3], px[i], px[i + 1], px[i + 2]);
             if (c == spot) n++;

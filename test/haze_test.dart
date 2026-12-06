@@ -157,29 +157,29 @@ void main() {
       expect(map.width, lit.albedo.width);
       expect(map.height, lit.albedo.height);
       final px = await bytesOf(map);
-      final w = map.width, d = lit.density;
-      // At art pixel (x, y) (each hill is one depth all over).
-      double at(int x, int y) => px[(y * d * w + x * d) * 4] / 255;
+      final w = map.width;
+      // At pixel (x, y) (each hill is one depth all over).
+      double at(int x, int y) => px[(y * w + x) * 4] / 255;
       for (var i = 0; i < px.length; i += 4) {
         expect(px[i + 3], 255, reason: 'opaque (Flutter premultiplies)');
       }
 
-      final back = at(112, 145); // backCenterHill
-      final backLeft = at(30, 145); // backLeftHill
-      final center = at(100, 168); // centerHill
+      final back = at(224, 290); // backCenterHill
+      final backLeft = at(60, 290); // backLeftHill
+      final center = at(200, 336); // centerHill
       expect(back, closeTo(1, 0.02));
       expect(backLeft, greaterThan(0.6));
       expect(center, inExclusiveRange(0.1, backLeft));
       // Each hill is one distance, all over.
-      expect(at(96, 165), closeTo(center, 0.01));
-      expect(at(130, 162), closeTo(center, 0.01));
+      expect(at(192, 330), closeTo(center, 0.01));
+      expect(at(260, 324), closeTo(center, 0.01));
       // The front hills, the soil, the wall and the sky: none.
-      expect(at(36, 200), 0, reason: 'frontLeftHill');
-      expect(at(140, 202), 0, reason: 'frontRightHill');
-      expect(at(28, 182), 0, reason: 'leftMidHill');
-      expect(at(88, 225), 0, reason: 'soil');
-      expect(at(40, 125), 0, reason: 'the wall behind');
-      expect(at(40, 20), 0, reason: 'sky');
+      expect(at(72, 400), 0, reason: 'frontLeftHill');
+      expect(at(280, 404), 0, reason: 'frontRightHill');
+      expect(at(56, 364), 0, reason: 'leftMidHill');
+      expect(at(176, 450), 0, reason: 'soil');
+      expect(at(80, 250), 0, reason: 'the wall behind');
+      expect(at(80, 40), 0, reason: 'sky');
     },
   );
 
@@ -196,8 +196,8 @@ void main() {
       final none = noDepth(w, h);
       bool far(int i) => depth[i] >= 0.7 * 255 && normal[i + 2] > 0;
       bool near(int i) {
-        final y = i ~/ 4 ~/ w ~/ lit.density;
-        return depth[i] == 0 && normal[i + 2] > 0 && y >= 190 && y < 214;
+        final y = i ~/ 4 ~/ w;
+        return depth[i] == 0 && normal[i + 2] > 0 && y >= 380 && y < 428;
       }
 
       for (final light in [sunset, SceneLight.night, SceneLight.sunrise]) {

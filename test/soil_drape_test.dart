@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/plants.dart';
@@ -14,10 +15,10 @@ import 'plants_test.dart' show bytesOf;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final soil = testContent.plant('mushroom').patch;
-  // In the patch's own pixels: [SoilPatch.density] to an art pixel.
-  final d = soil.density;
-  final w = soil.cell.width.toInt(), h = soil.cell.height.toInt();
-  final footRow = (soil.foot.dy * d).floor();
+  // It steps in coarse pixels, as the patch was drawn.
+  const d = TerrariumArt.coarse;
+  final w = soil.size.width.toInt(), h = soil.size.height.toInt();
+  final footRow = soil.foot.dy.floor();
   late List<bool> opaque;
 
   setUpAll(() async {

@@ -177,7 +177,7 @@ void main() {
       expect(plants[1].plot, isNot(Garden.startingPlot));
       final first = bed.bed.footOf(Garden.startingPlot);
       final moved = bed.bed.footOf(plants[1].plot);
-      expect((moved - first).distance, lessThan(40), reason: 'nearby');
+      expect((moved - first).distance, lessThan(80), reason: 'nearby');
       expect(plants[2].plot, isNot('front1'));
       expect(plants[3].plot, isNot('nowhere'));
       expect(plants[4].stage, mushroom.stages.length - 1);
@@ -297,7 +297,7 @@ void main() {
 
   test('the pop squashes and stretches about the foot, on whole pixels', () {
     const scale = 8;
-    const foot = ui.Offset(100.25, 160);
+    const foot = ui.Offset(200.5, 320);
     for (final k in PlantSprite.pop) {
       final r = PlantSprite.popRect(
         size: mushroom.size,
@@ -402,12 +402,11 @@ void main() {
           final used = await bytesOf(game.litArt.occlusion);
           final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
           final w = game.litArt.occlusion.width;
-          final d = game.artDensity;
           final foot = game.plantFeet.single;
           final shadow = mushroom.shadowAt(game.plantSprites.single.stage);
           var n = 0;
           for (var i = 0; i < file.length; i += 4) {
-            final x = ((i ~/ 4) % w + 0.5) / d, y = ((i ~/ 4) ~/ w + 0.5) / d;
+            final x = (i ~/ 4) % w + 0.5, y = (i ~/ 4) ~/ w + 0.5;
             final inside = shadow.stepsAt(foot, ui.Offset(x, y)) > 0;
             if (used[i] > file[i]) {
               expect(inside, isTrue, reason: 'only under its shadow');

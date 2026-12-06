@@ -46,7 +46,7 @@ class BirdFlight {
 
   /// How far outside the window's sides a flight starts and ends, so each
   /// bird comes in from behind the frame.
-  static const margin = 4.0;
+  static const margin = 8.0;
 
   double get _start => rightward ? _sky.left - margin : _sky.right + margin;
 
@@ -58,7 +58,7 @@ class BirdFlight {
   /// Whether every bird has crossed out of sight.
   bool get done => flown >= _length;
 
-  /// Each bird's body now, to the whole art pixel, and its flapping frame
+  /// Each bird's body now, to the whole coarse pixel, and its flapping frame
   /// (an index into [TerrariumArt.birdFrames]).
   List<(ui.Offset, int)> get birds {
     final dir = rightward ? 1.0 : -1.0;
@@ -67,8 +67,8 @@ class BirdFlight {
       for (final m in members)
         (
           ui.Offset(
-            (_start + dir * (flown - m.behind.dx)).roundToDouble(),
-            (row + climb * flown + m.behind.dy).roundToDouble(),
+            TerrariumArt.snapCoarse(_start + dir * (flown - m.behind.dx)),
+            TerrariumArt.snapCoarse(row + climb * flown + m.behind.dy),
           ),
           ((time + m.phase) / TerrariumArt.birds.flap).floor() % frames,
         ),
@@ -90,7 +90,7 @@ class BirdFlight {
 /// front. The panes are unlit, so a bird is one palette color
 /// (`Lighting.bird`), graded with the frame like the sky. How many flights
 /// happen is `Lighting.birdShare`: none at night. With Reduce Motion none
-/// fly. Each bird is drawn at whole art pixels.
+/// fly. Each bird is drawn at whole coarse pixels.
 class BirdLayer extends Component with HasGameReference<TerrariumGame> {
   BirdLayer({required this.sky, math.Random? random})
     : _random = random ?? math.Random(),
@@ -137,8 +137,8 @@ class BirdLayer extends Component with HasGameReference<TerrariumGame> {
     // Kept far enough inside its rows that the whole flock stays in them
     // however it climbs.
     final reach =
-        sky.climb * (sky.area.width + 2 * BirdFlight.margin + 4.0 * sky.flock) +
-        3;
+        sky.climb * (sky.area.width + 2 * BirdFlight.margin + 8.0 * sky.flock) +
+        6;
     final row = _between((sky.area.top + reach, sky.area.bottom - reach));
     return BirdFlight(
       rightward: _random.nextBool(),
@@ -150,17 +150,19 @@ class BirdLayer extends Component with HasGameReference<TerrariumGame> {
         (behind: ui.Offset.zero, phase: _random.nextDouble()),
         for (var k = 1; k < count; k++)
           (
-            behind: ui.Offset(
-              4.0 * k + _random.nextInt(3),
-              (_random.nextInt(5) - 2).toDouble(),
-            ),
+            behind:
+                ui.Offset(
+                  4.0 * k + _random.nextInt(3),
+                  (_random.nextInt(5) - 2).toDouble(),
+                ) *
+                TerrariumArt.coarse.toDouble(),
             phase: _random.nextDouble(),
           ),
       ],
     );
   }
 
-  /// Every bird pixel now, whole art pixels.
+  /// Every bird pixel's top-left now, whole coarse pixels.
   List<ui.Offset> get pixels {
     final current = flight;
     if (current == null) return const [];
@@ -169,9 +171,15 @@ class BirdLayer extends Component with HasGameReference<TerrariumGame> {
         for (final (y, row) in TerrariumArt.birdFrames[frame].indexed)
           for (var x = 0; x < row.length; x++)
             if (row[x] == '#')
-              body - TerrariumArt.birdBody + ui.Offset(x.toDouble(), y * 1.0),
+              body +
+                  (ui.Offset(x.toDouble(), y * 1.0) - TerrariumArt.birdBody) *
+                      _px,
     ];
   }
+
+  /// A bird's pixel: a coarse one, as the birds were drawn before the art
+  /// went fine.
+  static const double _px = TerrariumArt.coarse * 1.0;
 
   static final _mask = ui.Paint()
     ..blendMode = ui.BlendMode.dstIn
@@ -190,7 +198,7 @@ class BirdLayer extends Component with HasGameReference<TerrariumGame> {
       ..isAntiAlias = false;
     canvas.saveLayer(bounds, ui.Paint());
     for (final p in dots) {
-      canvas.drawRect(p & const ui.Size(1, 1), paint);
+      canvas.drawRect(p & const ui.Size(_px, _px), paint);
     }
     // Only on the sky: behind the frame, the steeple and the town.
     canvas.drawImageRect(sky, bounds, bounds, _mask);

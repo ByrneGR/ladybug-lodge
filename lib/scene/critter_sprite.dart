@@ -125,11 +125,10 @@ class CritterSprite extends PositionComponent
   static const plantedPoses = {CritterPose.walk0, CritterPose.walk4};
 
   /// How far its bounce lifts it on [bobPoses] and sinks it on
-  /// [plantedPoses], in its own pixels (each to whole physical pixels): an
-  /// art pixel for an art-pixel critter, half one for a fine-pixel one
-  /// (`density` 2), so its bounce is as fine as it's drawn.
-  static const stepRise = 1.0;
-  static const plantDrop = 0.25;
+  /// [plantedPoses], in art pixels (each to whole physical pixels): a coarse
+  /// pixel, as its sheet is drawn.
+  static const stepRise = 2.0;
+  static const plantDrop = 0.5;
 
   /// With Reduce Motion, a bob of just one physical pixel up, and no sink.
   static const gentleRisePixels = 1;
@@ -137,17 +136,16 @@ class CritterSprite extends PositionComponent
   /// Flying, its body heaves with its wings: up [wingLift] art pixels on
   /// the downstroke (wings level and down, [CritterPose.downstroke] and its
   /// kick and reach frames) and down [wingDip] with its wings up
-  /// ([CritterPose.wingsUp]), in art pixels whatever its density,
-  /// each to whole physical pixels and at least one.
-  static const wingLift = 0.25;
-  static const wingDip = 0.125;
+  /// ([CritterPose.wingsUp]), in art pixels, each to whole physical pixels
+  /// and at least one.
+  static const wingLift = 0.5;
+  static const wingDip = 0.25;
 
   /// Whether Reduce Motion is on (from the game).
   bool reduceMotion = false;
 
   /// How far [pose] is drawn above where its feet are, in art pixels, at
-  /// [scale] physical pixels per art pixel (whole physical pixels), for a
-  /// critter drawn at [density] pixels to an art pixel: up on
+  /// [scale] physical pixels per art pixel (whole physical pixels): up on
   /// the walk's passing frames (half as far either side of them), down a
   /// touch on its planted ones, heaving
   /// with its wings in the air ([wingLift], [wingDip]), 0 on any other. It
@@ -155,7 +153,6 @@ class CritterSprite extends PositionComponent
   static double riseOf(
     CritterPose pose,
     int scale, {
-    int density = 1,
     bool reduceMotion = false,
   }) {
     if (reduceMotion) {
@@ -167,7 +164,7 @@ class CritterSprite extends PositionComponent
     if (pose.wings == CritterPose.wingsUp) {
       return -math.max(1, (wingDip * scale).round()) / scale;
     }
-    final step = stepRise / density, drop = plantDrop / density;
+    const step = stepRise, drop = plantDrop;
     if (bobPoses.contains(pose)) return (step * scale).round() / scale;
     if (risingPoses.contains(pose)) {
       return (halfRise * step * scale).round() / scale;
@@ -179,8 +176,7 @@ class CritterSprite extends PositionComponent
   }
 
   /// How far it's drawn above its feet now ([riseOf] its pose).
-  double get rise =>
-      riseOf(pose, _scale, density: stage.density, reduceMotion: reduceMotion);
+  double get rise => riseOf(pose, _scale, reduceMotion: reduceMotion);
 
   /// Whether it's on a walk frame that bounces up ([bobPoses]), with its
   /// full bounce (not with Reduce Motion): its shadow shrinks a little.
@@ -202,7 +198,7 @@ class CritterSprite extends PositionComponent
 
   /// The share of its canvas's width that's the critter itself (the rest
   /// is room for its wings): a tap there counts. The ladybug's body is
-  /// about 24 of its canvas's 38 columns.
+  /// about 48 of its canvas's 76 columns.
   static const bodyShare = 0.625;
 
   /// Where a tap counts as on it, in art pixels: its frame where it's drawn
@@ -318,19 +314,19 @@ class CritterSprite extends PositionComponent
   }
 
   static const _around = [
-    ui.Offset(-1, 0),
-    ui.Offset(1, 0),
-    ui.Offset(0, -1),
-    ui.Offset(0, 1),
+    ui.Offset(-TerrariumArt.coarse * 1.0, 0),
+    ui.Offset(TerrariumArt.coarse * 1.0, 0),
+    ui.Offset(0, -TerrariumArt.coarse * 1.0),
+    ui.Offset(0, TerrariumArt.coarse * 1.0),
   ];
 
-  /// Its silhouette moved a pixel each way, filled with [glowColor] at
-  /// [glow]: its outline, once it's drawn over.
+  /// Its silhouette moved a coarse pixel each way (as its sheet is drawn),
+  /// filled with [glowColor] at [glow]: its outline, once it's drawn over.
   void _renderGlow(ui.Canvas canvas) {
     final a = glow;
     if (a <= 0) return;
     canvas.saveLayer(
-      (ui.Offset.zero & stage.size).inflate(1),
+      (ui.Offset.zero & stage.size).inflate(TerrariumArt.coarse * 1.0),
       ui.Paint()
         ..colorFilter = ui.ColorFilter.mode(
           glowColor.withValues(alpha: a),
@@ -395,24 +391,25 @@ class CritterShadow extends PositionComponent with DepthSorted {
 
   final CritterSprite critter;
 
-  /// How high the critter is, to the art pixel: the shadow's built for it.
-  double get lift => critter.lift.roundToDouble();
+  /// How high the critter is, to the coarse pixel: the shadow's built for
+  /// it.
+  double get lift => TerrariumArt.snapCoarse(critter.lift);
 
   /// How high a walk's bounce raises its shadow ([high]), in
   /// art pixels: more than the bounce itself, so the shadow visibly
   /// shrinks a pixel or so on the up steps.
-  static const stepLift = 6.0;
+  static const stepLift = 12.0;
 
   /// Whether the critter's bouncing up off its feet ([CritterSprite.stepping]).
   bool get stepping => critter.stepping;
 
   /// How big a flier's shadow is, as a share of its shadow on the ground:
   /// [raisedSize] by [FootShadow.raisedFull] art pixels up, then
-  /// [highSize] from [highLift] up (cruising toward the window is about 70
-  /// to 120 up). It shrinks less than [FootShadow.raised] (a plant's
+  /// [highSize] from [highLift] up (cruising toward the window is about 140
+  /// to 240 up). It shrinks less than [FootShadow.raised] (a plant's
   /// rule), so high up it's still a dot you can see on the speckled path.
   static const raisedSize = 0.78;
-  static const highLift = 100.0;
+  static const highLift = 200.0;
   static const highSize = 0.68;
 
   /// How dark a flier's shadow is from [highLift] up, as a share of its
@@ -422,7 +419,7 @@ class CritterShadow extends PositionComponent with DepthSorted {
 
   /// The least half height of a flier's shadow, in art pixels: flatter, it
   /// would be a one- or two-pixel line on the ground rather than a dot.
-  static const minHalfHeight = 2.4;
+  static const minHalfHeight = 4.8;
 
   /// [shadow], [lift] art pixels up: smaller ([raisedSize], then
   /// [highSize]), never flatter than [minHalfHeight], and only a little
@@ -486,10 +483,13 @@ class CritterShadow extends PositionComponent with DepthSorted {
     );
   }
 
-  /// Where the critter's feet are, to the art pixel: the shadow stays on
-  /// the art's grid, since it's the art's own pixels darkened.
-  ui.Offset get feet =>
-      ui.Offset(critter.at.dx.roundToDouble(), critter.at.dy.roundToDouble());
+  /// Where the critter's feet are, to the coarse pixel: the shadow stays on
+  /// the art's grid, since it's the art's own pixels darkened, and moves by
+  /// coarse pixels, as the critter's sheet is drawn.
+  ui.Offset get feet => ui.Offset(
+    TerrariumArt.snapCoarse(critter.at.dx),
+    TerrariumArt.snapCoarse(critter.at.dy),
+  );
 
   /// What it looks like now, to tell when it needs redrawing (the walk's
   /// bounce changes it, through [stepping]).

@@ -153,13 +153,13 @@ void main() {
       await game.ready();
       final beam = LightBeams.beams[1];
       final inside =
-          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 140;
-      final outside = inside + const ui.Offset(40, 0);
+          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 280;
+      final outside = inside + const ui.Offset(80, 0);
       expect(
         game.beams.intensityAt(inside),
         greaterThan(game.beams.intensityAt(outside)),
       );
-      expect(game.beams.intensityAt(const ui.Offset(-50, 100)), 0);
+      expect(game.beams.intensityAt(const ui.Offset(-100, 200)), 0);
     },
   );
 
@@ -171,9 +171,9 @@ void main() {
       final beam = LightBeams.beams[1];
       // Down the same beam: over the lower-left pane, then below the window.
       final overSky =
-          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 116;
+          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 232;
       final belowWindow =
-          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 140;
+          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 280;
       expect(TerrariumArt.windowPanes[2].contains(overSky), isTrue);
       expect(
         TerrariumArt.windowPanes.any((p) => p.contains(belowWindow)),
@@ -210,8 +210,8 @@ void main() {
     await game.ready();
     game.setDevicePixelRatio(3);
     game.onGameResize(Vector2(402, 874));
-    expect(game.fit!.scale, 8);
-    expect(game.camera.viewfinder.zoom, closeTo(8 / 3, 1e-6));
+    expect(game.fit!.scale, 4);
+    expect(game.camera.viewfinder.zoom, closeTo(4 / 3, 1e-6));
   });
 
   test('OccluderCut keeps only moss inside the outline', () {
@@ -222,17 +222,6 @@ void main() {
     expect(cut.width, 4);
     expect(cut.opaquePixels, 8);
     expect(OccluderCut.of(hill, rgba, 4, 4, mossOnly: false).opaquePixels, 16);
-  });
-
-  test('OccluderCut cuts fine-pixel art by its outline in art pixels', () {
-    final hill = TerrariumGameTestData.square;
-    // The same 4 x 4 art pixels at density 2: 8 x 8 of its own.
-    final rgba = TerrariumGameTestData.halfMoss(8, 8);
-    final cut = OccluderCut.of(hill, rgba, 8, 8, density: 2);
-    expect((cut.left, cut.top), (0, 0));
-    expect((cut.width, cut.height), (8, 8));
-    expect(cut.density, 2);
-    expect(cut.opaquePixels, 32);
   });
 }
 

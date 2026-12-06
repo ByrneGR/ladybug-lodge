@@ -63,7 +63,11 @@ void main() {
         expect(c.dy, c.dy.roundToDouble());
         expect(_inLowerPanes(c), isTrue, reason: '$c');
         expect(sky, contains(at(c.dx, c.dy)), reason: 'sky at $c');
-        expect(stack, contains(at(c.dx, c.dy + 1)), reason: 'a stack under $c');
+        expect(
+          stack,
+          contains(at(c.dx, c.dy + TerrariumArt.coarse)),
+          reason: 'a stack under $c',
+        );
       }
     });
   });

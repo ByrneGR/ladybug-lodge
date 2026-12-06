@@ -30,11 +30,10 @@ def plant_looks() -> list[dict]:
     """Every plant's every look: each stage (its `name`, `source` and
     `tones`), then its last stage bitten (`bitten_looks`), named and
     sourced `<last>_bitten_<left>_<right>`, with the last stage's tones and
-    its `bitten` pair. Each with its plant's `density`."""
+    its `bitten` pair."""
     out = []
     for m in manifests("plants"):
-        d = {"density": m.get("density", 1)}
-        out += [{**s, **d} for s in m["stages"]]
+        out += list(m["stages"])
         last = m["stages"][-1]
         stem = last["source"].rsplit(".", 1)[0]
         for l, r in bitten_looks(m):
@@ -43,7 +42,6 @@ def plant_looks() -> list[dict]:
                 "source": f"{stem}_bitten_{l}_{r}.png",
                 "tones": last.get("tones", {}),
                 "bitten": (l, r),
-                **d,
             })
     return out
 

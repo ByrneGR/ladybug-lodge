@@ -7,12 +7,10 @@ import '../art/terrarium_art.dart';
 /// pixels per art pixel, and placed on a whole physical pixel, so every art
 /// pixel is a crisp square.
 ///
-/// The scale is the largest multiple of [TerrariumArt.finest] at which the
-/// jar's core ([TerrariumArt.core]: every planting spot and almost every
-/// path) is still as wide as the screen and the art no taller than it, so
-/// fine pixels (half an art pixel) are whole physical pixels too. On a phone
-/// the jar's sides then run a little off-screen. A screen too small for
-/// even that takes any whole number.
+/// The scale is the largest at which the jar's core ([TerrariumArt.core]:
+/// every planting spot and almost every path) is still as wide as the
+/// screen and the art no taller than it (4 on an iPhone 17). On a phone the
+/// jar's sides then run a little off-screen.
 class PixelFit {
   const PixelFit({
     required this.scale,
@@ -26,14 +24,13 @@ class PixelFit {
     const art = TerrariumArt.size;
     final physW = screen.width * devicePixelRatio;
     final physH = screen.height * devicePixelRatio;
-    int fits(int step) =>
-        math.min(
-          (physW / (TerrariumArt.core.width * step)).floor(),
-          (physH / (art.height * step)).floor(),
-        ) *
-        step;
-    final fine = fits(TerrariumArt.finest);
-    final scale = math.max(1, fine > 0 ? fine : fits(1));
+    final scale = math.max(
+      1,
+      math.min(
+        (physW / TerrariumArt.core.width).floor(),
+        (physH / art.height).floor(),
+      ),
+    );
 
     final left = ((physW - art.width * scale) / 2).floorToDouble();
     final top = ((physH - art.height * scale) / 2).floorToDouble();

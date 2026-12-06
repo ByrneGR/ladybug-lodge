@@ -5,6 +5,7 @@ import 'package:flame_test/flame_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/frame_stats.dart';
 import 'package:little_critters/main.dart';
 import 'package:little_critters/save/save_store.dart';
@@ -33,7 +34,7 @@ void main() {
       for (final p in scene.plants) {
         final at = scene.map.bed.footOf(p.plot);
         expect(at.dx, at.dx.roundToDouble(), reason: 'whole pixels');
-        expect(at.dx, inInclusiveRange(0, 176));
+        expect(at.dx, inInclusiveRange(0, TerrariumArt.size.width));
         expect(scene.map.bed.plot(p.plot).hill, isNull);
         expect(
           scene.map.bed.canPlace(mushroom, p.plot, const {}),

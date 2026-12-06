@@ -25,8 +25,8 @@ class SceneLight {
     required this.beamColor,
     required this.beamStrength,
     this.beamZ = 1.2,
-    this.townReach = 46,
-    this.townZ = 10,
+    this.townReach = 92,
+    this.townZ = 20,
     this.lightMin = 0.55,
     this.lightMax = 1.35,
     this.rampSpan = 5,
@@ -115,8 +115,8 @@ class SceneLight {
   /// furthest back), and how the rows between are eased. Keep in step with
   /// `DEPTH_FRONT`, `DEPTH_BACK` and `DEPTH_EASE` in `build_lighting.py`,
   /// which bakes the art's depth map with them.
-  static const depthFront = 193.0;
-  static const depthBack = 153.0;
+  static const depthFront = 386.0;
+  static const depthBack = 306.0;
   static const depthEase = 1.0;
 
   /// How far back (0..1, for the haze) something standing on ground [row]
@@ -193,10 +193,10 @@ class SceneLight {
   static const rampSteps = 4;
 
   static const sunset = SceneLight(
-    sunPos: (-34, 30, 70),
+    sunPos: (-68, 60, 140),
     sunColor: (1, 0.80, 0.56),
     sunStrength: 0.8,
-    sunReach: 260,
+    sunReach: 520,
     ambient: (0.62, 0.56, 0.72),
     rimColor: (1, 0.70, 0.52),
     rimStrength: 0.7,
@@ -214,10 +214,10 @@ class SceneLight {
 
   /// Draft: a pinker, lower sun and a paler sky.
   static const sunrise = SceneLight(
-    sunPos: (-34, 60, 60),
+    sunPos: (-68, 120, 120),
     sunColor: (1, 0.82, 0.78),
     sunStrength: 0.55,
-    sunReach: 240,
+    sunReach: 480,
     ambient: (0.70, 0.66, 0.76),
     rimColor: (1, 0.80, 0.78),
     rimStrength: 0.45,
@@ -235,10 +235,10 @@ class SceneLight {
 
   /// Draft: no sun, a dark blue sky and the town's windows lit.
   static const night = SceneLight(
-    sunPos: (88, -60, 80),
+    sunPos: (176, -120, 160),
     sunColor: (0.62, 0.70, 1),
     sunStrength: 0.25,
-    sunReach: 400,
+    sunReach: 800,
     ambient: (0.34, 0.36, 0.62),
     rimColor: (0.55, 0.62, 1),
     rimStrength: 0.35,
@@ -257,7 +257,7 @@ class SceneLight {
   /// What a flat surface facing the viewer in the jar's middle gets at
   /// sunset, when the art was painted, so the painted colors there stay as
   /// painted then. Every light is divided by it, so night comes out darker.
-  static const neutralAt = Offset(88, 170);
+  static const neutralAt = Offset(176, 340);
 
   static double _lum((double, double, double) c) =>
       0.2126 * c.$1 + 0.7152 * c.$2 + 0.0722 * c.$3;
@@ -374,7 +374,7 @@ class SceneLight {
   }
 
   /// Sets the shader's uniforms (in its order) for an image of [size] (its
-  /// own pixels, [density] to an art pixel each way) whose top-left sits at
+  /// own pixels, a pixel of the jar each) whose top-left sits at
   /// [offset] in the jar, through its normal, occlusion and depth maps,
   /// with the sunbeams as they are now ([LightBeams.lights]). [albedo] is a
   /// palette index image ([PaletteIndex]).
@@ -392,7 +392,6 @@ class SceneLight {
     required Image depth,
     List<BeamLight> beams = const [],
     SpriteBatchLayout? batch,
-    int density = 1,
   }) {
     var i = 0;
     void put(double v) => shader.setFloat(i++, v);
@@ -461,7 +460,7 @@ class SceneLight {
     put(batch?.columns.toDouble() ?? 1);
     put(batch?.sheet.width ?? 0);
     put(batch?.sheet.height ?? 0);
-    put((batch?.density ?? density).toDouble());
+    put(0);
     put(0);
     for (var w = 0; w < maxTownWindows; w++) {
       final at = w < windows.length ? windows[w] : Offset.zero;
@@ -580,7 +579,6 @@ class SpriteBatchLayout {
     required this.columns,
     required this.sheet,
     required this.slots,
-    this.density = 1,
   });
 
   /// Each cell's size and the sheet's, in the sheet's own pixels.
@@ -588,11 +586,6 @@ class SpriteBatchLayout {
   final int columns;
   final Size sheet;
   final List<SlotLight> slots;
-
-  /// The sheet's pixels per art pixel each way: 2 for a fine-pixel sprite
-  /// (`CritterStage.density`), so each of its pixels is lit where it is in
-  /// the jar, half an art pixel apart.
-  final int density;
 }
 
 /// One slot of a batch: which cell of the sheet it shows (row by row), where

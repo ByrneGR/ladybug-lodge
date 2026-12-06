@@ -980,7 +980,7 @@ class _PlantCard extends StatelessWidget {
                     needed: steps.needed,
                     current: steps.current,
                     sprite: 'assets/images/${type.stages.last.sprite}',
-                    size: type.cell,
+                    size: type.size,
                   ),
                 ),
                 if (p.canWater(type, now))
@@ -1168,14 +1168,14 @@ class _SeedTile extends StatelessWidget {
   final bool hasRoom;
   final VoidCallback onTap;
 
-  /// About how many logical pixels an art pixel of the plant is shown.
-  static const zoom = 3.0;
+  /// About how many logical pixels one of the plant's pixels is shown.
+  static const zoom = 1.5;
 
   /// How many logical pixels one of its sprite's pixels is shown: about
-  /// [zoom] an art pixel, as whole physical pixels so it stays crisp.
+  /// [zoom], as whole physical pixels so it stays crisp.
   double _pixel(BuildContext context) {
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    return math.max(1, (zoom * ratio / kind.density).round()) / ratio;
+    return math.max(1, (zoom * ratio).round()) / ratio;
   }
 
   @override
@@ -1202,8 +1202,8 @@ class _SeedTile extends StatelessWidget {
               children: [
                 Image.asset(
                   'assets/images/${kind.stages.last.sprite}',
-                  width: kind.cell.width * _pixel(context),
-                  height: kind.cell.height * _pixel(context),
+                  width: kind.size.width * _pixel(context),
+                  height: kind.size.height * _pixel(context),
                   fit: BoxFit.contain,
                   filterQuality: FilterQuality.none,
                 ),

@@ -4,7 +4,7 @@
     python art/pipeline/build_critters.py --preview <dir>    # also lit previews
 
 For each stage of each critter (its manifest in `assets/content/critters/`), copies its source (a sheet of its frames
-side by side, FRAME each, drawn on the palette: checked here) to
+side by side, drawn on the palette: checked here) to
 `assets/images/critters/<name>.png` and writes beside it, in
 `build_plants.py`'s formats, with each frame's maps in the same place on
 the sheet (each frame's shapes found on its own), and the same again
@@ -13,6 +13,13 @@ light kept on the sun's side):
 - `<name>_normal.png`: the facing and how much the light changes each pixel;
 - `<name>_occlusion.png`: contact shadows (light-ramp steps over SHADE_MAX);
 - `<name>_haze.png`: each pixel's share of the critter's haze.
+
+Every sheet is written at the jar's own pixels: each frame its manifest's
+`size` (FRAME). A source drawn in coarse pixels (twice the jar's: its
+frames half that size, as the ladybug's still are) is shaped at its own
+pixels and then scaled up 2x, nearest neighbour, sheet and maps alike
+(`scale_of`, `upscaled`), so it looks just as it did until it's redrawn
+in fine pixels.
 
 Critters are lit with the sprite ramps `build_plants.py` writes
 (`assets/images/sprite_ramps.png`), so rerun that first after a palette
@@ -49,15 +56,14 @@ OUT = ROOT / "assets/images/critters"
 
 # Every critter, from its manifest (`assets/content/critters/`): its source
 # and the name its sheet is written under. Each source is a sheet of frames
-# side by side, every one on the same canvas (FRAME: width, height, in the
-# sheet's own pixels: the manifest's `size` times its `density`, its pixels
-# per art pixel each way) with the feet in the same place (FOOT, facing
-# right, art pixels), in its stage's `poses` order.
+# side by side, every one on the same canvas with the feet in the same
+# place, in its stage's `poses` order. FRAME (width, height) and FOOT
+# (facing right) are the written sheet's, in the jar's pixels.
 CRITTERS = {m["sheet"]: SOURCE / m["source"] for m in critter_stages()}
 PARTS_SHEETS = {m["sheet"]: SOURCE / m["parts"] for m in critter_stages()}
-DENSITY = {m["sheet"]: m.get("density", 1) for m in critter_stages()}
-FRAME = {m["sheet"]: tuple(v * DENSITY[m["sheet"]] for v in m["size"]) for m in critter_stages()}
+FRAME = {m["sheet"]: tuple(int(v) for v in m["size"]) for m in critter_stages()}
 FOOT = {m["sheet"]: tuple(m["foot"]) for m in critter_stages()}
+POSES = {m["sheet"]: len(m["poses"]) for m in critter_stages()}
 # The palette families that carry each dome's painted light (a shell's reds
 # and highlight): facing left, they stay lit from the upper left
 # (`face_left`). From each manifest's `paintedLight`.
@@ -80,6 +86,23 @@ OUTLINE_HAZE = 0.0
 # rows up from its lowest (where it hangs over the legs).
 UNDERSIDE = [0.8, 0.3]
 SHADE_MAX = 3.0
+
+
+def scale_of(critter: str, source_width: int, source_height: int) -> int:
+    """How many of the jar's pixels each of [critter]'s source pixels is
+    each way: 1 for a source drawn at the jar's pixels, 2 for one drawn in
+    coarse pixels. Exits if the source isn't its FRAME at either."""
+    width, height = FRAME[critter]
+    for k in (1, 2):
+        if source_width * k == width * POSES[critter] and source_height * k == height:
+            return k
+    sys.exit(f"{critter}'s source is {source_width} x {source_height}: not {POSES[critter]} frames of {width} x {height}, nor half that")
+
+
+def upscaled(a: np.ndarray, k: int) -> np.ndarray:
+    """[a] (rows, columns, ...) scaled up [k] times each way, nearest
+    neighbour."""
+    return a if k == 1 else np.repeat(np.repeat(a, k, axis=0), k, axis=1)
 
 
 def family(name: str) -> str:
@@ -212,11 +235,10 @@ def preview(name: str, rgba, names, part, n, response, shade, haze, width: int, 
     s = 12
     art = rgba.astype(float) / 255
     colors = np.array([[0, 0, 0, 0], [220, 60, 50, 255], [240, 210, 160, 255], [255, 140, 60, 255], [90, 60, 160, 255], [30, 20, 30, 255], [120, 220, 240, 255]], np.uint8)
-    foot = (79, 181)
+    foot = (158, 362)
     critter = name.removesuffix("_left")
-    density = DENSITY[critter]
-    h = part.shape[0] / density
-    fx = FOOT[critter][0] if critter == name else width / density - FOOT[critter][0]
+    h = part.shape[0]
+    fx = FOOT[critter][0] if critter == name else width - FOOT[critter][0]
     offset = (foot[0] - fx, foot[1] - h)
     depth = np.clip((DEPTH_FRONT - foot[1]) / (DEPTH_FRONT - DEPTH_BACK), 0, 1) ** DEPTH_EASE
 
@@ -231,7 +253,7 @@ def preview(name: str, rgba, names, part, n, response, shade, haze, width: int, 
     save(np.dstack([n * 0.5 + 0.5, art[..., 3:]]), "normals")
     # Each frame is lit where the critter stands, like the game does.
     lit = np.concatenate(
-        [light(art[:, c], n[:, c], response[:, c], sprite_ramps() / 255, shade[:, c], haze[:, c] * depth, offset=offset, haze_tint=HAZE_TINT * SPRITE_HAZE_TINT, density=density) for c in frames(names, width)],
+        [light(art[:, c], n[:, c], response[:, c], sprite_ramps() / 255, shade[:, c], haze[:, c] * depth, offset=offset, haze_tint=HAZE_TINT * SPRITE_HAZE_TINT) for c in frames(names, width)],
         axis=1,
     )
     save(lit, "lit")
@@ -242,9 +264,9 @@ def main() -> None:
     out_dir = Path(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv else None
     for critter, path in CRITTERS.items():
         right, right_names = load(path)
-        width, height = FRAME[critter]
-        if right_names.shape[0] != height:
-            sys.exit(f"{path.name} is {right_names.shape[0]} tall, not {height}")
+        k = scale_of(critter, right_names.shape[1], right_names.shape[0])
+        # Shaped at the source's own pixels, then scaled up (`write`).
+        width = FRAME[critter][0] // k
         part, mark = P.read(np.array(Image.open(PARTS_SHEETS[critter]).convert("RGBA")))
         if part.shape != right_names.shape:
             sys.exit(f"{PARTS_SHEETS[critter].name} is not the size of {path.name}")
@@ -255,14 +277,17 @@ def main() -> None:
         left_part = np.concatenate([part[:, c][:, ::-1] for c in cols], axis=1)
         left_mark = np.concatenate([mark[:, c][:, ::-1] for c in cols], axis=1)
         for name, names, p, m in ((critter, right_names, part, mark), (f"{critter}_left", left_names, left_part, left_mark)):
-            write(name, colors(names), names, p, m, width, out_dir)
+            write(name, colors(names), names, p, m, width, k, out_dir)
     if out_dir:
         print(f"previews in {out_dir}")
 
 
-def write(name: str, rgba: np.ndarray, names: np.ndarray, part: np.ndarray, mark: np.ndarray, width: int, out_dir: Path | None) -> None:
-    """Writes one sheet and its maps under OUT as [name]."""
+def write(name: str, rgba: np.ndarray, names: np.ndarray, part: np.ndarray, mark: np.ndarray, width: int, k: int, out_dir: Path | None) -> None:
+    """Writes one sheet and its maps under OUT as [name]: shaped at its
+    own pixels ([width]-wide frames), then scaled up [k] times."""
     n, response, shade, haze = build(part, mark, width)
+    rgba, names, part, n, response, shade, haze = (upscaled(a, k) for a in (rgba, names, part, n, response, shade, haze))
+    width *= k
     Image.fromarray(rgba).save(OUT / f"{name}.png", optimize=True)
     encode(n, response).save(OUT / f"{name}_normal.png", optimize=True)
     encode_gray(shade / SHADE_MAX).save(OUT / f"{name}_occlusion.png", optimize=True)

@@ -48,7 +48,7 @@ void main() {
           greaterThanOrEqualTo(TerrariumArt.size.height),
           reason: name,
         );
-        final up = fit.scale + TerrariumArt.finest;
+        final up = fit.scale + 1;
         final tooBig =
             TerrariumArt.core.width * up > size.width * dpr + 1e-6 ||
             TerrariumArt.size.height * up > size.height * dpr + 1e-6;
@@ -68,22 +68,15 @@ void main() {
       }
     });
 
-    test('makes fine pixels whole physical pixels too', () {
-      for (final MapEntry(key: name, value: (size, dpr)) in devices.entries) {
-        final fit = PixelFit.of(size, dpr);
-        expect(fit.scale % TerrariumArt.finest, 0, reason: name);
-      }
+    test('a 1080-wide Android shows the art at 3x', () {
+      // As it did when an art pixel was two of today's: 6x, kept even so a
+      // fine pixel was whole.
+      expect(PixelFit.of(const Size(360, 840), 3).scale, 3);
     });
 
-    test('a 7x phone shows the art at 6x, so fine pixels are 3', () {
-      // A 1080-wide Android: 7 physical pixels an art pixel would make a
-      // fine pixel 3.5.
-      expect(PixelFit.of(const Size(360, 840), 3).scale, 6);
-    });
-
-    test('iPhone 17 shows the art at 8x', () {
+    test('iPhone 17 shows the art at 4x', () {
       final fit = PixelFit.of(const Size(402, 874), 3);
-      expect(fit.scale, 8);
+      expect(fit.scale, 4);
       expect(fit.toArt(fit.artOrigin), Offset.zero);
     });
   });

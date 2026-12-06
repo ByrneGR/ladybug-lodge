@@ -14,8 +14,8 @@ void main() {
   group('flight dawdle', () {
     // A straight hop long enough that it dawdles fully, twice.
     Flight long() => Flight(
-      from: const Offset(0, 180),
-      to: const Offset(280, 180),
+      from: const Offset(0, 360),
+      to: const Offset(560, 360),
       facing: Facing.right,
       random: math.Random(1),
       sights: const [],
@@ -72,14 +72,14 @@ void main() {
         expect(f.at.dx, greaterThanOrEqualTo(lastX));
         lastX = f.at.dx;
       }
-      expect(f.at, const Offset(280, 180));
+      expect(f.at, const Offset(560, 360));
       expect(f.lift, 0);
     });
 
     test('a short hop still takes its time, and lands on time', () {
       final f = Flight(
-        from: const Offset(79, 181),
-        to: const Offset(90, 181),
+        from: const Offset(158, 362),
+        to: const Offset(180, 362),
         facing: Facing.right,
         random: math.Random(1),
         sights: const [],
@@ -92,7 +92,7 @@ void main() {
   });
 
   test('it opens up slowly before it lifts, and tucks away slowly', () {
-    const from = Offset(79, 181), to = Offset(152, 177);
+    const from = Offset(158, 362), to = Offset(304, 354);
     final f = Flight(
       from: from,
       to: to,
@@ -155,33 +155,16 @@ void main() {
     expect(Flight.landingTime, closeTo(0.6, 1e-9));
   });
 
-  test('a fine-pixel critter bounces half as far, as fine as it\'s drawn', () {
-    for (final scale in [4, 6, 8]) {
-      for (final pose in CritterPose.walk) {
-        final fine = CritterSprite.riseOf(pose, scale, density: 2);
-        final art = CritterSprite.riseOf(pose, scale);
-        expect(fine * scale, (fine * scale).roundToDouble());
-        expect(fine, closeTo(art / 2, 0.5 / scale), reason: '$pose');
-      }
-      expect(CritterSprite.riseOf(CritterPose.walk2, scale, density: 2), 0.5);
-      // Its wings heave it as far as any critter's.
-      expect(
-        CritterSprite.riseOf(CritterPose.fly3, scale, density: 2),
-        CritterSprite.riseOf(CritterPose.fly3, scale),
-      );
-    }
-  });
-
-  test('walking, it bounces up a pixel and sinks a touch', () {
-    for (final scale in [3, 6, 8]) {
+  test('walking, it bounces up a coarse pixel and sinks a touch', () {
+    for (final scale in [2, 3, 4]) {
       for (final pose in CritterSprite.bobPoses) {
-        expect(CritterSprite.riseOf(pose, scale), 1.0);
+        expect(CritterSprite.riseOf(pose, scale), CritterSprite.stepRise);
       }
       // Half as high on the way up and down, to whole physical pixels.
       for (final pose in CritterSprite.risingPoses) {
         final rise = CritterSprite.riseOf(pose, scale);
         expect(rise * scale, (rise * scale).roundToDouble());
-        expect(rise, closeTo(0.5, 0.5 / scale));
+        expect(rise, closeTo(CritterSprite.stepRise / 2, 0.5 / scale));
       }
       // Every walk frame is one of the bounce's, up, half up or down.
       expect({
@@ -192,7 +175,7 @@ void main() {
       for (final pose in CritterSprite.plantedPoses) {
         final drop = CritterSprite.riseOf(pose, scale);
         expect(drop, lessThan(0));
-        // To whole physical pixels, about a quarter of an art pixel.
+        // To whole physical pixels, about a quarter of a coarse pixel.
         expect(drop * scale, (drop * scale).roundToDouble());
         expect(-drop, closeTo(CritterSprite.plantDrop, 0.5 / scale));
       }
@@ -245,7 +228,7 @@ void main() {
         0,
       );
     }
-    expect(CritterSprite.riseOf(CritterPose.walk0, 8), -0.25);
+    expect(CritterSprite.riseOf(CritterPose.walk0, 4), -0.5);
   });
 
   testWithGame<TerrariumGame>(

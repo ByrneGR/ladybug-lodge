@@ -58,7 +58,7 @@ void main() {
   });
 
   test('surfaces turned toward the sun step up, away step down', () {
-    const p = ui.Offset(88, 170);
+    const p = ui.Offset(176, 340);
     expect(sunset.rampShiftAt(p, unit(-0.6, -0.2, 0.75)), greaterThan(0));
     expect(sunset.rampShiftAt(p, unit(0.6, 0.4, 0.7)), lessThan(0));
     // Less response, smaller steps.
@@ -66,7 +66,7 @@ void main() {
   });
 
   test('edges turned up toward the window catch a warm rim', () {
-    const p = ui.Offset(120, 160);
+    const p = ui.Offset(240, 320);
     final up = unit(0, -0.9, 0.4), down = unit(0, 0.9, 0.4);
     expect(sunset.rampShiftAt(p, up), greaterThan(sunset.rampShiftAt(p, down)));
     final (r, _, b) = sunset.at(p, up);
@@ -89,7 +89,7 @@ void main() {
 
   test('ramp steps stay within the ramps', () {
     for (final n in [unit(0, 0, 1), unit(-1, -1, 0.2), unit(1, 1, 0.1)]) {
-      for (final p in const [ui.Offset(0, 120), ui.Offset(170, 250)]) {
+      for (final p in const [ui.Offset(0, 240), ui.Offset(340, 500)]) {
         expect(sunset.rampShiftAt(p, n), inInclusiveRange(-steps, steps));
       }
     }
@@ -251,8 +251,7 @@ void main() {
           if (art[i + 3] != 255 || col == null || response == 0) continue;
           final nx = map[i] / 255 * 2 - 1, ny = map[i + 1] / 255 * 2 - 1;
           final n = (nx, ny, math.sqrt(math.max(0, 1 - nx * nx - ny * ny)));
-          final d = lit.density;
-          final p = ui.Offset((x + 0.5) / d, (y + 0.5) / d);
+          final p = ui.Offset(x + 0.5, y + 0.5);
           final beam = game.beams.intensityAt(p);
           if (beam > 0) inBeams++;
           final shade = occlusion[i] / 255;
@@ -306,7 +305,7 @@ void main() {
       expect(hazed, greaterThan(20), reason: 'some lie far back, in haze');
 
       // The sky glows on its own: untouched.
-      final sky = (20 * lit.density * w + 40 * lit.density) * 4;
+      final sky = (40 * w + 80) * 4;
       expect(out.sublist(sky, sky + 4), art.sublist(sky, sky + 4));
     },
   );
@@ -323,7 +322,7 @@ void main() {
   );
 
   test('a surface in a sunbeam, facing it, is lit brighter', () {
-    const p = ui.Offset(60, 150);
+    const p = ui.Offset(120, 300);
     final facing = SceneLight.sunset.beamFrom;
     final n = unit(facing.$1, facing.$2, facing.$3);
     expect(

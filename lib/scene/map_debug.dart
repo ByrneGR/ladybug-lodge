@@ -19,7 +19,7 @@ class MapDebug extends Component with HasGameReference<TerrariumGame> {
   static const hill = Color(0xFFFF6FB5);
 
   static final _label = TextPaint(
-    style: const TextStyle(fontSize: 3.5, color: Color(0xFFFFFFFF)),
+    style: const TextStyle(fontSize: 7, color: Color(0xFFFFFFFF)),
   );
 
   @override
@@ -27,16 +27,16 @@ class MapDebug extends Component with HasGameReference<TerrariumGame> {
     final map = game.map;
     final line = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.6;
+      ..strokeWidth = 1.2;
 
     for (final o in map.occluders) {
       line.color = hill.withValues(alpha: 0.8);
       canvas.drawPath(Path()..addPolygon(o.outline, true), line);
       final b = o.bounds;
-      for (var x = b.left; x < b.right; x += 3) {
+      for (var x = b.left; x < b.right; x += 6) {
         canvas.drawLine(
           Offset(x, o.baseY),
-          Offset(math.min(x + 1.5, b.right), o.baseY),
+          Offset(math.min(x + 3, b.right), o.baseY),
           line,
         );
       }
@@ -44,7 +44,7 @@ class MapDebug extends Component with HasGameReference<TerrariumGame> {
 
     line
       ..color = path
-      ..strokeWidth = 0.8;
+      ..strokeWidth = 1.6;
     for (final e in map.edges) {
       canvas.drawPath(
         Path()..addPolygon(map.edgePoints(e.from, e.to), false),
@@ -53,28 +53,28 @@ class MapDebug extends Component with HasGameReference<TerrariumGame> {
     }
     final dot = Paint()..color = path;
     for (final n in map.nodes) {
-      canvas.drawRect(Rect.fromCenter(center: n.at, width: 2, height: 2), dot);
-      _label.render(canvas, n.id, Vector2(n.at.dx + 1.5, n.at.dy - 4.5));
+      canvas.drawRect(Rect.fromCenter(center: n.at, width: 4, height: 4), dot);
+      _label.render(canvas, n.id, Vector2(n.at.dx + 3, n.at.dy - 9));
     }
 
     line
       ..color = spot
-      ..strokeWidth = 0.6;
+      ..strokeWidth = 1.2;
     // The moss bed: each plot's soil patch, a tick at its foot.
     for (final p in map.plots) {
       canvas
         ..drawRect(
           Rect.fromLTRB(
             p.foot.dx - MossBed.plotWidth / 2,
-            p.foot.dy - 3,
+            p.foot.dy - 6,
             p.foot.dx + MossBed.plotWidth / 2,
-            p.foot.dy + 4,
+            p.foot.dy + 8,
           ),
           line,
         )
         ..drawLine(
-          p.foot - const Offset(0, 1.5),
-          p.foot + const Offset(0, 1.5),
+          p.foot - const Offset(0, 3),
+          p.foot + const Offset(0, 3),
           line,
         );
     }
@@ -86,12 +86,12 @@ class MapDebug extends Component with HasGameReference<TerrariumGame> {
 class DepthProbe extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   DepthProbe({int seed = 5}) : _random = math.Random(seed) {
-    size = Vector2(3, 5);
+    size = Vector2(6, 10);
     anchor = Anchor.bottomCenter;
   }
 
   final math.Random _random;
-  static const speed = 9.0;
+  static const speed = 18.0;
   List<Offset> _route = [];
 
   @override
@@ -139,7 +139,7 @@ class DepthProbe extends PositionComponent
   void render(Canvas canvas) {
     canvas.drawRect(size.toRect(), Paint()..color = const Color(0xFFFFFFFF));
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.x, 1),
+      Rect.fromLTWH(0, 0, size.x, 2),
       Paint()..color = const Color(0xFFFF6FB5),
     );
   }

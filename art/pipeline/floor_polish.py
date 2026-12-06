@@ -1,6 +1,6 @@
 """Cleans the jar's fine floor up into pixel art (`build_background.py`).
 
-The floor snapped at fine pixels (`DENSITY` in `build_background.py`) has
+The floor snapped at fine pixels (`fine_floor` in `build_background.py`) has
 the painting's scale but not its craft: the moss is fine noise, its edges
 fuzzy, its shading a soft gradient, the rocks airbrushed. `polish` redraws
 it from the snap with passes that only choose colors already on the palette

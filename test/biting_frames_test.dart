@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/world/critters.dart';
 
 import 'content_helper.dart';
@@ -37,9 +38,11 @@ void main() {
         reason: name,
       );
       final px = await bytesOf(await decode(stage.look.sprite));
-      final w = stage.cell.width.toInt(), h = stage.cell.height.toInt();
+      final w = stage.size.width.toInt(), h = stage.size.height.toInt();
       final sheet = w * poses.length;
-      final density = w ~/ stage.size.width.toInt();
+      // A coarse pixel, as the first ladybug's drawn and the fresh one's
+      // leans and steps.
+      const k = TerrariumArt.coarse;
       bool opaque(CritterPose pose, int x, int y) =>
           px[(y * sheet + stage.frameLeft(pose).toInt() + x) * 4 + 3] != 0;
       int color(CritterPose pose, int x, int y) {
@@ -70,12 +73,12 @@ void main() {
       final tug = headX(CritterPose.tug);
       // reaching, its head leans right (the way it faces), further in to
       // chomp, then back a little with the bite
-      expect(reach, greaterThan(rest + 0.5 * density), reason: name);
+      expect(reach, greaterThan(rest + 0.5 * k), reason: name);
       expect(chomp, greaterThan(reach), reason: name);
       expect(tug, inInclusiveRange(rest, chomp), reason: name);
       for (final pose in CritterPose.biting) {
         // Its feet stay planted, pixel for pixel: it bites standing.
-        for (var y = h - density; y < h; y++) {
+        for (var y = h - k; y < h; y++) {
           for (var x = 0; x < w; x++) {
             expect(
               color(pose, x, y),
@@ -87,7 +90,7 @@ void main() {
         // No hole opens where its head leaned off its shell: every row
         // from under the antennae to above its feet is one solid run, as
         // standing.
-        final top = h * 3 ~/ 8, bottom = h - 4 * density;
+        final top = h * 3 ~/ 8, bottom = h - 4 * k;
         for (var y = top; y < bottom; y++) {
           final xs = row(pose, y);
           if (xs.isEmpty) continue;

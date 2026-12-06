@@ -85,10 +85,6 @@ PLANTS = {s["name"]: SOURCE / s["source"] for s in plant_looks()}
 # cap doesn't wash out under the frame's grade and its spots stand out.
 # Each stage's `tones` in its manifest.
 TONES = {s["name"]: s.get("tones", {}) for s in plant_looks()}
-# How many of a stage's pixels make an art pixel each way (its kind's
-# `density`: 2 for fine pixels). The contact shadows' rows below are in art
-# pixels, and stretched to it.
-DENSITY = {s["name"]: s["density"] for s in plant_looks()}
 
 # Soil patches: the canvas (w, h) and the oval of earth on it (its middle
 # and half its width and height, in canvas pixels). Keep in step with
@@ -102,7 +98,6 @@ PATCHES = {
         "size": tuple(m["size"]),
         "middle": tuple(map(float, m["oval"]["middle"])),
         "half": tuple(map(float, m["oval"]["half"])),
-        "density": m.get("density", 1),
     }
     for m in manifests("soil_patches")
 }
@@ -116,11 +111,10 @@ PATCHES = {
 SOIL_RAMP = ["wood4", "wood5", "wood7", "wood9"]
 SOIL_LIGHT = (-0.2, -0.75, 0.6)
 SOIL = {"front": "wood3", "edge": "wood1", "lump": "wood12", "pit": "wood3", "crumb": "wood12", "speck": "wood4"}
-# Where the clods sit (art pixels on the canvas): on the top and upper
+# Where the clods sit (pixels on the canvas): on the top and upper
 # body, off the middle (where the stems stand). Each is a little lump, lit
 # on top with its shade under it.
-CLODS = [(4, 2), (21, 2), (7, 4), (18, 4), (12, 5), (15, 3)]
-FINE_CLODS = [(3.2, 2.1), (21.6, 1.8), (6.6, 4.4), (18.4, 4.2), (11.4, 5.2), (15.2, 2.6), (9.2, 1.6), (24.0, 3.6), (2.0, 4.0), (13.8, 4.8)]
+CLODS = [(6, 4), (43, 4), (13, 9), (37, 8), (23, 10), (30, 5), (18, 3), (48, 7), (4, 8), (28, 10)]
 # Crumbs: lit grains on its top half and dark specks on its front half,
 # about one per CRUMBS pixels, never touching, seeded so the patch is the
 # same every build.
@@ -156,6 +150,9 @@ UNDER_CAP = [1.2, 0.5]
 FOOT = [1.0, 0.4]
 # A cap tucked under another one (or its gills), by rows below it.
 UNDER_OTHER = [1.2, 1.0, 0.4]
+# Each of those steps holds this many rows: they were tuned in coarse
+# pixels, twice the jar's.
+ROWS_PER_STEP = 2
 SHADE_MAX = 3.0
 
 # The ramps a family steps up into in the sprite ramps, past its own
@@ -298,17 +295,15 @@ def owners(part: np.ndarray, line: np.ndarray) -> np.ndarray:
     return np.where(line, out[iy, ix], out)
 
 
-def stretch(steps: list[float], density: int) -> list[float]:
-    """A row-by-row fade in art pixels ([steps]) at [density] pixels to an
-    art pixel: each step held for its art pixel's rows, so a contact shadow
-    reaches as far into a fine-pixel sprite."""
-    return [v for v in steps for _ in range(density)]
+def stretch(steps: list[float]) -> list[float]:
+    """A row-by-row fade ([steps]) with each step held ROWS_PER_STEP rows."""
+    return [v for v in steps for _ in range(ROWS_PER_STEP)]
 
 
-def occlusion(part: np.ndarray, line: np.ndarray, density: int = 1) -> np.ndarray:
+def occlusion(part: np.ndarray, line: np.ndarray) -> np.ndarray:
     """Light-ramp steps darker per pixel: stems under their gills, and their
     feet. From the parts, not the colors."""
-    under_cap, foot, under_other = (stretch(v, density) for v in (UNDER_CAP, FOOT, UNDER_OTHER))
+    under_cap, foot, under_other = (stretch(v) for v in (UNDER_CAP, FOOT, UNDER_OTHER))
     h, w = part.shape
     out = np.zeros((h, w))
     stem = part == PARTS.index("stem")
@@ -412,7 +407,7 @@ def encode_gray(v: np.ndarray) -> Image.Image:
     return Image.fromarray(np.dstack([g, g, g, np.full(g.shape, 255, np.uint8)]))
 
 
-def preview(name: str, rgba, part, line, n, response, out_dir: Path, density: int = 1) -> None:
+def preview(name: str, rgba, part, line, n, response, out_dir: Path) -> None:
     """The sprite, its parts, its normals, and lit at sunset where the
     mushroom stands (light_model.py's math, no beams), 12x: before (the
     first draft: steep domes, full response, full haze, the background's
@@ -422,10 +417,10 @@ def preview(name: str, rgba, part, line, n, response, out_dir: Path, density: in
     from light_model import HAZE_TINT, SPRITE_HAZE_TINT, light
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    s = 12 // density
+    s = 6
     art = rgba.astype(float) / 255
     colors = np.array([[0, 0, 0, 0], [200, 60, 80, 255], [255, 240, 200, 255], [240, 200, 150, 255], [120, 80, 200, 255], [40, 20, 30, 255]], np.uint8)
-    depth = (DEPTH_FRONT - 179) / (DEPTH_FRONT - DEPTH_BACK)
+    depth = (DEPTH_FRONT - 358) / (DEPTH_FRONT - DEPTH_BACK)
 
     def save(a, suffix):
         im = Image.fromarray(a if a.dtype == np.uint8 else (np.clip(a, 0, 1) * 255).astype(np.uint8))
@@ -442,18 +437,16 @@ def preview(name: str, rgba, part, line, n, response, out_dir: Path, density: in
     RESPONSE = {k: 1.0 for k in RESPONSE} | {"outline": 0.7}
     n0, r0 = normals(part, line)
     CAP_ROUND, CAP_TOP, RESPONSE = kept
-    save(light(art, n0, r0, light_ramps() / 255, depth=depth, offset=(90, 146), density=density), "before")
-    shade = occlusion(part, line, density)
+    save(light(art, n0, r0, light_ramps() / 255, depth=depth, offset=(180, 292)), "before")
+    shade = occlusion(part, line)
     far = haze_share(part, line) * depth
     sprite = HAZE_TINT * SPRITE_HAZE_TINT
-    save(light(art, n, response, sprite_ramps() / 255, shade, far, offset=(90, 146), haze_tint=sprite, density=density), "after")
+    save(light(art, n, response, sprite_ramps() / 255, shade, far, offset=(90, 146), haze_tint=sprite), "after")
 
 
-def soil_patch(size, middle, half, density=1):
-    """A patch of turned earth: RGBA, normals and response, [density]
-    pixels to an art pixel ([size], [middle] and [half] are in art pixels)."""
-    d = density
-    size, middle, half = (size[0] * d, size[1] * d), (middle[0] * d, middle[1] * d), (half[0] * d, half[1] * d)
+def soil_patch(size, middle, half):
+    """A patch of turned earth: RGBA, normals and response ([size],
+    [middle] and [half] in pixels)."""
     w, h = size
     names = {v: k for k, v in palette_names().items()}
     ys, xs = np.mgrid[0:h, 0:w].astype(float) + 0.5
@@ -484,10 +477,9 @@ def soil_patch(size, middle, half, density=1):
         if rng.random() < 1 / CRUMBS and not grains[max(0, y - 1) : y + 2, max(0, x - 1) : x + 2].any():
             grains[y, x] = True
             color[y, x] = SOIL["crumb"] if v[y, x] < 0 else SOIL["speck"]
-    clods = [(round(x * d), round(y * d)) for x, y in FINE_CLODS] if d > 1 else CLODS
-    for x, y in clods:
-        # A lump: lit on top, its shade under it (at fine pixels, two wide).
-        for cx in [x, x + 1] if d > 1 else [x]:
+    for x, y in CLODS:
+        # A lump, two wide: lit on top, its shade under it.
+        for cx in [x, x + 1]:
             if top[y, cx]:
                 color[y, cx] = SOIL["lump"]
                 if y + 1 < h and inside[y + 1, cx] and not edge[y + 1, cx]:
@@ -512,16 +504,15 @@ def main() -> None:
         part, line = parts(names)
         n, response = normals(part, line)
         rgba = tone(rgba, TONES.get(name, {}))
-        density = DENSITY.get(name, 1)
         Image.fromarray(rgba).save(OUT / f"{name}.png", optimize=True)
         encode(n, response).save(OUT / f"{name}_normal.png", optimize=True)
-        encode_gray(occlusion(part, line, density) / SHADE_MAX).save(OUT / f"{name}_occlusion.png", optimize=True)
+        encode_gray(occlusion(part, line) / SHADE_MAX).save(OUT / f"{name}_occlusion.png", optimize=True)
         encode_gray(haze_share(part, line)).save(OUT / f"{name}_haze.png", optimize=True)
         print(f"wrote assets/images/plants/{name}.png and its normal, occlusion and haze maps")
         if out_dir:
-            preview(name, rgba, part, line, n, response, out_dir, density)
+            preview(name, rgba, part, line, n, response, out_dir)
     for name, spec in PATCHES.items():
-        rgba, n, response = soil_patch(spec["size"], spec["middle"], spec["half"], spec["density"])
+        rgba, n, response = soil_patch(spec["size"], spec["middle"], spec["half"])
         Image.fromarray(rgba).save(OUT / f"{name}.png", optimize=True)
         encode(n, response).save(OUT / f"{name}_normal.png", optimize=True)
         encode_gray(np.zeros(response.shape)).save(OUT / f"{name}_occlusion.png", optimize=True)

@@ -63,7 +63,7 @@ class Flight {
     required Facing facing,
     math.Random? random,
     this.hills = const [],
-    this.reach = 11,
+    this.reach = 22,
     List<Offset>? sights,
     bool? circles,
     this.happy = false,
@@ -158,9 +158,9 @@ class Flight {
   static const dawdleEvery = 7.0;
   static const dawdle = 0.6;
 
-  /// Its speed along its route, in art pixels a second (walking is 9), and
-  /// the seconds it takes to get up to it, and to slow to a stop.
-  static const speed = 22.0;
+  /// Its speed along its route, in art pixels a second (walking is 18),
+  /// and the seconds it takes to get up to it, and to slow to a stop.
+  static const speed = 44.0;
   static const easeTime = 1.2;
 
   /// Seconds rising up toward the window at the start of its crossing, and
@@ -174,37 +174,37 @@ class Flight {
 
   /// The rows of the jar its feet cruise at (random each flight): about
   /// half the open air above the moss (the jar's glass starts at row 0, the
-  /// back hills' tops at about 138), up in front of the window's lower
-  /// panes. Even with its [wave] and [bob], a 32-pixel-tall bug stays below
+  /// back hills' tops at about 276), up in front of the window's lower
+  /// panes. Even with its [wave] and [bob], a 64-pixel-tall bug stays below
   /// [ceiling].
-  static const cruiseRows = (72.0, 92.0);
+  static const cruiseRows = (144.0, 184.0);
 
   /// The highest row any part of a flier may be drawn: under the glass's
   /// rounded shoulders (`TerrariumArt.glass`), where the jar's air ends.
-  static const ceiling = 30.0;
+  static const ceiling = 60.0;
 
   /// How far its cruising row drifts up and down, in art pixels, and about
   /// how often, in seconds per rise and fall.
-  static const wave = 5.0;
+  static const wave = 10.0;
   static const waveEvery = 6.0;
 
   /// Where its sights are picked from: ground points far enough inside the
   /// jar's sides that a flier there, wings and all, stays inside the core
   /// (`TerrariumArt.core`), from the back hills' feet to the front ones'.
-  static const sightArea = Rect.fromLTRB(28, 158, 148, 204);
+  static const sightArea = Rect.fromLTRB(56, 316, 296, 408);
 
   /// How far each sight is from the last at least, sideways and in depth,
   /// in art pixels, so its route sweeps across the jar.
-  static const sweep = 50.0;
-  static const depthSweep = 14.0;
+  static const sweep = 100.0;
+  static const depthSweep = 28.0;
 
   /// The shortest route it flies, in art pixels: shorter, it adds a sight.
-  static const minRoute = 150.0;
+  static const minRoute = 300.0;
 
   /// The share of flights at least [hopRoute] art pixels long that are a
   /// straight hop, high over the jar with no sights.
   static const hopChance = 0.3;
-  static const hopRoute = 90.0;
+  static const hopRoute = 180.0;
 
   /// The share of flights with two sights rather than one (when not a hop).
   static const twoSightChance = 0.45;
@@ -214,26 +214,26 @@ class Flight {
 
   /// The circle round where it lands: its half width and half depth, in art
   /// pixels (squashed to stay inside [sightArea]), and how many times round.
-  static const circleSize = Size(18, 7);
+  static const circleSize = Size(36, 14);
   static const circleLaps = 1.0;
 
   /// How fast it climbs straight up before crossing, or settles straight
   /// down after, to clear a hill, in art pixels a second, and the shortest
   /// time either takes.
-  static const climbSpeed = 18.0;
+  static const climbSpeed = 36.0;
   static const minClimbTime = 0.4;
 
   /// How far above a hill's outline it stays where it crosses the hill's
   /// front, in art pixels (more than its flutter).
-  static const clearance = 2.0;
+  static const clearance = 4.0;
 
   /// How far the ground under it may bow forward or back in the jar
   /// between its ends, in art pixels at most (random each flight).
-  static const sway = 8.0;
+  static const sway = 16.0;
 
   /// The flutter on its height: how far, in art pixels, and how fast, in
   /// rises a second.
-  static const bob = 1.5;
+  static const bob = 3.0;
   static const bobRate = 1.7;
 
   /// Wing beats a second: each beat shows every [CritterPose.fly] frame.
@@ -245,15 +245,15 @@ class Flight {
   /// they stretch down for it ([CritterPose.flyReach]).
   static const kickEvery = (0.6, 1.8);
   static const kickFor = 0.3;
-  static const reachLift = 9.0;
+  static const reachLift = 18.0;
 
   /// Its body weaves a little from side to side in the air, drawn only (the
   /// ground under it doesn't): this far either way at most, in art pixels,
   /// and this many times a second, easing in over its first [weaveLift] art
   /// pixels up so it leaves and lands on its spot.
-  static const weave = 0.6;
+  static const weave = 1.2;
   static const weaveRate = 0.55;
-  static const weaveLift = 20.0;
+  static const weaveLift = 40.0;
 
   /// Turning round in the air: it turns once its way sideways is at least
   /// this share of its way (looking [turnAhead] seconds ahead), takes
@@ -396,7 +396,7 @@ class Flight {
   List<Offset> _controlPoints() {
     final points = <Offset>[from];
     void add(Offset p) {
-      if ((p - points.last).distance > 0.5) points.add(p);
+      if ((p - points.last).distance > 1) points.add(p);
     }
 
     if (sights.isNotEmpty || circles) add(_inside(from));
@@ -621,7 +621,7 @@ class Flight {
   Facing? _wayAt(double u) {
     final here = groundAt(progressAt(u));
     final ahead = groundAt(progressAt(u + turnAhead)) - here;
-    if (ahead.distance < 0.5 || ahead.dx.abs() < turnShare * ahead.distance) {
+    if (ahead.distance < 1 || ahead.dx.abs() < turnShare * ahead.distance) {
       return null;
     }
     return ahead.dx > 0 ? Facing.right : Facing.left;

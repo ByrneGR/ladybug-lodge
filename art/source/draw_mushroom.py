@@ -4,10 +4,10 @@
 
 One rosy toadstool, grown from a nub in the soil to a big open cap the
 ladybug can stand beside: four stages, every one on the same 26 x 32 canvas
-(art pixels) with its foot at (13, 32), so it stays put on its plot as it
-grows. Drawn at the manifest's `density` pixels to an art pixel (2: fine
-pixels, like the ladybug, so the outline, gills and spots are finer than
-the jar's pixels); the shapes below are in art pixels.
+(coarse pixels, twice the jar's: 52 x 64 of its pixels) with its foot at
+(13, 32), so it stays put on its plot as it grows. Drawn at the jar's own
+fine pixels, [D] to a coarse one (the outline, gills and spots are fine);
+the shapes below are in coarse pixels.
 
 - nub: a tiny cap just poking out of the soil;
 - button: a round cap on a stub of stem;
@@ -46,7 +46,7 @@ from content import bitten_looks  # noqa: E402
 
 PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
 MANIFEST = json.loads((ROOT / "assets/content/plants/mushroom.json").read_text())
-D = MANIFEST.get("density", 1)  # pixels to an art pixel
+D = 2  # the jar's pixels to a coarse one, which the shapes are in
 W, H = 26 * D, 32 * D
 CX = W / 2  # the middle
 LIGHT = (-0.6, -0.6, 0.53)  # from the upper left, like the jar's sun
@@ -58,9 +58,10 @@ STEM = ["cream0", "cream1", "cream2", "cream3"]
 GILLS = ["cream0", "cream1"]
 SHOULDER = 2.6  # how square a cap's shoulders are (2: an ellipse)
 FLESH = ["cream2", "cream3"]  # a bite's cut face, just inside its outline: deeper, then at the edge
-# The bites: each a list of circles (x, y, radius), art pixels, on the left
-# side (mirrored for the right), eaten in order (the manifest's `bites`).
-SITES = MANIFEST.get("bites", {}).get("sites", [])
+# The bites: each a list of circles (x, y, radius) on the left side
+# (mirrored for the right), eaten in order (the manifest's `bites`, in the
+# jar's pixels; here in coarse ones).
+SITES = [[(x / D, y / D, r / D) for x, y, r in site] for site in MANIFEST.get("bites", {}).get("sites", [])]
 UNBITTEN_ROWS = 15  # the cap's rows: below them (gills, skirt, stem) stays whole
 
 
@@ -218,7 +219,7 @@ def near(p: tuple[int, int], cells) -> bool:
 
 
 def carve(c: Canvas, circles: list[tuple[float, float, float]]) -> None:
-    """Carves [circles] (art pixels) out of [c]'s cap, then outlines the
+    """Carves [circles] (coarse pixels) out of [c]'s cap, then outlines the
     cut and shows the flesh in the two rows of pixels just inside it. A pixel left
     with fewer than two neighbors goes too, so no sliver hangs off."""
     rows = UNBITTEN_ROWS * D

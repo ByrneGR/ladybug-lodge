@@ -27,8 +27,8 @@ class SoilDrape {
   /// (row by row), its foot on row [footRow], on ground that faces the
   /// viewer by [facing] under each of its pixels (-1 facing up to 1 facing
   /// out; may be asked just past its edge). [step] is how many of its
-  /// pixels make an art pixel (its density): it sinks, and crumbs fall, by
-  /// whole art pixels.
+  /// pixels it sinks, and crumbs fall, at a time: a coarse pixel
+  /// (`TerrariumArt.coarse`), as the patch was drawn.
   factory SoilDrape.of({
     required int width,
     required int height,
@@ -99,7 +99,7 @@ class SoilDrape {
       final bottom = rim + (sinks ? step : 0);
       final tries = slope > steepFrom ? 2 : 1;
       for (var k = 1; k <= tries; k++) {
-        // As many crumbs to an art pixel of edge at any density.
+        // As many crumbs to a step of edge whatever the step.
         if (_chance(seed, x, k, 1) >= crumbShare / step) continue;
         final from = rim - (_chance(seed, x, k, 2) < 0.5 ? 0 : 1);
         if (from < 0 || !keep[from * width + x]) continue;

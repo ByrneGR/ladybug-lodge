@@ -117,14 +117,14 @@ class Wander {
 
   /// How far ahead along its way it looks for someone in it, in art
   /// pixels, and how near its way they must be to be in it.
-  static const lookAhead = 18.0;
-  static const laneWidth = 5.0;
+  static const lookAhead = 36.0;
+  static const laneWidth = 10.0;
 
   /// The closest it rests to another resting critter.
-  static const restGap = keepGap - 3;
+  static const restGap = keepGap - 6;
 
   /// How far short of someone in its way it stops, along its way.
-  static const keepGap = 10.0;
+  static const keepGap = 20.0;
 
   /// How long it waits behind someone standing in its way before stepping
   /// aside, and the chance it waits first rather than stepping aside
@@ -136,32 +136,32 @@ class Wander {
   /// How far it steps aside to get by (art pixels, across its way), how
   /// fast (art pixels a second), and its pace getting by (a share of
   /// [speed]).
-  static const stepAside = 3.5;
-  static const asideRate = 5.0;
+  static const stepAside = 7.0;
+  static const asideRate = 10.0;
 
   static const passPace = 0.55;
 
   /// The least it steps aside: where there's no room for that (a hill on
   /// either side of a narrow path), it waits a while and then goes on.
-  static const minAside = 1.5;
+  static const minAside = 3.0;
 
   /// How far before stopping short of someone it may start stepping aside
   /// to get by them, along its way (about what easing aside takes).
-  static const asideRun = 6.0;
+  static const asideRun = 12.0;
 
   /// Seconds between glances at a critter passing close, the chance it
   /// glances when one does, how close, and how long it looks.
   static const critterGlanceEvery = (18.0, 45.0);
   static const critterGlanceChance = 0.5;
-  static const critterGlanceNear = 16.0;
+  static const critterGlanceNear = 32.0;
 
   /// How far apart two must get before their next passing counts as new.
-  static const critterParted = 24.0;
+  static const critterParted = 48.0;
   static const critterGlanceFor = (0.9, 1.6);
 
   /// How near a plant planted or grown must be for it to notice, how long
   /// it looks, and the chance it then walks over to see it.
-  static const noticeRange = 48.0;
+  static const noticeRange = 96.0;
   static const noticeFor = (1.6, 2.6);
   static const noticeVisitChance = 0.5;
 
@@ -204,7 +204,7 @@ class Wander {
   /// Flying is the grown bug's showpiece, so it's common, but it still
   /// walks plenty (and always walks to see a plant).
   static const flyChance = 0.2;
-  static const flyChancePerPixel = 0.005;
+  static const flyChancePerPixel = 0.0025;
   static const maxFlyChance = 0.65;
 
   /// The chance it flies to a node rather than walking [routeLength] art
@@ -217,14 +217,15 @@ class Wander {
 
   /// Its walking speed, in art pixels a second, and how quickly it gets
   /// up to it and slows down again, in art pixels a second, a second.
-  static const speed = 9.0;
-  static const accel = 16.0;
+  static const speed = 18.0;
+  static const accel = 32.0;
 
   /// It never creeps slower than this into a stop, so it gets there.
-  static const minSpeed = 1.5;
+  static const minSpeed = 3.0;
 
-  /// Art pixels covered per walk frame: one, so the feet stay put.
-  static const stride = 1.0;
+  /// Art pixels covered per walk frame: two (a coarse pixel, as the walk
+  /// cycle is drawn), so the feet stay put.
+  static const stride = 2.0;
 
   /// How often it stops at a node on the way, and for how long.
   static const pauseChance = 0.35;
@@ -700,7 +701,7 @@ class Wander {
     _v = 0;
     idle.putOffSmile();
     final want = plant.dx < _at.dx ? Facing.left : Facing.right;
-    if ((plant.dx - _at.dx).abs() >= 1 && want != _facing) _turn(want);
+    if ((plant.dx - _at.dx).abs() >= 2 && want != _facing) _turn(want);
     return true;
   }
 
@@ -753,7 +754,7 @@ class Wander {
     if (!walking || _legs.isEmpty) return Offset.zero;
     final path = _legs[_leg];
     final d =
-        pointAlong(path, math.min(_length, _along + 1)) -
+        pointAlong(path, math.min(_length, _along + 2)) -
         pointAlong(path, math.max(0, math.min(_along, _length - 1)));
     return d.distance == 0 ? Offset.zero : d / d.distance;
   }
@@ -772,7 +773,7 @@ class Wander {
       // Where its way passes closest to them.
       final end = math.min(_length, _along + lookAhead);
       var closest = laneWidth, at = -1.0;
-      for (var d = _along + 0.5; d <= end; d += 0.5) {
+      for (var d = _along + 1; d <= end; d += 1) {
         final gap = (o.at - (pointAlong(path, d) + _aside)).distance;
         if (gap < closest) {
           closest = gap;
@@ -787,7 +788,7 @@ class Wander {
   /// Across [path] at [d], to its right (screen y is down).
   static Offset _normalAt(List<Offset> path, double d, double length) {
     final a = pointAlong(path, math.max(0, math.min(d, length - 1)));
-    final b = pointAlong(path, math.min(length, math.max(d, 0) + 1));
+    final b = pointAlong(path, math.min(length, math.max(d, 0) + 2));
     final t = b - a;
     if (t.distance == 0) return Offset.zero;
     return Offset(-t.dy, t.dx) / t.distance;
@@ -802,7 +803,7 @@ class Wander {
   /// slips behind a hill's face, or pops out of one.
   double _room(double side, List<Offset> path, double from, double to) {
     var room = stepAside;
-    for (var d = math.max(0.0, from); d <= math.min(_length, to); d++) {
+    for (var d = math.max(0.0, from); d <= math.min(_length, to); d += 2) {
       final base = pointAlong(path, d);
       final n = _normalAt(path, d, _length) * side;
       while (room >= minAside) {
@@ -810,7 +811,7 @@ class Wander {
         if (!map.occluders.any((o) => hiddenBy(o, p) != hiddenBy(o, base))) {
           break;
         }
-        room -= 0.5;
+        room -= 1;
       }
       if (room < minAside) return 0;
     }
@@ -833,7 +834,7 @@ class Wander {
       lean = -(theirs.dx * n.dx + theirs.dy * n.dy) * other._side;
     } else {
       final off = other.at - _at;
-      lean = -(off.dx * n.dx + off.dy * n.dy);
+      lean = -(off.dx * n.dx + off.dy * n.dy) / 2;
     }
     final sides = lean < -0.25 ? const [-1.0, 1.0] : const [1.0, -1.0];
     final from = past - keepGap - asideRun, to = past + keepGap + asideRun;
@@ -908,7 +909,7 @@ class Wander {
     _visitLeft = _between(visitFor);
     _restLeft = _between(restFor);
     final want = plant.dx < _at.dx ? Facing.left : Facing.right;
-    if ((plant.dx - _at.dx).abs() >= 1 && want != _facing) _turn(want);
+    if ((plant.dx - _at.dx).abs() >= 2 && want != _facing) _turn(want);
   }
 
   static Facing _other(Facing f) =>
@@ -1004,7 +1005,7 @@ class Wander {
     // From where it stands: a little off its node, if it rested short of
     // someone or stepped aside.
     final first = map.pathOf(legs.first);
-    if ((_at - first.first).distance > 0.01) first.insert(0, _at);
+    if ((_at - first.first).distance > 0.02) first.insert(0, _at);
     _aside = Offset.zero;
     _shift = 0;
     _passing = null;
@@ -1036,9 +1037,9 @@ class Wander {
   ) {
     final out = <(double, Facing)>[];
     var f = facing;
-    for (var d = 0.0; d < length; d += 0.5) {
+    for (var d = 0.0; d < length; d += 1) {
       final ahead =
-          pointAlong(path, math.min(length, d + 1)) - pointAlong(path, d);
+          pointAlong(path, math.min(length, d + 2)) - pointAlong(path, d);
       if (ahead.distance == 0 || ahead.dx.abs() < turnShare * ahead.distance) {
         continue;
       }
@@ -1085,7 +1086,7 @@ class Wander {
         _startPassing(other, legPath, along);
       }
       if (!identical(other, _passing)) {
-        if (_along >= gapAt - 0.05) {
+        if (_along >= gapAt - 0.1) {
           // Stopped short of it.
           final last = _leg == _legs.length - 1;
           if (last &&

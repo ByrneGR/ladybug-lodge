@@ -19,8 +19,8 @@ class GlassShine extends Component with HasGameReference<TerrariumGame> {
   /// Seconds between glints, and how long one takes to slide down.
   static const glintEvery = 12.0;
   static const glintTime = 3.2;
-  static const glintTop = 34.0;
-  static const glintBottom = 215.0;
+  static const glintTop = 68.0;
+  static const glintBottom = 430.0;
 
   double _t = 7;
 
@@ -55,11 +55,21 @@ class GlassShine extends Component with HasGameReference<TerrariumGame> {
     return cx + rx * math.sqrt(1 - k * k);
   }
 
-  void _px(Canvas canvas, double x, double y, Paint paint, [double w = 1]) =>
+  /// A coarse pixel ([TerrariumArt.coarse], as the shine was drawn before
+  /// the art went fine) at ([x], [y]), snapped to the coarse grid, [w]
+  /// pixels wide.
+  void _px(Canvas canvas, double x, double y, Paint paint, [double w = c]) =>
       canvas.drawRect(
-        Rect.fromLTWH(x.floorToDouble(), y.floorToDouble(), w, 1),
+        Rect.fromLTWH(
+          (x / c).floorToDouble() * c,
+          (y / c).floorToDouble() * c,
+          w,
+          c,
+        ),
         paint,
       );
+
+  static const double c = TerrariumArt.coarse * 1.0;
 
   @override
   void render(Canvas canvas) {
@@ -71,14 +81,14 @@ class GlassShine extends Component with HasGameReference<TerrariumGame> {
     double boost(double y, double amount) {
       if (glint == null) return 0;
       final d = (y - glint).abs();
-      return d > 10 ? 0 : amount * (1 - d / 10);
+      return d > 20 ? 0 : amount * (1 - d / 20);
     }
 
     // Banded streaks down the left side: brighter near the glass, fading
-    // inward and toward the bottom, one pixel row at a time.
-    const bands = [(4.0, 1.0, 0.12), (5.0, 2.0, 0.06), (7.0, 3.0, 0.025)];
-    for (var y = 32.0; y < 222; y++) {
-      final fall = 1 - ((y - 32) / 190).clamp(0.0, 1.0);
+    // inward and toward the bottom, one coarse row at a time.
+    const bands = [(8.0, 2.0, 0.12), (10.0, 4.0, 0.06), (14.0, 6.0, 0.025)];
+    for (var y = 64.0; y < 444; y += c) {
+      final fall = 1 - ((y - 64) / 380).clamp(0.0, 1.0);
       for (final (x, w, a) in bands) {
         final alpha = (a * (0.35 + 0.65 * fall) + boost(y, a * 1.6)) * s;
         if (alpha < 0.01) continue;
@@ -88,35 +98,35 @@ class GlassShine extends Component with HasGameReference<TerrariumGame> {
     }
 
     // A crisp highlight line, broken like a painted glint.
-    const segments = [(36.0, 92.0), (96.0, 104.0), (108.0, 111.0)];
+    const segments = [(72.0, 184.0), (192.0, 208.0), (216.0, 222.0)];
     for (final (from, to) in segments) {
-      for (var y = from; y < to; y++) {
+      for (var y = from; y < to; y += c) {
         paint.color = shine.withValues(
           alpha: ((0.42 + boost(y, 0.5)) * s).clamp(0.0, 1.0),
         );
-        _px(canvas, 4, y, paint);
+        _px(canvas, 8, y, paint);
       }
     }
 
     // Following the top-left curve.
-    for (var y = 3.0; y < 33; y++) {
+    for (var y = 6.0; y < 66; y += c) {
       paint.color = shine.withValues(alpha: 0.36 * s);
-      _px(canvas, _topLeftCurveX(y, 3), y, paint);
+      _px(canvas, _topLeftCurveX(y, 6), y, paint);
     }
 
     // The right side, facing away from the light: faint.
-    for (var y = 46.0; y < 196; y++) {
-      final fall = 1 - ((y - 46) / 150).clamp(0.0, 1.0);
+    for (var y = 92.0; y < 392; y += c) {
+      final fall = 1 - ((y - 92) / 300).clamp(0.0, 1.0);
       paint.color = shine.withValues(alpha: (0.05 + 0.12 * fall) * s);
-      _px(canvas, 171, y, paint);
+      _px(canvas, 342, y, paint);
       paint.color = shine.withValues(alpha: 0.03 * s);
-      _px(canvas, 168, y, paint, 2);
+      _px(canvas, 336, y, paint, 4);
     }
 
     // A small catch-light on the bottom-right curve.
-    for (var y = 238.0; y < 251; y++) {
+    for (var y = 476.0; y < 502; y += c) {
       paint.color = shine.withValues(alpha: 0.22 * s);
-      _px(canvas, _bottomRightCurveX(y, 3), y, paint);
+      _px(canvas, _bottomRightCurveX(y, 6), y, paint);
     }
   }
 }

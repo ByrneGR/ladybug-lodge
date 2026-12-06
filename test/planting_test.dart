@@ -140,7 +140,7 @@ void main() {
       expect(tap.kind, PlantingTapKind.picked);
       expect(game.plantingPick, 'bed3');
       // Away from every plot, the pick stays.
-      final missed = await game.plantingTapAt(const ui.Offset(88, 60));
+      final missed = await game.plantingTapAt(const ui.Offset(176, 120));
       expect(missed.kind, PlantingTapKind.missed);
       expect(game.plantingPick, 'bed3');
       expect(game.plants, hasLength(1));

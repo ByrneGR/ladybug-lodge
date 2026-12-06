@@ -23,7 +23,7 @@ class TownGlow extends Component with HasGameReference<TerrariumGame> {
     ];
   }
 
-  static const radius = 4.0;
+  static const radius = 8.0;
 
   late final List<(double, double, double)> _flicker;
   double _t = 0;

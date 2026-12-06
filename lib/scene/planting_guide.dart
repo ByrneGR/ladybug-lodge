@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flame/components.dart';
 
 import '../art/palette.dart';
+import '../art/terrarium_art.dart';
 import '../world/plants.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
@@ -89,11 +90,14 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
     };
   }
 
-  /// The top-left of the soil patch on the plot called [plot], on the art's
-  /// grid.
+  /// The top-left of the soil patch on the plot called [plot], on the
+  /// coarse grid the guide is drawn on ([TerrariumArt.coarse]).
   ui.Offset patchAt(String plot) {
     final f = game.map.bed.footOf(plot) - type.patch.foot;
-    return ui.Offset(f.dx.roundToDouble(), f.dy.roundToDouble());
+    return ui.Offset(
+      TerrariumArt.snapCoarse(f.dx),
+      TerrariumArt.snapCoarse(f.dy),
+    );
   }
 
   /// Where the grown plant stands on the plot called [plot]: its canvas.
@@ -114,10 +118,13 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
     return faint + (bright - faint) * k;
   }
 
-  /// The soil patch's oval, as the pixels inside it and the rim of pixels
-  /// just outside them, from its top-left.
+  /// The soil patch's oval, as the coarse pixels inside it and the rim of
+  /// coarse pixels just outside them (as the guide was drawn before the art
+  /// went fine), from its top-left, in coarse pixels.
   late final (List<ui.Offset>, List<ui.Offset>) _oval = () {
-    final w = type.patch.size.width.round(), h = type.patch.size.height.round();
+    const c = TerrariumArt.coarse;
+    final w = (type.patch.size.width / c).round(),
+        h = (type.patch.size.height / c).round();
     bool inside(int x, int y) {
       if (x < 0 || y < 0 || x >= w || y >= h) return false;
       final dx = (x + 0.5 - w / 2) / (w / 2), dy = (y + 0.5 - h / 2) / (h / 2);
@@ -150,9 +157,10 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
       final paint = ui.Paint()
         ..isAntiAlias = false
         ..color = color;
+      const c = TerrariumArt.coarse * 1.0;
       for (final p in pixels) {
         canvas.drawRect(
-          ui.Rect.fromLTWH(at.dx + p.dx, at.dy + p.dy, 1, 1),
+          ui.Rect.fromLTWH(at.dx + p.dx * c, at.dy + p.dy * c, c, c),
           paint,
         );
       }

@@ -3,29 +3,28 @@
   "name": "Mushroom",
   "about": "A rosy toadstool, from a nub in the soil to a cap as tall as the ladybug. Each color past the first swaps the cap's palette colors (`tones`, as the sprites are written) when the game loads it. Each stage's growHours is how long its soil has to be wet to reach the next; wetHours is about how long a watering keeps it wet.",
   "wetHours": 4,
-  "size": [26, 32],
-  "foot": [13, 32],
-  "density": 2,
+  "size": [52, 64],
+  "foot": [26, 64],
   "stages": [
     {
       "name": "mushroom_nub",
       "source": "mushroom_nub.png",
       "tones": { "rose9": "rose8", "rose8": "coral1", "rose7": "coral0" },
-      "shadow": { "halfWidth": 5, "halfHeight": 2 },
+      "shadow": { "halfWidth": 10, "halfHeight": 4 },
       "growHours": 2
     },
     {
       "name": "mushroom_button",
       "source": "mushroom_button.png",
       "tones": { "rose9": "rose8", "rose8": "coral1", "rose7": "coral0" },
-      "shadow": { "halfWidth": 7, "halfHeight": 2.5 },
+      "shadow": { "halfWidth": 14, "halfHeight": 5 },
       "growHours": 6
     },
     {
       "name": "mushroom_pin",
       "source": "mushroom_pin.png",
       "tones": { "rose9": "rose8", "rose8": "coral1", "rose7": "coral0" },
-      "shadow": { "halfWidth": 9 },
+      "shadow": { "halfWidth": 18 },
       "growHours": 16
     },
     {
@@ -34,14 +33,14 @@
       "tones": { "rose9": "rose8", "rose8": "coral1", "rose7": "coral0" }
     }
   ],
-  "shadow": { "halfWidth": 13 },
+  "shadow": { "halfWidth": 26 },
   "bites": {
     "about": "Grown, it can be eaten: perSide bites a side, each a few circles (x, y, radius in art pixels on the canvas) carved from its cap, drawn for the left side and mirrored for the right, eaten in order. Bites grow back one per regrowHours of wet soil. Each look (left, right bites taken) is its own sprite, <last stage>_bitten_<left>_<right>.",
     "perSide": 2,
     "regrowHours": 1,
     "sites": [
-      [[0.9, 12.8, 3.1], [3.0, 14.8, 1.6]],
-      [[0.1, 7.0, 2.5]]
+      [[1.8, 25.6, 6.2], [6.0, 29.6, 3.2]],
+      [[0.2, 14.0, 5.0]]
     ]
   },
   "colors": [

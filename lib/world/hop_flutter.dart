@@ -39,11 +39,11 @@ class HopFlutter {
   static final duration = _openTime + buzzTime + _closeTime;
 
   /// How high it gets, in art pixels: about the joy hop's height.
-  static const height = 3.0;
+  static const height = 6.0;
 
   /// How much it wobbles up and down while buzzing, in art pixels, and how
   /// many times.
-  static const wobble = 0.6;
+  static const wobble = 1.2;
   static const wobbles = 3;
 
   /// Wing beats a second: faster than a grown bug's (`Flight.beatRate`),

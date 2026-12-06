@@ -4,8 +4,11 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
+import 'package:little_critters/world/critters.dart';
+import 'package:little_critters/world/plants.dart';
 
 import 'art_helper.dart';
+import 'content_helper.dart';
 
 /// An image's pixels, read from [path].
 Future<(ui.Image, List<int>)> pixelsOf(String path) async {
@@ -17,76 +20,122 @@ Future<(ui.Image, List<int>)> pixelsOf(String path) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('the art\'s density comes from its width', () {
-    expect(TerrariumArt.densityOf(176), 1);
-    expect(TerrariumArt.densityOf(352), 2);
-    expect(() => TerrariumArt.densityOf(200), throwsArgumentError);
-    expect(() => TerrariumArt.densityOf(528), throwsArgumentError);
-  });
-
-  test('the art and its maps are one size, at art pixels or fine', () async {
-    Future<ui.Image> load(String name) async {
+  test('every shipped image is at the game\'s own pixel', () async {
+    // One pixel of every image is one of the game's: nothing is drawn
+    // scaled up or down. An image at another scale (an old coarse sheet,
+    // say) would be drawn the wrong size, so this fails on it.
+    Future<ui.Size> sizeOf(String name) async {
       final codec = await ui.instantiateImageCodec(
         File('assets/images/$name').readAsBytesSync(),
       );
-      return (await codec.getNextFrame()).image;
+      final image = (await codec.getNextFrame()).image;
+      final size = ui.Size(image.width.toDouble(), image.height.toDouble());
+      image.dispose();
+      return size;
     }
 
-    final art = await load(TerrariumArt.artFile);
-    final d = TerrariumArt.densityOf(art.width);
-    expect(art.height, TerrariumArt.size.height * d);
-    for (final name in [
-      TerrariumArt.normalFile,
-      TerrariumArt.occlusionFile,
-      TerrariumArt.depthFile,
-    ]) {
-      final map = await load(name);
-      expect((map.width, map.height), (art.width, art.height), reason: name);
+    final want = <String, ui.Size>{
+      for (final name in [
+        TerrariumArt.artFile,
+        TerrariumArt.normalFile,
+        TerrariumArt.occlusionFile,
+        TerrariumArt.depthFile,
+        TerrariumArt.cloudsFile,
+        TerrariumArt.skyFile,
+        TerrariumArt.hazeFile,
+      ])
+        name: TerrariumArt.size,
+      TerrariumArt.roomFile: TerrariumArt.roomSize,
+    };
+    void maps(PlantStage look, ui.Size size) {
+      for (final name in [
+        look.sprite,
+        look.normal,
+        look.occlusion,
+        look.haze,
+      ]) {
+        want[name] = size;
+      }
     }
-    // The window's layers stay at art pixels.
-    for (final name in [
-      TerrariumArt.cloudsFile,
-      TerrariumArt.skyFile,
-      TerrariumArt.hazeFile,
-    ]) {
-      final layer = await load(name);
-      expect(layer.width, TerrariumArt.size.width, reason: name);
+
+    for (final plant in testContent.plants) {
+      for (final look in plant.looks) {
+        maps(look, plant.size);
+      }
+      maps(plant.patch.maps, plant.patch.size);
+    }
+    for (final critter in testContent.critters) {
+      for (final stage in critter.stages) {
+        final sheet = ui.Size(
+          stage.size.width * stage.poses.length,
+          stage.size.height,
+        );
+        for (final facing in Facing.values) {
+          final look = stage.look.facing(facing);
+          for (final name in [
+            look.sprite,
+            look.normal,
+            look.occlusion,
+            look.haze,
+          ]) {
+            want[name] = sheet;
+          }
+        }
+      }
+    }
+    for (final MapEntry(key: name, value: size) in want.entries) {
+      expect(await sizeOf(name), size, reason: name);
+    }
+    // And nothing else ships but the light ramps (a row per step, a column
+    // per color) and the toolbar's icons, which are UI, not the jar.
+    final shipped = [
+      for (final f in Directory('assets/images').listSync(recursive: true))
+        if (f is File && f.path.endsWith('.png'))
+          f.path.substring('assets/images/'.length),
+    ];
+    for (final name in shipped) {
+      if (name.startsWith('icons/') || name.endsWith('ramps.png')) continue;
+      expect(want.keys, contains(name), reason: '$name has no size to check');
     }
   });
 
-  test('the art ships with a fine floor and the window doubled', () async {
-    final (art, px) = await pixelsOf('assets/images/${TerrariumArt.artFile}');
-    expect(TerrariumArt.densityOf(art.width), 2);
-    final w = art.width;
-    int at(int x, int y) {
-      final i = (y * w + x) * 4;
-      return px[i] << 24 | px[i + 1] << 16 | px[i + 2] << 8 | px[i + 3];
-    }
-
-    bool whole(int ax, int ay) {
-      final c = at(ax * 2, ay * 2);
-      return at(ax * 2 + 1, ay * 2) == c &&
-          at(ax * 2, ay * 2 + 1) == c &&
-          at(ax * 2 + 1, ay * 2 + 1) == c;
-    }
-
-    // Above the floor (`WINDOW_BOTTOM` in build_background.py) every art
-    // pixel is one color: the window is the art-pixel art doubled.
-    const windowBottom = 126;
-    for (var y = 0; y < windowBottom; y++) {
-      for (var x = 0; x < TerrariumArt.size.width; x++) {
-        expect(whole(x, y), isTrue, reason: '($x, $y)');
+  test(
+    'the art ships with a fine floor and the window in coarse pixels',
+    () async {
+      final (art, px) = await pixelsOf('assets/images/${TerrariumArt.artFile}');
+      final w = art.width;
+      int at(int x, int y) {
+        final i = (y * w + x) * 4;
+        return px[i] << 24 | px[i + 1] << 16 | px[i + 2] << 8 | px[i + 3];
       }
-    }
-    // The floor is drawn in fine pixels: many art pixels hold two colors.
-    var split = 0;
-    for (var y = 140; y < 250; y++) {
-      for (var x = 20; x < 156; x++) {
-        if (!whole(x, y)) split++;
+
+      // Whether coarse pixel (cx, cy), two of the art's each way, is one color.
+      bool whole(int cx, int cy) {
+        final c = at(cx * 2, cy * 2);
+        return at(cx * 2 + 1, cy * 2) == c &&
+            at(cx * 2, cy * 2 + 1) == c &&
+            at(cx * 2 + 1, cy * 2 + 1) == c;
       }
-    }
-    expect(split, greaterThan(1000));
-  });
+
+      // Above the floor (`WINDOW_BOTTOM` in build_background.py, in coarse
+      // pixels) every coarse pixel is one color: the window is snapped at
+      // the painting's coarse grid and doubled.
+      const windowBottom = 126;
+      for (var y = 0; y < windowBottom; y++) {
+        for (var x = 0; x < TerrariumArt.size.width / 2; x++) {
+          expect(whole(x, y), isTrue, reason: '($x, $y)');
+        }
+      }
+      // The floor is drawn in fine pixels: many coarse pixels hold two colors.
+      var split = 0;
+      for (var y = 140; y < 250; y++) {
+        for (var x = 20; x < 156; x++) {
+          if (!whole(x, y)) split++;
+        }
+      }
+      expect(split, greaterThan(1000));
+    },
+  );
 
   test('the window is centered over the jar, like the jar on screen', () {
     final panes = TerrariumArt.windowPanes;
@@ -109,10 +158,12 @@ void main() {
 
   test('the church steeple has a spire, a ledge and a lit window', () async {
     // Drawn by hand in build_background.py (`STEEPLE`): snapping loses it.
+    // It's drawn in coarse pixels, so read in them.
     final px = await artPixelsOf(TerrariumArt.artFile);
     final w = TerrariumArt.size.width.toInt();
+    const k = TerrariumArt.coarse;
     ui.Color at(int x, int y) {
-      final i = (y * w + x) * 4;
+      final i = (y * k * w + x * k) * 4;
       return ui.Color.fromARGB(px[i + 3], px[i], px[i + 1], px[i + 2]);
     }
 
@@ -144,7 +195,7 @@ void main() {
     expect(at(124, 104), Palette.glow3);
     expect(at(123, 104), Palette.rose1);
     expect(at(125, 104), Palette.rose1);
-    expect(TerrariumArt.townWindows, contains(const ui.Offset(124.5, 105)));
+    expect(TerrariumArt.townWindows, contains(const ui.Offset(249, 210)));
   });
 
   test('the town has dark roof outlines, and only the town', () async {
@@ -167,7 +218,7 @@ void main() {
           (p) => p.contains(ui.Offset(x + 0.5, y + 0.5)),
         );
         expect(pane, isNot(-1), reason: 'ink outside the town at ($x, $y)');
-        expect(y, greaterThanOrEqualTo(94), reason: 'ink above the town');
+        expect(y, greaterThanOrEqualTo(188), reason: 'ink above the town');
         inkIn[pane]++;
       }
     }
@@ -179,7 +230,7 @@ void main() {
     final ink = Palette.ink0.computeLuminance();
     final town = {
       for (final p in lower)
-        for (var y = 94; y < p.bottom; y++)
+        for (var y = 188; y < p.bottom; y++)
           for (var x = p.left.toInt(); x < p.right; x++) at(x, y),
     }..remove(Palette.ink0);
     expect(town, isNotEmpty);

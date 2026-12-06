@@ -29,7 +29,10 @@ void main() {
               from: a.at,
               to: b.at,
               facing: Facing.right,
-              random: math.Random(seed * 101 + a.at.dx.round()),
+              // Seeded as when the jar was half the pixels, for the same flights.
+              random: math.Random(
+                seed * 101 + (a.at.dx / TerrariumArt.coarse).round(),
+              ),
               hills: map.occluders,
             ),
           );
@@ -41,8 +44,8 @@ void main() {
   test('a happy flight beats its wings with its happy face', () {
     for (final happy in [false, true]) {
       final f = Flight(
-        from: const Offset(79, 181),
-        to: const Offset(152, 177),
+        from: const Offset(158, 362),
+        to: const Offset(304, 354),
         facing: Facing.right,
         random: math.Random(2),
         happy: happy,
@@ -65,7 +68,7 @@ void main() {
   });
 
   test('it opens up, flies up and over, and folds away on landing', () {
-    const from = Offset(79, 181), to = Offset(152, 177);
+    const from = Offset(158, 362), to = Offset(304, 354);
     final f = Flight(
       from: from,
       to: to,
@@ -132,8 +135,8 @@ void main() {
 
   test('it climbs well up toward the window, and cruises a while', () {
     // About half the open air above the moss: the glass starts at row 0,
-    // the back hills' tops at about row 138.
-    const halfway = 138 / 2;
+    // the back hills' tops at about row 276.
+    const halfway = 276 / 2;
     for (final (a, b, f) in everyFlight(seeds: 1)) {
       var highest = double.infinity, cruising = 0.0;
       var last = f.at;
@@ -142,16 +145,16 @@ void main() {
         final drawn = f.at - Offset(0, f.lift);
         highest = math.min(highest, drawn.dy);
         if (f.cruising) cruising += dt;
-        // No sudden jumps where it's drawn (under 75 art pixels a second).
+        // No sudden jumps where it's drawn (under 150 pixels a second).
         expect(
           (drawn - last).distance,
-          lessThan(1.25),
+          lessThan(2.5),
           reason: '${a.id}>${b.id}',
         );
         last = drawn;
       }
       expect(highest, lessThan(Flight.cruiseRows.$2 + Flight.wave + 0.5));
-      expect(highest, greaterThan(halfway - Flight.wave - Flight.bob - 4));
+      expect(highest, greaterThan(halfway - Flight.wave - Flight.bob - 8));
       expect(cruising, greaterThan(1.5), reason: '${a.id} to ${b.id}');
       expect(f.duration, greaterThanOrEqualTo(Flight.minCrossing));
     }
@@ -179,8 +182,8 @@ void main() {
           t = math.min(t, p.dy);
           btm = math.max(btm, p.dy);
         }
-        if (r - l > 60) wide++;
-        if (btm - t > 20) deep++;
+        if (r - l > 120) wide++;
+        if (btm - t > 40) deep++;
         // It still sets off and lands where it was going.
         expect((f.groundAt(0) - f.from).distance, lessThan(1e-9));
         expect((f.groundAt(1) - f.to).distance, lessThan(1e-9));
@@ -203,7 +206,7 @@ void main() {
       final height = grown.size.height;
       // Its shell's half width, inside its outline (its wings fold away
       // within it at the ends).
-      final half = grown.size.width * CritterSprite.bodyShare / 2 - 1;
+      final half = grown.size.width * CritterSprite.bodyShare / 2 - 2;
       var climbs = 0;
       for (final (a, b, f) in everyFlight()) {
         if (f.climb > 0 || f.settle > 0) climbs++;
@@ -229,8 +232,8 @@ void main() {
           for (final corner in [
             Offset(drawn.dx - half, top),
             Offset(drawn.dx + half, top),
-            Offset(drawn.dx - half, drawn.dy - 1),
-            Offset(drawn.dx + half, drawn.dy - 1),
+            Offset(drawn.dx - half, drawn.dy - 2),
+            Offset(drawn.dx + half, drawn.dy - 2),
           ]) {
             expect(TerrariumArt.glass.contains(corner), isTrue, reason: why);
           }
@@ -348,10 +351,10 @@ void main() {
     // usually clears it anyway; where it doesn't, it climbs or settles.
     var climbs = 0, settles = 0;
     for (final (a, b, f) in everyFlight()) {
-      if (f.climb < 5 && f.settle < 5) continue;
+      if (f.climb < 10 && f.settle < 10) continue;
       final why = '${a.id} to ${b.id}';
       var last = 0.0;
-      if (f.climb >= 5) {
+      if (f.climb >= 10) {
         climbs++;
         while (true) {
           f.update(dt);
@@ -362,13 +365,13 @@ void main() {
         }
         expect(last, closeTo(f.climb, 0.5), reason: why);
       }
-      if (f.settle >= 5) {
+      if (f.settle >= 10) {
         settles++;
         while (f.progress < 1) {
           f.update(dt);
         }
         last = f.lift;
-        expect(last, greaterThan(5), reason: why);
+        expect(last, greaterThan(10), reason: why);
         while (!f.done) {
           f.update(dt);
           expect((f.at - b.at).distance, lessThan(1e-9), reason: why);
@@ -407,14 +410,14 @@ void main() {
     expect(CritterShadow.high(shadow, 0).halfWidth, shadow.halfWidth);
     expect(CritterShadow.high(shadow, 0).steps, shadow.steps);
     var last = CritterShadow.high(shadow, 0);
-    for (var lift = 1.0; lift <= 140; lift++) {
+    for (var lift = 1.0; lift <= 280; lift++) {
       final up = CritterShadow.high(shadow, lift);
       expect(up.halfWidth, lessThanOrEqualTo(last.halfWidth));
       expect(up.steps, lessThanOrEqualTo(last.steps));
       expect(up.offset, shadow.offset, reason: 'still under it');
       last = up;
     }
-    // At its highest: smaller and a little fainter, but a dot a dozen
+    // At its highest: smaller and a little fainter, but a dot two dozen
     // pixels wide and nearly as dark as on the ground, so it doesn't
     // vanish on the speckled path.
     expect(
@@ -422,7 +425,7 @@ void main() {
       closeTo(shadow.halfWidth * CritterShadow.highSize, 1e-9),
     );
     expect(last.halfWidth, lessThan(shadow.halfWidth * 0.75));
-    expect(last.halfWidth, greaterThanOrEqualTo(5.5));
+    expect(last.halfWidth, greaterThanOrEqualTo(11));
     // A soft dot a few rows deep, not a one-pixel line.
     expect(last.halfHeight, CritterShadow.minHalfHeight);
     expect(last.steps, closeTo(shadow.steps * CritterShadow.highSteps, 1e-9));
@@ -433,8 +436,8 @@ void main() {
   test('going straight up the jar, it keeps facing the way it was', () {
     for (final facing in Facing.values) {
       final f = Flight(
-        from: const Offset(100, 184),
-        to: const Offset(101, 160),
+        from: const Offset(200, 368),
+        to: const Offset(202, 320),
         facing: facing,
         sights: const [],
         circles: false,
@@ -477,7 +480,7 @@ void main() {
       }
       top = math.max(top, w.lift);
     }
-    expect(top, greaterThan(60));
+    expect(top, greaterThan(120));
     expect(w.flying, isFalse);
     expect(w.travelling, isFalse);
     expect(w.node, 'leftNook');
@@ -556,7 +559,7 @@ void main() {
       for (var t = 0.0; t < 240; t += 1 / 30) {
         w.update(1 / 30);
         expect(w.flying, isFalse);
-        expect(w.lift, lessThan(5), reason: 'only a little hop');
+        expect(w.lift, lessThan(10), reason: 'only a little hop');
         if (w.fluttering != null && !was) flutters++;
         was = w.fluttering != null;
       }

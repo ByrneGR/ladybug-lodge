@@ -20,9 +20,9 @@ class Shape implements Footprint {
 /// A plot's soil patch, as `MossBed.plotNear` sees it.
 Rect patchOf(Plot p) => Rect.fromLTRB(
   p.foot.dx - MossBed.plotWidth / 2,
-  p.foot.dy - 3,
+  p.foot.dy - 6,
   p.foot.dx + MossBed.plotWidth / 2,
-  p.foot.dy + 4,
+  p.foot.dy + 8,
 );
 
 void main() {
@@ -40,7 +40,7 @@ void main() {
         // On its hill's moss, not a hill in front (which would cover it) or
         // the wall behind; a row back too.
         expect(map.standingOn(foot)?.id, p.hill, reason: why);
-        expect(map.standingOn(foot.translate(0, -1))?.id, p.hill, reason: why);
+        expect(map.standingOn(foot.translate(0, -2))?.id, p.hill, reason: why);
         expect(TerrariumArt.glass.contains(foot), isTrue, reason: why);
         expect(TerrariumArt.groundBand.contains(foot), isTrue, reason: why);
         // Its whole soil patch is always on screen: the view fits the core.
@@ -78,7 +78,7 @@ void main() {
       for (final id in ['bed4', 'bed5']) {
         final x = bed.footOf(id).dx;
         expect(
-          back.any((b) => (bed.footOf(b).dx - x).abs() == 13),
+          back.any((b) => (bed.footOf(b).dx - x).abs() == 26),
           isTrue,
           reason: id,
         );
@@ -106,19 +106,19 @@ void main() {
 
     test('the mushroom\'s soil patch is a plot wide', () {
       final mushroom = testContent.plant('mushroom');
-      expect(mushroom.height, 32);
+      expect(mushroom.height, 64);
       expect(mushroom.patch.size.width, MossBed.plotWidth);
     });
   });
 
   group('MossBed', () {
     const small = MossBed([
-      Plot('a', foot: Offset(20, 100), hill: 'h', maxHeight: 20),
-      Plot('b', foot: Offset(46, 100), hill: 'h', maxHeight: 20),
-      Plot('c', foot: Offset(33, 107), hill: 'h', maxHeight: 12),
-      Plot('far', foot: Offset(120, 100), hill: null, maxHeight: 40),
+      Plot('a', foot: Offset(40, 200), hill: 'h', maxHeight: 40),
+      Plot('b', foot: Offset(92, 200), hill: 'h', maxHeight: 40),
+      Plot('c', foot: Offset(66, 214), hill: 'h', maxHeight: 24),
+      Plot('far', foot: Offset(240, 200), hill: null, maxHeight: 80),
     ]);
-    const short = Shape(10), tall = Shape(16);
+    const short = Shape(20), tall = Shape(32);
 
     test('a plant takes a plot of its own, if it\'s low enough', () {
       expect(small.canPlace(short, 'a', const {}), isTrue);
@@ -140,25 +140,29 @@ void main() {
     });
 
     test('settling finds the nearest open plot it fits', () {
-      expect(small.nearestSpot(short, const Offset(40, 100), const {}), 'b');
-      expect(small.nearestSpot(short, const Offset(40, 100), const {'b'}), 'c');
-      expect(small.nearestSpot(tall, const Offset(40, 100), const {'b'}), 'a');
+      expect(small.nearestSpot(short, const Offset(80, 200), const {}), 'b');
+      expect(small.nearestSpot(short, const Offset(80, 200), const {'b'}), 'c');
+      expect(small.nearestSpot(tall, const Offset(80, 200), const {'b'}), 'a');
       expect(
         small.nearestSpot(short, Offset.zero, const {'a', 'b', 'c', 'far'}),
         isNull,
       );
-      expect(small.findSpot(short, const {}, middle: 110), 'far');
+      expect(small.findSpot(short, const {}, middle: 220), 'far');
     });
 
     test('a finger picks the plot whose patch it\'s on, or near', () {
-      expect(small.plotNear(const Offset(20, 100)), 'a');
-      expect(small.plotNear(const Offset(9, 98)), 'a', reason: 'in its patch');
-      expect(small.plotNear(const Offset(4, 100)), 'a', reason: 'in reach');
-      expect(small.plotNear(const Offset(4, 100), reach: 0), isNull);
-      expect(small.plotNear(const Offset(80, 100)), isNull);
+      expect(small.plotNear(const Offset(40, 200)), 'a');
+      expect(
+        small.plotNear(const Offset(18, 196)),
+        'a',
+        reason: 'in its patch',
+      );
+      expect(small.plotNear(const Offset(8, 200)), 'a', reason: 'in reach');
+      expect(small.plotNear(const Offset(8, 200), reach: 0), isNull);
+      expect(small.plotNear(const Offset(160, 200)), isNull);
       // Just below one patch and in another, the one it's in.
-      expect(small.plotNear(const Offset(31, 105)), 'c');
-      expect(small.plotNear(const Offset(25, 99)), 'a');
+      expect(small.plotNear(const Offset(62, 210)), 'c');
+      expect(small.plotNear(const Offset(50, 198)), 'a');
     });
   });
 

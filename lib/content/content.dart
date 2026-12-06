@@ -127,16 +127,6 @@ extension type const Json(Map<String, Object?> map) {
     return Size(o.dx, o.dy);
   }
 
-  /// `density`: how many of a sprite sheet's pixels make one art pixel
-  /// each way, 1 (the jar's own pixels) or 2 (fine pixels); 1 if missing.
-  int density() {
-    final d = (map['density'] as num?) ?? 1;
-    if (d != 1 && d != 2) {
-      throw FormatException('density must be 1 or 2, not $d');
-    }
-    return d.toInt();
-  }
-
   Json object(String key) =>
       Json(map[key] as Map<String, Object?>? ?? _missing(key));
 

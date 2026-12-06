@@ -277,15 +277,15 @@ void main() {
           if (treat.heartsNow.isNotEmpty) {
             hearts++;
             for (final (at, a) in treat.heartsNow) {
-              expect(at.dy, lessThan(treat.mouth.dy - 8), reason: 'over it');
+              expect(at.dy, lessThan(treat.mouth.dy - 16), reason: 'over it');
               expect(a, inInclusiveRange(0, 1));
             }
           }
         }
         expect(drops, isNotEmpty);
         expect(drops.last.dy, greaterThan(drops.first.dy), reason: 'falls');
-        final into = drops.last + const ui.Offset(1.5, 4);
-        expect((into - treat.mouth).distance, lessThan(3), reason: 'in');
+        final into = drops.last + const ui.Offset(3, 8);
+        expect((into - treat.mouth).distance, lessThan(6), reason: 'in');
         expect(hearts, greaterThan(0));
         expect(game.isFull(c), isTrue);
         expect(game.hungerBubbles.single.showing, isFalse);

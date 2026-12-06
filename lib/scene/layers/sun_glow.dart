@@ -14,11 +14,11 @@ class SunGlow extends Component with HasGameReference<TerrariumGame> {
   SunGlow() : super(priority: Depth.sunGlow);
 
   /// Where the warm light comes from, in art pixels.
-  static const source = Offset(-10, 24);
-  static const reach = 240.0;
+  static const source = Offset(-20, 48);
+  static const reach = 480.0;
 
   /// Where the shade is lightest (the jar's middle).
-  static const shadeCenter = Offset(92, 150);
+  static const shadeCenter = Offset(184, 300);
 
   static const _white = Color(0xFFFFFFFF);
 

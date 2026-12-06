@@ -41,7 +41,11 @@ class HazeShimmer extends Component with HasGameReference<TerrariumGame> {
     final wave = TerrariumArt.hazeShimmer;
     if (row < wave.top || row >= wave.bottom || game.reduceMotion) return 0;
     final reach = wave.reach * game.lighting.shimmer;
-    final phase = 2 * math.pi * time / wave.period + row * wave.rowPhase;
+    // Rows ripple in coarse pairs, as the haze was cut before the art went
+    // fine.
+    final phase =
+        2 * math.pi * time / wave.period +
+        (row ~/ TerrariumArt.coarse) * wave.rowPhase;
     final scale = _scale;
     return (reach * math.sin(phase) * scale).roundToDouble() / scale;
   }
@@ -74,9 +78,9 @@ class HazeShimmer extends Component with HasGameReference<TerrariumGame> {
       for (var i = 0; i < shifts.length; i++) {
         if (shifts[i] == 0) continue;
         final row = ui.Rect.fromLTRB(
-          pane.left - 1,
+          pane.left - 2,
           (wave.top + i).toDouble(),
-          pane.right + 1,
+          pane.right + 2,
           (wave.top + i + 1).toDouble(),
         );
         canvas.drawImageRect(

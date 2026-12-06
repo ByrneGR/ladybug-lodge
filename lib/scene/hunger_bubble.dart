@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flame/components.dart';
 
 import '../art/palette.dart';
+import '../art/terrarium_art.dart';
 import '../world/critters.dart';
 import 'critter_sprite.dart';
 import 'depth.dart';
@@ -53,7 +54,11 @@ class HungerBubble extends PositionComponent
   /// How far right of the critter's feet (toward the way it faces) the
   /// tail's tip sits, and how far above the top of its canvas, in art
   /// pixels: by its head.
-  static const side = 5.0, above = 1.0;
+  static const side = 10.0, above = 2.0;
+
+  /// Its pixels: coarse ones ([TerrariumArt.coarse]), as it was drawn
+  /// before the art went fine.
+  static const double px = TerrariumArt.coarse * 1.0;
 
   /// Seconds between its bobs up a pixel and back.
   static const bobEvery = 1.2;
@@ -67,21 +72,21 @@ class HungerBubble extends PositionComponent
     return !w.flying && w.fluttering == null && w.cheering == null;
   }
 
-  /// How far up it's bobbed now, in whole art pixels.
+  /// How far up it's bobbed now, in whole coarse pixels.
   int get bob {
     if (game.reduceMotion) return 0;
     return math.sin(2 * math.pi * _time / bobEvery) > 0.6 ? 1 : 0;
   }
 
-  /// Its top-left on the art's grid: its tail's tip [above] the critter's
+  /// Its top-left on the coarse grid: its tail's tip [above] the critter's
   /// canvas, [side] toward the way it faces.
   ui.Offset get topLeft {
     final stage = critter.stage;
     final foot = critter.at;
     final toward = critter.facing == Facing.right ? side : -side;
-    final tipX = (foot.dx + toward).roundToDouble();
-    final tipY = (foot.dy - stage.foot.dy - above).roundToDouble();
-    return ui.Offset(tipX - (cols ~/ 2), tipY - rows + 1 - bob.toDouble());
+    final tipX = TerrariumArt.snapCoarse(foot.dx + toward);
+    final tipY = TerrariumArt.snapCoarse(foot.dy - stage.foot.dy - above);
+    return ui.Offset(tipX - (cols ~/ 2) * px, tipY - (rows - 1 + bob) * px);
   }
 
   @override
@@ -101,10 +106,7 @@ class HungerBubble extends PositionComponent
         final color = colors[row[x]];
         if (color == null) continue;
         paint.color = color;
-        canvas.drawRect(
-          ui.Rect.fromLTWH(x.toDouble(), y.toDouble(), 1, 1),
-          paint,
-        );
+        canvas.drawRect(ui.Rect.fromLTWH(x * px, y * px, px, px), paint);
       }
     }
   }

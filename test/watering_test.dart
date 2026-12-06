@@ -147,6 +147,7 @@ void main() {
   );
 
   test('the splash showers from over the plant onto its soil', () {
+    // In coarse pixels, as the splash is drawn.
     const foot = ui.Offset(80.4, 150.7), top = ui.Offset(80.4, 125.2);
     final seen = <int>{};
     for (var t = 0.0; t < WaterSplash.duration; t += 0.01) {

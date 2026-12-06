@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flame/components.dart';
 
+import '../../art/terrarium_art.dart';
 import '../depth.dart';
 import '../terrarium_game.dart';
 
@@ -15,11 +16,11 @@ class DustMote {
   /// Brightness away from the beams.
   final double base;
 
-  /// 1 or 2 art pixels.
+  /// 1 or 2 coarse pixels ([TerrariumArt.coarse]).
   final double size;
 }
 
-/// Specks of dust drifting through the jar's air, one art pixel each, faint
+/// Specks of dust drifting through the jar's air, one coarse pixel each, faint
 /// in shadow and sparkling as they cross a beam.
 class DustMotes extends Component with HasGameReference<TerrariumGame> {
   DustMotes({this.count = 44, int seed = 3})
@@ -30,7 +31,7 @@ class DustMotes extends Component with HasGameReference<TerrariumGame> {
   final math.Random _random;
 
   /// Where dust floats: inside the glass, above the moss.
-  static const area = Rect.fromLTRB(6, 8, 170, 205);
+  static const area = Rect.fromLTRB(12, 16, 340, 410);
 
   final motes = <DustMote>[];
   double _t = 0;
@@ -45,8 +46,8 @@ class DustMotes extends Component with HasGameReference<TerrariumGame> {
             area.top + _random.nextDouble() * area.height,
           ),
           Offset(
-            0.6 + _random.nextDouble() * 1.6,
-            -0.5 + _random.nextDouble() * 0.9,
+            1.2 + _random.nextDouble() * 3.2,
+            -1.0 + _random.nextDouble() * 1.8,
           ),
           _random.nextDouble() * 2 * math.pi,
           0.14 + _random.nextDouble() * 0.2,
@@ -62,8 +63,8 @@ class DustMotes extends Component with HasGameReference<TerrariumGame> {
     _t += dt;
     for (final m in motes) {
       final sway = Offset(
-        math.sin(_t * 0.5 + m.phase) * 1.4,
-        math.cos(_t * 0.37 + m.phase * 1.3) * 0.8,
+        math.sin(_t * 0.5 + m.phase) * 2.8,
+        math.cos(_t * 0.37 + m.phase * 1.3) * 1.6,
       );
       var p = m.position + (m.drift + sway) * dt;
       // Wrap around, so the air never empties.
@@ -95,13 +96,15 @@ class DustMotes extends Component with HasGameReference<TerrariumGame> {
       final a = brightnessOf(m);
       if (a < 0.02) continue;
       paint.color = color.withValues(alpha: a / m.size);
-      // Snap to the art's pixel grid, so each speck is one crisp pixel.
+      // Snap to the coarse pixel grid, so each speck is one crisp coarse
+      // pixel (or two across), as before the art went fine.
+      const c = TerrariumArt.coarse;
       canvas.drawRect(
         Rect.fromLTWH(
-          m.position.dx.floorToDouble(),
-          m.position.dy.floorToDouble(),
-          m.size,
-          m.size,
+          (m.position.dx / c).floorToDouble() * c,
+          (m.position.dy / c).floorToDouble() * c,
+          m.size * c,
+          m.size * c,
         ),
         paint,
       );

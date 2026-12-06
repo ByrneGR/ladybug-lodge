@@ -36,8 +36,8 @@ class SmokePuff {
     // No sway at the chimney's mouth: it grows as the puff rises.
     final grow = math.min(1.0, age / 2);
     return ui.Offset(
-      (from.dx + wisp.wind * age + sway * grow).roundToDouble(),
-      (from.dy - wisp.rise * age).roundToDouble(),
+      TerrariumArt.snapCoarse(from.dx + wisp.wind * age + sway * grow),
+      TerrariumArt.snapCoarse(from.dy - wisp.rise * age),
     );
   }
 }
@@ -109,6 +109,13 @@ class ChimneySmoke extends Component with HasGameReference<TerrariumGame> {
   /// The lower panes, where the town is.
   static final panes = TerrariumArt.windowPanes.sublist(2);
 
+  /// A puff: a coarse pixel, as the smoke was drawn before the art went
+  /// fine.
+  static const _puff = ui.Size(
+    TerrariumArt.coarse * 1.0,
+    TerrariumArt.coarse * 1.0,
+  );
+
   @override
   void render(ui.Canvas canvas) {
     if (puffs.isEmpty || game.reduceMotion) return;
@@ -123,7 +130,7 @@ class ChimneySmoke extends Component with HasGameReference<TerrariumGame> {
       canvas.save();
       canvas.clipRect(pane, doAntiAlias: false);
       for (final p in puffs) {
-        canvas.drawRect(p.at & const ui.Size(1, 1), p.thin ? thin : dense);
+        canvas.drawRect(p.at & _puff, p.thin ? thin : dense);
       }
       canvas.restore();
     }

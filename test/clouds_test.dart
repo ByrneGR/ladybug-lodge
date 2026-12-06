@@ -145,9 +145,9 @@ void main() {
       }
     });
 
-    test('drift about an art pixel every few seconds', () {
+    test('drift about a coarse pixel every few seconds', () {
       for (final band in TerrariumArt.cloudBands) {
-        expect(1 / band.speed, inInclusiveRange(2.5, 6));
+        expect(TerrariumArt.coarse / band.speed, inInclusiveRange(2.5, 6));
       }
     });
   });

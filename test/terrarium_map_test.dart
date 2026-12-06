@@ -316,11 +316,14 @@ void main() {
       expect(map.spotNode('front1', PlantSide.left), isNull);
     });
 
-    test('a spot is a reach to the side of its plant, a row in front', () {
-      final plot = map.bed.plot('bed2');
-      expect(plot.eatAt(PlantSide.left), plot.foot + const Offset(-19, 1));
-      expect(plot.eatAt(PlantSide.right), plot.foot + const Offset(19, 1));
-    });
+    test(
+      'a spot is a reach to the side of its plant, a coarse row in front',
+      () {
+        final plot = map.bed.plot('bed2');
+        expect(plot.eatAt(PlantSide.left), plot.foot + const Offset(-38, 2));
+        expect(plot.eatAt(PlantSide.right), plot.foot + const Offset(38, 2));
+      },
+    );
 
     test('each top joins the dirt by one ramp, from outside its hill', () {
       for (final top in map.tops) {
@@ -387,7 +390,7 @@ void main() {
       expect(soil('bed1'), greaterThan(hill.baseY));
       // Coming down the ramp, behind the back row, it's behind its plants
       // but still in front of the hill.
-      final ramp = map.sortRowAt(const Offset(112, 160));
+      final ramp = map.sortRowAt(const Offset(224, 320));
       expect(ramp, lessThan(soil('bed2')));
       expect(ramp - 1 / 16, greaterThan(hill.baseY));
     });

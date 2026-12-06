@@ -70,10 +70,7 @@ uniform vec4 uHazeShape;
 // A batch: each slot's size (xy), how many slots (z, 0 for a single image),
 // the sheet's cells to a row (w).
 uniform vec4 uBatch;
-// The sheet's size (xy), and its pixels per art pixel each way (z: 2 for a
-// fine-pixel sprite, whose pixels are half an art pixel apart in the jar).
-// For a single image (uBatch.z == 0) only z is used: the image's own
-// density (the jar's art at `TerrariumArt.density`).
+// The sheet's size (xy; zw unused). Every image's pixels are the jar's.
 uniform vec4 uSheet;
 // The town's windows, two to a vec4 (xy, then zw).
 uniform vec4 uTownAt[6];
@@ -131,7 +128,7 @@ void main() {
   // Where to read the maps, where the pixel is in the jar, and how much of
   // the depth map's haze it takes.
   vec2 uv = (pixel + 0.5) / uFrame.xy;
-  vec2 p = uFrame.zw + (pixel + 0.5) / max(uSheet.z, 1.0);
+  vec2 p = uFrame.zw + pixel + 0.5;
   float hazeScale = 1.0;
   if (uBatch.z > 0.0) {
     float slot = floor(pixel.x / uBatch.x);
@@ -147,7 +144,7 @@ void main() {
     float row = floor(s.x / uBatch.w);
     vec2 cell = vec2(s.x - row * uBatch.w, row) * uBatch.xy;
     uv = (cell + local + 0.5) / uSheet.xy;
-    p = s.yz + (local + 0.5) / max(uSheet.z, 1.0);
+    p = s.yz + local + 0.5;
     hazeScale = s.w;
   }
 

@@ -37,11 +37,11 @@ class Plot {
   final double maxHeight;
 
   /// Where a critter eating its plant from [side] stands: [MossBed.eatReach]
-  /// to that side of its foot, a row in front, so its head leaning in
+  /// to that side of its foot, a coarse row in front, so its head leaning in
   /// reaches the cap's edge and it draws in front of the plant.
   Offset eatAt(PlantSide side) =>
       foot +
-      Offset(side == PlantSide.left ? -MossBed.eatReach : MossBed.eatReach, 1);
+      Offset(side == PlantSide.left ? -MossBed.eatReach : MossBed.eatReach, 2);
 }
 
 /// The planting rules: the jar has a fixed set of [plots], one plant each,
@@ -54,12 +54,12 @@ class MossBed {
   final List<Plot> plots;
 
   /// A plot's width in art pixels: its soil patch's.
-  static const plotWidth = 26.0;
+  static const plotWidth = 52.0;
 
   /// How far to the side of a plant's foot a critter eating it stands
   /// ([Plot.eatAt]), in art pixels: the ladybug leaning in (`CritterPose.reach`)
   /// reaches the cap's edge from there, clear of its stem.
-  static const eatReach = 19.0;
+  static const eatReach = 38.0;
 
   Plot plot(String id) => plots.firstWhere((p) => p.id == id);
 
@@ -74,7 +74,7 @@ class MossBed {
   /// behind theirs.
   bool inBackRow(Plot plot) =>
       plot.hill != null &&
-      plots.any((p) => p.hill == plot.hill && p.foot.dy > plot.foot.dy + 2);
+      plots.any((p) => p.hill == plot.hill && p.foot.dy > plot.foot.dy + 4);
 
   /// Whether [plant] fits on the plot called [id], none of [taken].
   bool canPlace(Footprint plant, String id, Set<String> taken) =>
@@ -102,8 +102,8 @@ class MossBed {
 
   /// A good open plot for [plant], or null when there's no room left: the
   /// one nearest the jar's middle ([middle]) and its center bed.
-  String? findSpot(Footprint plant, Set<String> taken, {double middle = 88}) =>
-      nearestSpot(plant, Offset(middle, 170), taken);
+  String? findSpot(Footprint plant, Set<String> taken, {double middle = 176}) =>
+      nearestSpot(plant, Offset(middle, 340), taken);
 
   /// The open plot for [plant] nearest [at] (art pixels), for settling a
   /// plant whose plot is taken or gone. Null when there's none.
@@ -123,15 +123,15 @@ class MossBed {
   /// The plot under a finger at [at] (art pixels): the one whose soil patch
   /// is nearest, if within [reach] of it; null otherwise. A patch is
   /// [plotWidth] wide and a few rows deep about its foot.
-  String? plotNear(Offset at, {double reach = 6}) {
+  String? plotNear(Offset at, {double reach = 12}) {
     String? best;
     var nearest = double.infinity;
     for (final p in plots) {
       final patch = Rect.fromLTRB(
         p.foot.dx - plotWidth / 2,
-        p.foot.dy - 3,
+        p.foot.dy - 6,
         p.foot.dx + plotWidth / 2,
-        p.foot.dy + 4,
+        p.foot.dy + 8,
       );
       final dx = at.dx < patch.left
           ? patch.left - at.dx

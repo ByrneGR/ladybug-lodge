@@ -197,11 +197,11 @@ void main() {
         final batch = plant.slot.batch;
         expect(
           batch.sheet.size.height,
-          mushroom.cell.height * mushroom.colors.length,
+          mushroom.size.height * mushroom.colors.length,
           reason: 'a row of looks per color',
         );
 
-        final cap = plant.foot - const ui.Offset(0, 20);
+        final cap = plant.foot - const ui.Offset(0, 40);
         final tapped = game.paintTap(onScreen(game, cap));
         expect(tapped, plant);
         expect(plant.color, 1);
@@ -226,7 +226,7 @@ void main() {
         game.onGameResize(Vector2(402, 874));
         await game.ready();
         final count = saved.length;
-        expect(game.paintTap(onScreen(game, const ui.Offset(20, 40))), isNull);
+        expect(game.paintTap(onScreen(game, const ui.Offset(40, 80))), isNull);
         expect(game.plantSprites.single.color, 0);
         expect(saved, hasLength(count));
       },
@@ -284,13 +284,13 @@ void main() {
         );
         expect(front.footY, greaterThan(back.footY));
         // The back one's cap, inside the front one's finger-sized box.
-        final cap = back.foot - const ui.Offset(0, 22);
+        final cap = back.foot - const ui.Offset(0, 44);
         expect(
           front.hitBox(ui.Offset.zero & mushroom.size).contains(cap),
           isTrue,
         );
         expect(game.plantAt(cap), back);
-        expect(game.plantAt(front.foot - const ui.Offset(0, 10)), front);
+        expect(game.plantAt(front.foot - const ui.Offset(0, 20)), front);
       },
     );
 
@@ -302,7 +302,7 @@ void main() {
         await game.ready();
         game.reduceMotion = true;
         final plant = game.plantSprites.single;
-        game.paintTap(onScreen(game, plant.foot - const ui.Offset(0, 20)));
+        game.paintTap(onScreen(game, plant.foot - const ui.Offset(0, 40)));
         expect(plant.color, 1);
         expect(plant.popping, isFalse);
       },

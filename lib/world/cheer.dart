@@ -37,7 +37,7 @@ class Cheer {
 
   /// How high the hop goes, in art pixels: like the walk's bounce, but
   /// bigger.
-  static const hopHeight = 2.5;
+  static const hopHeight = 5.0;
 
   /// How long it crouches before springing up, in seconds.
   static const crouchTime = 0.1;

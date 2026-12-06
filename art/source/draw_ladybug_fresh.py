@@ -6,11 +6,10 @@ A fresh start from the mockup (`art/source/ladybug_cute_reference.webp`),
 not from the first ladybug's drawing: its body ([BODY]) is the mockup
 traced at its own resolution, 36 x 64, snapped to the palette and cleaned
 by hand (`art/studies/ladybug_fresh/draw_fresh.py` made the first pass).
-That's twice the jar's own pixels each way: the manifest's `density` is 2,
-so the game draws each of its pixels half an art pixel (still crisp, just
-finer than the jar's art). Its canvas ([CW] x [CH], 38 x 34 art pixels,
-feet at (19, 34)) is wider than its body, for its wings, and a little
-taller, for its legs to hang in flight.
+That's the jar's own fine pixels: each of its pixels is one of the jar's.
+Its canvas ([CW] x [CH], 76 x 68 pixels, feet at (38, 68)) is wider than
+its body, for its wings, and a little taller, for its legs to hang in
+flight.
 
 The body stays as traced; the poses move its parts: the features are
 stamped over its face ([EYES], [MOUTH], [BLUSH], per face in [FACES]),

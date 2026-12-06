@@ -14,8 +14,8 @@ import 'terrarium_game.dart';
 /// occlusion map and the haze over the far hills from the depth map.
 ///
 /// The light is worked out at the art's own size into [image] by a
-/// [LightPass], one shader fragment per pixel of the art ([density] to an
-/// art pixel each way), and that image is drawn crisp at art size, so the
+/// [LightPass], one shader fragment per pixel of the art, and that image
+/// is drawn crisp at art size, so the
 /// light stays on the pixel grid. It's relit ([relight], after
 /// everything has moved each frame) only when the light, the sunbeams or a
 /// critter's shadow change (with Reduce Motion the beams hold still, so a
@@ -31,7 +31,6 @@ class LitArt extends Component {
     required this.ramps,
     required ui.Image occlusion,
     required this.depth,
-    this.density = 1,
     this.program,
   }) : _occlusion = occlusion,
        _pass = LightPass(
@@ -40,7 +39,6 @@ class LitArt extends Component {
          ramps: ramps,
          occlusion: occlusion,
          depth: depth,
-         density: density,
          program: program,
        ),
        super(priority: Depth.art);
@@ -76,13 +74,9 @@ class LitArt extends Component {
   /// (`build_lighting.py`).
   final ui.Image depth;
 
-  /// How many of the art's pixels make an art pixel each way
-  /// ([TerrariumArt.densityOf]): its maps are the same size as it.
-  final int density;
-
   /// The art's size in art pixels: the world's units.
   ui.Rect get bounds =>
-      ui.Rect.fromLTWH(0, 0, albedo.width / density, albedo.height / density);
+      ui.Rect.fromLTWH(0, 0, albedo.width.toDouble(), albedo.height.toDouble());
 
   /// The light shader, or null to draw the art unlit.
   final ui.FragmentProgram? program;
@@ -136,9 +130,7 @@ class LitArt extends Component {
   ) {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder)
-      ..drawImage(occlusion, ui.Offset.zero, TerrariumGame.crisp)
-      // The shadows and cuts are in art pixels.
-      ..scale(density.toDouble());
+      ..drawImage(occlusion, ui.Offset.zero, TerrariumGame.crisp);
     final add = ui.Paint()..blendMode = ui.BlendMode.lighten;
     final cut = ui.Paint()
       ..blendMode = ui.BlendMode.dstOut

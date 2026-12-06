@@ -147,7 +147,7 @@ void main() {
   });
 
   test('two never rest on the same node: another node, or a little off it', () {
-    final plant = map.node('middle').at + const ui.Offset(4, -6);
+    final plant = map.node('middle').at + const ui.Offset(8, -12);
     for (var seed = 0; seed < 6; seed++) {
       // They all visit the same plant now and then, so they arrive where
       // one may be resting.
@@ -287,7 +287,7 @@ void main() {
   });
 
   group('noticing the jar change', () {
-    final plant = map.node('middleWest').at + const ui.Offset(-14, -8);
+    final plant = map.node('middleWest').at + const ui.Offset(-28, -16);
 
     test('resting, it turns to look at a plant nearby, curious', () {
       final [w] = jarOf(['middleWest'], seed: 1);
@@ -336,7 +336,7 @@ void main() {
         w.update(dt);
       }
       final from = w.at;
-      expect(w.notice(map.node('middle').at + const ui.Offset(0, -12)), isTrue);
+      expect(w.notice(map.node('middle').at + const ui.Offset(0, -24)), isTrue);
       for (var t = 0.0; t < Wander.noticeFor.$1; t += dt) {
         w.update(dt);
         expect(w.at, from, reason: 'it stops to look');

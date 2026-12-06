@@ -26,11 +26,12 @@ Steps:
    sideways (`CloudLayer`). The far hills' ridge and the sky above it are
    cut to `terrarium_haze.png` (`cut_haze`), whose rows the game shimmers
    (`HazeShimmer`).
-5. Make the floor fine (`fine_floor`, at DENSITY pixels per art pixel each
-   way): the floor painting snapped again at the fine grid where it shows
+5. Make the floor fine (`fine_floor`, COARSE fine pixels to a coarse one
+   each way): the floor painting snapped again at the fine grid where it shows
    (`floor_mask`) and redrawn as pixel art (`floor_polish.polish`); the rest
    of `terrarium.png` (the window, the glass outline, the shelf) is the art
-   above doubled. The clouds, sky, haze and room stay at art pixels.
+   above doubled. The clouds, sky, haze and room are doubled too, so
+   every image is at fine pixels.
 6. Write the palette as JSON, a swatch PNG and `lib/art/palette.dart`.
 
 Rerun this rather than editing its outputs.
@@ -65,12 +66,21 @@ OUT_JSON = ROOT / "art/palette/palette.json"
 OUT_SWATCH = ROOT / "art/palette/palette.png"
 OUT_DART = ROOT / "lib/art/palette.dart"
 
-# The art's true size. Keep in step with `TerrariumArt.size` in Dart.
-ART_W, ART_H = 176, 264
-# The room around it, and where the art sits in it. Keep in step with
-# `TerrariumArt.roomSize` and `TerrariumArt.origin`.
-ROOM_W, ROOM_H = 216, 480
-ART_X, ART_Y = 20, 108
+# Fine pixels to a coarse one: the painting is snapped at its own grid,
+# coarse pixels (`snap`), and everything but the floor is worked on there
+# (the window, the town, the clouds, the room); the floor is snapped at the
+# fine grid (`fine_floor`), and the rest is written doubled, so every image
+# is at the game's pixel. Constants below are in coarse pixels unless they
+# say otherwise; those kept in step with Dart are in fine pixels.
+COARSE = 2
+# The art's size in fine pixels. Keep in step with `TerrariumArt.size` in Dart.
+ART_W, ART_H = 352, 528
+# The coarse grid it's snapped on.
+GRID_W, GRID_H = ART_W // COARSE, ART_H // COARSE
+# The room around it, and where the art sits in it, in fine pixels. Keep in
+# step with `TerrariumArt.roomSize` and `TerrariumArt.origin`.
+ROOM_W, ROOM_H = 432, 960
+ART_X, ART_Y = 40, 216
 PALETTE_SIZE = 48
 SEED = 7
 # A warm cream ramp, darkest first, for sprites: mushroom spots and stems,
@@ -175,13 +185,13 @@ TOWN_OUTLINE = ("dusk0", "ink0")
 # The clouds drift across the sky in the game (`CloudLayer`), so they're
 # split from the painted sky (`split_clouds`): the cloud pixels go to their
 # own layer and the sky behind them is filled with the sky's own colors.
-# The window panes, as (left, top, right, bottom). Keep in step with
-# `TerrariumArt.windowPanes`.
-PANES = [(17, 0, 79, 42), (93, 0, 160, 42), (17, 57, 79, 119), (93, 57, 160, 119)]
+# The window panes, as (left, top, right, bottom), in fine pixels. Keep in
+# step with `TerrariumArt.windowPanes`.
+PANES = [(34, 0, 158, 84), (186, 0, 320, 84), (34, 114, 158, 238), (186, 114, 320, 238)]
 # Each row of panes the clouds drift along: its panes (indexes into PANES,
-# left to right) and its rows, from the top to just above the far hills.
-# Keep in step with `TerrariumArt.cloudBands`.
-CLOUD_BANDS = [((0, 1), (0, 42)), ((2, 3), (57, 99))]
+# left to right) and its rows, from the top to just above the far hills,
+# in fine pixels. Keep in step with `TerrariumArt.cloudBands`.
+CLOUD_BANDS = [((0, 1), (0, 84)), ((2, 3), (114, 198))]
 # The sky's gradient, top to horizon: in each pane's row the sky is the
 # darkest of these that fills at least SKY_SHARE of the row, dithered with
 # the next one down if that does too; every other of these (and
@@ -198,8 +208,8 @@ CLOUD_TAPER = 5
 # the clouds' band), are cut to their own layer (`cut_haze`), whose rows
 # the game slides a little. Only the hills' and the sky's colors
 # (HAZE_COLORS), never the town's, and never the steeple (STEEPLE_AT).
-# Keep in step with `TerrariumArt.hazeShimmer`.
-HAZE_ROWS = (99, 107)
+# In fine pixels. Keep in step with `TerrariumArt.hazeShimmer`.
+HAZE_ROWS = (198, 214)
 HAZE_COLORS = ["glow1", "glow2", "glow3", "dusk4", "rose4", "rose5", "rose6", "rose7", "rose9"]
 CROSSBAR = (42, 57)  # rows of the window's middle crossbar
 WINDOW_BOTTOM = 126  # first row below the window's bottom rail
@@ -217,18 +227,25 @@ FLOOR_SCALE = 0.882
 FLOOR_OFFSET = (-82, -107)
 FLOOR_TOP = WINDOW_BOTTOM
 FLOOR_INSET = 2
-# The floor's fine pixels per art pixel each way (`fine_floor`): the art is
-# written this much bigger, its floor snapped from the floor painting at
-# that grid and redrawn (`floor_polish.py`), the rest of it doubled. 1 is
-# the art as it was. The game reads it from the art's width
-# (`TerrariumArt.densityOf`), and `build_lighting.py` follows it.
-DENSITY = 2
+
+
+def coarse(values):
+    """Fine-pixel [values] (a number or a tuple of them, nested) in coarse
+    pixels, for the coarse pass."""
+    if isinstance(values, tuple):
+        return tuple(coarse(v) for v in values)
+    return values // COARSE
+
+
+def fine(img: np.ndarray) -> np.ndarray:
+    """A coarse image at fine pixels: each pixel doubled each way."""
+    return np.repeat(np.repeat(img, COARSE, 0), COARSE, 1)
 
 
 def snap_cell(src: np.ndarray, i: int, j: int, dx: float = 0, dy: float = 0, d: int = 1) -> np.ndarray:
     """Native pixel (i, j): the median of the middle of its cell, the cell
     moved (dx, dy) source pixels, on a grid of [d] pixels per art pixel."""
-    px, py = src.shape[1] / (ART_W * d), src.shape[0] / (ART_H * d)
+    px, py = src.shape[1] / (GRID_W * d), src.shape[0] / (GRID_H * d)
     y0, y1 = int(j * py + dy + 0.2 * py), int(np.ceil((j + 1) * py + dy - 0.2 * py))
     x0, x1 = int(i * px + dx + 0.2 * px), int(np.ceil((i + 1) * px + dx - 0.2 * px))
     return np.median(src[y0:y1, x0:x1].reshape(-1, 3), axis=0)
@@ -237,9 +254,9 @@ def snap_cell(src: np.ndarray, i: int, j: int, dx: float = 0, dy: float = 0, d: 
 def snap(src: np.ndarray, d: int = 1, top: int = 0) -> np.ndarray:
     """[src] on its grid of [d] pixels per art pixel, from row [top] of it
     down (the rows above are left black)."""
-    out = np.zeros((ART_H * d, ART_W * d, 3))
-    for j in range(top, ART_H * d):
-        for i in range(ART_W * d):
+    out = np.zeros((GRID_H * d, GRID_W * d, 3))
+    for j in range(top, GRID_H * d):
+        for i in range(GRID_W * d):
             out[j, i] = snap_cell(src, i, j, d=d)
     return out
 
@@ -259,9 +276,9 @@ def floor_mask(d: int = 1) -> np.ndarray:
     """Where the floor painting shows, at [d] pixels per art pixel: from
     FLOOR_TOP down, inside the glass and FLOOR_INSET art pixels clear of
     its outline."""
-    mask = np.zeros((ART_H * d, ART_W * d), bool)
-    for y in range(FLOOR_TOP * d, ART_H * d):
-        for x in range(ART_W * d):
+    mask = np.zeros((GRID_H * d, GRID_W * d), bool)
+    for y in range(FLOOR_TOP * d, GRID_H * d):
+        for x in range(GRID_W * d):
             cx, cy = (x + 0.5) / d, (y + 0.5) / d
             mask[y, x] = all(
                 inside_glass(cx + dx * FLOOR_INSET, cy + dy * FLOOR_INSET)
@@ -279,17 +296,18 @@ def with_floor(art: np.ndarray, floor: np.ndarray) -> np.ndarray:
 
 
 def fine_floor(src: np.ndarray, art: np.ndarray, named, palette: np.ndarray) -> np.ndarray:
-    """[art] (RGBA, art pixels) at DENSITY: its floor snapped from the floor
+    """[art] (RGBA, coarse pixels) at fine pixels: its floor snapped from the floor
     painting at the fine grid and redrawn (`floor_polish.polish`, from the
     occluders in `terrarium_map.dart`), everything else doubled."""
-    d = DENSITY
-    out = np.repeat(np.repeat(art, d, 0), d, 1)
+    d = COARSE
+    out = fine(art)
     mask = floor_mask(d)
     floor = lock(snap(floor_source((src.shape[1], src.shape[0])), d, FLOOR_TOP * d), palette)
     rgb = out[..., :3].copy()
     rgb[mask] = floor[mask]
-    occluders = [(i, [(x * d, y * d) for x, y in poly], base * d) for i, poly, base in build_lighting.occluders()]
-    rgb = floor_polish.polish(rgb, mask, named, occluders, FLOOR_TOP * d, build_lighting.GROUND_BOTTOM * d)
+    # The occluders and the ground band are in fine pixels already.
+    occluders = build_lighting.occluders()
+    rgb = floor_polish.polish(rgb, mask, named, occluders, FLOOR_TOP * d, build_lighting.GROUND_BOTTOM)
     out[..., :3] = np.where(mask[..., None], rgb, out[..., :3])
     return out
 
@@ -380,30 +398,32 @@ def lock(img: np.ndarray, palette: np.ndarray) -> np.ndarray:
 
 
 def draw_room(art: np.ndarray, colors: dict[str, tuple[int, int, int]]) -> np.ndarray:
-    """Wall planks, the window's top rail and the shelf, around the art."""
+    """Wall planks, the window's top rail and the shelf, around the art, in
+    coarse pixels."""
     rng = np.random.default_rng(SEED)
     wood = [colors[k] for k in sorted((k for k in colors if k.startswith("wood")), key=lambda k: int(k[4:]))]
     # Darkest to lightest browns the wall uses (the art's own wall tones).
     ramp = [c for c in wood if 0.08 < luminance(c) < 0.3][:6]
     seam = wood[0] if luminance(wood[0]) < luminance(ramp[0]) else ramp[0]
-    room = np.zeros((ROOM_H, ROOM_W, 3), np.uint8)
+    room_w, room_h, art_x, art_y = coarse((ROOM_W, ROOM_H, ART_X, ART_Y))
+    room = np.zeros((room_h, room_w, 3), np.uint8)
 
     # Vertical planks with long grain runs and staggered butt joints.
     x = 0
-    while x < ROOM_W:
+    while x < room_w:
         width = int(rng.integers(9, 14))
         base = int(rng.integers(1, len(ramp) - 2))
         joints = set()
         y = int(rng.integers(0, 80))
-        while y < ROOM_H:
+        while y < room_h:
             joints.add(y)
             y += int(rng.integers(70, 130))
-        for cx in range(x, min(x + width, ROOM_W)):
+        for cx in range(x, min(x + width, room_w)):
             if cx == x:
                 room[:, cx] = seam
                 continue
             y = 0
-            while y < ROOM_H:
+            while y < room_h:
                 run = int(rng.integers(6, 32))
                 tone = base + int(rng.choice([-1, 0, 0, 0, 1]))
                 if cx == x + 1:
@@ -417,27 +437,27 @@ def draw_room(art: np.ndarray, colors: dict[str, tuple[int, int, int]]) -> np.nd
     # The window's top rail: the crossbar's rows, set right above the art.
     bar = art[CROSSBAR[0] : CROSSBAR[1], WINDOW_LEFT:WINDOW_RIGHT]
     bar_h = bar.shape[0]
-    room[ART_Y - bar_h : ART_Y, ART_X + WINDOW_LEFT : ART_X + WINDOW_RIGHT] = bar
+    room[art_y - bar_h : art_y, art_x + WINDOW_LEFT : art_x + WINDOW_RIGHT] = bar
 
     # The shelf: the art's surface rows carried out to the sides, a lit lip,
     # a front face and its shadow.
-    surface = art[SHELF_TOP:ART_H]
-    top = ART_Y + SHELF_TOP
-    for cx in range(ROOM_W):
-        src_x = cx - ART_X
-        if 0 <= src_x < ART_W:
+    surface = art[SHELF_TOP:GRID_H]
+    top = art_y + SHELF_TOP
+    for cx in range(room_w):
+        src_x = cx - art_x
+        if 0 <= src_x < GRID_W:
             continue
         # Mirror the art's outermost surface columns outward.
-        m = min(-src_x - 1, ART_W - 1) if src_x < 0 else max(2 * ART_W - src_x - 1, 0)
+        m = min(-src_x - 1, GRID_W - 1) if src_x < 0 else max(2 * GRID_W - src_x - 1, 0)
         room[top : top + surface.shape[0], cx] = surface[:, m]
-    lip = ART_Y + ART_H
+    lip = art_y + GRID_H
     lit = [c for c in wood if 0.2 < luminance(c) < 0.32]
     face = ramp[min(3, len(ramp) - 1)]
     room[lip, :] = lit[-1] if lit else ramp[-1]
     room[lip + 1 : lip + 12, :] = face
     for y in range(lip + 1, lip + 12):  # long horizontal grain on the face
         x = 0
-        while x < ROOM_W:
+        while x < room_w:
             run = int(rng.integers(10, 50))
             tone = 3 + int(rng.choice([-1, 0, 0, 1]))
             room[y, x : x + run] = ramp[max(0, min(len(ramp) - 1, tone))]
@@ -486,13 +506,13 @@ def center_window(art: np.ndarray) -> np.ndarray:
 
     out = art.copy()
     for y in range(WINDOW_BOTTOM):
-        for x in range(WINDOW_LEFT, ART_W):
+        for x in range(WINDOW_LEFT, GRID_W):
             if outline(x, y):
                 continue
             if x < WINDOW_RIGHT:
                 src, step = x + WINDOW_SHIFT, -1
             else:
-                src, step = ART_W - 1 - x, 1  # the left wall, mirrored
+                src, step = GRID_W - 1 - x, 1  # the left wall, mirrored
             while outline(src, y):
                 src += step
             out[y, x] = art[y, src]
@@ -524,9 +544,10 @@ def find_clouds(art: np.ndarray, colors: dict[str, tuple[int, int, int]]) -> tup
     cloudy = set(SKY_RAMP) | set(CLOUD_ONLY)
     cloud = np.zeros(art.shape[:2], bool)
     sky = np.zeros(art.shape[:2], bool)
-    for panes, (top, bottom) in CLOUD_BANDS:
+    for panes, rows in CLOUD_BANDS:
+        top, bottom = coarse(rows)
         for p in panes:
-            left, _, right, _ = PANES[p]
+            left, _, right, _ = coarse(PANES[p])
             for y in range(top, bottom):
                 row = names[y, left:right]
                 count = {n: int((row == n).sum()) for n in SKY_RAMP}
@@ -547,9 +568,10 @@ def taper_clouds(cloud: np.ndarray) -> np.ndarray:
     of its height, a share that shrinks to nothing at the side."""
     out = cloud.copy()
     labels, count = ndimage.label(cloud, structure=np.ones((3, 3)))
-    for panes, (top, bottom) in CLOUD_BANDS:
+    for panes, rows in CLOUD_BANDS:
+        top, bottom = coarse(rows)
         for p in panes:
-            left, _, right, _ = PANES[p]
+            left, _, right, _ = coarse(PANES[p])
             for k in range(1, count + 1):
                 blob = labels[top:bottom, left:right] == k
                 for side in (0, -1):
@@ -577,9 +599,10 @@ def split_clouds(
     cloud, sky = find_clouds(art, colors)
     kept = taper_clouds(cloud)
     out = art.copy()
-    for panes, (top, bottom) in CLOUD_BANDS:
+    for panes, rows in CLOUD_BANDS:
+        top, bottom = coarse(rows)
         for p in panes:
-            left, _, right, _ = PANES[p]
+            left, _, right, _ = coarse(PANES[p])
             for y in range(top, bottom):
                 clear = [x for x in range(left, right) if sky[y, x] and not cloud[y, x]]
                 for x in range(left, right):
@@ -603,8 +626,8 @@ def cut_haze(art: np.ndarray, colors: dict[str, tuple[int, int, int]]) -> np.nda
     sw, sh = len(STEEPLE[0]), len(STEEPLE)
     out = np.zeros((*art.shape[:2], 4), np.uint8)
     for p in (2, 3):
-        left, _, right, _ = PANES[p]
-        for y in range(*HAZE_ROWS):
+        left, _, right, _ = coarse(PANES[p])
+        for y in range(*coarse(HAZE_ROWS)):
             for x in range(left, right):
                 if sx - 1 <= x <= sx + sw and sy - 1 <= y <= sy + sh:
                     continue
@@ -618,8 +641,8 @@ def cut_outside(art: np.ndarray) -> np.ndarray:
     """RGBA art, clear outside the glass, so the room's wall shows there.
     The window frame and the shelf under the jar stay."""
     alpha = np.full(art.shape[:2], 255, np.uint8)
-    for y in range(ART_H):
-        for x in range(ART_W):
+    for y in range(GRID_H):
+        for x in range(GRID_W):
             in_window = WINDOW_LEFT <= x < WINDOW_RIGHT and y < WINDOW_BOTTOM
             if y < SHELF_TOP - 4 and not in_window and not inside_glass(x + 0.5, y + 0.5):
                 alpha[y, x] = 0
@@ -698,10 +721,17 @@ def check() -> bool:
         if stray:
             ok = False
             print(f"{path.relative_to(ROOT)}: {len(stray)} colors not in the palette")
-    size = Image.open(OUT_ART).size
-    if size != (ART_W * DENSITY, ART_H * DENSITY):
-        ok = False
-        print(f"terrarium.png is {size}, expected {(ART_W * DENSITY, ART_H * DENSITY)}")
+    for path, want in (
+        (OUT_ART, (ART_W, ART_H)),
+        (OUT_CLOUDS, (ART_W, ART_H)),
+        (OUT_SKY, (ART_W, ART_H)),
+        (OUT_HAZE, (ART_W, ART_H)),
+        (OUT_ROOM, (ROOM_W, ROOM_H)),
+    ):
+        size = Image.open(path).size
+        if size != want:
+            ok = False
+            print(f"{path.name} is {size}, expected {want}")
     print("palette check:", "ok" if ok else "FAILED")
     return ok
 
@@ -722,16 +752,15 @@ def main() -> None:
     art, clouds, sky = split_clouds(art, dict(named))
     OUT_ART.parent.mkdir(parents=True, exist_ok=True)
     full = cut_outside(art)
-    if DENSITY > 1:
-        full = fine_floor(src, full, named, palette)
+    full = fine_floor(src, full, named, palette)
     Image.fromarray(full).save(OUT_ART, optimize=True)
-    Image.fromarray(clouds).save(OUT_CLOUDS, optimize=True)
-    Image.fromarray(sky).save(OUT_SKY, optimize=True)
-    Image.fromarray(cut_haze(art, dict(named))).save(OUT_HAZE, optimize=True)
-    Image.fromarray(room).save(OUT_ROOM, optimize=True)
+    Image.fromarray(fine(clouds)).save(OUT_CLOUDS, optimize=True)
+    Image.fromarray(fine(sky)).save(OUT_SKY, optimize=True)
+    Image.fromarray(fine(cut_haze(art, dict(named)))).save(OUT_HAZE, optimize=True)
+    Image.fromarray(fine(room)).save(OUT_ROOM, optimize=True)
     write_palette(named)
     print(
-        f"wrote {OUT_ART.name} {ART_W * DENSITY}x{ART_H * DENSITY}, {OUT_CLOUDS.name}, {OUT_SKY.name}, {OUT_HAZE.name}, "
+        f"wrote {OUT_ART.name} {ART_W}x{ART_H}, {OUT_CLOUDS.name}, {OUT_SKY.name}, {OUT_HAZE.name}, "
         f"{OUT_ROOM.name} {ROOM_W}x{ROOM_H}, {len(named)} colors"
     )
     check()

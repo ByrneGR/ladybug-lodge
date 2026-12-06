@@ -108,7 +108,11 @@ void main() {
     expect(Lighting.sunset.shimmer, 1);
     expect(Lighting.sunrise.shimmer, inExclusiveRange(0, 1));
     expect(Lighting.night.shimmer, 0);
-    expect(_wave.reach, lessThan(1), reason: 'very slight: under a pixel');
+    expect(
+      _wave.reach,
+      lessThan(2),
+      reason: 'very slight: under a coarse pixel',
+    );
   });
 
   group('the shimmer', () {

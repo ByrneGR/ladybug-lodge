@@ -243,7 +243,6 @@ class TerrariumGame extends FlameGame {
     ];
     plantFeet = [for (final p in plants) map.bed.footOf(p.plot)];
     final art = await images.load(TerrariumArt.artFile);
-    final density = artDensity = TerrariumArt.densityOf(art.width);
     final normal = await images.load(TerrariumArt.normalFile);
     _normalWidth = normal.width;
     _normal = await rgbaOf(normal);
@@ -256,7 +255,7 @@ class TerrariumGame extends FlameGame {
     final occlusion = await footShadowsOver(_ground, _groundWidth, [
       for (var i = 0; i < plants.length; i++)
         (content.plant(plants[i].type).shadowAt(plants[i].stage), plantFeet[i]),
-    ], density: density);
+    ]);
     final depth = await images.load(TerrariumArt.depthFile);
     for (final map in [normal, ground, depth]) {
       if (map.width != art.width || map.height != art.height) {
@@ -288,7 +287,6 @@ class TerrariumGame extends FlameGame {
         ramps: ramps,
         occlusion: occlusion,
         depth: depth,
-        density: density,
         program: program,
       ),
     );
@@ -313,14 +311,12 @@ class TerrariumGame extends FlameGame {
         art.width,
         art.height,
         mossOnly: !o.id.endsWith('Rock'),
-        density: density,
       );
       final sprite = OccluderSprite(
         o,
         await cut.toImage(),
         position: Vector2(cut.left.toDouble(), cut.top.toDouble()),
         source: () => litArt.image,
-        density: density,
       );
       occluderSprites.add(sprite);
     }
@@ -467,18 +463,12 @@ class TerrariumGame extends FlameGame {
 
         final painted = await row((s) => s.sprite);
         final rgba = await _rgba(painted);
-        // In art pixels: the sheet is [PlantType.density] to one.
-        final d = type.density.toDouble();
-        ui.Rect art(ui.Rect r) =>
-            ui.Rect.fromLTRB(r.left / d, r.top / d, r.right / d, r.bottom / d);
         _stageBounds[type.id] = [
           for (var i = 0; i < stages.length; i++)
-            art(
-              _opaqueBounds(
-                rgba,
-                painted.width,
-                ui.Offset(i * type.cell.width, 0) & type.cell,
-              ),
+            _opaqueBounds(
+              rgba,
+              painted.width,
+              ui.Offset(i * type.size.width, 0) & type.size,
             ),
         ];
         final colors = _rows([
@@ -496,8 +486,7 @@ class TerrariumGame extends FlameGame {
           normal: await each((s) => s.normal),
           occlusion: await each((s) => s.occlusion),
           haze: await each((s) => s.haze),
-          cell: type.cell,
-          density: type.density,
+          cell: type.size,
           columns: stages.length,
         );
       });
@@ -562,9 +551,6 @@ class TerrariumGame extends FlameGame {
 
         final colors = await row(patch.maps.sprite);
         final occlusion = await images.load(patch.maps.occlusion);
-        // Its maps are [SoilPatch.density] pixels to an art pixel, and so
-        // are the shadows drawn into them.
-        final d = patch.density.toDouble();
         return SpriteSheet(
           colors: colors,
           index: await PaletteIndex.of(colors),
@@ -576,14 +562,13 @@ class TerrariumGame extends FlameGame {
               _sideBySide([
                 for (var i = 0; i < stages; i++)
                   await withFootShadows(occlusion, [
-                    (type.shadowAt(i).scaled(d), patch.foot * d),
-                    if (wet) (SoilPatch.wet.scaled(d), patch.foot * d),
+                    (type.shadowAt(i), patch.foot),
+                    if (wet) (SoilPatch.wet, patch.foot),
                   ]),
               ]),
           ]),
           haze: await row(patch.maps.haze),
-          cell: patch.cell,
-          density: patch.density,
+          cell: patch.size,
           columns: stages,
         );
       });
@@ -601,10 +586,6 @@ class TerrariumGame extends FlameGame {
     return Garden.starting(opened).settled(map.bed, kindOf);
   }
 
-  /// How many of the art's own pixels make an art pixel each way
-  /// ([TerrariumArt.densityOf]): its maps are the same size as it.
-  late final int artDensity;
-
   /// The art's normal map (raw RGBA, [_normalWidth] wide), for how the
   /// ground under each soil patch slopes.
   late final Uint8List _normal;
@@ -618,13 +599,13 @@ class TerrariumGame extends FlameGame {
   /// pixels around it so the moss's painted texture doesn't count.
   double groundFacing(int x, int y) {
     final height = _normal.length ~/ (4 * _normalWidth);
-    final d = artDensity;
+    const c = TerrariumArt.coarse;
     var sum = 0.0, n = 0;
-    // Five art pixels across and three down, in the map's own pixels.
-    for (var dy = -d; dy < 2 * d; dy++) {
-      for (var dx = -2 * d; dx < 3 * d; dx++) {
-        final px = (x * d + dx).clamp(0, _normalWidth - 1);
-        final py = (y * d + dy).clamp(0, height - 1);
+    // Five coarse pixels across and three down.
+    for (var dy = -c; dy < 2 * c; dy++) {
+      for (var dx = -2 * c; dx < 3 * c; dx++) {
+        final px = (x + dx).clamp(0, _normalWidth - 1);
+        final py = (y + dy).clamp(0, height - 1);
         sum += (_normal[(py * _normalWidth + px) * 4 + 1] - 128) / 127;
         n++;
       }
@@ -645,15 +626,14 @@ class TerrariumGame extends FlameGame {
       return [for (var i = 3; i < px.length; i += 4) px[i] > 0];
     }();
     final left = patch.x.round(), top = patch.y.round();
-    final d = soil.density;
     patch.drape = SoilDrape.of(
-      width: soil.cell.width.toInt(),
-      height: soil.cell.height.toInt(),
+      width: soil.size.width.toInt(),
+      height: soil.size.height.toInt(),
       opaque: shape,
-      footRow: (soil.foot.dy * d).floor(),
-      facing: (x, y) => groundFacing(left + x ~/ d, top + y ~/ d),
+      footRow: soil.foot.dy.floor(),
+      facing: (x, y) => groundFacing(left + x, top + y),
       seed: patch.drapeSeed,
-      step: d,
+      step: TerrariumArt.coarse,
     );
   }
 
@@ -673,7 +653,7 @@ class TerrariumGame extends FlameGame {
     final image = await footShadowsOver(_ground, _groundWidth, [
       for (var i = 0; i < plantSprites.length; i++)
         (plantSprites[i].type.shadowAt(plantSprites[i].stage), plantFeet[i]),
-    ], density: artDensity);
+    ]);
     if (draw != _groundDraws || !litArt.isMounted) {
       image.dispose();
       return;
@@ -868,7 +848,7 @@ class TerrariumGame extends FlameGame {
 
   /// How near a plot's soil patch a finger has to land to pick it, in art
   /// pixels.
-  static const plantReach = 6.0;
+  static const plantReach = 12.0;
 
   /// The plot picked to plant on ([plantingTapAt]), or null.
   String? get plantingPick => _guide?.picked;
@@ -1127,9 +1107,8 @@ class TerrariumGame extends FlameGame {
           normal: await both((l) => l.normal),
           occlusion: await both((l) => l.occlusion),
           haze: await both((l) => l.haze),
-          cell: stage.cell,
+          cell: stage.size,
           columns: stage.poses.length,
-          density: stage.density,
         );
       });
 

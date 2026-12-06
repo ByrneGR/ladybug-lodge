@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flame/components.dart';
 
 import '../art/palette.dart';
+import '../art/terrarium_art.dart';
 import '../world/plants.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
@@ -150,12 +151,14 @@ typedef SplashDrop = ({int x, int landY, double start, double startY});
 /// onto its soil at [foot], each landing with a splat and a crown of two
 /// droplets hopping out; a double ripple spreads across the soil, sparkles
 /// twinkle round the plant, and late in a run ([step]) bubbles rise. All
-/// on whole art pixels, in the sky's lavender (water at sunset) with cream
-/// glints, over the ground and under the light. It removes itself when
-/// done.
+/// on whole coarse pixels ([TerrariumArt.coarse], as it was drawn before
+/// the art went fine: its shapes and timing are worked out in coarse
+/// pixels, [drops] and [dropsAt] too), in the sky's lavender (water at
+/// sunset) with cream glints, over the ground and under the light. It
+/// removes itself when done.
 class WaterSplash extends Component with HasGameReference<TerrariumGame> {
-  WaterSplash(this.foot, {ui.Offset? top, this.step = 0, this.width = 22})
-    : top = top ?? foot.translate(0, -20),
+  WaterSplash(this.foot, {ui.Offset? top, this.step = 0, this.width = 44})
+    : top = top ?? foot.translate(0, -40),
       super(priority: Depth.guide + 1);
 
   /// Where the plant meets its soil, in art pixels.
@@ -182,7 +185,7 @@ class WaterSplash extends Component with HasGameReference<TerrariumGame> {
   /// Seconds a landing's crown hops out.
   static const crownTime = 0.24;
 
-  /// How far over the plant's top the drops start, in art pixels.
+  /// How far over the plant's top the drops start, in coarse pixels.
   static const over = 8;
 
   static const water = Palette.dusk2,
@@ -204,7 +207,8 @@ class WaterSplash extends Component with HasGameReference<TerrariumGame> {
   }
 
   /// Every drop of a splash: spread across the soil (shuffled, so they
-  /// don't land left to right), setting off over [shower].
+  /// don't land left to right), setting off over [shower]. In coarse
+  /// pixels ([TerrariumArt.coarse]), as it's drawn.
   static List<SplashDrop> drops(
     ui.Offset foot,
     ui.Offset top,
@@ -226,7 +230,7 @@ class WaterSplash extends Component with HasGameReference<TerrariumGame> {
     ];
   }
 
-  /// The drops in the air at [time] seconds: each one's bottom-left art
+  /// The drops in the air at [time] seconds: each one's bottom-left coarse
   /// pixel (a drop is two wide and two tall, with a faint trail over it).
   static List<(int, int)> dropsAt(
     double time,
@@ -248,6 +252,16 @@ class WaterSplash extends Component with HasGameReference<TerrariumGame> {
 
   @override
   void render(ui.Canvas canvas) {
+    const k = TerrariumArt.coarse * 1.0;
+    canvas
+      ..save()
+      ..scale(k);
+    _render(canvas, foot / k, top / k, width / k);
+    canvas.restore();
+  }
+
+  /// Draws it in coarse pixels: [foot], [top] and [width] in them.
+  void _render(ui.Canvas canvas, ui.Offset foot, ui.Offset top, double width) {
     final paint = ui.Paint()..isAntiAlias = false;
     void px(int x, int y, ui.Color c, [double alpha = 1]) => canvas.drawRect(
       ui.Rect.fromLTWH(x.toDouble(), y.toDouble(), 1, 1),
@@ -339,15 +353,16 @@ class WaterSplash extends Component with HasGameReference<TerrariumGame> {
 }
 
 /// While watering, a little drop over each plant whose soil is dry, so it's
-/// plain which want water. It bobs up and down an art pixel (still with
-/// Reduce Motion), on whole art pixels.
+/// plain which want water. It bobs up and down a coarse pixel (still with
+/// Reduce Motion), on whole coarse pixels ([TerrariumArt.coarse], as it was
+/// drawn before the art went fine).
 class WateringGuide extends Component with HasGameReference<TerrariumGame> {
   WateringGuide() : super(priority: Depth.guide);
 
   /// Seconds for one bob.
   static const bob = 1.2;
 
-  /// How far over a plant's top the drop's bottom is, in art pixels.
+  /// How far over a plant's top the drop's bottom is, in coarse pixels.
   static const gap = 3;
 
   /// The drop, as rows of pixels: 0 clear, 1 water, 2 glint.
@@ -367,7 +382,12 @@ class WateringGuide extends Component with HasGameReference<TerrariumGame> {
   void render(ui.Canvas canvas) {
     final up = !game.reduceMotion && (_time / bob) % 1 < 0.5 ? 1 : 0;
     final paint = ui.Paint()..isAntiAlias = false;
-    for (final top in game.thirstyTops()) {
+    const k = TerrariumArt.coarse * 1.0;
+    canvas
+      ..save()
+      ..scale(k);
+    for (final at in game.thirstyTops()) {
+      final top = at / k;
       final left = top.dx.round() - 1;
       final bottom = top.dy.round() - gap - up;
       for (var r = 0; r < drop.length; r++) {
@@ -387,5 +407,6 @@ class WateringGuide extends Component with HasGameReference<TerrariumGame> {
         }
       }
     }
+    canvas.restore();
   }
 }

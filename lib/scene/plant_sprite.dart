@@ -336,17 +336,8 @@ class SoilPatchSprite extends PositionComponent with DepthSorted {
   void render(ui.Canvas canvas) {
     final d = drape;
     if (d == null) return slot.render(canvas);
-    // Its pieces are in its sprite's pixels, [SoilPatch.density] to an art
-    // pixel.
-    final k = 1 / plant.type.patch.density;
     for (final (from, to) in d.pieces) {
-      final dst = ui.Rect.fromLTRB(
-        to.left * k,
-        to.top * k,
-        to.right * k,
-        to.bottom * k,
-      );
-      slot.batch.renderPart(canvas, slot, from, dst);
+      slot.batch.renderPart(canvas, slot, from, to);
     }
   }
 

@@ -3,13 +3,14 @@ import 'dart:ui' as ui;
 import 'package:flame/components.dart';
 
 import '../art/palette.dart';
+import '../art/terrarium_art.dart';
 import 'critter_sprite.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
 
 /// What you see around a critter eating nectar ([Cheer.sip]): the drop
 /// falling into its open mouth, and then hearts popping up over its head
-/// as it hops for joy. Pixel art on whole art pixels, in palette colors,
+/// as it hops for joy. Pixel art on whole coarse pixels, in palette colors,
 /// over everything on the ground ([Depth.guide]); nothing with Reduce
 /// Motion ([Cheer.drop] and [Cheer.hearts] are null then).
 class NectarTreat extends Component with HasGameReference<TerrariumGame> {
@@ -32,38 +33,42 @@ class NectarTreat extends Component with HasGameReference<TerrariumGame> {
   };
 
   /// How far above its mouth the drop is let go, in art pixels.
-  static const dropFall = 12.0;
+  static const dropFall = 24.0;
 
   /// The hearts: each one's start (a share of [Cheer.heartsFor]) and where
   /// it starts, from just over the critter's head (art pixels, sideways
   /// and up), and how far it rises over its life.
   static const hearts = [
-    (0.0, -7.0, 0.0),
-    (0.12, 2.0, -2.0),
-    (0.24, -2.0, -5.0),
+    (0.0, -14.0, 0.0),
+    (0.12, 4.0, -4.0),
+    (0.24, -4.0, -10.0),
   ];
-  static const heartLife = 0.7, heartRise = 9.0;
+  static const heartLife = 0.7, heartRise = 18.0;
 
   /// How far above its mouth the hearts start (over its head).
-  static const heartsAbove = 16.0;
+  static const heartsAbove = 32.0;
+
+  /// Their pixels: coarse ones ([TerrariumArt.coarse]), as they were drawn
+  /// before the art went fine.
+  static const double px = TerrariumArt.coarse * 1.0;
 
   /// Where its mouth is drawn now, in art pixels.
   ui.Offset get mouth =>
       critter.topLeft + critter.stage.mouthFacing(critter.facing);
 
-  /// Where the drop's top-left is now (on the art's grid), or null.
+  /// Where the drop's top-left is now (on the coarse grid), or null.
   ui.Offset? get dropAt {
     final k = critter.wander.cheering?.drop;
     if (k == null) return null;
     final m = mouth;
     final w = dropPixels.first.length, h = dropPixels.length;
     return ui.Offset(
-      (m.dx - w / 2).roundToDouble(),
-      (m.dy - h - dropFall * (1 - k)).roundToDouble(),
+      TerrariumArt.snapCoarse(m.dx - w * px / 2),
+      TerrariumArt.snapCoarse(m.dy - h * px - dropFall * (1 - k)),
     );
   }
 
-  /// Each heart showing now: its top-left (on the art's grid) and how
+  /// Each heart showing now: its top-left (on the coarse grid) and how
   /// opaque it is.
   List<(ui.Offset, double)> get heartsNow {
     final k = critter.wander.cheering?.hearts;
@@ -76,8 +81,10 @@ class NectarTreat extends Component with HasGameReference<TerrariumGame> {
             final t = (k - start) / heartLife;
             return (
               ui.Offset(
-                (m.dx + dx - 2).roundToDouble(),
-                (m.dy - heartsAbove + dy - heartRise * t).roundToDouble(),
+                TerrariumArt.snapCoarse(m.dx + dx - 2 * px),
+                TerrariumArt.snapCoarse(
+                  m.dy - heartsAbove + dy - heartRise * t,
+                ),
               ),
               t < 0.6 ? 1.0 : 1 - (t - 0.6) / 0.4,
             );
@@ -100,7 +107,10 @@ class NectarTreat extends Component with HasGameReference<TerrariumGame> {
         final color = colors[rows[y][x]];
         if (color == null) continue;
         paint.color = color.withValues(alpha: a);
-        canvas.drawRect(ui.Rect.fromLTWH(at.dx + x, at.dy + y, 1, 1), paint);
+        canvas.drawRect(
+          ui.Rect.fromLTWH(at.dx + x * px, at.dy + y * px, px, px),
+          paint,
+        );
       }
     }
   }

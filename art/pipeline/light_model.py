@@ -7,26 +7,26 @@ from __future__ import annotations
 import numpy as np
 
 # Keep in step with `SceneLight.sunset`.
-SUN_POS = np.array([-34.0, 30.0, 70.0])  # art pixels; z is toward the viewer
+SUN_POS = np.array([-68.0, 60.0, 140.0])  # art pixels; z is toward the viewer
 SUN_COLOR = np.array([1.0, 0.80, 0.56])
 SUN_STRENGTH = 0.8
-SUN_REACH = 260.0
+SUN_REACH = 520.0
 AMBIENT = np.array([0.62, 0.56, 0.72])  # the dusk sky's cool fill
 RIM_COLOR = np.array([1.0, 0.70, 0.52])  # the bright sky behind the jar
 RIM_STRENGTH = 0.7
 RIM_POWER = 1.6
 TOWN = [
-    (28, 115.5), (38, 111.5), (49.5, 113.5), (66, 114), (72.5, 116),
-    (109, 111.5), (117, 117), (141.5, 112.5), (143.5, 116), (157, 111.5),
-    (124.5, 105),  # the church steeple's
+    (56, 231), (76, 223), (99, 227), (132, 228), (145, 232),
+    (218, 223), (234, 234), (283, 225), (287, 232), (314, 223),
+    (249, 210),  # the church steeple's
 ]
 TOWN_COLOR = np.array([1.0, 0.72, 0.36])
 TOWN_STRENGTH = 0.35
-TOWN_REACH = 46.0
-TOWN_Z = 10.0
+TOWN_REACH = 92.0
+TOWN_Z = 20.0
 # What a flat pixel (facing the viewer) in the jar's middle gets: the light
 # is divided by this, so the painted colors stay as painted there.
-NEUTRAL_AT = (88.0, 170.0)
+NEUTRAL_AT = (176.0, 340.0)
 
 
 def _norm(v):
@@ -83,16 +83,14 @@ def _lum(c):
     return c[..., 0] * 0.2126 + c[..., 1] * 0.7152 + c[..., 2] * 0.0722
 
 
-def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarray, shade=None, depth=None, offset=(0.0, 0.0), haze_tint=HAZE_TINT, density=1) -> np.ndarray:
+def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarray, shade=None, depth=None, offset=(0.0, 0.0), haze_tint=HAZE_TINT) -> np.ndarray:
     """Steps each palette color along its light ramp, then tints it. [shade]
     is the occlusion map in ramp steps darker (`build_lighting.occlusion`),
     [depth] the depth map, 0..1 (`build_lighting.depth`), or one depth for
     the whole image. [offset] is where the image's top-left sits in the jar
     (the shader's uOffset), for a sprite lit at its own size. [haze_tint]
     is how strongly the haze tints (HAZE_TINT * SPRITE_HAZE_TINT for a
-    sprite: `SceneLight.forSprites`). [density] is the image's pixels per
-    art pixel each way (a fine-pixel sprite's manifest `density`: the
-    shader's uSheet.z)."""
+    sprite: `SceneLight.forSprites`)."""
     if shade is None:
         shade = np.zeros(n.shape[:2])
     if depth is None:
@@ -100,7 +98,7 @@ def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarra
     h, w = n.shape[:2]
     depth = np.broadcast_to(np.asarray(depth, float), (h, w))
     py, px = np.mgrid[0:h, 0:w].astype(float) + 0.5
-    px, py = px / density + offset[0], py / density + offset[1]
+    px, py = px + offset[0], py + offset[1]
     l = np.clip(rig(n, px, py) / neutral(), LIGHT_MIN, LIGHT_MAX)
     ll = _lum(l)
     haze = depth * HAZE_STRENGTH

@@ -53,7 +53,7 @@ void main() {
       for (final stage in type.stages) {
         final look = stage.look;
         // in the sheet's own pixels (twice an art pixel's for a fine one)
-        final w = stage.cell.width.toInt(), h = stage.cell.height.toInt();
+        final w = stage.size.width.toInt(), h = stage.size.height.toInt();
         final sheet = w * stage.poses.length;
         for (final file in [
           look.sprite,
@@ -90,11 +90,15 @@ void main() {
   });
 
   test('the ladybug\'s frames differ only where they move', () async {
+    // Drawn at coarse pixels (until it's redrawn at fine ones), so read in
+    // coarse pixels: each the top-left of its square of the sheet's.
+    const k = TerrariumArt.coarse;
     final px = await bytesOf(await decode(grown.look.sprite));
-    final w = grown.size.width.toInt(), h = grown.size.height.toInt();
-    final sheet = w * grown.poses.length;
+    final sheet = grown.size.width.toInt() * grown.poses.length;
+    final w = grown.size.width ~/ k, h = grown.size.height ~/ k;
+    final footX = grown.foot.dx / k;
     int at(CritterPose pose, int x, int y) {
-      final i = (y * sheet + grown.frameLeft(pose).toInt() + x) * 4;
+      final i = (y * k * sheet + grown.frameLeft(pose).toInt() + x * k) * 4;
       return (px[i] << 24) | (px[i + 1] << 16) | (px[i + 2] << 8) | px[i + 3];
     }
 
@@ -110,8 +114,8 @@ void main() {
       blinkRows.reduce(math.max) - blinkRows.reduce(math.min),
       lessThan(7),
     );
-    expect(blink.any((p) => p.$1 < grown.foot.dx), isTrue);
-    expect(blink.any((p) => p.$1 > grown.foot.dx), isTrue);
+    expect(blink.any((p) => p.$1 < footX), isTrue);
+    expect(blink.any((p) => p.$1 > footX), isTrue);
     // It stands upright, and the canvas has room at its sides for its
     // wings.
     bool opaqueAt(int x) =>
@@ -165,7 +169,7 @@ void main() {
     }
     expect(
       sole(CritterPose.walk[0]).reduce(math.min),
-      lessThan(grown.foot.dx),
+      lessThan(footX),
       reason: 'the left foot down first',
     );
     // Walking moves only its feet, under the shell (a lifted one a row
@@ -349,14 +353,14 @@ void main() {
         reason: '$pose',
       );
       // Both eyes change, either side of its middle.
-      expect(moved.any((p) => p.$1 < grown.foot.dx && inFace(p)), isTrue);
-      expect(moved.any((p) => p.$1 > grown.foot.dx && inFace(p)), isTrue);
+      expect(moved.any((p) => p.$1 < footX && inFace(p)), isTrue);
+      expect(moved.any((p) => p.$1 > footX && inFace(p)), isTrue);
       expect(feet(pose), 2, reason: '$pose');
     }
     // Curious perks both antennae out.
     final perked = changed(CritterPose.curious).where((p) => p.$2 <= top + 4);
-    expect(perked.any((p) => p.$1 < grown.foot.dx), isTrue);
-    expect(perked.any((p) => p.$1 > grown.foot.dx), isTrue);
+    expect(perked.any((p) => p.$1 < footX), isTrue);
+    expect(perked.any((p) => p.$1 > footX), isTrue);
     // Happy is rosier: more blush than resting.
     int blush(CritterPose pose) {
       var n = 0;
@@ -375,8 +379,7 @@ void main() {
       var n = 0;
       for (var y = faceRows.$1; y <= faceRows.$2; y++) {
         for (var x = faceColumns.$1; x <= faceColumns.$2; x++) {
-          if ((x < grown.foot.dx) == left &&
-              at(CritterPose.rest, x, y) >> 8 == shine) {
+          if ((x < footX) == left && at(CritterPose.rest, x, y) >> 8 == shine) {
             n++;
           }
         }
@@ -560,7 +563,7 @@ void main() {
         expect(lx / hl, lessThan(shellL / sl));
       }
       // Its feet stay on the same spot when it turns.
-      expect(grown.footFacing(Facing.left).dx, grown.size.width - 19);
+      expect(grown.footFacing(Facing.left).dx, grown.size.width - 38);
 
       // Walking left (to leftMid), it shows a left-facing walk frame, lit
       // where it's drawn.
@@ -614,24 +617,28 @@ void main() {
         expect(bug.footY, bug.at.dy);
         expect(bug.priority, Depth.of(bug.at.dy));
         expect(bug.slot.cell, grown.cellOf(bug.facing, bug.pose));
-        if (bug.lift > 10) {
+        if (bug.lift > 20) {
           up++;
           expect(bug.pose.airborne, isTrue);
         }
         // Its shadow stays on the ground under it, smaller and fainter
-        // the higher it is.
+        // the higher it is, rebuilt per coarse pixel of lift.
         final cast = shadow.shadow;
-        expect(shadow.lift, bug.lift.roundToDouble());
+        final lift = TerrariumArt.snapCoarse(bug.lift);
+        expect(shadow.lift, lift);
         expect(
           cast.halfWidth,
-          CritterShadow.high(grown.shadow, bug.lift.roundToDouble()).halfWidth,
+          CritterShadow.high(grown.shadow, lift).halfWidth,
         );
         if (bug.lift >= FootShadow.raisedFull) {
           expect(cast.halfWidth, lessThan(grown.shadow.halfWidth * 0.8));
         }
         expect(
           shadow.feet,
-          Offset(bug.at.dx.roundToDouble(), bug.at.dy.roundToDouble()),
+          Offset(
+            TerrariumArt.snapCoarse(bug.at.dx),
+            TerrariumArt.snapCoarse(bug.at.dy),
+          ),
         );
         expect(
           ui.Offset(shadow.x, shadow.y),
@@ -686,8 +693,8 @@ void main() {
         expect(bug.priority, Depth.of(bug.map.sortRowAt(bug.at)));
         expect(bug.hazeDepth, SceneLight.depthOfRow(bug.at.dy.roundToDouble()));
         expect(shadow.priority, lessThan(bug.priority));
-        // Its shadow keeps to the art's grid.
-        expect(shadow.position.x, shadow.position.x.roundToDouble());
+        // Its shadow keeps to the coarse grid it was drawn on.
+        expect(shadow.feet.dx % TerrariumArt.coarse, 0);
         last = bug.at;
       }
       expect(bug.wander.walking, isFalse);
@@ -697,7 +704,7 @@ void main() {
       expect(bobs, greaterThan(moves / 4), reason: 'it bobs as it steps');
       // Up at the back it's further off, so more of it is hazed, and it's
       // behind the mushroom.
-      expect(bug.hazeDepth, greaterThan(SceneLight.depthOfRow(181)));
+      expect(bug.hazeDepth, greaterThan(SceneLight.depthOfRow(362)));
       expect(bug.priority, lessThan(game.plantSprites.single.priority));
       // Its shadow went with it.
       expect(
@@ -720,9 +727,7 @@ void main() {
       final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
       final art = await bytesOf(game.litArt.occlusion);
       final aw = game.litArt.occlusion.width;
-      // The art's maps are its own pixels, d to an art pixel each way.
-      final d = game.artDensity;
-      ui.Offset artAt(int x, int y) => ui.Offset((x + 0.5) / d, (y + 0.5) / d);
+      ui.Offset artAt(int x, int y) => ui.Offset(x + 0.5, y + 0.5);
       final plant = testContent.plant('mushroom').shadow;
       final spot = game.plantFeet.single;
       for (var i = 0; i < file.length; i += 4) {
@@ -748,8 +753,8 @@ void main() {
       var darker = 0, added = 0, cut = 0;
       double lum(Uint8List b, int i) =>
           0.2126 * b[i] + 0.7152 * b[i + 1] + 0.0722 * b[i + 2];
-      for (var y = area.top.toInt() * d; y < area.bottom * d; y++) {
-        for (var x = area.left.toInt() * d; x < area.right * d; x++) {
+      for (var y = area.top.toInt(); y < area.bottom; y++) {
+        for (var x = area.left.toInt(); x < area.right; x++) {
           final j = (y * aw + x) * 4;
           final p = artAt(x, y);
           final steps = grown.shadow.stepsAt(bug.at, p);
@@ -813,24 +818,23 @@ void main() {
         game.relight(0);
         final out = await bytesOf(game.litArt.image);
         final aw = game.litArt.image.width;
-        final d = game.artDensity;
         final area = shadow.area;
         var darker = 0;
-        for (var y = area.top.toInt() * d; y < area.bottom * d; y++) {
-          for (var x = area.left.toInt() * d; x < area.right * d; x++) {
+        for (var y = area.top.toInt(); y < area.bottom; y++) {
+          for (var x = area.left.toInt(); x < area.right; x++) {
             final j = (y * aw + x) * 4;
             if (lum(out, j) < lum(under, j) - 2) darker++;
           }
         }
-        counts.add(darker ~/ (d * d)); // in art pixels
+        counts.add(darker);
       }
       expect(counts.length, greaterThan(5));
       counts.sort();
-      // Most of the way, a dot of ground a dozen pixels wide, a step or two
-      // darker: it reads.
+      // Most of the way, a dot of ground two dozen pixels wide, a step or
+      // two darker: it reads.
       // (Over a hill's foot, already dark, less of it shows.)
-      expect(counts[counts.length ~/ 2], greaterThanOrEqualTo(30));
-      expect(counts.first, greaterThan(4));
+      expect(counts[counts.length ~/ 2], greaterThanOrEqualTo(120));
+      expect(counts.first, greaterThan(16));
     },
   );
 
