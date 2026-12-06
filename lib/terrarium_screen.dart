@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import 'dev_simulator.dart';
 import 'frame_stats.dart';
 import 'save/save_store.dart';
 import 'scene/offscreen.dart';
+import 'scene/plant_sprite.dart';
 import 'scene/planting_guide.dart';
 import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
@@ -155,6 +157,48 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   bool get _watering => game.watering;
 
+  /// While watering, where the finger last was (the can is drawn there), or
+  /// null before it's touched the jar.
+  final _canAt = ValueNotifier<Offset?>(null);
+
+  /// The plot of the plant whose card is open, or null.
+  String? _cardPlot;
+  Timer? _cardTick;
+
+  /// Opens [plant]'s card, refreshed every second while it's open (its
+  /// watering soaks in as you watch).
+  void _openCard(PlantSprite plant) {
+    _cardTick?.cancel();
+    _cardTick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+    setState(() => _cardPlot = plant.plant.plot);
+  }
+
+  void _closeCard() {
+    _cardTick?.cancel();
+    _cardTick = null;
+    setState(() => _cardPlot = null);
+  }
+
+  /// Waters the plant whose card is open, from its card.
+  void _waterFromCard(PlantSprite plant) {
+    final tap = game.water(plant);
+    _haptic(tap.step);
+    setState(() {});
+  }
+
+  static void _haptic(int step) {
+    switch (WateringRun.tap(step)) {
+      case 0:
+        HapticFeedback.lightImpact();
+      case 1:
+        HapticFeedback.mediumImpact();
+      default:
+        HapticFeedback.heavyImpact();
+    }
+  }
+
   /// The Water button: picks up the watering can, if any plant wants water.
   void _water() {
     if (!game.anyToWater) return _showNote(nothingToWater);
@@ -167,6 +211,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   void _stopWatering() {
+    _canAt.value = null;
     game.stopWatering();
     _hintReset?.cancel();
     setState(() => _hint = null);
@@ -178,14 +223,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void _waterTap(Offset at) {
     final tap = game.waterTap(at);
     if (tap.kind == WateringTapKind.watered) {
-      switch (WateringRun.tap(tap.step)) {
-        case 0:
-          HapticFeedback.lightImpact();
-        case 1:
-          HapticFeedback.mediumImpact();
-        default:
-          HapticFeedback.heavyImpact();
-      }
+      _haptic(tap.step);
       if (!game.anyToWater) {
         _stopWatering();
         return _showNote(tap.note!);
@@ -235,7 +273,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       return;
     }
     if (!_planting) {
-      game.tapAt(at);
+      if (game.tapAt(at)) return;
+      final plant = game.plantAtScreen(at);
+      if (plant != null) _openCard(plant);
       return;
     }
     final tap = await game.plantTap(at);
@@ -260,6 +300,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _hintReset?.cancel();
     _noteReset?.cancel();
     _feedHintReset?.cancel();
+    _cardTick?.cancel();
+    _canAt.dispose();
     super.dispose();
   }
 
@@ -378,11 +420,26 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => _tap(d.localPosition),
-            child: GameWidget(key: ObjectKey(game), game: game),
+          Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (e) {
+              if (_watering) _canAt.value = e.localPosition;
+            },
+            onPointerMove: (e) {
+              if (_watering) _canAt.value = e.localPosition;
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) => _tap(d.localPosition),
+              child: GameWidget(key: ObjectKey(game), game: game),
+            ),
           ),
+          if (_watering)
+            ValueListenableBuilder<Offset?>(
+              valueListenable: _canAt,
+              builder: (context, at, _) =>
+                  at == null ? const SizedBox.shrink() : _CanCursor(at: at),
+            ),
           if (kDebugMode)
             Positioned(
               top: MediaQuery.paddingOf(context).top + 6,
@@ -407,6 +464,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               !_planting &&
               !_painting &&
               !_watering &&
+              _cardPlot == null &&
               _feedHint == null)
             Positioned(
               left: 0,
@@ -510,6 +568,26 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               child: _SeedTray(game: game, onPick: _pick, onClose: _closeTray),
             ),
           ],
+          if (_cardPlot case final plot?)
+            if (game.plantOnPlot(plot) case final plant?) ...[
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _closeCard,
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _PlantCard(
+                  plant: plant,
+                  now: game.gardenTime,
+                  onWater: () => _waterFromCard(plant),
+                  onClose: _closeCard,
+                ),
+              ),
+            ],
           if (_stress != null)
             Positioned(
               left: 0,
@@ -791,6 +869,208 @@ class PixelIcon extends StatelessWidget {
       height: icon.height * scale / ratio,
       filterQuality: FilterQuality.none,
       excludeFromSemantics: true,
+    );
+  }
+}
+
+/// The watering can at the finger while watering, its spout's rose just
+/// above it, so the water falls where the finger is. Crisp ([PixelIcon]).
+class _CanCursor extends StatelessWidget {
+  const _CanCursor({required this.at});
+
+  /// Where the finger is, in logical pixels on the jar.
+  final Offset at;
+
+  /// The art pixel of the can (48 × 31) the water pours from: just under
+  /// its rose, at the left.
+  static const pour = Offset(4, 15);
+
+  /// How far above the finger it pours from, in logical pixels.
+  static const lift = 26.0;
+
+  /// About how tall it's drawn, in logical pixels.
+  static const height = 44.0;
+
+  @override
+  Widget build(BuildContext context) {
+    const icon = PixelIcon(PixelIcon.wateringCan, height: height);
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final k = icon.scaleAt(ratio) / ratio;
+    // Snapped to whole physical pixels, so it stays crisp.
+    double snap(double v) => (v * ratio).roundToDouble() / ratio;
+    return Positioned(
+      left: snap(at.dx - pour.dx * k),
+      top: snap(at.dy - lift - pour.dy * k),
+      child: const IgnorePointer(child: icon),
+    );
+  }
+}
+
+/// A plant's card, opened by tapping it: its name and stage, how its soil
+/// is (wet and for how long, or wanting water), and one slot per watering
+/// its stage takes to grow ([_WateringSlots]), with a Water button while
+/// it wants water. After v1's growth card.
+class _PlantCard extends StatelessWidget {
+  const _PlantCard({
+    required this.plant,
+    required this.now,
+    required this.onWater,
+    required this.onClose,
+  });
+  final PlantSprite plant;
+  final DateTime now;
+  final VoidCallback onWater;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = plant.type;
+    final p = plant.plant;
+    final stage = p.stageAt(type, now);
+    final steps = p.wateringSteps(type, now);
+    final last = type.stages.length;
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        12,
+        MediaQuery.paddingOf(context).bottom + 16,
+      ),
+      decoration: const BoxDecoration(
+        color: _Cozy.panel,
+        border: Border(top: BorderSide(color: _Cozy.edge, width: 2)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  type.name,
+                  style: const TextStyle(
+                    color: _Cozy.text,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: onClose,
+                icon: const Icon(Icons.close, color: _Cozy.soft),
+              ),
+            ],
+          ),
+          Text(
+            '${type.stageLabel(stage)} · Stage ${stage + 1} of $last',
+            style: const TextStyle(color: _Cozy.soft, fontSize: 14),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            soilNote(type, p, now),
+            style: const TextStyle(color: _Cozy.text, fontSize: 15),
+          ),
+          if (steps != null) ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Waterings to grow',
+              style: TextStyle(color: _Cozy.soft, fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: _WateringSlots(
+                    done: steps.done,
+                    needed: steps.needed,
+                    current: steps.current,
+                    sprite: 'assets/images/${type.stages.last.sprite}',
+                    size: type.size,
+                  ),
+                ),
+                if (p.canWater(type, now))
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8, right: 8),
+                    child: _WaterButton(onTap: onWater),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One plant silhouette per watering a stage takes: the ones done show the
+/// plant, the one soaking in fills with it from the soil up ([current]),
+/// and the rest are faint silhouettes. Crisp, whole physical pixels.
+class _WateringSlots extends StatelessWidget {
+  const _WateringSlots({
+    required this.done,
+    required this.needed,
+    required this.current,
+    required this.sprite,
+    required this.size,
+  });
+  final int done, needed;
+  final double current;
+
+  /// The plant's sprite (grown), [size] art pixels.
+  final String sprite;
+  final Size size;
+
+  /// About how tall a slot is, in logical pixels.
+  static const height = 36.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final k = math.max(1, (height * ratio / size.height).floor()) / ratio;
+    final w = size.width * k, h = size.height * k;
+    Widget image({Color? tint}) => Image.asset(
+      sprite,
+      width: w,
+      height: h,
+      filterQuality: FilterQuality.none,
+      color: tint,
+      colorBlendMode: tint == null ? null : BlendMode.srcIn,
+      excludeFromSemantics: true,
+    );
+    return Semantics(
+      label: 'Watering ${math.min(done + 1, needed)} of $needed',
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (var i = 0; i < needed; i++)
+            SizedBox(
+              key: ValueKey('watering-slot-$i'),
+              width: w,
+              height: h,
+              child: i < done
+                  ? image()
+                  : Stack(
+                      alignment: Alignment.bottomCenter,
+                      children: [
+                        image(tint: _Cozy.edge.withValues(alpha: 0.7)),
+                        if (i == done && current > 0)
+                          ClipRect(
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              heightFactor: current,
+                              child: image(),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+        ],
+      ),
     );
   }
 }

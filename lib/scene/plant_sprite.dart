@@ -260,8 +260,19 @@ class SoilPatchSprite extends PositionComponent with DepthSorted {
   final PlantSprite plant;
 
   /// Where it's lit, in its batch (one per patch and kind of plant, a cell
-  /// per stage: the plant's shadow is drawn into each cell's occlusion).
+  /// per stage: the plant's shadow is drawn into each cell's occlusion;
+  /// then a row of them wet).
   final SpriteSlot slot;
+
+  /// Whether its soil is wet (the plant's been watered and it hasn't
+  /// dried): it shows its wet cell, darker ([SoilPatch.wet]).
+  bool get wet => _wet;
+  bool _wet = false;
+  set wet(bool value) {
+    if (value == _wet) return;
+    _wet = value;
+    follow();
+  }
 
   /// How it lies on the ground under it ([SoilDrape]): set by the scene
   /// each time it moves; null draws it as painted.
@@ -275,7 +286,7 @@ class SoilPatchSprite extends PositionComponent with DepthSorted {
     final topLeft = plant.foot - plant.type.patch.foot;
     position = Vector2(topLeft.dx, topLeft.dy);
     slot
-      ..cell = plant.stage
+      ..cell = plant.stage + (_wet ? plant.type.stages.length : 0)
       ..offset = topLeft
       ..depth = plant.hazeDepth;
     updateDepth();

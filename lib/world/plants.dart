@@ -137,6 +137,16 @@ class FootShadow {
 /// jar's soil browns, lit like the plant, just behind it. It belongs to the
 /// planting, not a growth stage: every stage stands in the same soil.
 class SoilPatch {
+  /// How the soil darkens under a plant whose soil is wet, as a shadow
+  /// around its foot: most of the patch about two steps darker, fading at
+  /// its rim (each pixel keeps the darker of this and its own shade).
+  static const wet = FootShadow(
+    halfWidth: 14,
+    halfHeight: 4.5,
+    offset: Offset(0, 0.5),
+    steps: 2,
+  );
+
   const SoilPatch({
     required this.id,
     required this.maps,
@@ -354,6 +364,18 @@ class PlantType implements Footprint {
     return Duration(microseconds: start + total * step ~/ steps);
   }
 
+  /// What the player calls [stage]: its sprite's name past the kind's id
+  /// (`mushroom_button` is "Button").
+  String stageLabel(int stage) {
+    final file = stages[stage].sprite;
+    final name = file.substring(file.lastIndexOf('/') + 1).split('.').first;
+    final bare = name.startsWith('${id}_')
+        ? name.substring(id.length + 1)
+        : name;
+    final words = bare.replaceAll('_', ' ');
+    return words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);
+  }
+
   /// How long it takes from planting to the last stage.
   Duration get growTime => stages.fold(
     Duration.zero,
@@ -463,6 +485,30 @@ class Plant {
     return math.min(
       steps,
       (g - start).inMicroseconds * steps ~/ total.inMicroseconds + 1,
+    );
+  }
+
+  /// Its waterings toward its next stage at [now]: how many of its
+  /// stage's [PlantType.wateringsAt] are done, and how far the one soaking
+  /// in now has grown (0 to 1; 0 when its soil is dry). Null once grown.
+  ({int done, int needed, double current})? wateringSteps(
+    PlantType type,
+    DateTime now,
+  ) {
+    final stage = stageAt(type, now);
+    final needed = type.wateringsAt(stage);
+    if (needed == 0) return null;
+    final start = type.growthTo(stage);
+    final total = type.growthTo(stage + 1) - start;
+    final into = growthAt(type, now) - start;
+    final steps = into.inMicroseconds * needed / total.inMicroseconds;
+    final done = steps.floor().clamp(0, needed);
+    return (
+      done: done,
+      needed: needed,
+      current: dryIn(type, now) == null
+          ? 0.0
+          : (steps - done).clamp(0.0, 1.0).toDouble(),
     );
   }
 

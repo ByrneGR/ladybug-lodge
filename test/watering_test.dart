@@ -173,4 +173,117 @@ void main() {
       '2h 10m',
     );
   });
+
+  group('wet soil', () {
+    testWithGame<TerrariumGame>(
+      'a watered plant\'s soil shows wet, darker, until it dries',
+      jar,
+      (game) async {
+        await game.ready();
+        final sprite = game.plantSprites.single;
+        final patch = game.soilPatches.single;
+        final stages = sprite.type.stages.length;
+        expect(patch.wet, isFalse);
+        expect(patch.slot.cell, 0);
+        final dry = (await patch.slot.batch.pixelsOf(patch.slot)).occlusion;
+        game.water(sprite);
+        expect(patch.wet, isTrue);
+        expect(patch.slot.cell, stages, reason: 'the wet row');
+        final wet = (await patch.slot.batch.pixelsOf(patch.slot)).occlusion;
+        var darker = 0;
+        for (var i = 0; i < wet.length; i += 4) {
+          expect(wet[i], greaterThanOrEqualTo(dry[i]));
+          if (wet[i] > dry[i]) darker++;
+        }
+        expect(darker, greaterThan(wet.length ~/ 4 ~/ 3));
+        clock.wind(const Duration(minutes: 59));
+        await game.grow();
+        expect(patch.wet, isTrue);
+        clock.wind(const Duration(minutes: 1));
+        await game.grow();
+        expect(patch.wet, isFalse);
+        expect(patch.slot.cell, 0);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a jar opened while a plant is wet shows it wet',
+      () => jar(
+        plants: [
+          Plant(
+            'mushroom',
+            plot: Garden.startingPlot,
+            wateredAt: planted.subtract(const Duration(minutes: 10)),
+          ),
+        ],
+      ),
+      (game) async {
+        await game.ready();
+        expect(game.soilPatches.single.wet, isTrue);
+      },
+    );
+  });
+
+  group('the plant card', () {
+    final mushroom = testContent.plant('mushroom');
+    DateTime after(double hours) =>
+        planted.add(Duration(minutes: (hours * 60).round()));
+
+    test('its slots fill as a watering soaks in', () {
+      final plant = const Plant('mushroom', plot: 'bed2');
+      expect(plant.wateringSteps(mushroom, after(0)), (
+        done: 0,
+        needed: 2,
+        current: 0.0,
+      ));
+      final wet = plant.watered(mushroom, after(0));
+      expect(wet.wateringSteps(mushroom, after(0.5)), (
+        done: 0,
+        needed: 2,
+        current: 0.5,
+      ));
+      expect(wet.wateringSteps(mushroom, after(1)), (
+        done: 1,
+        needed: 2,
+        current: 0.0,
+      ));
+      final grown = const Plant('mushroom', plot: 'bed2', stage: 3);
+      expect(grown.wateringSteps(mushroom, after(0)), isNull);
+    });
+
+    test('it says how the soil is, after v1', () {
+      final plant = const Plant('mushroom', plot: 'bed2');
+      expect(soilNote(mushroom, plant, after(0)), 'Needs water');
+      final wet = plant.watered(mushroom, after(0));
+      expect(soilNote(mushroom, wet, after(0.25)), 'Wet · Water again in 45m');
+      expect(soilNote(mushroom, wet, after(2)), 'Needs water · Last one!');
+      expect(
+        soilNote(
+          mushroom,
+          const Plant('mushroom', plot: 'b', stage: 3),
+          after(0),
+        ),
+        'All grown',
+      );
+    });
+
+    test('each stage has a plain name', () {
+      expect(
+        [for (var i = 0; i < 4; i++) mushroom.stageLabel(i)],
+        ['Nub', 'Button', 'Pin', 'Grown'],
+      );
+    });
+
+    testWithGame<TerrariumGame>(
+      'a tap on a plant finds it, and its plot names it',
+      jar,
+      (game) async {
+        await game.ready();
+        final sprite = game.plantSprites.single;
+        expect(game.plantAt(sprite.foot.translate(0, -2)), sprite);
+        expect(game.plantOnPlot(Garden.startingPlot), sprite);
+        expect(game.plantOnPlot('nowhere'), isNull);
+      },
+    );
+  });
 }

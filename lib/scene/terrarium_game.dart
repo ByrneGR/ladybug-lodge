@@ -330,6 +330,7 @@ class TerrariumGame extends FlameGame {
       ..sort((a, b) => plantFeet[a].dy.compareTo(plantFeet[b].dy));
     world.addAll([for (final i in order) soilPatches[i]]);
     world.addAll([for (final i in order) plantSprites[i]]);
+    dampen(opened);
     onGardenChanged?.call(Garden(this.plants));
 
     if (_givenNursery case final given?) {
@@ -513,34 +514,41 @@ class TerrariumGame extends FlameGame {
   }
 
   /// A plant kind's soil patch, a cell per stage of the plant, side by
-  /// side, each with the plant's shadow at that stage drawn in.
-  Future<SpriteBatch> _patchBatch(PlantType type) => _batch(
-    'patch:${type.patch.id}:${type.id}',
-    () async {
-      final patch = type.patch;
-      final stages = type.stages.length;
-      Future<ui.Image> row(String file) async {
-        final image = await images.load(file);
-        return _sideBySide([for (var i = 0; i < stages; i++) image]);
-      }
+  /// side, each with the plant's shadow at that stage drawn in; then a row
+  /// of the same wet ([SoilPatch.wet] drawn in too).
+  Future<SpriteBatch> _patchBatch(PlantType type) =>
+      _batch('patch:${type.patch.id}:${type.id}', () async {
+        final patch = type.patch;
+        final stages = type.stages.length;
+        Future<ui.Image> row(String file) async {
+          final image = await images.load(file);
+          final one = _sideBySide([for (var i = 0; i < stages; i++) image]);
+          return _rows([one, one]);
+        }
 
-      final colors = await row(patch.maps.sprite);
-      final occlusion = await images.load(patch.maps.occlusion);
-      return SpriteSheet(
-        colors: colors,
-        index: await PaletteIndex.of(colors),
-        normal: await row(patch.maps.normal),
-        // The plant's shadow falls on its own soil too.
-        occlusion: _sideBySide([
-          for (var i = 0; i < stages; i++)
-            await withFootShadows(occlusion, [(type.shadowAt(i), patch.foot)]),
-        ]),
-        haze: await row(patch.maps.haze),
-        cell: patch.size,
-        columns: stages,
-      );
-    },
-  );
+        final colors = await row(patch.maps.sprite);
+        final occlusion = await images.load(patch.maps.occlusion);
+        return SpriteSheet(
+          colors: colors,
+          index: await PaletteIndex.of(colors),
+          normal: await row(patch.maps.normal),
+          // The plant's shadow falls on its own soil too, and wet soil is
+          // darker.
+          occlusion: _rows([
+            for (final wet in [false, true])
+              _sideBySide([
+                for (var i = 0; i < stages; i++)
+                  await withFootShadows(occlusion, [
+                    (type.shadowAt(i), patch.foot),
+                    if (wet) (SoilPatch.wet, patch.foot),
+                  ]),
+              ]),
+          ]),
+          haze: await row(patch.maps.haze),
+          cell: patch.size,
+          columns: stages,
+        );
+      });
 
   /// The garden as given (or a first jar's), settled onto the bed: a
   /// garden none of whose plants fit starts over as a first jar's.
@@ -638,6 +646,7 @@ class TerrariumGame extends FlameGame {
   Future<void> grow() async {
     if (!isLoaded) return;
     final at = gardenTime;
+    dampen(at);
     var grew = false;
     for (var i = 0; i < plantSprites.length; i++) {
       final sprite = plantSprites[i];
@@ -896,6 +905,22 @@ class TerrariumGame extends FlameGame {
     return ui.Offset(plant.foot.dx, plant.foot.dy - plant.type.foot.dy + top);
   }
 
+  /// The soil patch [plant] stands in.
+  SoilPatchSprite? _soilOf(PlantSprite plant) {
+    final i = plantSprites.indexOf(plant);
+    return i < 0 || i >= soilPatches.length ? null : soilPatches[i];
+  }
+
+  /// Shows each plant's soil wet while it is at [at] ([SoilPatch.wet]),
+  /// dry once it's dried. At load, after a watering and at each [grow]
+  /// check.
+  void dampen(DateTime at) {
+    for (var i = 0; i < plantSprites.length && i < soilPatches.length; i++) {
+      final s = plantSprites[i];
+      soilPatches[i].wet = s.plant.dryIn(s.type, at) != null;
+    }
+  }
+
   /// Whether any plant in the jar can be watered now.
   bool get anyToWater =>
       plantSprites.any((s) => s.plant.canWater(s.type, gardenTime));
@@ -968,6 +993,7 @@ class TerrariumGame extends FlameGame {
     final number = sprite.plant.wateringNumber(type, now);
     final of = type.wateringsAt(sprite.plant.stageAt(type, now));
     sprite.water(sprite.plant.watered(type, now));
+    _soilOf(sprite)?.wet = true;
     if (_clockSeconds - _lastWatering > WateringRun.gap.inMicroseconds / 1e6) {
       _runWaterings = 0;
     }
@@ -1152,6 +1178,22 @@ class TerrariumGame extends FlameGame {
     final f = fit;
     if (f == null || !isLoaded) return false;
     return critterAt(f.toArt(screenPoint))?.tap(f.toArt(screenPoint)) ?? false;
+  }
+
+  /// The plant a tap at [screenPoint] (logical pixels on the game's
+  /// widget) lands on ([plantAt]), or null.
+  PlantSprite? plantAtScreen(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded) return null;
+    return plantAt(f.toArt(screenPoint));
+  }
+
+  /// The plant on [plot] now, or null.
+  PlantSprite? plantOnPlot(String plot) {
+    for (final s in plantSprites) {
+      if (s.plant.plot == plot) return s;
+    }
+    return null;
   }
 
   /// Updates the screen's pixel density, refitting if it changed.

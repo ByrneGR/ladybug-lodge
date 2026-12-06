@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flame/components.dart';
 
 import '../art/palette.dart';
+import '../world/plants.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
 
@@ -82,6 +83,21 @@ class WateringTap {
     if (h == 0) return '${m}m';
     return m == 0 ? '${h}h' : '${h}h ${m}m';
   }
+}
+
+/// What a plant's card says about its soil at [now], after v1's: "All
+/// grown", "Wet · Water again in 40m", "Needs water", or on the last
+/// watering of a stage, "Needs water · Last one!".
+String soilNote(PlantType type, Plant plant, DateTime now) {
+  final steps = plant.wateringSteps(type, now);
+  if (steps == null) return 'All grown';
+  if (plant.dryIn(type, now) case final wait?) {
+    return 'Wet · Water again in ${WateringTap.waitLabel(wait)}';
+  }
+  if (steps.needed > 1 && steps.done == steps.needed - 1) {
+    return 'Needs water · Last one!';
+  }
+  return 'Needs water';
 }
 
 /// A run of waterings: each one within [gap] of the last is a step up (a
