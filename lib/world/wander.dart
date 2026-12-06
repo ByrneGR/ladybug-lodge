@@ -120,6 +120,9 @@ class Wander {
   static const lookAhead = 18.0;
   static const laneWidth = 5.0;
 
+  /// The closest it rests to another resting critter.
+  static const restGap = keepGap - 3;
+
   /// How far short of someone in its way it stops, along its way.
   static const keepGap = 10.0;
 
@@ -161,6 +164,26 @@ class Wander {
   static const noticeRange = 48.0;
   static const noticeFor = (1.6, 2.6);
   static const noticeVisitChance = 0.5;
+
+  /// Noticing, it's surprised for this long first, once it has turned to
+  /// look, then curious ([CritterPose.surprised]).
+  static const surprisedFor = 0.6;
+
+  /// Tapped again within this many seconds of a cheer's end, it winks
+  /// instead of beaming ([Cheer.wink]).
+  static const winkWithin = 4.0;
+
+  /// The share of its glances at a passing critter that are a wink.
+  static const winkChance = 0.3;
+
+  /// The share of its flights that are happy ones ([Flight.happy]).
+  static const happyFlightChance = 0.25;
+
+  /// At night, resting, it's sleepy for this long (seconds, at random),
+  /// then falls asleep ([CritterPose.asleep]), breathing in and out every
+  /// [sleepBreath] seconds (holding still with Reduce Motion).
+  static const dozeAfter = (6.0, 14.0);
+  static const sleepBreath = 1.4;
 
   /// Seconds between visits to a plant (from when it sets off on the last
   /// one), and how long it stands looking at the plant.
@@ -285,7 +308,21 @@ class Wander {
   Offset? get noticing => _noticeLeft > 0 ? _noticed : null;
   Offset? _noticed;
   double _noticeLeft = 0;
+  double _noticeTotal = 0;
   bool _noticeVisit = false;
+
+  /// Seconds since its last cheer ended (for a wink if tapped again).
+  double _sinceCheer = double.infinity;
+
+  /// Whether its glance at a passing critter is a wink.
+  bool _glanceWink = false;
+
+  /// How long it has rested sleepy at night, and how long till it sleeps.
+  double _sleepyFor = 0;
+  late double _dozeAfter = _between(dozeAfter);
+
+  /// Asleep: at night, resting, a while after it got sleepy.
+  bool get asleep => night && !travelling && _sleepyFor >= _dozeAfter;
 
   /// Waiting behind someone in its way.
   bool get waiting => walking && _waitLeft > 0;
@@ -361,8 +398,11 @@ class Wander {
       if (into >= turnTime / 4 && into < turnTime * 3 / 4) {
         return CritterPose.front;
       }
-      return _cheer != null && into >= turnTime / 2
-          ? CritterPose.happy
+      if (_cheer case final c? when into >= turnTime / 2) {
+        return c.wink ? CritterPose.wink : CritterPose.happy;
+      }
+      return _noticeLeft > 0 && into >= turnTime / 2
+          ? CritterPose.surprised
           : CritterPose.rest;
     }
     if (_cheer case final c?) return c.pose;
@@ -370,10 +410,20 @@ class Wander {
     if (_flight case final f?) return f.pose;
     if (holding) return _blinkOr(CritterPose.curious);
     if (_swivelLeft > 0 && !(walking && !pausing)) return CritterPose.front;
-    if (_noticeLeft > 0) return _blinkOr(CritterPose.curious);
+    if (_noticeLeft > 0) {
+      return _noticeTotal - _noticeLeft < surprisedFor
+          ? CritterPose.surprised
+          : _blinkOr(CritterPose.curious);
+    }
     if (walking && !pausing) return CritterPose.walk[_frame];
+    if (lookingAtCritter && _glanceWink) return CritterPose.wink;
     if (lookingAtPlant || lookingAtWindow || lookingAtCritter) {
       return _blinkOr(CritterPose.curious);
+    }
+    if (asleep) {
+      if (reduceMotion) return CritterPose.sleeping;
+      final breath = ((_sleepyFor - _dozeAfter) / sleepBreath).floor();
+      return CritterPose.asleep[breath % 2];
     }
     if (night && !travelling) return _blinkOr(CritterPose.sleepy);
     return reduceMotion ? CritterPose.rest : idle.pose;
@@ -415,6 +465,13 @@ class Wander {
   /// Moves on by [dt] seconds.
   void update(double dt) {
     _untilVisit -= dt;
+    if (_cheer == null) _sinceCheer += dt;
+    if (night && !travelling && _cheer == null && _noticeLeft <= 0) {
+      _sleepyFor += dt;
+    } else if (_sleepyFor > 0) {
+      _sleepyFor = 0;
+      _dozeAfter = _between(dozeAfter);
+    }
     _untilCritterGlance -= dt;
     _swivelLeft -= dt;
     _meet();
@@ -427,6 +484,7 @@ class Wander {
       cheer.update(dt);
       if (cheer.done) {
         _cheer = null;
+        _sinceCheer = 0;
         // Back to what it was doing: walking, it faces its way again.
         if (walking && _facing != _cheerFrom) _turn(_cheerFrom);
       }
@@ -522,6 +580,7 @@ class Wander {
         seconds: _between(critterGlanceFor),
       );
       _glanceCritter = true;
+      _glanceWink = _random.nextDouble() < winkChance;
     } else if (_untilWindow <= 0 && windowX != null) {
       _untilWindow = _between(windowGlanceEvery);
       _glance(
@@ -585,7 +644,7 @@ class Wander {
     _noticeLeft = 0;
     _noticeVisit = false;
     _cheerFrom = _facing;
-    _cheer = Cheer(hop: !reduceMotion);
+    _cheer = Cheer(hop: !reduceMotion, wink: _sinceCheer < winkWithin);
     idle.putOffSmile();
     _v = 0;
     if (toward != _facing) _turn(toward);
@@ -636,7 +695,7 @@ class Wander {
     }
     _noticeFrom = _facing;
     _noticed = plant;
-    _noticeLeft = _between(noticeFor);
+    _noticeLeft = _noticeTotal = _between(noticeFor);
     _noticeVisit = !travelling && _random.nextDouble() < noticeVisitChance;
     _v = 0;
     idle.putOffSmile();
@@ -906,6 +965,7 @@ class Wander {
       facing: _facing,
       random: _random,
       hills: map.occluders,
+      happy: _random.nextDouble() < happyFlightChance,
     );
     _flight = flight;
     if (flight.facing != _facing) _turn(flight.facing);
@@ -1029,9 +1089,11 @@ class Wander {
           final last = _leg == _legs.length - 1;
           if (last &&
               !other.travelling &&
-              (other.at - legPath.last).distance < keepGap) {
+              (other.at - legPath.last).distance < keepGap &&
+              (other.at - _at).distance >= restGap) {
             // Someone rests where it's going: it rests here, a little
-            // short of them.
+            // short of them (unless they came down right in front of it,
+            // closer than that: then it gets by them as usual).
             _node = _legEnds[_leg];
             _arrive();
             return;

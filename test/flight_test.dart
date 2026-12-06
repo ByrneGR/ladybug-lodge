@@ -38,6 +38,32 @@ void main() {
     }
   }
 
+  test('a happy flight beats its wings with its happy face', () {
+    for (final happy in [false, true]) {
+      final f = Flight(
+        from: const Offset(79, 181),
+        to: const Offset(152, 177),
+        facing: Facing.right,
+        random: math.Random(2),
+        happy: happy,
+      );
+      final seen = <CritterPose>{};
+      while (!f.done) {
+        f.update(dt);
+        seen.add(f.pose);
+      }
+      expect(
+        seen.intersection(CritterPose.flyHappy.toSet()),
+        happy ? isNotEmpty : isEmpty,
+      );
+      // Its feet still kick and reach for the ground.
+      expect(seen.intersection(CritterPose.flyReach.toSet()), isNotEmpty);
+      if (happy) {
+        expect(seen.intersection(CritterPose.fly.toSet()), isEmpty);
+      }
+    }
+  });
+
   test('it opens up, flies up and over, and folds away on landing', () {
     const from = Offset(79, 181), to = Offset(152, 177);
     final f = Flight(

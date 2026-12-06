@@ -66,6 +66,7 @@ class Flight {
     this.reach = 11,
     List<Offset>? sights,
     bool? circles,
+    this.happy = false,
   }) {
     final r = random ?? math.Random();
     this.circles = circles ?? r.nextDouble() < circleChance;
@@ -487,6 +488,11 @@ class Flight {
     return f;
   }
 
+  /// Whether it's a happy flight: it beats its wings with its happy face
+  /// ([CritterPose.flyHappy]) all the way, unless its feet are kicking or
+  /// reaching.
+  final bool happy;
+
   /// The frame it shows now.
   CritterPose get pose {
     if (_t < takeOffTime) return IdleAnimation.frameAt(takeOff, _t);
@@ -496,6 +502,8 @@ class Flight {
         ? CritterPose.flyReach
         : kicking
         ? CritterPose.flyKick
+        : happy
+        ? CritterPose.flyHappy
         : CritterPose.fly;
     if (turning) return feet[CritterPose.fly.indexOf(CritterPose.glide)];
     final beat = (_air * beatRate * feet.length).floor();

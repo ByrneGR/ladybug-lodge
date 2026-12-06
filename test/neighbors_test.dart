@@ -167,7 +167,7 @@ void main() {
             if (a.travelling || b.travelling) continue;
             expect(
               (a.at - b.at).distance,
-              greaterThan(Wander.keepGap - 3),
+              greaterThanOrEqualTo(Wander.restGap),
               reason: 'seed $seed at ${t.toStringAsFixed(1)}: ${a.node}',
             );
           }
@@ -245,8 +245,10 @@ void main() {
       expect(glances / total, lessThan(0.4), reason: 'rare');
     });
 
-    test('a glance shows the curious face, turned toward the other', () {
+    test('a glance shows the curious face (or a wink), turned toward '
+        'the other', () {
       final jar = jarOf(['middleWest', 'middle', 'rockSouth'], seed: 5);
+      final faces = <CritterPose>{};
       for (var t = 0.0; t < 900; t += dt) {
         for (final w in jar) {
           w.update(dt);
@@ -257,11 +259,13 @@ void main() {
                 CritterPose.blinkHalf,
                 CritterPose.front,
               }.contains(w.pose)) {
-            expect(w.pose, CritterPose.curious);
+            expect(w.pose, anyOf(CritterPose.curious, CritterPose.wink));
+            faces.add(w.pose);
             expect(w.walking && !w.pausing, isFalse);
           }
         }
       }
+      expect(faces, {CritterPose.curious, CritterPose.wink});
     });
 
     test('none with Reduce Motion', () {
@@ -295,6 +299,11 @@ void main() {
         w.update(dt);
       }
       expect(w.facing, Facing.left);
+      // Surprised for a beat, then curious.
+      expect(w.pose, CritterPose.surprised);
+      for (var t = 0.0; t < Wander.surprisedFor + dt; t += dt) {
+        w.update(dt);
+      }
       expect([
         CritterPose.curious,
         CritterPose.blinkHalf,

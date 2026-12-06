@@ -89,12 +89,49 @@ void main() {
           'liftoff1',
           ...[for (var i = 0; i < 6; i++) 'fly$i'],
         ],
+        // part of a happy flight, or one with no flight
+        [
+          'rest',
+          ...liftoff,
+          ...[for (var i = 0; i < 6; i++) 'fly$i'],
+          'flyHappy0',
+        ],
+        [
+          'rest',
+          ...[for (var i = 0; i < 6; i++) 'flyHappy$i'],
+        ],
       ]) {
         expect(
           () => kind([stage('grown', poses: poses)]),
           throwsFormatException,
           reason: '$poses',
         );
+      }
+    });
+
+    test('a frame a sheet hasn\'t drawn shows the nearest it has', () {
+      final plain = kind([
+        stage(
+          'grown',
+          poses: [
+            'rest',
+            'blink',
+            ...liftoff,
+            ...[for (var i = 0; i < 6; i++) 'fly$i'],
+            'happy',
+            'curious',
+            'sleepy',
+          ],
+        ),
+      ]).grown;
+      expect(plain.shown(CritterPose.stretch), CritterPose.happy);
+      expect(plain.shown(CritterPose.wink), CritterPose.happy);
+      expect(plain.shown(CritterPose.surprised), CritterPose.curious);
+      expect(plain.shown(CritterPose.sleeping), CritterPose.sleepy);
+      expect(plain.shown(CritterPose.sleepingBreathe), CritterPose.sleepy);
+      for (var i = 0; i < 6; i++) {
+        expect(plain.shown(CritterPose.flyHappy[i]), CritterPose.fly[i]);
+        expect(CritterPose.flyHappy[i].airborne, isTrue);
       }
     });
 
@@ -156,7 +193,14 @@ void main() {
 
     test('is grown, with every pose', () {
       expect(ladybug.grown.name, 'grown');
-      expect(ladybug.grown.poses, CritterPose.values);
+      // All but the faces and moves only the fresh ladybug has drawn.
+      expect(ladybug.grown.poses, [
+        for (final p in CritterPose.values)
+          if (p != CritterPose.stretch &&
+              !CritterPose.flyHappy.contains(p) &&
+              !CritterPose.moreFaces.contains(p))
+            p,
+      ]);
       expect(ladybug.grown.look.sprite, 'critters/ladybug.png');
     });
 

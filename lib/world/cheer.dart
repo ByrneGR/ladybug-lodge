@@ -6,9 +6,11 @@ import 'critters.dart';
 /// face for [happyFor] seconds, hopping once at the start: it crouches
 /// ([crouchTime], [CritterPose.crouch]), springs up in an arc [hopHeight]
 /// art pixels high over [hopTime] seconds (v1's wake-up hop's timing),
-/// squashes as it lands ([squashTime]) and beams, half-blinking out of it
-/// at the end ([blinkTime]). With Reduce Motion ([hop] false) it's just the
-/// face.
+/// stretched a row taller in the air ([CritterPose.stretch]), squashes as
+/// it lands ([squashTime]) and beams, half-blinking out of it at the end
+/// ([blinkTime]). Tapped again soon after ([wink]), it winks instead of
+/// beaming ([CritterPose.wink]). With Reduce Motion ([hop] false) it's
+/// just the face.
 ///
 /// Fed nectar ([Cheer.sip]), it eats first: it looks out at you
 /// ([CritterPose.front]), opens wide as the drop falls in
@@ -19,7 +21,7 @@ import 'critters.dart';
 /// [sipFor]. With Reduce Motion there's no hop, falling drop or hearts:
 /// just the faces.
 class Cheer {
-  Cheer({this.hop = true})
+  Cheer({this.hop = true, this.wink = false})
     : sipping = false,
       length = happyFor,
       hopAt = crouchTime;
@@ -27,6 +29,7 @@ class Cheer {
   /// Fed nectar: it eats, then hops for joy (if [hop]).
   Cheer.sip({this.hop = true})
     : sipping = true,
+      wink = false,
       length = sipFor,
       hopAt = sipHopAt;
 
@@ -76,6 +79,9 @@ class Cheer {
   /// Whether it hops (not with Reduce Motion).
   final bool hop;
 
+  /// Whether it winks rather than beams (tapped again soon after a cheer).
+  final bool wink;
+
   /// Whether it's eating nectar rather than just hopping for joy.
   final bool sipping;
 
@@ -121,11 +127,13 @@ class Cheer {
   CritterPose get pose {
     if (_t >= length - blinkTime) return CritterPose.blinkHalf;
     if (sipping) return _sipPose;
-    if (!hop) return CritterPose.happy;
+    final face = wink ? CritterPose.wink : CritterPose.happy;
+    if (!hop) return face;
     if (_t < crouchTime) return CritterPose.crouch;
+    if (hopping) return CritterPose.stretch;
     final landed = _t - crouchTime - hopTime;
     if (landed >= 0 && landed < squashTime) return CritterPose.crouch;
-    return CritterPose.happy;
+    return face;
   }
 
   CritterPose get _sipPose {

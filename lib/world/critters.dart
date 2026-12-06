@@ -81,6 +81,15 @@ enum CritterPose {
   flyReach4,
   flyReach5,
 
+  /// The wing beat again with its happy face: a happy flight (now and then,
+  /// all the way).
+  flyHappy0,
+  flyHappy1,
+  flyHappy2,
+  flyHappy3,
+  flyHappy4,
+  flyHappy5,
+
   /// A hop-flutter's bump back down: wings out a little below level, its
   /// body squashed a pixel onto its feet.
   flutterLand,
@@ -92,12 +101,31 @@ enum CritterPose {
   /// Happy, crouched a pixel onto its feet: before a joy hop, and landing.
   crouch,
 
+  /// Happy, stretched a row taller with its legs hanging: the top of a joy
+  /// hop.
+  stretch,
+
   /// Curious: looking up a pixel, antennae perked out and a little "o" of a
   /// mouth (beside a plant it went to see).
   curious,
 
   /// Sleepy: half-lidded (resting at night).
   sleepy,
+
+  /// Asleep (resting at night, a while after it got sleepy): eyes shut, a
+  /// tiny mouth, settled onto its feet, antennae drooping.
+  sleeping,
+
+  /// Asleep, breathing out: settled a pixel lower.
+  sleepingBreathe,
+
+  /// A wink: one eye shut in a happy curve, grinning (tapped again soon
+  /// after a cheer, or now and then glancing at another critter).
+  wink,
+
+  /// Surprised: eyes a row taller, a round open mouth, antennae shot out
+  /// (the first beat of noticing the jar change, before it's curious).
+  surprised,
 
   /// Eating nectar: its mouth wide open for the drop, eyes up at it and
   /// antennae perked.
@@ -154,24 +182,42 @@ enum CritterPose {
     flyReach5,
   ];
 
+  /// The wing beat with its happy face, in the same order.
+  static const flyHappy = [
+    flyHappy0,
+    flyHappy1,
+    flyHappy2,
+    flyHappy3,
+    flyHappy4,
+    flyHappy5,
+  ];
+
   /// Every frame of the wing beat, whatever its feet are doing.
-  static const inFlight = [...fly, ...flyKick, ...flyReach];
+  static const inFlight = [...fly, ...flyKick, ...flyReach, ...flyHappy];
+
+  /// Asleep, breathing slowly in and out.
+  static const asleep = [sleeping, sleepingBreathe];
 
   /// The faces it makes, each on its standing frame with only its face (and
   /// the curious one's antennae) changed.
   static const expressions = [happy, curious, sleepy];
+
+  /// Faces only some sheets have (others show their [fallback]): asleep,
+  /// a wink, surprise.
+  static const moreFaces = [sleeping, sleepingBreathe, wink, surprised];
 
   /// Eating nectar, in order: open wide, chew (and bob), lick its lips.
   static const eating = [gulp, munch, munchDown, yum];
 
   /// Off the ground: its feet don't reach the bottom of the frame (reaching
   /// for the ground, they do).
-  bool get airborne => fly.contains(this) || flyKick.contains(this);
+  bool get airborne =>
+      fly.contains(this) || flyKick.contains(this) || flyHappy.contains(this);
 
   /// The plain wing-beat frame with the same wings as this one: itself
-  /// unless it's a kick or reach frame.
+  /// unless it's a kick, reach or happy frame.
   CritterPose get wings {
-    for (final set in [flyKick, flyReach]) {
+    for (final set in [flyKick, flyReach, flyHappy]) {
       final i = set.indexOf(this);
       if (i >= 0) return fly[i];
     }
@@ -180,17 +226,23 @@ enum CritterPose {
 
   /// The frame a sheet without this in-between or variant shows instead
   /// (null for the frames every sheet with them needs): a half frame its
-  /// whole one, [front] the standing frame, [crouch] the happy face, a
-  /// hop-flutter's landing the breath out, the eating faces the nearest
-  /// face it has (curious, or happy), and a kick or reach frame the plain
-  /// wing beat ([wings]).
+  /// whole one, [front] the standing frame, [crouch] and [stretch] the
+  /// happy face, a hop-flutter's landing the breath out, sleeping the
+  /// sleepy face, the wink the happy one, surprise and the eating faces the
+  /// nearest face it has (curious, or happy), and a kick, reach or happy
+  /// flight frame the plain wing beat ([wings]).
   CritterPose? get fallback => switch (this) {
     breatheHalf => breathe,
     blinkHalf => blink,
     twitchHalf => twitch,
     front => rest,
     crouch => happy,
+    stretch => happy,
     flutterLand => breathe,
+    sleeping => sleepy,
+    sleepingBreathe => sleeping,
+    wink => happy,
+    surprised => curious,
     gulp => curious,
     munch => happy,
     munchDown => munch,
@@ -293,6 +345,7 @@ class CritterStage {
       ('flight', [...CritterPose.liftoff, ...CritterPose.fly]),
       ('kick', CritterPose.flyKick),
       ('reach', CritterPose.flyReach),
+      ('happy flight', CritterPose.flyHappy),
     ]) {
       final has = set.where(poses.contains).length;
       if (has != 0 && has != set.length) {
@@ -312,8 +365,11 @@ class CritterStage {
     }
     if (!winged &&
         (poses.contains(CritterPose.flyKick0) ||
-            poses.contains(CritterPose.flyReach0))) {
-      throw FormatException('kicking or reaching needs the flight: $names');
+            poses.contains(CritterPose.flyReach0) ||
+            poses.contains(CritterPose.flyHappy0))) {
+      throw FormatException(
+        'kicking, reaching or a happy flight needs the flight: $names',
+      );
     }
     final hours = map['growHours'] as num?;
     return CritterStage(

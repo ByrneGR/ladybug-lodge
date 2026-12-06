@@ -55,11 +55,11 @@ void main() {
         if (w.lift > 0) hopEnd = t;
         expect(w.at, at, reason: 'it hops on the spot');
       }
-      // It crouches, springs up, squashes as it lands, beams, and
-      // half-blinks out of it.
+      // It crouches, springs up (stretched), squashes as it lands, beams,
+      // and half-blinks out of it.
       expect(poses, [
         CritterPose.crouch,
-        CritterPose.happy,
+        CritterPose.stretch,
         CritterPose.crouch,
         CritterPose.happy,
         CritterPose.blinkHalf,
@@ -82,6 +82,24 @@ void main() {
       expect(w.pose, CritterPose.crouch, reason: 'crouching to spring');
       w.update(Cheer.crouchTime + Cheer.hopTime / 2);
       expect(w.lift, closeTo(Cheer.hopHeight, 0.01));
+      expect(w.pose, CritterPose.stretch);
+    });
+
+    test('tapped again soon after, it winks; later, it beams again', () {
+      final w = resting()..cheer(toward: Facing.right);
+      for (var t = 0.0; w.cheering != null; t += dt) {
+        w.update(dt);
+      }
+      w.update(Wander.winkWithin / 2);
+      expect(w.cheer(toward: Facing.right), isTrue);
+      w.update(Cheer.crouchTime + Cheer.hopTime + Cheer.squashTime + 0.1);
+      expect(w.pose, CritterPose.wink);
+      for (var t = 0.0; w.cheering != null; t += dt) {
+        w.update(dt);
+      }
+      w.update(Wander.winkWithin + 0.5);
+      w.cheer(toward: Facing.right);
+      w.update(Cheer.crouchTime + Cheer.hopTime + Cheer.squashTime + 0.1);
       expect(w.pose, CritterPose.happy);
     });
 
@@ -302,44 +320,65 @@ void main() {
       }
     });
 
-    test('at night, resting, it\'s sleepy and stays put', () {
-      final w = Wander(
-        map: map,
-        node: 'middleWest',
-        random: math.Random(4),
-        windowX: TerrariumArt.windowMiddleX,
-      )..night = true;
-      final seen = <CritterPose>{};
-      for (var t = 0.0; t < 120; t += 1 / 30) {
-        w.update(1 / 30);
-        if (w.travelling) continue;
-        seen.add(w.pose);
-        expect(w.glancing, isFalse);
-      }
-      expect(
-        seen,
-        containsAll([
-          CritterPose.sleepy,
-          CritterPose.blinkHalf,
-          CritterPose.blink,
-        ]),
-      );
-      expect(
-        seen.difference({
-          CritterPose.sleepy,
-          CritterPose.blinkHalf,
-          CritterPose.blink,
-          CritterPose.rest, // turning round
-          CritterPose.front,
-        }),
-        isEmpty,
-      );
-      // A tap still wakes a smile out of it.
-      final tapped = resting()
-        ..night = true
-        ..cheer(toward: Facing.right);
-      expect(tapped.pose, CritterPose.crouch);
-    });
+    test(
+      'at night, resting, it\'s sleepy, then falls asleep and stays put',
+      () {
+        final w = Wander(
+          map: map,
+          node: 'middleWest',
+          random: math.Random(4),
+          windowX: TerrariumArt.windowMiddleX,
+        )..night = true;
+        final seen = <CritterPose>{};
+        for (var t = 0.0; t < 120; t += 1 / 30) {
+          w.update(1 / 30);
+          if (w.travelling) continue;
+          seen.add(w.pose);
+          expect(w.glancing, isFalse);
+        }
+        expect(
+          seen,
+          containsAll([
+            CritterPose.sleepy,
+            CritterPose.blinkHalf,
+            CritterPose.blink,
+            ...CritterPose.asleep,
+          ]),
+        );
+        expect(
+          seen.difference({
+            CritterPose.sleepy,
+            CritterPose.blinkHalf,
+            CritterPose.blink,
+            ...CritterPose.asleep,
+            CritterPose.rest, // turning round
+            CritterPose.front,
+          }),
+          isEmpty,
+        );
+        // Asleep, it breathes slowly, in and out; it doesn't with Reduce
+        // Motion.
+        final asleep = Wander(
+          map: map,
+          node: 'middleWest',
+          random: math.Random(4),
+        )..night = true;
+        for (var t = 0.0; !asleep.asleep; t += 1 / 30) {
+          expect(t, lessThan(60));
+          asleep.update(1 / 30);
+        }
+        expect(asleep.pose, CritterPose.sleeping);
+        asleep.update(Wander.sleepBreath);
+        expect(asleep.pose, CritterPose.sleepingBreathe);
+        asleep.reduceMotion = true;
+        expect(asleep.pose, CritterPose.sleeping);
+        // A tap still wakes a smile out of it.
+        final tapped = resting()
+          ..night = true
+          ..cheer(toward: Facing.right);
+        expect(tapped.pose, CritterPose.crouch);
+      },
+    );
   });
 
   group('in the jar', () {
@@ -379,11 +418,9 @@ void main() {
         // Drawn higher, its feet (and its sorting) still on the ground.
         expect(bug.physicalAt.dy, lessThan(bug.at.dy - 2));
         expect(bug.footY, bug.at.dy);
-        expect(
-          bug.slot.cell,
-          Facing.left.index * CritterPose.values.length +
-              CritterPose.happy.index,
-        );
+        // Stretched up mid-hop: the first ladybug shows its happy face.
+        expect(bug.pose, CritterPose.stretch);
+        expect(bug.slot.cell, bug.stage.cellOf(Facing.left, CritterPose.happy));
       },
     );
 

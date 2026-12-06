@@ -92,7 +92,7 @@ void main() {
   test('the ladybug\'s frames differ only where they move', () async {
     final px = await bytesOf(await decode(grown.look.sprite));
     final w = grown.size.width.toInt(), h = grown.size.height.toInt();
-    final sheet = w * CritterPose.values.length;
+    final sheet = w * grown.poses.length;
     int at(CritterPose pose, int x, int y) {
       final i = (y * sheet + grown.frameLeft(pose).toInt() + x) * 4;
       return (px[i] << 24) | (px[i + 1] << 16) | (px[i + 2] << 8) | px[i + 3];
@@ -463,7 +463,7 @@ void main() {
       expect(bug.hazeDepth, greaterThan(0));
       // Its sheet holds every pose, facing each way.
       final sheet = bug.slot.batch.sheet;
-      expect(sheet.colors.width ~/ sheet.cell.width, CritterPose.values.length);
+      expect(sheet.colors.width ~/ sheet.cell.width, grown.poses.length);
       expect(sheet.colors.height ~/ sheet.cell.height, 2);
       expect(bug.slot.offset, ui.Offset(bug.position.x, bug.position.y));
       expect(bug.slot.depth, bug.hazeDepth);
@@ -487,7 +487,7 @@ void main() {
     (game) async {
       await game.ready();
       final bug = game.critterSprites.single;
-      final n = CritterPose.values.length;
+      final n = grown.poses.length;
       final w = grown.size.width.toInt();
       int hex(Uint8List b, int i) => (b[i] << 16) | (b[i + 1] << 8) | b[i + 2];
       // Its painted light: the shell, cheeks, hood and the hood's rosy
@@ -613,10 +613,7 @@ void main() {
         // Sorted and hazed by the ground under it, not where it's drawn.
         expect(bug.footY, bug.at.dy);
         expect(bug.priority, Depth.of(bug.at.dy));
-        expect(
-          bug.slot.cell,
-          bug.facing.index * CritterPose.values.length + bug.pose.index,
-        );
+        expect(bug.slot.cell, grown.cellOf(bug.facing, bug.pose));
         if (bug.lift > 10) {
           up++;
           expect(bug.pose.airborne, isTrue);
@@ -848,10 +845,7 @@ void main() {
       for (var t = 0.0; t < 60; t += 1 / 30) {
         run(bug, shadow, 1 / 30);
         seen.add(bug.pose);
-        expect(
-          bug.slot.cell,
-          bug.facing.index * CritterPose.values.length + bug.pose.index,
-        );
+        expect(bug.slot.cell, grown.cellOf(bug.facing, bug.pose));
       }
       // Every pose on the ground (it doesn't fly yet).
       expect(

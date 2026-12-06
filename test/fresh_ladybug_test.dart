@@ -17,26 +17,94 @@ void main() {
   final fresh = testContent.critter('ladybug_fresh');
   final stage = fresh.grown;
 
-  test('it\'s the first ladybug\'s size, at twice the pixels', () {
+  test('it\'s the first ladybug\'s height, at twice the pixels, on a canvas '
+      'with room for its wings', () {
     final first = testContent.critter('ladybug').grown;
     expect(fresh.stages, hasLength(1));
     expect(stage.density, 2);
-    expect(stage.size, const ui.Size(18, 32));
-    expect(stage.cell, const ui.Size(36, 64));
-    // As tall as the first ladybug, on the ground at its canvas's bottom.
-    expect(stage.size.height, first.size.height);
-    expect(stage.foot.dy, stage.size.height);
-    // It walks, makes its faces, and doesn't fly or flutter.
+    expect(stage.size, const ui.Size(38, 34));
+    expect(stage.cell, const ui.Size(76, 68));
+    // On the ground at its canvas's bottom, in the middle.
+    expect(stage.foot, const ui.Offset(19, 34));
+    expect(stage.size.width, first.size.width);
+    // It walks, flies, and makes its faces, and some the first ladybug
+    // hasn't drawn.
     expect(stage.walks, isTrue);
-    expect(stage.flies, isFalse);
+    expect(stage.flies, isTrue);
     expect(stage.flutters, isFalse);
-    for (final pose in CritterPose.expressions) {
+    for (final pose in [
+      ...first.poses.where((p) => p != CritterPose.flutterLand),
+      CritterPose.stretch,
+      ...CritterPose.flyHappy,
+      ...CritterPose.moreFaces,
+    ]) {
       expect(stage.has(pose), isTrue, reason: '$pose');
     }
-    // What it hasn't a frame for shows the nearest it has.
-    expect(stage.shown(CritterPose.front), CritterPose.rest);
-    expect(stage.shown(CritterPose.gulp), CritterPose.curious);
-    expect(stage.shown(CritterPose.munchDown), CritterPose.happy);
+  });
+
+  test('its frames: wings out flying, its body as tall as the first '
+      'ladybug\'s, a wink half rest and half happy', () async {
+    final first = testContent.critter('ladybug').grown;
+    final px = await bytesOf(await decode(stage.look.sprite));
+    final w = stage.cell.width.toInt(), h = stage.cell.height.toInt();
+    final sheet = w * stage.poses.length;
+    int at(CritterPose pose, int x, int y) {
+      final i = (y * sheet + stage.frameLeft(pose).toInt() + x) * 4;
+      return (px[i] << 24) | (px[i + 1] << 16) | (px[i + 2] << 8) | px[i + 3];
+    }
+
+    bool opaqueIn(CritterPose pose, int x0, int x1) {
+      for (var y = 0; y < h; y++) {
+        for (var x = x0; x < x1; x++) {
+          if (at(pose, x, y) & 0xFF != 0) return true;
+        }
+      }
+      return false;
+    }
+
+    // Its body is 36 fine pixels wide in the middle: standing, nothing
+    // reaches out past it; flying, its wings do, both sides.
+    const body = (20, 56);
+    for (final pose in [CritterPose.rest, CritterPose.walk3]) {
+      expect(opaqueIn(pose, 0, body.$1), isFalse, reason: '$pose');
+      expect(opaqueIn(pose, body.$2, w), isFalse, reason: '$pose');
+    }
+    for (final pose in [
+      ...CritterPose.fly,
+      ...CritterPose.flyHappy,
+      CritterPose.liftoff3,
+    ]) {
+      expect(opaqueIn(pose, 0, body.$1), isTrue, reason: '$pose');
+      expect(opaqueIn(pose, body.$2, w), isTrue, reason: '$pose');
+    }
+    // Standing, it's as tall as the first ladybug's canvas.
+    var top = 0;
+    while ([for (var x = 0; x < w; x++) at(CritterPose.rest, x, top) & 0xFF]
+        .every((a) => a == 0)) {
+      top++;
+    }
+    expect((h - top) / stage.density, first.size.height);
+    // A wink: its left eye as it rests, its right shut like when happy.
+    for (var y = 27; y < 37; y++) {
+      for (var x = 28; x < 35; x++) {
+        expect(at(CritterPose.wink, x, y), at(CritterPose.rest, x, y));
+      }
+      for (var x = 42; x < 49; x++) {
+        expect(at(CritterPose.wink, x, y), at(CritterPose.happy, x, y));
+      }
+    }
+    // Asleep, it breathes out a row lower (between its feet).
+    int lowest(CritterPose pose, int x) {
+      for (var y = h - 1; y >= 0; y--) {
+        if (at(pose, x, y) & 0xFF != 0) return y;
+      }
+      return -1;
+    }
+
+    expect(
+      lowest(CritterPose.sleepingBreathe, 38),
+      lowest(CritterPose.sleeping, 38) + 1,
+    );
   });
 
   test('a density other than 1 or 2 is refused', () {
