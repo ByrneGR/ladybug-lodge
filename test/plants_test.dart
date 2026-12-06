@@ -603,6 +603,32 @@ void main() {
     expect(at(foot.dx + 30, foot.dy), 0, reason: 'untouched outside');
   });
 
+  test('a foot shadow on fine-pixel ground lands where it does at 1x', () {
+    const shadow = FootShadow(halfWidth: 10);
+    const foot = ui.Offset(100, 166);
+    const w = 200, h = 200;
+    final one = Uint8List(w * h * 4);
+    addFootShadows(one, w, [(shadow, foot)]);
+    final two = Uint8List(w * 2 * h * 2 * 4);
+    addFootShadows(two, w * 2, [(shadow, foot)], density: 2);
+    var inOne = 0, inTwo = 0;
+    for (var i = 0; i < one.length; i += 4) {
+      if (one[i] > 0) inOne++;
+    }
+    for (var i = 0; i < two.length; i += 4) {
+      if (two[i] > 0) inTwo++;
+    }
+    // Four fine pixels to an art pixel, give or take the oval's edge.
+    expect(inTwo / 4, closeTo(inOne, inOne * 0.15));
+    // Its middle is as dark, at the fine pixels of the same art pixel.
+    final middle = foot + shadow.offset;
+    final x = middle.dx.floor(), y = middle.dy.floor();
+    expect(
+      two[((y * 2) * w * 2 + x * 2) * 4],
+      closeTo(one[(y * w + x) * 4], 12),
+    );
+  });
+
   testWithGame<TerrariumGame>(
     'the mushroom\'s shadow is drawn into the art\'s contact shadows',
     () => TerrariumGame(critters: const [], plants: grownMushroom),
@@ -611,6 +637,7 @@ void main() {
       final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
       final used = await bytesOf(game.litArt.occlusion);
       final w = game.litArt.occlusion.width;
+      final d = game.artDensity;
       final spot = game.plantFeet.single;
       final shadow = testContent.plant('mushroom').shadow;
       var darker = 0;
@@ -618,7 +645,7 @@ void main() {
         expect(used[i], greaterThanOrEqualTo(file[i]));
         if (used[i] > file[i]) {
           darker++;
-          final x = (i ~/ 4) % w + 0.5, y = (i ~/ 4) ~/ w + 0.5;
+          final x = ((i ~/ 4) % w + 0.5) / d, y = ((i ~/ 4) ~/ w + 0.5) / d;
           expect(shadow.stepsAt(spot, ui.Offset(x, y)), greaterThan(0));
         }
       }

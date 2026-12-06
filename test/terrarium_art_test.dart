@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 
+import 'art_helper.dart';
+
 /// An image's pixels, read from [path].
 Future<(ui.Image, List<int>)> pixelsOf(String path) async {
   final codec = await ui.instantiateImageCodec(File(path).readAsBytesSync());
@@ -14,6 +16,43 @@ Future<(ui.Image, List<int>)> pixelsOf(String path) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('the art\'s density comes from its width', () {
+    expect(TerrariumArt.densityOf(176), 1);
+    expect(TerrariumArt.densityOf(352), 2);
+    expect(() => TerrariumArt.densityOf(200), throwsArgumentError);
+    expect(() => TerrariumArt.densityOf(528), throwsArgumentError);
+  });
+
+  test('the art and its maps are one size, at art pixels or fine', () async {
+    Future<ui.Image> load(String name) async {
+      final codec = await ui.instantiateImageCodec(
+        File('assets/images/$name').readAsBytesSync(),
+      );
+      return (await codec.getNextFrame()).image;
+    }
+
+    final art = await load(TerrariumArt.artFile);
+    final d = TerrariumArt.densityOf(art.width);
+    expect(art.height, TerrariumArt.size.height * d);
+    for (final name in [
+      TerrariumArt.normalFile,
+      TerrariumArt.occlusionFile,
+      TerrariumArt.depthFile,
+    ]) {
+      final map = await load(name);
+      expect((map.width, map.height), (art.width, art.height), reason: name);
+    }
+    // The window's layers stay at art pixels.
+    for (final name in [
+      TerrariumArt.cloudsFile,
+      TerrariumArt.skyFile,
+      TerrariumArt.hazeFile,
+    ]) {
+      final layer = await load(name);
+      expect(layer.width, TerrariumArt.size.width, reason: name);
+    }
+  });
 
   test('the window is centered over the jar, like the jar on screen', () {
     final panes = TerrariumArt.windowPanes;
@@ -36,13 +75,10 @@ void main() {
 
   test('the church steeple has a spire, a ledge and a lit window', () async {
     // Drawn by hand in build_background.py (`STEEPLE`): snapping loses it.
-    final codec = await ui.instantiateImageCodec(
-      File('assets/images/${TerrariumArt.artFile}').readAsBytesSync(),
-    );
-    final image = (await codec.getNextFrame()).image;
-    final px = (await image.toByteData())!.buffer.asUint8List();
+    final px = await artPixelsOf(TerrariumArt.artFile);
+    final w = TerrariumArt.size.width.toInt();
     ui.Color at(int x, int y) {
-      final i = (y * image.width + x) * 4;
+      final i = (y * w + x) * 4;
       return ui.Color.fromARGB(px[i + 3], px[i], px[i + 1], px[i + 2]);
     }
 
@@ -75,22 +111,23 @@ void main() {
     expect(at(123, 104), Palette.rose1);
     expect(at(125, 104), Palette.rose1);
     expect(TerrariumArt.townWindows, contains(const ui.Offset(124.5, 105)));
-    image.dispose();
   });
 
   test('the town has dark roof outlines, and only the town', () async {
     // build_background.py (`darken_town`): the painting's roof lines are
     // hardly darker than the walls, so they step down to ink.
-    final (image, px) = await pixelsOf('assets/images/${TerrariumArt.artFile}');
+    final px = await artPixelsOf(TerrariumArt.artFile);
+    final w = TerrariumArt.size.width.toInt();
+    final h = TerrariumArt.size.height.toInt();
     ui.Color at(int x, int y) {
-      final i = (y * image.width + x) * 4;
+      final i = (y * w + x) * 4;
       return ui.Color.fromARGB(px[i + 3], px[i], px[i + 1], px[i + 2]);
     }
 
     final lower = TerrariumArt.windowPanes.skip(2).toList();
     final inkIn = List.filled(lower.length, 0);
-    for (var y = 0; y < image.height; y++) {
-      for (var x = 0; x < image.width; x++) {
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
         if (at(x, y) != Palette.ink0) continue;
         final pane = lower.indexWhere(
           (p) => p.contains(ui.Offset(x + 0.5, y + 0.5)),
@@ -119,7 +156,6 @@ void main() {
         reason: '$c is as dark as the town\'s outlines',
       );
     }
-    image.dispose();
   });
 
   test('no other color lights into the town\'s ink', () async {

@@ -5,8 +5,9 @@ import 'scene_light.dart';
 import 'terrarium_game.dart';
 
 /// Lights one image through the light shader (`shaders/light.frag`) at its
-/// own size, one fragment per art pixel, into [image]: the jar's art
-/// ([LitArt]), a plant ([PlantSprite]), later critters.
+/// own size, one fragment per pixel of it, into [image]: the jar's art
+/// ([LitArt]). Its pixels are [density] to an art pixel each way, so each is
+/// lit where it sits in the jar.
 ///
 /// [update] relights only when the light or the sunbeams change (with
 /// Reduce Motion the beams hold still, so it's lit once). Without the
@@ -20,8 +21,10 @@ class LightPass {
     required this._depth,
     this._offset = ui.Offset.zero,
     this.sprite = false,
+    this.density = 1,
     ui.FragmentProgram? program,
-  }) : _shader = program?.fragmentShader();
+  }) : assert(density == 1 || density == 2),
+       _shader = program?.fragmentShader();
 
   /// A palette index image ([PaletteIndex]).
   final ui.Image albedo;
@@ -69,6 +72,11 @@ class LightPass {
 
   /// Lit as a sprite ([SceneLight.forSprites]): a gentler haze tint.
   final bool sprite;
+
+  /// How many of the image's pixels make an art pixel each way (1 or 2,
+  /// like a sprite's manifest `density`): its maps are the same size as it,
+  /// and [offset] is still in art pixels.
+  final int density;
 
   ui.FragmentShader? _shader;
   ui.Image? _lit;
@@ -123,6 +131,7 @@ class LightPass {
       occlusion: occlusion,
       depth: depth,
       beams: beams,
+      density: density,
     );
     final recorder = ui.PictureRecorder();
     ui.Canvas(recorder)

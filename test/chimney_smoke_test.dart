@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -11,6 +10,8 @@ import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/layers/chimney_smoke.dart';
 import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
+
+import 'art_helper.dart';
 
 final _w = TerrariumArt.size.width.toInt();
 final _h = TerrariumArt.size.height.toInt();
@@ -49,13 +50,9 @@ void main() {
 
   group('the chimneys', () {
     test('sit on the town\'s roofs, with sky above them', () async {
-      final codec = await ui.instantiateImageCodec(
-        File('assets/images/${TerrariumArt.artFile}').readAsBytesSync(),
-      );
-      final image = (await codec.getNextFrame()).image;
-      final px = (await image.toByteData())!.buffer.asUint8List();
+      final px = await artPixelsOf(TerrariumArt.artFile);
       ui.Color at(double x, double y) {
-        final i = (y.toInt() * image.width + x.toInt()) * 4;
+        final i = (y.toInt() * _w + x.toInt()) * 4;
         return ui.Color.fromARGB(px[i + 3], px[i], px[i + 1], px[i + 2]);
       }
 

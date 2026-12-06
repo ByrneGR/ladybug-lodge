@@ -10,13 +10,24 @@ import 'depth.dart';
 
 /// The pixels an [Occluder] cuts from the art: inside its outline and, for a
 /// hill, only moss (so dirt and wall in a rough outline stay behind).
+///
+/// [left] and [top] are in art pixels; [width], [height] and [rgba] are the
+/// art's own pixels, [density] to an art pixel each way.
 class OccluderCut {
-  const OccluderCut(this.left, this.top, this.width, this.height, this.rgba);
+  const OccluderCut(
+    this.left,
+    this.top,
+    this.width,
+    this.height,
+    this.rgba, {
+    this.density = 1,
+  });
   final int left;
   final int top;
   final int width;
   final int height;
   final Uint8List rgba;
+  final int density;
 
   int get opaquePixels {
     var n = 0;
@@ -30,25 +41,29 @@ class OccluderCut {
     for (final c in Palette.ramps['moss']!) c.toARGB32() & 0xFFFFFF,
   };
 
-  /// Cuts [occluder] from an art image's raw RGBA bytes.
+  /// Cuts [occluder] from an art image's raw RGBA bytes ([artWidth] ×
+  /// [artHeight] of its own pixels, [density] to an art pixel each way).
   factory OccluderCut.of(
     Occluder occluder,
     Uint8List artRgba,
     int artWidth,
     int artHeight, {
     bool mossOnly = true,
+    int density = 1,
   }) {
+    final d = density;
     final b = occluder.bounds;
-    final left = b.left.floor().clamp(0, artWidth);
-    final top = b.top.floor().clamp(0, artHeight);
-    final right = b.right.ceil().clamp(0, artWidth);
-    final bottom = b.bottom.ceil().clamp(0, artHeight);
-    final w = right - left, h = bottom - top;
+    final left = b.left.floor().clamp(0, artWidth ~/ d);
+    final top = b.top.floor().clamp(0, artHeight ~/ d);
+    final right = b.right.ceil().clamp(0, artWidth ~/ d);
+    final bottom = b.bottom.ceil().clamp(0, artHeight ~/ d);
+    final w = (right - left) * d, h = (bottom - top) * d;
     final out = Uint8List(w * h * 4);
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
-        final ax = left + x, ay = top + y;
-        if (!occluder.contains(ui.Offset(ax + 0.5, ay + 0.5))) continue;
+        final ax = left * d + x, ay = top * d + y;
+        final at = ui.Offset((ax + 0.5) / d, (ay + 0.5) / d);
+        if (!occluder.contains(at)) continue;
         final i = (ay * artWidth + ax) * 4;
         final rgb = (artRgba[i] << 16) | (artRgba[i + 1] << 8) | artRgba[i + 2];
         if (mossOnly && !_moss.contains(rgb)) continue;
@@ -59,7 +74,7 @@ class OccluderCut {
         out[o + 3] = artRgba[i + 3];
       }
     }
-    return OccluderCut(left, top, w, h, out);
+    return OccluderCut(left, top, w, h, out, density: d);
   }
 
   Future<ui.Image> toImage() {
@@ -78,15 +93,17 @@ class OccluderCut {
 /// A hill front or rock in the depth-sorted band: its art pixels, drawn over
 /// anything standing behind it.
 ///
-/// [image] is its cut ([OccluderCut]). With a [source] (the lit art), the
-/// cut is only a mask: the pixels are taken from [source], so the hill is lit
-/// just like the art around it.
+/// [image] is its cut ([OccluderCut]), [density] of its pixels to an art
+/// pixel each way, drawn at art size. With a [source] (the lit art, at the
+/// same density), the cut is only a mask: the pixels are taken from
+/// [source], so the hill is lit just like the art around it.
 class OccluderSprite extends PositionComponent with DepthSorted {
   OccluderSprite(
     this.occluder,
     this.image, {
     required Vector2 position,
     this.source,
+    this.density = 1,
   }) : super(position: position) {
     updateDepth();
   }
@@ -94,6 +111,19 @@ class OccluderSprite extends PositionComponent with DepthSorted {
   final Occluder occluder;
   final ui.Image image;
   final ui.Image Function()? source;
+  final int density;
+
+  /// The whole of [image], in its own pixels.
+  ui.Rect get imageRect =>
+      ui.Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
+
+  /// Where it's drawn in the jar, in art pixels.
+  ui.Rect get bounds => ui.Rect.fromLTWH(
+    position.x,
+    position.y,
+    image.width / density,
+    image.height / density,
+  );
 
   static final _paint = ui.Paint()
     ..filterQuality = ui.FilterQuality.none
@@ -109,20 +139,26 @@ class OccluderSprite extends PositionComponent with DepthSorted {
   @override
   void render(ui.Canvas canvas) {
     final from = source?.call();
+    final local = ui.Offset.zero & bounds.size;
     if (from == null) {
-      canvas.drawImage(image, ui.Offset.zero, _paint);
+      canvas.drawImageRect(image, imageRect, local, _paint);
       return;
     }
-    final bounds = ui.Rect.fromLTWH(
-      0,
-      0,
-      image.width.toDouble(),
-      image.height.toDouble(),
+    final whole = ui.Rect.fromLTWH(
+      -position.x,
+      -position.y,
+      from.width / density,
+      from.height / density,
     );
     canvas
-      ..saveLayer(bounds, ui.Paint())
-      ..drawImage(image, ui.Offset.zero, _paint)
-      ..drawImage(from, ui.Offset(-position.x, -position.y), _cutFrom)
+      ..saveLayer(local, ui.Paint())
+      ..drawImageRect(image, imageRect, local, _paint)
+      ..drawImageRect(
+        from,
+        ui.Rect.fromLTWH(0, 0, from.width.toDouble(), from.height.toDouble()),
+        whole,
+        _cutFrom,
+      )
       ..restore();
   }
 }

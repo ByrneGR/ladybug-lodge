@@ -49,7 +49,7 @@
 
 #include <flutter/runtime_effect.glsl>
 
-uniform vec4 uFrame;      // the image's size (xy) and its top-left in the jar (zw), art pixels
+uniform vec4 uFrame;      // the image's size in its own pixels (xy) and its top-left in the jar (zw), art pixels
 uniform vec4 uSunPos;     // art pixels, z toward the viewer; w its reach
 uniform vec4 uSun;        // color times strength; w the neutral light
 uniform vec4 uAmbient;    // color; w the rim's power
@@ -72,6 +72,8 @@ uniform vec4 uHazeShape;
 uniform vec4 uBatch;
 // The sheet's size (xy), and its pixels per art pixel each way (z: 2 for a
 // fine-pixel sprite, whose pixels are half an art pixel apart in the jar).
+// For a single image (uBatch.z == 0) only z is used: the image's own
+// density (the jar's art at `TerrariumArt.density`).
 uniform vec4 uSheet;
 // The town's windows, two to a vec4 (xy, then zw).
 uniform vec4 uTownAt[6];
@@ -129,7 +131,7 @@ void main() {
   // Where to read the maps, where the pixel is in the jar, and how much of
   // the depth map's haze it takes.
   vec2 uv = (pixel + 0.5) / uFrame.xy;
-  vec2 p = uFrame.zw + pixel + 0.5;
+  vec2 p = uFrame.zw + (pixel + 0.5) / max(uSheet.z, 1.0);
   float hazeScale = 1.0;
   if (uBatch.z > 0.0) {
     float slot = floor(pixel.x / uBatch.x);

@@ -6,6 +6,26 @@ import 'dart:ui';
 /// (0, 0). Keep these in step with `art/pipeline/build_background.py`.
 abstract final class TerrariumArt {
   static const artFile = 'terrarium.png';
+
+  /// The finest pixels anything in the jar is drawn in, per art pixel each
+  /// way: fine-pixel sprites (a manifest's `density`), and the art itself
+  /// when its [densityOf] is 2. `PixelFit` scales by a whole multiple of
+  /// it, so every pixel of every density is a whole number of physical
+  /// pixels.
+  static const finest = 2;
+
+  /// How many of the art's own pixels make an art pixel each way, from an
+  /// image of it ([artFile], or its normal, occlusion or depth map), [width]
+  /// pixels wide: 1, or 2 for fine pixels. Its geometry here stays in art
+  /// pixels either way. The clouds, sky, haze and room are at art pixels.
+  static int densityOf(int width) {
+    final d = width ~/ size.width;
+    if (d * size.width != width || d < 1 || d > finest) {
+      throw ArgumentError.value(width, 'width', 'not the art at 1 or 2x');
+    }
+    return d;
+  }
+
   static const roomFile = 'room.png';
 
   /// The art's normal map and the palette's light ramps

@@ -157,8 +157,9 @@ void main() {
       expect(map.width, lit.albedo.width);
       expect(map.height, lit.albedo.height);
       final px = await bytesOf(map);
-      final w = map.width;
-      double at(int x, int y) => px[(y * w + x) * 4] / 255;
+      final w = map.width, d = lit.density;
+      // At art pixel (x, y) (each hill is one depth all over).
+      double at(int x, int y) => px[(y * d * w + x * d) * 4] / 255;
       for (var i = 0; i < px.length; i += 4) {
         expect(px[i + 3], 255, reason: 'opaque (Flutter premultiplies)');
       }
@@ -195,7 +196,7 @@ void main() {
       final none = noDepth(w, h);
       bool far(int i) => depth[i] >= 0.7 * 255 && normal[i + 2] > 0;
       bool near(int i) {
-        final y = i ~/ 4 ~/ w;
+        final y = i ~/ 4 ~/ w ~/ lit.density;
         return depth[i] == 0 && normal[i + 2] > 0 && y >= 190 && y < 214;
       }
 

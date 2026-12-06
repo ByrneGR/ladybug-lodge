@@ -251,7 +251,8 @@ void main() {
           if (art[i + 3] != 255 || col == null || response == 0) continue;
           final nx = map[i] / 255 * 2 - 1, ny = map[i + 1] / 255 * 2 - 1;
           final n = (nx, ny, math.sqrt(math.max(0, 1 - nx * nx - ny * ny)));
-          final p = ui.Offset(x + 0.5, y + 0.5);
+          final d = lit.density;
+          final p = ui.Offset((x + 0.5) / d, (y + 0.5) / d);
           final beam = game.beams.intensityAt(p);
           if (beam > 0) inBeams++;
           final shade = occlusion[i] / 255;
@@ -305,7 +306,7 @@ void main() {
       expect(hazed, greaterThan(20), reason: 'some lie far back, in haze');
 
       // The sky glows on its own: untouched.
-      final sky = (20 * w + 40) * 4;
+      final sky = (20 * lit.density * w + 40 * lit.density) * 4;
       expect(out.sublist(sky, sky + 4), art.sublist(sky, sky + 4));
     },
   );

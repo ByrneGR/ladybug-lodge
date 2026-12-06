@@ -402,11 +402,12 @@ void main() {
           final used = await bytesOf(game.litArt.occlusion);
           final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
           final w = game.litArt.occlusion.width;
+          final d = game.artDensity;
           final foot = game.plantFeet.single;
           final shadow = mushroom.shadowAt(game.plantSprites.single.stage);
           var n = 0;
           for (var i = 0; i < file.length; i += 4) {
-            final x = (i ~/ 4) % w + 0.5, y = (i ~/ 4) ~/ w + 0.5;
+            final x = ((i ~/ 4) % w + 0.5) / d, y = ((i ~/ 4) ~/ w + 0.5) / d;
             final inside = shadow.stepsAt(foot, ui.Offset(x, y)) > 0;
             if (used[i] > file[i]) {
               expect(inside, isTrue, reason: 'only under its shadow');

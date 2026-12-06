@@ -10,6 +10,8 @@ import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/layers/cloud_layer.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 
+import 'art_helper.dart';
+
 /// An asset's pixels, RGBA.
 Future<Uint8List> pixelsOf(String name) async {
   final codec = await ui.instantiateImageCodec(
@@ -88,7 +90,7 @@ void main() {
     });
 
     test('the art\'s sky under the clouds is on the palette', () async {
-      final art = await pixelsOf(TerrariumArt.artFile);
+      final art = await artPixelsOf(TerrariumArt.artFile);
       final sky = await pixelsOf(TerrariumArt.skyFile);
       for (var i = 0; i < sky.length; i += 4) {
         if (sky[i + 3] == 0) continue;
@@ -100,7 +102,7 @@ void main() {
     test('the sky is unlit, so clouds drawn as painted match it', () async {
       // The light shader leaves a pixel as painted where its normal map's
       // response (blue) is 0: the panes, which glow on their own.
-      final normal = await pixelsOf(TerrariumArt.normalFile);
+      final normal = await artPixelsOf(TerrariumArt.normalFile);
       final sky = await pixelsOf(TerrariumArt.skyFile);
       for (var i = 0; i < sky.length; i += 4) {
         if (sky[i + 3] == 0) continue;

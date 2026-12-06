@@ -223,6 +223,17 @@ void main() {
     expect(cut.opaquePixels, 8);
     expect(OccluderCut.of(hill, rgba, 4, 4, mossOnly: false).opaquePixels, 16);
   });
+
+  test('OccluderCut cuts fine-pixel art by its outline in art pixels', () {
+    final hill = TerrariumGameTestData.square;
+    // The same 4 x 4 art pixels at density 2: 8 x 8 of its own.
+    final rgba = TerrariumGameTestData.halfMoss(8, 8);
+    final cut = OccluderCut.of(hill, rgba, 8, 8, density: 2);
+    expect((cut.left, cut.top), (0, 0));
+    expect((cut.width, cut.height), (8, 8));
+    expect(cut.density, 2);
+    expect(cut.opaquePixels, 32);
+  });
 }
 
 abstract final class TerrariumGameTestData {

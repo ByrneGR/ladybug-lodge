@@ -11,6 +11,8 @@ import 'package:little_critters/scene/layers/haze_shimmer.dart';
 import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 
+import 'art_helper.dart';
+
 final _w = TerrariumArt.size.width.toInt();
 final _h = TerrariumArt.size.height.toInt();
 final _wave = TerrariumArt.hazeShimmer;
@@ -46,7 +48,7 @@ void main() {
       'cuts only the far hills and sky, never the town or steeple',
       () async {
         final haze = await _pixels(TerrariumArt.hazeFile);
-        final art = await _pixels(TerrariumArt.artFile);
+        final art = await artPixelsOf(TerrariumArt.artFile);
         // The hills' and sky's colors (`HAZE_COLORS`), never the town's.
         final allowed = {
           for (final c in [

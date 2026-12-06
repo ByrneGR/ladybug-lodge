@@ -14,8 +14,9 @@ import 'terrarium_game.dart';
 /// occlusion map and the haze over the far hills from the depth map.
 ///
 /// The light is worked out at the art's own size into [image] by a
-/// [LightPass], one shader fragment per art pixel, and that image is drawn
-/// crisp, so the light stays on the pixel grid. It's relit ([relight], after
+/// [LightPass], one shader fragment per pixel of the art ([density] to an
+/// art pixel each way), and that image is drawn crisp at art size, so the
+/// light stays on the pixel grid. It's relit ([relight], after
 /// everything has moved each frame) only when the light, the sunbeams or a
 /// critter's shadow change (with Reduce Motion the beams hold still, so a
 /// still jar is lit once). Critters' shadows ([CritterShadow]) are added to
@@ -30,6 +31,7 @@ class LitArt extends Component {
     required this.ramps,
     required ui.Image occlusion,
     required this.depth,
+    this.density = 1,
     this.program,
   }) : _occlusion = occlusion,
        _pass = LightPass(
@@ -38,6 +40,7 @@ class LitArt extends Component {
          ramps: ramps,
          occlusion: occlusion,
          depth: depth,
+         density: density,
          program: program,
        ),
        super(priority: Depth.art);
@@ -72,6 +75,14 @@ class LitArt extends Component {
   /// How far back each pixel of the ground is, for the haze
   /// (`build_lighting.py`).
   final ui.Image depth;
+
+  /// How many of the art's pixels make an art pixel each way
+  /// ([TerrariumArt.densityOf]): its maps are the same size as it.
+  final int density;
+
+  /// The art's size in art pixels: the world's units.
+  ui.Rect get bounds =>
+      ui.Rect.fromLTWH(0, 0, albedo.width / density, albedo.height / density);
 
   /// The light shader, or null to draw the art unlit.
   final ui.FragmentProgram? program;
@@ -125,7 +136,9 @@ class LitArt extends Component {
   ) {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder)
-      ..drawImage(occlusion, ui.Offset.zero, TerrariumGame.crisp);
+      ..drawImage(occlusion, ui.Offset.zero, TerrariumGame.crisp)
+      // The shadows and cuts are in art pixels.
+      ..scale(density.toDouble());
     final add = ui.Paint()..blendMode = ui.BlendMode.lighten;
     final cut = ui.Paint()
       ..blendMode = ui.BlendMode.dstOut
@@ -136,14 +149,9 @@ class LitArt extends Component {
       cast.paint(canvas);
       for (final o in occluders) {
         if (o.priority <= cast.priority) continue;
-        final rect = ui.Rect.fromLTWH(
-          o.x,
-          o.y,
-          o.image.width.toDouble(),
-          o.image.height.toDouble(),
-        );
+        final rect = o.bounds;
         if (!rect.overlaps(area)) continue;
-        canvas.drawImage(o.image, o.position.toOffset(), cut);
+        canvas.drawImageRect(o.image, o.imageRect, rect, cut);
       }
       canvas.restore();
     }
@@ -165,8 +173,15 @@ class LitArt extends Component {
   }
 
   @override
-  void render(ui.Canvas canvas) =>
-      canvas.drawImage(image, ui.Offset.zero, TerrariumGame.crisp);
+  void render(ui.Canvas canvas) {
+    final shown = image;
+    canvas.drawImageRect(
+      shown,
+      ui.Rect.fromLTWH(0, 0, shown.width.toDouble(), shown.height.toDouble()),
+      bounds,
+      TerrariumGame.crisp,
+    );
+  }
 
   @override
   void onRemove() {

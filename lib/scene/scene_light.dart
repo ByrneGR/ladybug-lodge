@@ -373,11 +373,11 @@ class SceneLight {
     return (f(l.$1, h.$1), f(l.$2, h.$2), f(l.$3, h.$3));
   }
 
-  /// Sets the shader's uniforms (in its order) for an image of [size] art
-  /// pixels whose top-left sits at [offset] in the jar, through its normal,
-  /// occlusion and depth maps, with the sunbeams as they are now
-  /// ([LightBeams.lights]). [albedo] is a palette index image
-  /// ([PaletteIndex]).
+  /// Sets the shader's uniforms (in its order) for an image of [size] (its
+  /// own pixels, [density] to an art pixel each way) whose top-left sits at
+  /// [offset] in the jar, through its normal, occlusion and depth maps,
+  /// with the sunbeams as they are now ([LightBeams.lights]). [albedo] is a
+  /// palette index image ([PaletteIndex]).
   ///
   /// With a [batch], the image is a row of its slots instead, each a cell
   /// of the sheet the maps are ([SpriteBatchLayout]).
@@ -392,6 +392,7 @@ class SceneLight {
     required Image depth,
     List<BeamLight> beams = const [],
     SpriteBatchLayout? batch,
+    int density = 1,
   }) {
     var i = 0;
     void put(double v) => shader.setFloat(i++, v);
@@ -460,7 +461,7 @@ class SceneLight {
     put(batch?.columns.toDouble() ?? 1);
     put(batch?.sheet.width ?? 0);
     put(batch?.sheet.height ?? 0);
-    put(batch?.density.toDouble() ?? 1);
+    put((batch?.density ?? density).toDouble());
     put(0);
     for (var w = 0; w < maxTownWindows; w++) {
       final at = w < windows.length ? windows[w] : Offset.zero;

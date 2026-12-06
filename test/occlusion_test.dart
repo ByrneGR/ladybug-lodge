@@ -24,9 +24,13 @@ void main() {
       expect(map.width, lit.albedo.width);
       expect(map.height, lit.albedo.height);
       final px = await bytesOf(map);
-      final w = map.width;
-      // Steps darker at (x, y).
-      double at(int x, int y) => px[(y * w + x) * 4] / 255 * shadeSteps;
+      final w = map.width, d = lit.density;
+      // Steps darker at art pixel (x, y): the most of its own pixels.
+      double at(int x, int y) => [
+        for (var j = 0; j < d; j++)
+          for (var i = 0; i < d; i++)
+            px[((y * d + j) * w + x * d + i) * 4] / 255 * shadeSteps,
+      ].reduce((a, b) => a > b ? a : b);
       double most(int x, int y0, int y1) =>
           [for (var y = y0; y < y1; y++) at(x, y)]
               .reduce((a, b) => a > b ? a : b);

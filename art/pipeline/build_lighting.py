@@ -43,6 +43,12 @@ the ground is, 0 at the front hills to 1 at the furthest back, from each
 hill's and rock's `baseY` and the floor's own row (`depth`). The shader
 hazes far pixels by it (aerial perspective): lighter, flatter, softer lit
 and tinted toward the air's color, still stepped along the light ramps.
+
+Density: the maps are the art's own size. If the art is in fine pixels (two
+to an art pixel each way, `TerrariumArt.densityOf`), every constant here,
+which is in art pixels, is scaled by its density (`density`), so the shapes,
+slopes and shadows come out the same per art pixel. `--art <png>` and
+`--out <dir>` build them for another art image (a study's) instead.
 """
 
 from __future__ import annotations
@@ -209,9 +215,22 @@ def mound(mask: np.ndarray, reach: float, height: float) -> np.ndarray:
     return height * np.sin(t * np.pi / 2)
 
 
+# The art's width in art pixels (`TerrariumArt.size`).
+ART_WIDTH = 176
+
+
+def density(width: int) -> int:
+    """How many of the art's pixels make an art pixel each way: 1 or 2."""
+    d = width // ART_WIDTH
+    if d * ART_WIDTH != width or d not in (1, 2):
+        sys.exit(f"the art is {width} wide: not {ART_WIDTH} at 1 or 2x")
+    return d
+
+
 def build() -> tuple[np.ndarray, np.ndarray, dict]:
     rgba = np.asarray(Image.open(ART).convert("RGBA"))
     h, w = rgba.shape[:2]
+    d = density(w)
     rgb = rgba[..., :3]
     fam_of = families()
     fam = np.empty((h, w), object)
@@ -224,7 +243,10 @@ def build() -> tuple[np.ndarray, np.ndarray, dict]:
     # Which hill or rock each ground pixel belongs to: the front-most outline
     # (largest baseY) holding it.
     label = np.full((h, w), -1)
-    occ = sorted(occluders(), key=lambda o: o[2])
+    occ = sorted(
+        ((oid, [(x * d, y * d) for x, y in poly], base * d) for oid, poly, base in occluders()),
+        key=lambda o: o[2],
+    )
     rocks = set()
     for k, (oid, poly, _) in enumerate(occ):
         if oid.endswith("Rock"):
@@ -240,21 +262,22 @@ def build() -> tuple[np.ndarray, np.ndarray, dict]:
     height = np.zeros((h, w))
     kind = np.full((h, w), "flat", object)
     ground = np.zeros((h, w), bool)
-    ground[GROUND_TOP:GROUND_BOTTOM] = True
+    ground[GROUND_TOP * d : GROUND_BOTTOM * d] = True
 
+    # Reaches and heights scale together, so slopes match per art pixel.
     for k in range(len(occ)):
         region = label == k
         if k in rocks:
             m = region & ~moss & opaque
-            height = np.where(m, mound(m, ROCK_REACH, ROCK_HEIGHT), height)
+            height = np.where(m, mound(m, ROCK_REACH * d, ROCK_HEIGHT * d), height)
             kind[m] = "rock"
         else:
             m = region & moss
-            height = np.where(m, mound(m, HILL_REACH, HILL_HEIGHT), height)
+            height = np.where(m, mound(m, HILL_REACH * d, HILL_HEIGHT * d), height)
             kind[m] = "moss"
     # Moss outside every outline (small tufts) is a low mound too.
     loose = moss & (kind == "flat") & ground
-    height = np.where(loose, mound(loose, HILL_REACH / 2, HILL_HEIGHT / 2), height)
+    height = np.where(loose, mound(loose, HILL_REACH * d / 2, HILL_HEIGHT * d / 2), height)
     kind[loose] = "moss"
     # Bare ground between the hills is floor: below the first moss in its
     # column (above that it's the wall behind the back hills).
@@ -265,16 +288,17 @@ def build() -> tuple[np.ndarray, np.ndarray, dict]:
 
     # Pebbles: the lighter blobs in the bottom layer.
     band = np.zeros((h, w), bool)
-    band[PEBBLES_TOP:PEBBLES_BOTTOM] = True
+    band[PEBBLES_TOP * d : PEBBLES_BOTTOM * d] = True
     peb = band & opaque & (lum > np.percentile(lum[band & opaque], 45))
-    peb = ndimage.binary_opening(peb, iterations=1)
-    height = np.where(peb, mound(peb, PEBBLE_REACH, PEBBLE_HEIGHT), height)
+    peb = ndimage.binary_opening(peb, iterations=d)
+    height = np.where(peb, mound(peb, PEBBLE_REACH * d, PEBBLE_HEIGHT * d), height)
     kind[peb] = "pebble"
 
-    # Fine bumps from the art's light and dark (lighter is a little higher).
+    # Fine bumps from the art's light and dark (lighter is a little higher),
+    # per pixel of it, as tall per art pixel at any density.
     detail = lum - ndimage.uniform_filter(lum, 3)
     gain = np.vectorize(DETAIL.get)(kind).astype(float)
-    height = ndimage.gaussian_filter(height, 0.7) + detail * gain * 6
+    height = ndimage.gaussian_filter(height, 0.7 * d) + detail * gain * 6 * d
 
     gy, gx = np.gradient(height)
     n = np.dstack([-gx, -gy, np.ones_like(height)])
@@ -290,8 +314,8 @@ def build() -> tuple[np.ndarray, np.ndarray, dict]:
 
     response = np.vectorize(RESPONSE.get)(kind).astype(float) * opaque
     for l, t, r, b in PANES:
-        response[t:b, l:r] = 0
-    return n, response, {"kind": kind, "pebbles": peb, "opaque": opaque, "label": label, "occluders": occ}
+        response[t * d : b * d, l * d : r * d] = 0
+    return n, response, {"kind": kind, "pebbles": peb, "opaque": opaque, "label": label, "occluders": occ, "density": d}
 
 
 def _kernel(up: float, down: float, side: float) -> np.ndarray:
@@ -330,8 +354,12 @@ def occlusion(surf: dict) -> np.ndarray:
     Built from the hill and rock outlines and the pebbles found in `build`
     (not from the colors), so it moves when they move. The shader adds it
     to the light's own steps, so shaded pixels stay on the palette."""
-    kind, peb, opaque = surf["kind"], surf["pebbles"], surf["opaque"]
+    kind, peb, opaque, d = surf["kind"], surf["pebbles"], surf["opaque"], surf["density"]
     h, w = kind.shape
+
+    def reach(r):
+        return _kernel(*(v * d for v in r))
+
     rows = np.arange(h)[:, None] * np.ones((1, w), int)
     moss, rock = kind == "moss", kind == "rock"
     stands = moss | rock
@@ -348,20 +376,20 @@ def occlusion(surf: dict) -> np.ndarray:
     # Ground under the hills and rocks: what stands above it hides the sky.
     # Floor only (the paths, and the soil under the front lip), not the wall
     # behind the back hills.
-    soil = (rows >= GROUND_BOTTOM) & (rows < PEBBLES_TOP) & opaque & ~stands
+    soil = (rows >= GROUND_BOTTOM * d) & (rows < PEBBLES_TOP * d) & opaque & ~stands
     ground = (kind == "ground") | soil
-    contact = shade(ground, stands, _kernel(*CONTACT_REACH), "above", CONTACT_STEPS, CONTACT_EASE)
+    contact = shade(ground, stands, reach(CONTACT_REACH), "above", CONTACT_STEPS, CONTACT_EASE)
     # The rocks are rounder and heavier: shade all round their base too.
-    around = shade(ground | moss, rock, _kernel(*ROCK_REACH_AO), "above", ROCK_STEPS, CONTACT_EASE)
+    around = shade(ground | moss, rock, reach(ROCK_REACH_AO), "above", ROCK_STEPS, CONTACT_EASE)
     out = np.maximum(out, np.maximum(contact, around))
     # The foot of each hill and rock, where the ground meets it below.
-    foot = shade(stands, ground, _kernel(*FOOT_REACH), "below", FOOT_STEPS)
+    foot = shade(stands, ground, reach(FOOT_REACH), "below", FOOT_STEPS)
     out = np.maximum(out, foot)
     # Pebbles: the gaps between them, and their undersides.
-    bottom = rows >= PEBBLES_TOP - 2
+    bottom = rows >= (PEBBLES_TOP - 2) * d
     gaps = opaque & ~peb & bottom
-    out = np.maximum(out, shade(gaps, peb, _kernel(*PEBBLE_GAP_REACH), "above", PEBBLE_GAP_STEPS))
-    under = shade(peb, gaps, _kernel(*PEBBLE_FOOT_REACH), "below", PEBBLE_FOOT_STEPS)
+    out = np.maximum(out, shade(gaps, peb, reach(PEBBLE_GAP_REACH), "above", PEBBLE_GAP_STEPS))
+    under = shade(peb, gaps, reach(PEBBLE_FOOT_REACH), "below", PEBBLE_FOOT_STEPS)
     out = np.maximum(out, under)
     return np.clip(out, 0, SHADE_MAX) * opaque
 
@@ -379,12 +407,13 @@ def depth(surf: dict) -> np.ndarray:
       and the room, not the far side of the moss.
     Rows are mapped from DEPTH_FRONT (0) to DEPTH_BACK (1), then eased with
     DEPTH_EASE so the middle hills keep most of their color."""
-    kind, label, occ = surf["kind"], surf["label"], surf["occluders"]
+    kind, label, occ, d = surf["kind"], surf["label"], surf["occluders"], surf["density"]
     h, w = kind.shape
-    rows = np.arange(h)[:, None] + 0.5 * np.ones((1, w))
+    # Rows in art pixels, like the occluders' `baseY` (scaled in `build`).
+    rows = (np.arange(h)[:, None] + 0.5 * np.ones((1, w))) / d
     foot = np.full((h, w), np.inf)
     for k, (_, _, base) in enumerate(occ):
-        foot[(label == k) & ((kind == "moss") | (kind == "rock"))] = base
+        foot[(label == k) & ((kind == "moss") | (kind == "rock"))] = base / d
     loose = np.isinf(foot) & ((kind == "moss") | (kind == "ground"))
     foot[loose] = rows[loose]
     t = np.clip((DEPTH_FRONT - foot) / (DEPTH_FRONT - DEPTH_BACK), 0, 1)
@@ -419,8 +448,9 @@ def preview(n: np.ndarray, response: np.ndarray, shade: np.ndarray, far: np.ndar
 
     art = np.asarray(Image.open(ART).convert("RGBA")).astype(float) / 255
     ramps = light_ramps() / 255
-    plain = light(art, n, response, ramps, shade)
-    out = light(art, n, response, ramps, shade, far)
+    d = density(art.shape[1])
+    plain = light(art, n, response, ramps, shade, density=d)
+    out = light(art, n, response, ramps, shade, far, density=d)
     out_dir.mkdir(parents=True, exist_ok=True)
     s = 4
     def save(a, name):
@@ -439,6 +469,12 @@ def preview(n: np.ndarray, response: np.ndarray, shade: np.ndarray, far: np.ndar
 
 
 def main() -> None:
+    global ART, OUT, OUT_OCCLUSION, OUT_DEPTH, OUT_RAMPS
+    if "--art" in sys.argv:
+        ART = Path(sys.argv[sys.argv.index("--art") + 1]).resolve()
+    if "--out" in sys.argv:
+        out = Path(sys.argv[sys.argv.index("--out") + 1]).resolve()
+        OUT, OUT_OCCLUSION, OUT_DEPTH, OUT_RAMPS = (out / p.name for p in (OUT, OUT_OCCLUSION, OUT_DEPTH, OUT_RAMPS))
     n, response, surf = build()
     shade = occlusion(surf)
     far = depth(surf)
@@ -448,7 +484,7 @@ def main() -> None:
     ramps = light_ramps().astype(np.uint8)
     Image.fromarray(np.dstack([ramps, np.full(ramps.shape[:2], 255, np.uint8)])).save(OUT_RAMPS, optimize=True)
     outs = [OUT, OUT_OCCLUSION, OUT_DEPTH, OUT_RAMPS]
-    print("wrote " + ", ".join(str(o.relative_to(ROOT)) for o in outs))
+    print("wrote " + ", ".join(str(o.relative_to(ROOT)) if o.is_relative_to(ROOT) else str(o) for o in outs))
     if "--preview" in sys.argv:
         out_dir = Path(sys.argv[sys.argv.index("--preview") + 1])
         preview(n, response, shade, far, out_dir)

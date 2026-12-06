@@ -723,11 +723,14 @@ void main() {
       final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
       final art = await bytesOf(game.litArt.occlusion);
       final aw = game.litArt.occlusion.width;
+      // The art's maps are its own pixels, d to an art pixel each way.
+      final d = game.artDensity;
+      ui.Offset artAt(int x, int y) => ui.Offset((x + 0.5) / d, (y + 0.5) / d);
       final plant = testContent.plant('mushroom').shadow;
       final spot = game.plantFeet.single;
       for (var i = 0; i < file.length; i += 4) {
         if (art[i] > file[i]) {
-          final p = ui.Offset((i ~/ 4) % aw + 0.5, (i ~/ 4) ~/ aw + 0.5);
+          final p = artAt((i ~/ 4) % aw, (i ~/ 4) ~/ aw);
           expect(plant.stepsAt(spot, p), greaterThan(0));
         }
       }
@@ -748,10 +751,10 @@ void main() {
       var darker = 0, added = 0, cut = 0;
       double lum(Uint8List b, int i) =>
           0.2126 * b[i] + 0.7152 * b[i + 1] + 0.0722 * b[i + 2];
-      for (var y = area.top.toInt(); y < area.bottom; y++) {
-        for (var x = area.left.toInt(); x < area.right; x++) {
+      for (var y = area.top.toInt() * d; y < area.bottom * d; y++) {
+        for (var x = area.left.toInt() * d; x < area.right * d; x++) {
           final j = (y * aw + x) * 4;
-          final p = ui.Offset(x + 0.5, y + 0.5);
+          final p = artAt(x, y);
           final steps = grown.shadow.stepsAt(bug.at, p);
           // Never lighter than the art's own contact shadow.
           expect(shades[j], greaterThanOrEqualTo(art[j]), reason: '$p');
@@ -778,7 +781,7 @@ void main() {
       // Outside the oval, nothing changes.
       for (var i = 0; i < art.length; i += 4) {
         final x = (i ~/ 4) % aw, y = (i ~/ 4) ~/ aw;
-        if (area.contains(ui.Offset(x + 0.5, y + 0.5))) continue;
+        if (area.contains(artAt(x, y))) continue;
         expect(shades[i], art[i]);
       }
     },
@@ -813,15 +816,16 @@ void main() {
         game.relight(0);
         final out = await bytesOf(game.litArt.image);
         final aw = game.litArt.image.width;
+        final d = game.artDensity;
         final area = shadow.area;
         var darker = 0;
-        for (var y = area.top.toInt(); y < area.bottom; y++) {
-          for (var x = area.left.toInt(); x < area.right; x++) {
+        for (var y = area.top.toInt() * d; y < area.bottom * d; y++) {
+          for (var x = area.left.toInt() * d; x < area.right * d; x++) {
             final j = (y * aw + x) * 4;
             if (lum(out, j) < lum(under, j) - 2) darker++;
           }
         }
-        counts.add(darker);
+        counts.add(darker ~/ (d * d)); // in art pixels
       }
       expect(counts.length, greaterThan(5));
       counts.sort();
