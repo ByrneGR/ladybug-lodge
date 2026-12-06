@@ -14,11 +14,14 @@ import '../art/terrarium_art.dart';
 import '../world/critters.dart';
 import '../world/garden.dart';
 import '../world/moss_bed.dart';
+import '../world/nursery.dart';
 import '../world/plants.dart';
 import '../world/soil_drape.dart';
 import '../world/terrarium_map.dart';
 import 'critter_sprite.dart';
 import 'depth.dart';
+import 'hunger_bubble.dart';
+import 'nectar_treat.dart';
 import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
 import 'layers/birds.dart';
@@ -57,12 +60,16 @@ class TerrariumGame extends FlameGame {
     this.map = TerrariumMap.sunsetJar,
     TimeOfDay time = TimeOfDay.sunset,
     List<Plant>? plants,
-    this.critters = startingCritters,
+    List<Critter> critters = startingCritters,
+    Nursery? nursery,
     this.random,
     ContentRegistry? content,
     this.now = DateTime.now,
     this.onGardenChanged,
+    this.onNurseryChanged,
   }) : _givenPlants = plants,
+       _givenCritters = critters,
+       _givenNursery = nursery,
        _givenContent = content,
        clock = LightingClock(time);
 
@@ -118,8 +125,31 @@ class TerrariumGame extends FlameGame {
   /// and anew when something's planted.
   List<ui.Offset> plantFeet = const [];
 
-  /// The critters in the jar, each standing on a path node.
-  final List<Critter> critters;
+  /// The critters in the jar, each standing on a path node: the nursery's
+  /// (the first on [startingCritters]' node, any more on the map's other
+  /// nodes in turn) if the jar was given one,
+  /// else the ones it was given. Set at load.
+  List<Critter> get critters => _critters ?? _givenCritters;
+  List<Critter>? _critters;
+  final List<Critter> _givenCritters;
+
+  /// The critters being raised (the saved nursery), or null for a jar with
+  /// no raising (the stress test's, most tests'): its critters are then
+  /// the ones given, with no belly.
+  final Nursery? _givenNursery;
+
+  /// Each of [critterSprites]' nursling (its belly and growth), in order;
+  /// null for a critter that isn't being raised.
+  List<Nursling?> get nurslings => List.unmodifiable(_nurslings);
+  final _nurslings = <Nursling?>[];
+
+  /// Called with the nursery whenever it changes: once at load, when a
+  /// critter is fed, and when one grows.
+  final void Function(Nursery nursery)? onNurseryChanged;
+
+  /// The nursery now, or null if the jar has none.
+  Nursery? get nursery =>
+      _givenNursery == null ? null : Nursery([for (final n in _nurslings) ?n]);
 
   /// Where critters' choices come from (seeded in tests).
   final math.Random? random;
@@ -180,6 +210,7 @@ class TerrariumGame extends FlameGame {
   final soilPatches = <SoilPatchSprite>[];
   final critterSprites = <CritterSprite>[];
   final critterShadows = <CritterShadow>[];
+  final hungerBubbles = <HungerBubble>[];
 
   static final crisp = ui.Paint()
     ..filterQuality = ui.FilterQuality.none
@@ -300,6 +331,33 @@ class TerrariumGame extends FlameGame {
     world.addAll([for (final i in order) plantSprites[i]]);
     onGardenChanged?.call(Garden(this.plants));
 
+    if (_givenNursery case final given?) {
+      final settled = given.settled(
+        (id) => content.critters.where((c) => c.id == id).firstOrNull,
+      );
+      // The first on the starting node, any more on the map's other nodes.
+      final first = startingCritters.map((c) => c.node).toList();
+      final nodes = [
+        ...first,
+        for (final n in map.nodes)
+          if (!first.contains(n.id)) n.id,
+      ];
+      final raised = [
+        for (final n in settled.critters)
+          n.checked(opened).grownIn(content.critter(n.kind)),
+      ];
+      _critters = [
+        for (final (i, n) in raised.indexed)
+          Critter(
+            n.kind,
+            node: nodes[i % nodes.length],
+            stage: content.critter(n.kind).stages[n.stage].name,
+          ),
+      ];
+      _nurslings.addAll(raised);
+    } else {
+      _nurslings.addAll([for (final _ in critters) null]);
+    }
     for (final critter in critters) {
       final type = content.critter(critter.type);
       critterSprites.add(
@@ -326,6 +384,16 @@ class TerrariumGame extends FlameGame {
       for (final sprite in critterSprites) CritterShadow(critter: sprite),
     ]);
     world.addAll(critterShadows);
+    hungerBubbles.addAll([
+      for (final (i, sprite) in critterSprites.indexed)
+        if (_nurslings[i] != null) HungerBubble(critter: sprite),
+    ]);
+    world.addAll(hungerBubbles);
+    world.addAll([
+      for (final (i, sprite) in critterSprites.indexed)
+        if (_nurslings[i] != null) NectarTreat(critter: sprite),
+    ]);
+    if (nursery case final n?) onNurseryChanged?.call(n);
 
     world.addAll([
       SunGlow(),
@@ -582,9 +650,132 @@ class TerrariumGame extends FlameGame {
         }
       }
     }
-    if (!grew) return;
-    onGardenChanged?.call(Garden(plants));
-    await _redrawGround();
+    if (grew) onGardenChanged?.call(Garden(plants));
+    // After the plants, which grow on this frame.
+    await _growCritters(at);
+    if (grew) await _redrawGround();
+  }
+
+  /// Brings each nursling up to [at] ([Nursling.checked]); one fed long
+  /// enough grows into its next stage ([CritterSprite.growTo]) once it's
+  /// on the ground and not busy ([CritterSprite.canGrow]), and critters
+  /// near it turn to look. Saves the nursery if anything grew.
+  Future<void> _growCritters(DateTime at) async {
+    var grew = false;
+    for (var i = 0; i < _nurslings.length; i++) {
+      final n = _nurslings[i];
+      if (n == null) continue;
+      final sprite = critterSprites[i];
+      final checked = n.checked(at);
+      final stage = checked.stageIn(sprite.type);
+      _nurslings[i] = checked;
+      if (stage <= n.stage || !sprite.canGrow) continue;
+      final next = sprite.type.stages[stage];
+      final slot = (await _critterBatch(next)).add();
+      sprite.growTo(next, slot, animate: !reduceMotion);
+      _nurslings[i] = checked.grownIn(sprite.type);
+      grew = true;
+      for (final c in critterSprites) {
+        if (!identical(c, sprite)) c.wander.notice(sprite.at);
+      }
+    }
+    if (grew) onNurseryChanged?.call(nursery!);
+  }
+
+  /// Whether [critter] can eat now: it's being raised, its belly isn't
+  /// full ([Nursling.full]), and it's on the ground.
+  bool canEat(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    if (i < 0) return false;
+    final n = _nurslings[i];
+    if (n == null || n.full(gardenTime)) return false;
+    return !critter.wander.flying && critter.wander.fluttering == null;
+  }
+
+  /// Whether [critter] is being raised and its belly is empty.
+  bool isHungry(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    if (i < 0) return false;
+    return _nurslings[i]?.hungry(gardenTime) ?? false;
+  }
+
+  /// Whether [critter] is being raised and too full for more.
+  bool isFull(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    if (i < 0) return false;
+    return _nurslings[i]?.full(gardenTime) ?? false;
+  }
+
+  /// Whether anyone being raised has room for nectar ([Nursling.full]),
+  /// in the air or not.
+  bool get anyoneHasRoom {
+    final t = gardenTime;
+    return _nurslings.any((n) => n != null && !n.full(t));
+  }
+
+  /// Feeds [critter] nectar, if it [canEat]: its belly fills, it sips and
+  /// beams ([Wander.eat]), and the nursery is saved. Returns whether it
+  /// ate.
+  bool feed(CritterSprite critter) {
+    if (!canEat(critter)) return false;
+    final i = critterSprites.indexOf(critter);
+    _nurslings[i] = _nurslings[i]!.fed(gardenTime);
+    critter.wander
+      ..hold = false
+      ..eat();
+    onNurseryChanged?.call(nursery!);
+    return true;
+  }
+
+  /// Whether the jar is feeding ([startFeeding]): every critter that
+  /// [canEat] glows ([CritterSprite.glowing]) and holds still, hoping, until fed.
+  bool get feeding => _feeding;
+  bool _feeding = false;
+
+  /// Starts feeding, if anyone has room for nectar. Returns whether it
+  /// started.
+  bool startFeeding() {
+    if (!isLoaded || !anyoneHasRoom) return false;
+    _feeding = true;
+    _updateFeeding();
+    return true;
+  }
+
+  /// Stops feeding: the glows go, and everyone carries on.
+  void stopFeeding() {
+    _feeding = false;
+    _updateFeeding();
+  }
+
+  /// Keeps the glows and holds in step with who [canEat] (one that lands
+  /// mid-feeding starts glowing then); feeding stops by itself once
+  /// nobody has room left.
+  void _updateFeeding() {
+    if (_feeding && !anyoneHasRoom) _feeding = false;
+    for (final c in critterSprites) {
+      final want = _feeding && canEat(c);
+      c.wander.hold = want;
+      c.glowing = want;
+    }
+  }
+
+  /// A tap at [screenPoint] while feeding ([feedTapAt]).
+  FeedTap feedTap(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !feeding) return FeedTap.missed;
+    return feedTapAt(f.toArt(screenPoint));
+  }
+
+  /// A tap at [at] (art pixels) while feeding: a critter there that
+  /// [canEat] is fed; one that's full says so. Feeding stops once nobody
+  /// has room left.
+  FeedTap feedTapAt(ui.Offset at) {
+    final c = critterAt(at);
+    if (c == null) return FeedTap.missed;
+    if (isFull(c)) return FeedTap.full;
+    if (!feed(c)) return FeedTap.busy;
+    _updateFeeding();
+    return feeding ? FeedTap.fed : FeedTap.allFed;
   }
 
   /// The plots the jar's plants take.
@@ -917,6 +1108,7 @@ class TerrariumGame extends FlameGame {
   void update(double dt) {
     clock.update(dt);
     super.update(dt);
+    if (_feeding) _updateFeeding();
     // After the plants' own update, so a pop starts on this frame.
     _sinceGrowCheck += dt;
     if (_sinceGrowCheck >= growCheckEvery) {
@@ -935,4 +1127,22 @@ class TerrariumGame extends FlameGame {
       batch.relight(this);
     }
   }
+}
+
+/// What a tap did while feeding ([TerrariumGame.feedTapAt]).
+enum FeedTap {
+  /// It landed on no critter.
+  missed,
+
+  /// It fed one, and someone else still has room.
+  fed,
+
+  /// It fed one, and now everyone's full (feeding has stopped).
+  allFed,
+
+  /// The critter it landed on is too full for more.
+  full,
+
+  /// The critter it landed on can't eat just now (in the air).
+  busy,
 }

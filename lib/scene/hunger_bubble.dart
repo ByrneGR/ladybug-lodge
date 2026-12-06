@@ -1,0 +1,111 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flame/components.dart';
+
+import '../art/palette.dart';
+import '../world/critters.dart';
+import 'critter_sprite.dart';
+import 'depth.dart';
+import 'terrarium_game.dart';
+
+/// A little bubble with a nectar drop over a hungry critter's head: its one
+/// need, so it's plain it's waiting for nectar (it isn't growing). Pixel
+/// art on whole art pixels, in palette colors ([pixels]), over everything
+/// on the ground ([Depth.guide]) so it always reads. It bobs a pixel now
+/// and then ([bobEvery]; held still with Reduce Motion), and shows only
+/// while the critter is hungry and on the ground, not busy sipping or
+/// beaming ([showing]).
+class HungerBubble extends PositionComponent
+    with HasGameReference<TerrariumGame> {
+  HungerBubble({required this.critter}) : super(priority: Depth.guide) {
+    size = Vector2(cols.toDouble(), rows.toDouble());
+  }
+
+  final CritterSprite critter;
+
+  /// The bubble, a row a string: `o` its outline, `c` its fill, `g` the
+  /// drop, `G` the drop's shade, `h` its highlight, space clear. Its tail
+  /// (the bottom middle) points down at the critter's head.
+  static const pixels = [
+    ' ooooooo ',
+    'occcgccco',
+    'occgggcco',
+    'occhggcco',
+    'occgGGcco',
+    'occcGccco',
+    ' ooocooo ',
+    '   oco   ',
+    '    o    ',
+  ];
+
+  static const colors = {
+    'o': Palette.ink0,
+    'c': Palette.cream3,
+    'g': Palette.glow3,
+    'G': Palette.glow1,
+    'h': Palette.cream3,
+  };
+
+  static final cols = pixels.first.length;
+  static final rows = pixels.length;
+
+  /// How far right of the critter's feet (toward the way it faces) the
+  /// tail's tip sits, and how far above the top of its canvas, in art
+  /// pixels: by its head.
+  static const side = 5.0, above = 1.0;
+
+  /// Seconds between its bobs up a pixel and back.
+  static const bobEvery = 1.2;
+
+  double _time = 0;
+
+  /// Whether it shows now.
+  bool get showing {
+    if (!game.isHungry(critter)) return false;
+    final w = critter.wander;
+    return !w.flying && w.fluttering == null && w.cheering == null;
+  }
+
+  /// How far up it's bobbed now, in whole art pixels.
+  int get bob {
+    if (game.reduceMotion) return 0;
+    return math.sin(2 * math.pi * _time / bobEvery) > 0.6 ? 1 : 0;
+  }
+
+  /// Its top-left on the art's grid: its tail's tip [above] the critter's
+  /// canvas, [side] toward the way it faces.
+  ui.Offset get topLeft {
+    final stage = critter.stage;
+    final foot = critter.at;
+    final toward = critter.facing == Facing.right ? side : -side;
+    final tipX = (foot.dx + toward).roundToDouble();
+    final tipY = (foot.dy - stage.foot.dy - above).roundToDouble();
+    return ui.Offset(tipX - (cols ~/ 2), tipY - rows + 1 - bob.toDouble());
+  }
+
+  @override
+  void update(double dt) {
+    _time += dt;
+    final tl = topLeft;
+    position = Vector2(tl.dx, tl.dy);
+  }
+
+  @override
+  void render(ui.Canvas canvas) {
+    if (!showing) return;
+    final paint = ui.Paint()..isAntiAlias = false;
+    for (var y = 0; y < rows; y++) {
+      final row = pixels[y];
+      for (var x = 0; x < row.length; x++) {
+        final color = colors[row[x]];
+        if (color == null) continue;
+        paint.color = color;
+        canvas.drawRect(
+          ui.Rect.fromLTWH(x.toDouble(), y.toDouble(), 1, 1),
+          paint,
+        );
+      }
+    }
+  }
+}

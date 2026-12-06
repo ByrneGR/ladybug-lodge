@@ -1,0 +1,353 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flame_test/flame_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/critter_sprite.dart';
+import 'package:little_critters/scene/hunger_bubble.dart';
+import 'package:little_critters/scene/nectar_treat.dart';
+import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/world/cheer.dart';
+import 'package:little_critters/world/critters.dart';
+import 'package:little_critters/world/nursery.dart';
+import 'package:little_critters/world/terrarium_map.dart';
+import 'package:little_critters/world/wander.dart';
+
+import 'content_helper.dart';
+import 'garden_test.dart' show FakeClock;
+
+final arrived = DateTime.utc(2026, 12, 5, 9);
+
+/// Feeding the jar's critters nectar, and their growing up while fed.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const dt = 1 / 60;
+  final ladybug = testContent.critter('ladybug');
+  final growUp = ladybug.stages.first.growTime!;
+
+  group('a critter fed nectar', () {
+    Wander resting({bool reduceMotion = false}) => Wander(
+      map: TerrariumMap.sunsetJar,
+      node: 'middleWest',
+      random: math.Random(1),
+      reduceMotion: reduceMotion,
+    );
+
+    test('looks out, opens wide for the drop, chews, then hops for joy '
+        'licking its lips, with hearts', () {
+      final w = resting();
+      final at = w.at;
+      expect(w.eat(), isTrue);
+      final poses = <CritterPose>[];
+      var top = 0.0, sawDrop = false, sawHearts = false;
+      double? lastDrop;
+      for (var t = 0.0; t < Cheer.sipFor + dt; t += dt) {
+        final c = w.cheering;
+        if (c != null && (poses.isEmpty || poses.last != w.pose)) {
+          poses.add(w.pose);
+        }
+        if (c?.drop case final k?) {
+          sawDrop = true;
+          expect(w.pose, CritterPose.gulp, reason: 'its mouth is open');
+          if (lastDrop != null) expect(k, greaterThanOrEqualTo(lastDrop));
+          lastDrop = k;
+        }
+        if (c?.hearts != null) sawHearts = true;
+        w.update(dt);
+        if (w.lift > top) top = w.lift;
+        expect(w.at, at, reason: 'it eats on its spot');
+      }
+      expect(sawDrop, isTrue);
+      expect(sawHearts, isTrue);
+      expect(top, closeTo(Cheer.hopHeight, 0.1), reason: 'a hop for joy');
+      expect(poses.first, CritterPose.front);
+      expect(poses[1], CritterPose.gulp);
+      // It chews, bobbing, a few times.
+      final chews = poses.where((p) => p == CritterPose.munchDown).length;
+      expect(chews, greaterThanOrEqualTo(2));
+      final yum = poses.indexOf(CritterPose.yum);
+      expect(yum, greaterThan(poses.lastIndexOf(CritterPose.munch)));
+      expect(poses.sublist(yum - 1, yum), [CritterPose.crouch]);
+      expect(poses.last, CritterPose.blinkHalf);
+      expect(w.cheering, isNull);
+    });
+
+    test('with Reduce Motion, just the faces: no hop, drop or hearts', () {
+      final w = resting(reduceMotion: true)..eat();
+      final poses = <CritterPose>{};
+      for (var t = 0.0; t < Cheer.sipFor + dt; t += dt) {
+        final c = w.cheering;
+        if (c != null) {
+          poses.add(w.pose);
+          expect(c.drop, isNull);
+          expect(c.hearts, isNull);
+        }
+        w.update(dt);
+        expect(w.lift, 0);
+      }
+      expect(poses, containsAll(CritterPose.eating));
+    });
+
+    test('not while it\'s already beaming', () {
+      final w = resting()..cheer(toward: Facing.right);
+      expect(w.eat(), isFalse);
+    });
+
+    test('holding for nectar, it stops on its way and looks up hopefully, '
+        'then carries on', () {
+      final w = resting()..walkTo('front', pauses: false);
+      for (var t = 0.0; t < 1; t += dt) {
+        w.update(dt);
+      }
+      expect(w.walking, isTrue);
+      w.hold = true;
+      w.update(dt);
+      final at = w.at;
+      for (var t = 0.0; t < 3; t += dt) {
+        w.update(dt);
+        expect(w.at, at, reason: 'it holds still');
+        expect(
+          w.pose,
+          anyOf(CritterPose.curious, CritterPose.blink, CritterPose.blinkHalf),
+        );
+      }
+      w.hold = false;
+      for (var t = 0.0; w.walking && t < 30; t += dt) {
+        w.update(dt);
+      }
+      expect(w.node, 'front');
+    });
+
+    test('resting, it doesn\'t set off while holding', () {
+      final w = resting()..hold = true;
+      for (var t = 0.0; t < 60; t += dt) {
+        w.update(dt);
+        expect(w.travelling, isFalse);
+      }
+    });
+  });
+
+  group('in the jar', () {
+    late FakeClock clock;
+    late List<Nursery> saved;
+
+    TerrariumGame jar(Nursery? nursery) {
+      clock = FakeClock(arrived);
+      saved = [];
+      return TerrariumGame(
+        content: testContent,
+        plants: grownMushroom,
+        nursery: nursery,
+        now: clock.call,
+        random: math.Random(3),
+        onNurseryChanged: saved.add,
+      );
+    }
+
+    ui.Offset middleOf(TerrariumGame game, CritterSprite c) =>
+        c.hitBox(zoom: game.fit?.zoom ?? 1).center;
+
+    testWithGame<TerrariumGame>(
+      'a first jar has one hungry adolescent ladybug, saved at load',
+      () => jar(Nursery.starting(arrived)),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        expect(c.stage.name, 'adolescent');
+        expect(c.wander.canFly, isFalse);
+        expect(game.isHungry(c), isTrue);
+        expect(game.canEat(c), isTrue);
+        expect(game.hungerBubbles.single.showing, isTrue);
+        expect(saved, hasLength(1));
+        expect(saved.single.critters.single.stage, 0);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a ladybug fed long enough while the jar was shut opens grown',
+      () => jar(
+        Nursery([
+          Nursling(
+            'ladybug',
+            fedFor: growUp - const Duration(hours: 1),
+            fedUntil: arrived.add(const Duration(hours: 3)),
+            checkedAt: arrived.subtract(const Duration(hours: 5)),
+          ),
+        ]),
+      ),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        expect(c.stage.name, 'grown');
+        expect(c.popping, isFalse, reason: 'no pop for growth while away');
+        expect(c.wander.canFly, isTrue);
+        expect(saved.single.critters.single.stage, 1);
+        expect(game.hungerBubbles.single.showing, isFalse);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a hungry one doesn\'t grow, however long the jar is shut',
+      () => jar(
+        Nursery([
+          Nursling(
+            'ladybug',
+            fedFor: growUp - const Duration(minutes: 1),
+            checkedAt: arrived.subtract(const Duration(days: 9)),
+          ),
+        ]),
+      ),
+      (game) async {
+        await game.ready();
+        expect(game.critterSprites.single.stage.name, 'adolescent');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'it grows up while the jar is open, with a pop, and starts flying',
+      () => jar(
+        Nursery([
+          Nursling(
+            'ladybug',
+            fedFor: growUp - const Duration(minutes: 1),
+            fedUntil: arrived.add(const Duration(hours: 4)),
+            checkedAt: arrived,
+          ),
+        ]),
+      ),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        final oldSlot = c.slot;
+        expect(c.stage.name, 'adolescent');
+        clock.wind(const Duration(minutes: 2));
+        // Wherever it is, it grows once it's on the ground and not busy.
+        for (var i = 0; i < 200 && c.stage.name != 'grown'; i++) {
+          game.update(TerrariumGame.growCheckEvery);
+          await game.growing;
+        }
+        expect(c.stage.name, 'grown');
+        expect(c.slot, isNot(same(oldSlot)));
+        expect(c.slot.batch, isNot(same(oldSlot.batch)));
+        expect(c.wander.canFly, isTrue);
+        expect(c.wander.canFlutter, isFalse);
+        expect(saved.last.critters.single.stage, 1);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'feeding: the hungry glow and hold still; a tap feeds one',
+      () => jar(Nursery.starting(arrived)),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        expect(c.glowing, isFalse);
+        expect(game.startFeeding(), isTrue);
+        game.update(dt);
+        expect(game.feeding, isTrue);
+        expect(c.glowing, isTrue);
+        expect(c.wander.hold, isTrue);
+        expect(c.glow, greaterThan(0));
+        // It draws with its glow.
+        final recorder = ui.PictureRecorder();
+        game.render(ui.Canvas(recorder));
+        recorder.endRecording().dispose();
+
+        expect(game.feedTapAt(const ui.Offset(-50, -50)), FeedTap.missed);
+        expect(game.feedTapAt(middleOf(game, c)), FeedTap.allFed);
+        expect(game.feeding, isFalse, reason: 'nobody left to feed');
+        expect(c.glowing, isFalse);
+        expect(c.wander.hold, isFalse);
+        expect(c.wander.cheering?.sipping, isTrue);
+        // The drop falls into its open mouth, then hearts pop up over its
+        // head.
+        final treat = game.world.children.whereType<NectarTreat>().single;
+        expect(treat.dropAt, isNull);
+        final drops = <ui.Offset>[];
+        var hearts = 0;
+        for (var t = 0.0; t < Cheer.sipFor; t += dt) {
+          c.update(dt);
+          if (treat.dropAt case final d?) drops.add(d);
+          if (treat.heartsNow.isNotEmpty) {
+            hearts++;
+            for (final (at, a) in treat.heartsNow) {
+              expect(at.dy, lessThan(treat.mouth.dy - 8), reason: 'over it');
+              expect(a, inInclusiveRange(0, 1));
+            }
+          }
+        }
+        expect(drops, isNotEmpty);
+        expect(drops.last.dy, greaterThan(drops.first.dy), reason: 'falls');
+        final into = drops.last + const ui.Offset(1.5, 4);
+        expect((into - treat.mouth).distance, lessThan(3), reason: 'in');
+        expect(hearts, greaterThan(0));
+        expect(game.isFull(c), isTrue);
+        expect(game.hungerBubbles.single.showing, isFalse);
+        final n = saved.last.critters.single;
+        expect(n.fedUntil, arrived.add(Nursling.bellyTime));
+        // Full, there's nobody to feed.
+        expect(game.startFeeding(), isFalse);
+        // Hungry again once its belly empties.
+        clock.wind(Nursling.bellyTime);
+        expect(game.isHungry(c), isTrue);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a full one doesn\'t glow, and says so when tapped',
+      () => jar(
+        Nursery([
+          Nursling('ladybug', checkedAt: arrived).fed(arrived),
+          Nursling('ladybug', checkedAt: arrived),
+        ]),
+      ),
+      (game) async {
+        await game.ready();
+        final [full, hungry] = game.critterSprites;
+        expect(
+          (full.at - hungry.at).distance,
+          greaterThan(30),
+          reason: 'on nodes apart, so a tap lands on just one',
+        );
+        expect(game.startFeeding(), isTrue);
+        game.update(dt);
+        expect(full.glowing, isFalse);
+        expect(hungry.glowing, isTrue);
+        expect(game.critterAt(middleOf(game, full)), same(full));
+        expect(game.feedTapAt(middleOf(game, full)), FeedTap.full);
+        expect(game.feeding, isTrue);
+        game.stopFeeding();
+        expect(hungry.glowing, isFalse);
+        expect(hungry.wander.hold, isFalse);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a jar with no nursery has no bellies to feed',
+      () => jar(null),
+      (game) async {
+        await game.ready();
+        expect(game.nursery, isNull);
+        expect(game.hungerBubbles, isEmpty);
+        expect(game.startFeeding(), isFalse);
+        expect(game.canEat(game.critterSprites.single), isFalse);
+        expect(saved, isEmpty);
+      },
+    );
+  });
+
+  test(
+    'the hunger bubble is on the palette, its tail at the bottom middle',
+    () {
+      final rows = HungerBubble.pixels;
+      expect(rows.every((r) => r.length == HungerBubble.cols), isTrue);
+      expect(rows.last.trim(), 'o');
+      expect(rows.last.indexOf('o'), HungerBubble.cols ~/ 2);
+      for (final r in rows) {
+        for (final ch in r.split('')) {
+          if (ch != ' ') expect(HungerBubble.colors, contains(ch));
+        }
+      }
+    },
+  );
+}

@@ -68,10 +68,12 @@ void main() {
     await tester.pump();
     expect(find.text('Seeds'), findsOneWidget);
     expect(find.text('Plant'), findsNothing, reason: 'hidden under the tray');
+    expect(find.text('Feed'), findsNothing, reason: 'hidden under the tray');
     await tester.tap(find.byTooltip('Close'));
     await tester.pump();
     expect(find.text('Seeds'), findsNothing);
     expect(find.text('Plant'), findsOneWidget);
+    expect(find.text('Feed'), findsOneWidget, reason: 'beside Plant');
   });
 
   testWidgets('the Paint button gets the paintbrush out, and Done puts it '

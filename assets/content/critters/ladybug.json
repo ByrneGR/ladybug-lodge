@@ -1,5 +1,6 @@
 {
   "id": "ladybug",
+  "name": "Ladybug",
   "about": "A ladybug standing upright, facing you and turned a little to the right: a big dark hood, a cream face with round eyes and rosy cheeks, a glossy red spotted shell for a body, two small feet peeking out from under its shell and red-tipped antennae. Its wings unfold from behind its shell. It grows up through stages, first to last; each stage but the last has the growHours it takes to reach the next. As an adolescent it has no spots yet, a slimmer shell, and wings too soft to fly on, so it only hop-flutters.",
   "paintedLight": ["shell", "blush"],
   "stages": [
@@ -10,6 +11,7 @@
       "parts": "ladybug_adolescent_parts.png",
       "size": [38, 32],
       "foot": [19, 32],
+      "mouth": [19, 17],
       "shadow": { "halfWidth": 8, "halfHeight": 2.5, "offset": [1, 0] },
       "flight": "flutter",
       "poses": [
@@ -20,7 +22,8 @@
         "fly0", "fly1", "fly2", "fly3", "fly4", "fly5",
         "flyKick0", "flyKick1", "flyKick2", "flyKick3", "flyKick4", "flyKick5",
         "flyReach0", "flyReach1", "flyReach2", "flyReach3", "flyReach4", "flyReach5",
-        "flutterLand", "happy", "crouch", "curious", "sleepy"
+        "flutterLand", "happy", "crouch", "curious", "sleepy",
+        "gulp", "munch", "munchDown", "yum"
       ],
       "growHours": 24
     },
@@ -31,6 +34,7 @@
       "parts": "ladybug_parts.png",
       "size": [38, 32],
       "foot": [19, 32],
+      "mouth": [19, 16],
       "shadow": { "halfWidth": 9, "halfHeight": 2.5, "offset": [1, 0] },
       "poses": [
         "rest", "breatheHalf", "breathe", "blinkHalf", "blink",
@@ -40,7 +44,8 @@
         "fly0", "fly1", "fly2", "fly3", "fly4", "fly5",
         "flyKick0", "flyKick1", "flyKick2", "flyKick3", "flyKick4", "flyKick5",
         "flyReach0", "flyReach1", "flyReach2", "flyReach3", "flyReach4", "flyReach5",
-        "flutterLand", "happy", "crouch", "curious", "sleepy"
+        "flutterLand", "happy", "crouch", "curious", "sleepy",
+        "gulp", "munch", "munchDown", "yum"
       ]
     }
   ]

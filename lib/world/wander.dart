@@ -76,11 +76,22 @@ class Wander {
 
   /// Whether it can fly at all (its stage has wings for it,
   /// `CritterStage.flies`): if not, it always walks.
-  final bool canFly;
+  bool canFly;
 
   /// Whether it tries its soft wings now and then while resting, a hop and
   /// a buzz on its spot ([HopFlutter], `CritterStage.flutters`).
-  final bool canFlutter;
+  bool canFlutter;
+
+  /// Whether it's holding still, hoping for nectar (the jar is feeding and
+  /// it can eat): on the ground it stops where it is and looks up with its
+  /// curious face until it's fed or feeding ends; then it carries on. In
+  /// the air it finishes its flight first.
+  bool hold = false;
+
+  /// Whether it's holding still now ([hold], on the ground and not busy
+  /// beaming or trying its wings).
+  bool get holding =>
+      hold && !flying && _flutter == null && _cheer == null && _turnLeft <= 0;
 
   late final IdleAnimation idle;
 
@@ -357,6 +368,7 @@ class Wander {
     if (_cheer case final c?) return c.pose;
     if (_flutter case final f?) return f.pose;
     if (_flight case final f?) return f.pose;
+    if (holding) return _blinkOr(CritterPose.curious);
     if (_swivelLeft > 0 && !(walking && !pausing)) return CritterPose.front;
     if (_noticeLeft > 0) return _blinkOr(CritterPose.curious);
     if (walking && !pausing) return CritterPose.walk[_frame];
@@ -427,6 +439,12 @@ class Wander {
     }
     if (_flight != null) {
       _fly(dt);
+      return;
+    }
+    if (holding) {
+      _endGlance();
+      _v = 0;
+      if (!reduceMotion) idle.update(dt, smiles: false);
       return;
     }
     if (_noticeLeft > 0) {
@@ -574,6 +592,30 @@ class Wander {
     return true;
   }
 
+  /// Fed nectar: it stops, looks out at you and sips, then beams
+  /// ([Cheer.sip]) and goes back to what it was doing. Not in the air
+  /// (flying or fluttering), nor while it's already beaming. Returns
+  /// whether it did.
+  bool eat() {
+    if (flying || _flutter != null || _cheer != null) return false;
+    if (_turnLeft > 0) {
+      _turnLeft = 0;
+      _facing = _turnTo;
+    }
+    _endGlance();
+    if (_visitLeft > 0) {
+      _visitLeft = 0;
+      _visit = null;
+    }
+    _noticeLeft = 0;
+    _noticeVisit = false;
+    _cheerFrom = _facing;
+    _cheer = Cheer.sip(hop: !reduceMotion);
+    idle.putOffSmile();
+    _v = 0;
+    return true;
+  }
+
   /// Something changed in the jar at [plant] (planted or grown there): if
   /// it's within [noticeRange], on the ground and not busy (in the air,
   /// mid-cheer, already looking at a plant, or asleep), it stops and turns
@@ -640,7 +682,12 @@ class Wander {
   /// Standing still (resting, paused, waiting, turning or beaming), so a
   /// walker must get round it.
   bool get _standing =>
-      !walking || pausing || turning || _cheer != null || _noticeLeft > 0;
+      !walking ||
+      pausing ||
+      turning ||
+      _cheer != null ||
+      _noticeLeft > 0 ||
+      holding;
 
   /// Which way it's walking now (a unit vector), or zero.
   Offset get heading {

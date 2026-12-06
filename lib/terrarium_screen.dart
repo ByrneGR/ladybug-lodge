@@ -15,6 +15,7 @@ import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
 import 'settings.dart';
 import 'world/garden.dart';
+import 'world/nursery.dart';
 import 'world/plants.dart';
 
 /// The terrarium, full screen.
@@ -37,6 +38,69 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   Timer? _hintReset;
 
   bool get _planting => game.planting != null;
+
+  /// Whether the jar is feeding: the bugs that can eat glow.
+  bool get _feeding => game.feeding;
+
+  /// What the feeding hint says, or null when it isn't showing.
+  String? _feedHint;
+  Timer? _feedHintReset;
+
+  /// What the hint says while feeding.
+  static const feedHint = 'Pick a bug to feed';
+
+  /// What it says when nobody has room for nectar.
+  static const allFullHint = "Everyone's full";
+
+  /// What it says when the bug tapped is too full for more.
+  static const fullHint = "That one's full";
+
+  /// What it says when the bug tapped is in the air.
+  static const airHint = 'Wait till it lands';
+
+  /// Starts feeding, or says nobody's hungry.
+  void _startFeeding() {
+    if (!game.isLoaded) return;
+    _feedHintReset?.cancel();
+    if (game.startFeeding()) {
+      setState(() => _feedHint = feedHint);
+      return;
+    }
+    _flashFeedHint(allFullHint, thenClose: true);
+  }
+
+  void _cancelFeeding() {
+    game.stopFeeding();
+    _feedHintReset?.cancel();
+    setState(() => _feedHint = null);
+  }
+
+  /// Shows [text] for a moment, then the steady hint (or nothing, if
+  /// [thenClose] or feeding has ended).
+  void _flashFeedHint(String text, {bool thenClose = false}) {
+    _feedHintReset?.cancel();
+    setState(() => _feedHint = text);
+    _feedHintReset = Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      setState(() => _feedHint = !thenClose && _feeding ? feedHint : null);
+    });
+  }
+
+  /// A tap on the jar while feeding.
+  void _feedTap(Offset at) {
+    switch (game.feedTap(at)) {
+      case FeedTap.fed:
+      case FeedTap.missed:
+        break;
+      case FeedTap.allFed:
+        _feedHintReset?.cancel();
+        setState(() => _feedHint = null);
+      case FeedTap.full:
+        _flashFeedHint(fullHint);
+      case FeedTap.busy:
+        _flashFeedHint(airHint);
+    }
+  }
 
   /// What the hint says while planting, before a spot is picked.
   static const plantHint = 'Pick a spot to plant';
@@ -102,8 +166,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// A tap on the jar: plants there while planting, paints the plant
-  /// there while painting, otherwise a critter there cheers.
+  /// there while painting, feeds a bug there while feeding, otherwise a
+  /// critter there cheers.
   Future<void> _tap(Offset at) async {
+    if (_feeding) {
+      _feedTap(at);
+      return;
+    }
     if (_painting) {
       final plant = game.paintTap(at);
       if (plant != null) {
@@ -136,6 +205,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void dispose() {
     _hintReset?.cancel();
     _noteReset?.cancel();
+    _feedHintReset?.cancel();
     super.dispose();
   }
 
@@ -194,12 +264,18 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     });
   }
 
-  /// The jar, with its garden as saved, saving it as it grows.
+  /// The jar, with its garden and nursery as saved (a first jar's
+  /// otherwise), saving them as they change.
   TerrariumGame _jarGame() {
     final store = ref.read(saveStoreProvider);
     return TerrariumGame(
       plants: Garden.fromJson(store.read(Garden.section))?.plants,
+      nursery:
+          Nursery.fromJson(store.read(Nursery.section)) ??
+          Nursery.starting(DateTime.now()),
       onGardenChanged: (garden) => store.write(Garden.section, garden.toJson()),
+      onNurseryChanged: (nursery) =>
+          store.write(Nursery.section, nursery.toJson()),
     );
   }
 
@@ -272,7 +348,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               right: kDebugMode ? 94 : 52,
               child: _ClockSkip(hours: game.skipped.inHours, onTap: _skipHour),
             ),
-          if (_stress == null && !_trayOpen && !_planting && !_painting)
+          if (_stress == null &&
+              !_trayOpen &&
+              !_planting &&
+              !_painting &&
+              _feedHint == null)
             Positioned(
               left: 0,
               right: 0,
@@ -290,9 +370,18 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     spacing: 10,
                     runSpacing: 8,
                     children: [
-                      _PlantButton(onTap: _openTray),
+                      _JarButton(
+                        icon: Icons.spa_outlined,
+                        label: 'Plant',
+                        onTap: _openTray,
+                      ),
                       _WaterButton(onTap: _water),
                       _PaintButton(onTap: _startPainting),
+                      _JarButton(
+                        icon: Icons.water_drop_outlined,
+                        label: 'Feed',
+                        onTap: _startFeeding,
+                      ),
                     ],
                   ),
                 ],
@@ -321,6 +410,19 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   text: _painted ?? paintHint,
                   action: 'Done',
                   onCancel: _stopPainting,
+                ),
+              ),
+            ),
+          if (_feedHint case final text? when !_planting && !_painting)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: MediaQuery.paddingOf(context).bottom + 16,
+              child: Center(
+                child: _PlantingHint(
+                  key: const ValueKey('feedHint'),
+                  text: text,
+                  onCancel: _feeding ? _cancelFeeding : null,
                 ),
               ),
             ),
@@ -480,9 +582,16 @@ abstract final class _Cozy {
   static const soft = Palette.cream1;
 }
 
-/// Opens the seed tray.
-class _PlantButton extends StatelessWidget {
-  const _PlantButton({required this.onTap});
+/// One of the jar's buttons: Plant (opens the seed tray), Feed (the bugs
+/// that can eat glow).
+class _JarButton extends StatelessWidget {
+  const _JarButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
   final VoidCallback onTap;
 
   @override
@@ -492,16 +601,16 @@ class _PlantButton extends StatelessWidget {
     child: InkWell(
       customBorder: const StadiumBorder(),
       onTap: onTap,
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.spa_outlined, size: 18, color: _Cozy.text),
-            SizedBox(width: 8),
+            Icon(icon, size: 18, color: _Cozy.text),
+            const SizedBox(width: 8),
             Text(
-              'Plant',
-              style: TextStyle(
+              label,
+              style: const TextStyle(
                 color: _Cozy.text,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
@@ -765,7 +874,8 @@ class _SeedTile extends StatelessWidget {
 
 /// While planting: what to do (or why that spot won't do), and a way out.
 /// While painting, the same: what to do (or the plant painted last and its
-/// color), and Done.
+/// color), and Done. While feeding, what to do (or why that bug won't do),
+/// and Cancel; with nothing to cancel ([onCancel] null), just the words.
 class _PlantingHint extends StatelessWidget {
   const _PlantingHint({
     super.key,
@@ -774,7 +884,7 @@ class _PlantingHint extends StatelessWidget {
     this.action = 'Cancel',
   });
   final String text;
-  final VoidCallback onCancel;
+  final VoidCallback? onCancel;
 
   /// What the way out says.
   final String action;
@@ -795,11 +905,14 @@ class _PlantingHint extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          TextButton(
-            onPressed: onCancel,
-            style: TextButton.styleFrom(foregroundColor: _Cozy.soft),
-            child: Text(action),
-          ),
+          if (onCancel != null)
+            TextButton(
+              onPressed: onCancel,
+              style: TextButton.styleFrom(foregroundColor: _Cozy.soft),
+              child: Text(action),
+            )
+          else
+            const SizedBox(height: 48, width: 14),
         ],
       ),
     ),

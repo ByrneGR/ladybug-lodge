@@ -97,7 +97,20 @@ enum CritterPose {
   curious,
 
   /// Sleepy: half-lidded (resting at night).
-  sleepy;
+  sleepy,
+
+  /// Eating nectar: its mouth wide open for the drop, eyes up at it and
+  /// antennae perked.
+  gulp,
+
+  /// Chewing: its mouth shut in a little "w", eyes shut happy, cheeks full.
+  munch,
+
+  /// Chewing, bobbed a pixel onto its feet.
+  munchDown,
+
+  /// Licking its lips after: its happy face with its tongue poking out.
+  yum;
 
   /// The walk cycle, in order.
   static const walk = [walk0, walk1, walk2, walk3, walk4, walk5, walk6, walk7];
@@ -148,6 +161,9 @@ enum CritterPose {
   /// the curious one's antennae) changed.
   static const expressions = [happy, curious, sleepy];
 
+  /// Eating nectar, in order: open wide, chew (and bob), lick its lips.
+  static const eating = [gulp, munch, munchDown, yum];
+
   /// Off the ground: its feet don't reach the bottom of the frame (reaching
   /// for the ground, they do).
   bool get airborne => fly.contains(this) || flyKick.contains(this);
@@ -165,8 +181,9 @@ enum CritterPose {
   /// The frame a sheet without this in-between or variant shows instead
   /// (null for the frames every sheet with them needs): a half frame its
   /// whole one, [front] the standing frame, [crouch] the happy face, a
-  /// hop-flutter's landing the breath out, and a kick or reach frame the
-  /// plain wing beat ([wings]).
+  /// hop-flutter's landing the breath out, the eating faces the nearest
+  /// face it has (curious, or happy), and a kick or reach frame the plain
+  /// wing beat ([wings]).
   CritterPose? get fallback => switch (this) {
     breatheHalf => breathe,
     blinkHalf => blink,
@@ -174,6 +191,10 @@ enum CritterPose {
     front => rest,
     crouch => happy,
     flutterLand => breathe,
+    gulp => curious,
+    munch => happy,
+    munchDown => munch,
+    yum => happy,
     _ when wings != this => wings,
     _ => null,
   };
@@ -234,6 +255,7 @@ class CritterStage {
     required this.look,
     required this.size,
     required this.foot,
+    this.mouth,
     required this.shadow,
     this.poses = CritterPose.values,
     this.flight = CritterFlight.fly,
@@ -297,6 +319,7 @@ class CritterStage {
       look: CritterLook.named(json.string('sheet')),
       size: json.size('size'),
       foot: json.offset('foot'),
+      mouth: map['mouth'] == null ? null : json.offset('mouth'),
       shadow: FootShadow.fromJson(json.object('shadow').map),
       poses: poses,
       flight: flight,
@@ -322,6 +345,18 @@ class CritterStage {
 
   /// The shadow it casts around its feet.
   final FootShadow shadow;
+
+  /// Where its mouth is open wide on its [CritterPose.gulp] frame, in art
+  /// pixels from its canvas's top-left (facing right): where a drop of
+  /// nectar goes in. The manifest's `mouth`; by default half its height
+  /// above its feet.
+  final Offset? mouth;
+
+  /// [mouth] (or its default) on a frame facing [facing].
+  Offset mouthFacing(Facing facing) {
+    final m = mouth ?? Offset(foot.dx, foot.dy - size.height / 2);
+    return facing == Facing.right ? m : Offset(size.width - m.dx, m.dy);
+  }
 
   /// The frames its sheet holds, in order, side by side.
   final List<CritterPose> poses;
@@ -380,7 +415,8 @@ class CritterStage {
 /// A kind of critter: the stages it grows through, first to last
 /// ([stages]; [grown] is the last).
 class CritterType {
-  const CritterType({required this.id, required this.stages});
+  const CritterType({required this.id, String? name, required this.stages})
+    : name = name ?? id;
 
   /// From its manifest (`assets/content/critters/<id>.json`): its `id` and
   /// its `stages`, first to last.
@@ -403,10 +439,17 @@ class CritterType {
     if (names.length != stages.length) {
       throw const FormatException('two stages share a name');
     }
-    return CritterType(id: json.string('id'), stages: stages);
+    return CritterType(
+      id: json.string('id'),
+      name: map['name'] as String?,
+      stages: stages,
+    );
   }
 
   final String id;
+
+  /// What the player calls it (the manifest's `name`; its id if none).
+  final String name;
 
   /// Its stages, first to last.
   final List<CritterStage> stages;

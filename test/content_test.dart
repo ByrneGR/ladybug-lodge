@@ -17,6 +17,13 @@ void main() {
     expect(content.patches.map((p) => p.id), contains('soil_patch'));
   });
 
+  test('every critter has a name for the player', () {
+    for (final critter in testContent.critters) {
+      expect(critter.name, isNot(critter.id), reason: critter.id);
+    }
+    expect(testContent.critter('ladybug').name, 'Ladybug');
+  });
+
   test('every manifest\'s files exist', () {
     for (final plant in testContent.plants) {
       for (final stage in plant.stages) {

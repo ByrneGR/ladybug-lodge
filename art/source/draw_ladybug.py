@@ -8,7 +8,7 @@ upright, facing the viewer and turned a little to the right. The bug is
 (19, 32). Frames in `CritterPose` order ([frames]): rest, breatheHalf,
 breathe, blinkHalf, blink, twitchHalf, twitch, front, walk0-7, liftoff0-3,
 fly0-5, flyKick0-5, flyReach0-5, flutterLand, happy, crouch, curious,
-sleepy. Writes each of its
+sleepy, then eating: gulp, munch, munchDown, yum. Writes each of its
 forms ([FORMS]) into `art/source/`: the grown ladybug as `ladybug.png`, the
 adolescent as `ladybug_adolescent.png` (no spots yet, a shell a column in
 at each side and a row shorter under its head, so it's a pixel shorter, and
@@ -98,6 +98,12 @@ MOUTH_HAPPY = (["K...K", ".KmK."], (8, 17))
 MOUTH_CURIOUS = ([".K.", "KmK", ".K."], (9, 16))
 BLUSH_HAPPY = [(["bbb", "bbb"], (4, 16)), (["bbb", "bbb"], (14, 16))]
 MOUTH_FRONT = (["KmmK", ".KK."], (8, 17))
+# Eating nectar: its mouth wide open for the drop, a little tongue inside
+# (gulp); chewing with its mouth shut in a little "w" (munch); and a happy
+# lick, its tongue poking out past its chin (yum).
+MOUTH_GULP = ([".KKK.", "KmmmK", "KmMmK", ".KKK."], (8, 15))
+MOUTH_MUNCH = (["K.K.K", ".K.K."], (8, 17))
+MOUTH_YUM = (["K...K", ".KmK.", "..MM."], (8, 17))
 BLUSH_FRONT = [(["bbB"], (3, 17)), (["Bbb"], (14, 17))]
 FACES = {
     "rest": dict(eyes=EYE, mouth=MOUTH, blush=BLUSH, look=0),
@@ -108,6 +114,11 @@ FACES = {
     # looking up: its eyes a pixel higher
     "curious": dict(eyes=EYE, mouth=MOUTH_CURIOUS, blush=BLUSH, look=-1),
     "sleepy": dict(eyes=EYE_SLEEPY, mouth=MOUTH, blush=BLUSH, look=0),
+    # eating: eyes wide and looking up at the drop as it opens wide; then
+    # chewing, eyes shut happy and cheeks full; then licking its lips
+    "gulp": dict(eyes=EYE, mouth=MOUTH_GULP, blush=BLUSH, look=-1),
+    "munch": dict(eyes=EYE_HAPPY, mouth=MOUTH_MUNCH, blush=BLUSH_HAPPY, look=0),
+    "yum": dict(eyes=EYE_HAPPY, mouth=MOUTH_YUM, blush=BLUSH_HAPPY, look=0),
 }
 # Antennae: a bead (".KK.", "KLRK", ".KK.") and a stalk down to where it
 # meets the hood.
@@ -400,6 +411,12 @@ def frames():
         frame(face="happy", settle=1),
         frame(face="curious", sway=(-1, 1)),
         frame(face="sleepy"),
+        # eating: mouth wide for the drop (antennae perked, like curious),
+        # chewing (bobbing a row onto its feet and back), then a lick
+        frame(face="gulp", sway=(-1, 1)),
+        frame(face="munch"),
+        frame(face="munch", settle=1),
+        frame(face="yum"),
     ]
 
 

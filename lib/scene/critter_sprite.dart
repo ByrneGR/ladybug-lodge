@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 
+import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/critters.dart';
 import '../world/plants.dart';
@@ -10,6 +11,7 @@ import '../world/terrarium_map.dart';
 import '../world/wander.dart';
 import 'depth.dart';
 import 'lighting.dart';
+import 'plant_sprite.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
 import 'terrarium_game.dart';
@@ -59,8 +61,8 @@ class CritterSprite extends PositionComponent
   final Critter critter;
   final CritterType type;
 
-  /// Its stage of growing up: its look, size and poses.
-  final CritterStage stage;
+  /// Its stage of growing up: its look, size and poses ([growTo]).
+  CritterStage stage;
 
   final TerrariumMap map;
 
@@ -69,7 +71,7 @@ class CritterSprite extends PositionComponent
 
   /// Where it's lit, in its stage's batch: its sheet holds every one of the
   /// stage's poses facing right, then every one facing left.
-  final SpriteSlot slot;
+  SpriteSlot slot;
 
   /// What it's showing now.
   CritterPose get pose => wander.pose;
@@ -210,6 +212,36 @@ class CritterSprite extends PositionComponent
     );
   }
 
+  /// Whether it can grow into its next stage now: on the ground, not
+  /// beaming or trying its wings (it'd change shape mid-move).
+  bool get canGrow =>
+      !wander.flying && wander.fluttering == null && wander.cheering == null;
+
+  /// The pop when it grows ([PlantSprite.pop]'s).
+  static const pop = PlantSprite.pop;
+  static const popFrame = PlantSprite.popFrame;
+
+  double? _popTime;
+
+  /// Whether it's popping from growing.
+  bool get popping => _popTime != null;
+
+  /// Grows into [next], lit in [nextSlot] (its stage's batch): its old slot
+  /// is given up, it takes the new stage's size, and flies or flutters as
+  /// that stage does. It pops if [animate] (not with Reduce Motion).
+  void growTo(CritterStage next, SpriteSlot nextSlot, {bool animate = true}) {
+    slot.remove();
+    slot = nextSlot;
+    stage = next;
+    size = Vector2(next.size.width, next.size.height);
+    wander
+      ..canFly = next.flies
+      ..canFlutter = next.flutters;
+    _popTime = animate ? 0 : null;
+    _place();
+    _light();
+  }
+
   /// Tapped at [point] (art pixels): it turns toward it, hops and beams.
   /// Returns whether it reacted (not in the air).
   bool tap(ui.Offset point) =>
@@ -244,6 +276,11 @@ class CritterSprite extends PositionComponent
   void update(double dt) {
     _scale = game.fit?.scale ?? 1;
     reduceMotion = game.reduceMotion;
+    _glowTime = glowing ? _glowTime + dt : 0;
+    if (_popTime case final t?) {
+      final next = t + dt;
+      _popTime = next >= pop.length * popFrame || reduceMotion ? null : next;
+    }
     wander
       ..reduceMotion = game.reduceMotion
       ..night = game.clock.time == TimeOfDay.night
@@ -252,8 +289,78 @@ class CritterSprite extends PositionComponent
     _light();
   }
 
+  /// Whether it glows, picked out to feed ([TerrariumGame.startFeeding]):
+  /// a soft outline round it, one art pixel out, in [glowColor], glowing
+  /// in and out over [glowPulse] seconds between [glowFaint] and
+  /// [glowBright] (steady at bright with Reduce Motion).
+  bool glowing = false;
+
+  static const glowColor = Palette.cream3;
+  static const glowPulse = 1.6;
+  static const glowFaint = 0.45, glowBright = 0.9;
+  double _glowTime = 0;
+
+  /// How opaque its glow is now (0 when it isn't [glowing]).
+  double get glow {
+    if (!glowing) return 0;
+    if (reduceMotion) return glowBright;
+    final k = (1 - math.cos(2 * math.pi * _glowTime / glowPulse)) / 2;
+    return glowFaint + (glowBright - glowFaint) * k;
+  }
+
+  static const _around = [
+    ui.Offset(-1, 0),
+    ui.Offset(1, 0),
+    ui.Offset(0, -1),
+    ui.Offset(0, 1),
+  ];
+
+  /// Its silhouette moved a pixel each way, filled with [glowColor] at
+  /// [glow]: its outline, once it's drawn over.
+  void _renderGlow(ui.Canvas canvas) {
+    final a = glow;
+    if (a <= 0) return;
+    canvas.saveLayer(
+      (ui.Offset.zero & stage.size).inflate(1),
+      ui.Paint()
+        ..colorFilter = ui.ColorFilter.mode(
+          glowColor.withValues(alpha: a),
+          ui.BlendMode.srcIn,
+        ),
+    );
+    for (final d in _around) {
+      canvas
+        ..save()
+        ..translate(d.dx, d.dy);
+      slot.render(canvas);
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+
   @override
-  void render(ui.Canvas canvas) => slot.render(canvas);
+  void render(ui.Canvas canvas) {
+    final t = _popTime;
+    if (t == null) {
+      _renderGlow(canvas);
+      return slot.render(canvas);
+    }
+    final k = pop[(t / popFrame).floor().clamp(0, pop.length - 1)];
+    final foot = stage.footFacing(facing);
+    final r = PlantSprite.popRect(
+      size: stage.size,
+      footOnCanvas: foot,
+      foot: topLeft + foot,
+      k: k,
+      scale: _scale,
+    );
+    canvas
+      ..save()
+      ..translate(r.left - x, r.top - y)
+      ..scale(r.width / width, r.height / height);
+    slot.render(canvas);
+    canvas.restore();
+  }
 
   @override
   void onRemove() {
