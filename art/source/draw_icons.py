@@ -111,36 +111,59 @@ def plant() -> Icon:
 
 
 def water() -> Icon:
-    """A watering can, spout up to the right."""
+    """A watering can facing left: its spout up to the left with a speckled
+    cream rose, a handle over the top and one at its back, and a little
+    flower on its side. Drawn, not mirrored, so it's still lit from the
+    upper left."""
     icon = Icon()
 
     def body_color(x: int, y: int) -> str:
         if y == 8:
-            return "shell4" if x < 9 else "shell3"
-        if x <= 3:
-            return "shell4"
+            return "shell4" if x < 12 else "shell3"
+        if y == 17:
+            return "shell2" if x < 12 else "shell1"
         if x <= 8:
+            return "shell4"
+        if x <= 12:
             return "shell3"
-        if x <= 10:
+        if x <= 14:
             return "shell2"
         return "shell1"
 
-    # The handle, an arch over the body.
+    # The top handle, an arch over the body.
     icon.fill(
-        lambda x, y: y < 8.5 and 2.6 <= math.hypot(x - 7.5, y - 8.5) <= 4.3,
-        lambda x, y: "shell3" if x < 7.5 else "shell2",
+        lambda x, y: y < 8.5 and 2.4 <= math.hypot(x - 11.5, y - 8.5) <= 4.1,
+        lambda x, y: "shell4" if x < 11 else "shell2",
     )
-    # The spout, from low on the body's side up to the right.
-    icon.fill(lambda x, y: seg_dist(x, y, (11, 14.5), (16.5, 7.5)) <= 1.0, "shell2")
+    # The back handle, a loop off the body's right side.
+    icon.fill(
+        lambda x, y: x > 15.5 and 1.5 <= math.hypot(x - 15.5, y - 12.5) <= 2.9,
+        lambda x, y: "shell2" if y < 12.5 else "shell1",
+    )
+    # The spout, from low on the body's side up to the left.
+    icon.fill(
+        lambda x, y: seg_dist(x, y, (8.5, 14.5), (4.0, 7.5)) <= 1.0,
+        lambda x, y: "shell3" if x + y < 15 else "shell2",
+    )
     # The body.
-    icon.fill(lambda x, y: 2 <= x < 12 and 8 <= y < 18, body_color)
-    # A cream band round it, lit on the left.
+    icon.fill(lambda x, y: 7 <= x < 16 and 8 <= y < 18, body_color)
+    # The rose, a small, muted cream oval across the spout's end, with a hole.
+    def rose(x: float, y: float) -> bool:
+        u, v = x - 4.6, y - 5.6
+        along, across = 0.84 * u - 0.54 * v, 0.54 * u + 0.84 * v
+        return (along / 2.1) ** 2 + (across / 1.2) ** 2 <= 1
+
     icon.fill(
-        lambda x, y: 2 <= x < 12 and 12 <= y < 14,
-        lambda x, y: "cream3" if x <= 3 else ("cream2" if x <= 9 else "cream1"),
+        rose,
+        lambda x, y: "cream2" if x + y < 9 else ("cream1" if x + y < 11 else "cream0"),
     )
-    # The rose, a flared cap on the spout.
-    icon.grid(["gG", "gGG", ".GG"], {"g": "glow3", "G": "glow2"}, at=(16, 5))
+    icon.grid(["h"], {"h": "chitin3"}, at=(4, 5))
+    # A little flower on its side, with two leaves.
+    icon.grid(
+        ["..c..", ".cgc.", ".lcl."],
+        {"c": "cream3", "g": "glow3", "l": "moss6"},
+        at=(9, 11),
+    )
     icon.outline()
     return icon
 
