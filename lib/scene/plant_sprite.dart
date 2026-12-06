@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show Offset, Rect, Size;
 
@@ -138,6 +139,13 @@ class PlantSprite extends PositionComponent
   /// Motion).
   void popIn({bool animate = true}) {
     if (animate) _popTime = 0;
+  }
+
+  /// Waters it: it shows [watered], the same plant watered just now
+  /// (`Plant.watered`), at the stage it's at.
+  void water(Plant watered) {
+    assert(watered.plot == _plant.plot && watered.type == _plant.type);
+    _plant = watered.copyWith(stage: math.max(watered.stage, stage));
   }
 
   /// Grows to [next] (a later stage; an earlier one is ignored: it only

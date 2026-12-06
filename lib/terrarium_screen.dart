@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +14,7 @@ import 'scene/offscreen.dart';
 import 'scene/planting_guide.dart';
 import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
+import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/garden.dart';
 import 'world/nursery.dart';
@@ -115,13 +117,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   String? _note;
   Timer? _noteReset;
 
-  /// What the Water button says for now: there's no watering yet.
-  static const waterSoon = 'Watering is coming soon';
+  /// What the Water button says when every plant is wet or grown.
+  static const nothingToWater = 'Nothing needs water right now';
 
-  void _water() {
+  /// What the hint says while watering.
+  static const waterHint = 'Tap a plant to water it';
+
+  /// Shows [text] over the jar's buttons for a moment.
+  void _showNote(String text) {
     _noteReset?.cancel();
-    setState(() => _note = waterSoon);
-    _noteReset = Timer(const Duration(seconds: 2), () {
+    setState(() => _note = text);
+    _noteReset = Timer(const Duration(seconds: 3), () {
       if (mounted) setState(() => _note = null);
     });
   }
@@ -147,6 +153,53 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _painted = null;
   });
 
+  bool get _watering => game.watering;
+
+  /// The Water button: picks up the watering can, if any plant wants water.
+  void _water() {
+    if (!game.anyToWater) return _showNote(nothingToWater);
+    game.startWatering();
+    _noteReset?.cancel();
+    setState(() {
+      _note = null;
+      _hint = waterHint;
+    });
+  }
+
+  void _stopWatering() {
+    game.stopWatering();
+    _hintReset?.cancel();
+    setState(() => _hint = null);
+  }
+
+  /// A tap on the jar while watering: waters the plant there, or says why
+  /// not, in the hint for a moment. Once nothing's left to water, the can
+  /// is put away and the last note stays a moment over the buttons.
+  void _waterTap(Offset at) {
+    final tap = game.waterTap(at);
+    if (tap.kind == WateringTapKind.watered) {
+      switch (WateringRun.tap(tap.step)) {
+        case 0:
+          HapticFeedback.lightImpact();
+        case 1:
+          HapticFeedback.mediumImpact();
+        default:
+          HapticFeedback.heavyImpact();
+      }
+      if (!game.anyToWater) {
+        _stopWatering();
+        return _showNote(tap.note!);
+      }
+    }
+    final note = tap.note;
+    if (note == null) return;
+    _hintReset?.cancel();
+    setState(() => _hint = note);
+    _hintReset = Timer(const Duration(seconds: 3), () {
+      if (mounted && _watering) setState(() => _hint = waterHint);
+    });
+  }
+
   void _openTray() => setState(() => _trayOpen = true);
   void _closeTray() => setState(() => _trayOpen = false);
 
@@ -169,6 +222,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// there while painting, feeds a bug there while feeding, otherwise a
   /// critter there cheers.
   Future<void> _tap(Offset at) async {
+    if (_watering) return _waterTap(at);
     if (_feeding) {
       _feedTap(at);
       return;
@@ -352,6 +406,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               !_trayOpen &&
               !_planting &&
               !_painting &&
+              !_watering &&
               _feedHint == null)
             Positioned(
               left: 0,
@@ -413,7 +468,22 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 ),
               ),
             ),
-          if (_feedHint case final text? when !_planting && !_painting)
+          if (_watering)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: MediaQuery.paddingOf(context).bottom + 16,
+              child: Center(
+                child: _PlantingHint(
+                  key: const ValueKey('waterHint'),
+                  text: _hint ?? waterHint,
+                  action: 'Done',
+                  onCancel: _stopWatering,
+                ),
+              ),
+            ),
+          if (_feedHint case final text?
+              when !_planting && !_painting && !_watering)
             Positioned(
               left: 16,
               right: 16,
@@ -623,7 +693,7 @@ class _JarButton extends StatelessWidget {
   );
 }
 
-/// Waters the plants. There's no watering yet, so for now it only says so.
+/// Picks up the watering can, to water the plants.
 class _WaterButton extends StatelessWidget {
   const _WaterButton({required this.onTap});
   final VoidCallback onTap;
@@ -872,9 +942,9 @@ class _SeedTile extends StatelessWidget {
   );
 }
 
-/// While planting: what to do (or why that spot won't do), and a way out.
-/// While painting, the same: what to do (or the plant painted last and its
-/// color), and Done. While feeding, what to do (or why that bug won't do),
+/// While planting or watering: what to do (or why that spot won't do),
+/// and a way out. While painting, the same: what to do (or the plant
+/// painted last and its color), and Done. While feeding, what to do (or why that bug won't do),
 /// and Cancel; with nothing to cancel ([onCancel] null), just the words.
 class _PlantingHint extends StatelessWidget {
   const _PlantingHint({

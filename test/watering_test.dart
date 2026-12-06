@@ -1,0 +1,176 @@
+import 'dart:ui' as ui;
+
+import 'package:flame_test/flame_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/scene/watering.dart';
+import 'package:little_critters/world/critters.dart';
+import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/plants.dart';
+
+import 'content_helper.dart';
+import 'garden_test.dart' show FakeClock, planted;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late FakeClock clock;
+  late List<Garden> saved;
+
+  TerrariumGame jar({List<Plant>? plants, List<Critter>? critters}) {
+    clock = FakeClock(planted);
+    saved = [];
+    return TerrariumGame(
+      critters: critters ?? const [],
+      content: testContent,
+      plants: plants,
+      now: clock.call,
+      onGardenChanged: saved.add,
+    );
+  }
+
+  int splashes(TerrariumGame game) =>
+      game.world.children.whereType<WaterSplash>().length;
+
+  testWithGame<TerrariumGame>(
+    'a tap on a dry plant waters it: a splash, and it is saved',
+    jar,
+    (game) async {
+      await game.ready();
+      final sprite = game.plantSprites.single;
+      expect(game.anyToWater, isTrue);
+      game.startWatering();
+      await game.ready();
+      expect(game.watering, isTrue);
+      expect(game.thirstyTops(), [game.topOf(sprite)]);
+      final tap = game.wateringTapAt(sprite.foot.translate(0, -2));
+      expect(tap.kind, WateringTapKind.watered);
+      expect(tap.note, 'Mushroom · Watering 1 of 2 to grow');
+      await game.ready();
+      expect(splashes(game), 1);
+      expect(saved.last.plants.single.wateredAt, planted);
+      expect(game.anyToWater, isFalse);
+      expect(game.thirstyTops(), isEmpty, reason: 'no drop over a wet one');
+      // The splash goes once it's done.
+      game.update(WaterSplash.duration + 0.01);
+      await game.ready();
+      expect(splashes(game), 0);
+      game.stopWatering();
+      expect(game.watering, isFalse);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'a wet plant says when to water again, a grown one that it is grown',
+    jar,
+    (game) async {
+      await game.ready();
+      final sprite = game.plantSprites.single;
+      game.startWatering();
+      game.wateringTapAt(sprite.foot);
+      clock.wind(const Duration(minutes: 20));
+      final wet = game.wateringTapAt(sprite.foot);
+      expect(wet.kind, WateringTapKind.stillWet);
+      expect(wet.note, 'Still wet · Water again in 40m');
+      final miss = game.wateringTapAt(const ui.Offset(2, 2));
+      expect(miss.kind, WateringTapKind.missed);
+      expect(miss.note, isNull);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'a grown plant needs no water',
+    () => jar(
+      plants: const [Plant('mushroom', plot: Garden.startingPlot, stage: 3)],
+    ),
+    (game) async {
+      await game.ready();
+      expect(game.anyToWater, isFalse);
+      final tap = game.wateringTapAt(game.plantSprites.single.foot);
+      expect(tap.kind, WateringTapKind.grown);
+      expect(tap.note, 'Mushroom is all grown');
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'waterings close together are a run, each a step up',
+    () => jar(
+      plants: const [
+        Plant('mushroom', plot: 'bed1'),
+        Plant('mushroom', plot: 'bed2'),
+        Plant('mushroom', plot: 'bed3'),
+      ],
+    ),
+    (game) async {
+      await game.ready();
+      final steps = [for (final s in game.plantSprites) game.water(s).step];
+      expect(steps, [0, 1, 2]);
+      expect(splashes(game), 0, reason: 'not added till the next frame');
+      await game.ready();
+      final bubbles = game.world.children.whereType<WaterSplash>().map(
+        (s) => WateringRun.bubbles(s.step),
+      );
+      expect(bubbles, [0, 0, 2]);
+    },
+  );
+
+  testWithGame<TerrariumGame>('a run ends after a pause', jar, (game) async {
+    await game.ready();
+    final sprite = game.plantSprites.single;
+    expect(game.water(sprite).step, 0);
+    clock.wind(const Duration(hours: 1));
+    game.update(WateringRun.gap.inMilliseconds / 1000 + 0.1);
+    expect(game.water(sprite).step, 0);
+  });
+
+  testWithGame<TerrariumGame>('with Reduce Motion there is no splash', jar, (
+    game,
+  ) async {
+    game.reduceMotion = true;
+    await game.ready();
+    game.water(game.plantSprites.single);
+    await game.ready();
+    expect(splashes(game), 0);
+    expect(saved.last.plants.single.wateredAt, planted);
+  });
+
+  testWithGame<TerrariumGame>(
+    'the ladybug nearby turns to look at a watering',
+    () => jar(critters: TerrariumGame.startingCritters),
+    (game) async {
+      await game.ready();
+      final bug = game.critterSprites.single.wander;
+      expect(bug.noticing, isNull);
+      game.water(game.plantSprites.single);
+      expect(bug.noticing, game.plantFeet.single);
+    },
+  );
+
+  test('the splash is on whole art pixels and grows with the run', () {
+    const foot = ui.Offset(80.4, 150.7);
+    for (var t = 0.0; t < 0.4; t += 0.02) {
+      for (final (x, y) in WaterSplash.dropsAt(t, foot, 26, 0)) {
+        expect(y, lessThanOrEqualTo(foot.dy.floor()), reason: 'above soil');
+        expect(x, inInclusiveRange(60, 100));
+      }
+    }
+    expect(WateringRun.splashDrops(0), 6);
+    expect(WateringRun.splashDrops(9), 10);
+    expect(WateringRun.splashScale(4), closeTo(1.4, 1e-9));
+    expect(
+      [for (var i = 0; i < 6; i++) WateringRun.tap(i)],
+      [0, 0, 1, 1, 2, 2],
+    );
+  });
+
+  test('waits read short and plain', () {
+    expect(WateringTap.waitLabel(const Duration(seconds: 20)), '1m');
+    expect(WateringTap.waitLabel(Duration.zero), 'under a minute');
+    expect(WateringTap.waitLabel(const Duration(minutes: 40)), '40m');
+    expect(WateringTap.waitLabel(const Duration(hours: 2)), '2h');
+    expect(
+      WateringTap.waitLabel(const Duration(hours: 2, minutes: 9, seconds: 5)),
+      '2h 10m',
+    );
+  });
+}

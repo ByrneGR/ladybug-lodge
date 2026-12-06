@@ -229,7 +229,12 @@ class PlantType implements Footprint {
     required this.shadow,
     required this.patch,
     this.colors = const [PlantColor(name: 'Natural')],
+    this.wetTime = defaultWetTime,
   }) : name = name ?? id;
+
+  /// How long a watering keeps a kind's soil wet when its manifest doesn't
+  /// say (`wetHours`).
+  static const defaultWetTime = Duration(hours: 4);
 
   /// From its manifest (`assets/content/plants/<id>.json`); its `patch`
   /// names one of [patches].
@@ -239,6 +244,7 @@ class PlantType implements Footprint {
   ) {
     final json = Json(map);
     final patch = json.string('patch');
+    final wet = map['wetHours'] as num?;
     return PlantType(
       id: json.string('id'),
       name: map['name'] as String?,
@@ -257,6 +263,9 @@ class PlantType implements Footprint {
               for (final c in json.list('colors'))
                 PlantColor.fromJson(c! as Map<String, Object?>),
             ],
+      wetTime: wet == null
+          ? defaultWetTime
+          : Duration(minutes: (wet * 60).round()),
     );
   }
 
@@ -286,16 +295,63 @@ class PlantType implements Footprint {
   /// The shadow it casts at [stage]: the stage's own, or [shadow].
   FootShadow shadowAt(int stage) => stages[stage].shadow ?? shadow;
 
-  /// Which stage a plant planted [age] ago is at: each stage takes its
-  /// [PlantStage.growTime], and it stays at the last. It only ever grows.
-  int stageAt(Duration age) {
-    var left = age;
+  /// Which stage a plant with [growth] of wet growth is at: each stage
+  /// takes its [PlantStage.growTime] of it, and it stays at the last.
+  int stageAt(Duration growth) {
+    var left = growth;
     for (var i = 0; i < stages.length - 1; i++) {
       final t = stages[i].growTime;
       if (t == null || left < t) return i;
       left -= t;
     }
     return stages.length - 1;
+  }
+
+  /// The wet growth it takes to reach [stage] from planting.
+  Duration growthTo(int stage) {
+    var sum = Duration.zero;
+    for (var i = 0; i < stage && i < stages.length - 1; i++) {
+      sum += stages[i].growTime ?? Duration.zero;
+    }
+    return sum;
+  }
+
+  /// About how long one watering keeps its soil wet (the manifest's
+  /// `wetHours`): each stage's growth is split into [wateringsAt] equal
+  /// waterings of about this long.
+  final Duration wetTime;
+
+  /// The most waterings a stage takes.
+  static const maxWaterings = 5;
+
+  /// The fewest the first stage takes: a seedling dries out fast.
+  static const seedlingWaterings = 2;
+
+  /// How many waterings [stage] takes to grow into the next: as many whole
+  /// [wetTime]s as fit in its [PlantStage.growTime], from 1 (the first
+  /// stage, [seedlingWaterings]) to [maxWaterings]. None at the last.
+  int wateringsAt(int stage) {
+    if (stage >= stages.length - 1) return 0;
+    final time = stages[stage].growTime ?? Duration.zero;
+    return (time.inMicroseconds ~/ wetTime.inMicroseconds).clamp(
+      stage == 0 ? seedlingWaterings : 1,
+      maxWaterings,
+    );
+  }
+
+  /// Where a watering given at [growth] stops growing it: the end of the
+  /// watering step [growth] is in (each stage split into [wateringsAt]
+  /// equal steps). The last step of a stage ends at the next stage, so it's
+  /// thirsty again right as it grows. [growth] itself once it's grown.
+  Duration stepEnd(Duration growth) {
+    final stage = stageAt(growth);
+    final steps = wateringsAt(stage);
+    if (steps == 0) return growth;
+    final start = growthTo(stage).inMicroseconds;
+    final total = growthTo(stage + 1).inMicroseconds - start;
+    final into = growth.inMicroseconds - start;
+    final step = math.min(steps, into * steps ~/ total + 1);
+    return Duration(microseconds: start + total * step ~/ steps);
   }
 
   /// How long it takes from planting to the last stage.
@@ -321,6 +377,11 @@ class PlantType implements Footprint {
 
 /// A plant in the jar: which kind (a [PlantType]'s id), on which plot of
 /// the moss bed, when it was planted and how far it has grown.
+///
+/// It grows only while its soil is wet. Each watering ([watered]) grows it
+/// one step ([PlantType.stepEnd]) over the time that takes, then the soil
+/// is dry and it waits for the next. Dry soil only pauses it: nothing is
+/// ever undone.
 class Plant {
   const Plant(
     this.type, {
@@ -328,6 +389,8 @@ class Plant {
     this.stage = 0,
     this.plantedAt,
     this.color = 0,
+    this.growth = Duration.zero,
+    this.wateredAt,
   });
   final String type;
 
@@ -346,26 +409,93 @@ class Plant {
   /// test's).
   final DateTime? plantedAt;
 
-  /// Its stage at [now]: from its planting time ([PlantType.stageAt]), but
-  /// never less than it has already grown ([stage]). A plant only ever
-  /// grows.
-  int stageAt(PlantType type, DateTime now) {
-    final planted = plantedAt;
-    final last = type.stages.length - 1;
-    final reached = stage.clamp(0, last);
-    if (planted == null) return reached;
-    final age = now.difference(planted);
-    return math.max(
-      reached,
-      type.stageAt(age.isNegative ? Duration.zero : age),
+  /// Its wet growth up to its last watering ([wateredAt]), or all of it if
+  /// it's never been watered.
+  final Duration growth;
+
+  /// When it was last watered, or null if never. The soil stays wet until
+  /// that watering's growth is done ([PlantType.stepEnd] of [growth]).
+  final DateTime? wateredAt;
+
+  /// Its wet growth at [now]: [growth], plus however much of its last
+  /// watering's step has grown since [wateredAt] (none for a clock set
+  /// before it).
+  Duration growthAt(PlantType type, DateTime now) {
+    final at = wateredAt;
+    if (at == null) return growth;
+    final since = now.difference(at);
+    if (since <= Duration.zero) return growth;
+    final step = type.stepEnd(growth) - growth;
+    return growth + (since < step ? since : step);
+  }
+
+  /// How long until its soil is dry at [now], or null if it's dry.
+  Duration? dryIn(PlantType type, DateTime now) {
+    final at = wateredAt;
+    if (at == null) return null;
+    final since = now.difference(at);
+    final left =
+        type.stepEnd(growth) -
+        growth -
+        (since.isNegative ? Duration.zero : since);
+    return left > Duration.zero ? left : null;
+  }
+
+  /// Whether it can be watered at [now]: its soil is dry and it isn't
+  /// grown yet (a grown plant needs no more).
+  bool canWater(PlantType type, DateTime now) =>
+      stageAt(type, now) < type.stages.length - 1 && dryIn(type, now) == null;
+
+  /// It, watered at [now]: what it grew from its last watering is kept and
+  /// a new step starts.
+  Plant watered(PlantType type, DateTime now) =>
+      _with(growth: growthAt(type, now), wateredAt: now);
+
+  /// Which watering of its stage's [PlantType.wateringsAt] the next one is
+  /// (from 1), at [now].
+  int wateringNumber(PlantType type, DateTime now) {
+    final g = growthAt(type, now);
+    final stage = type.stageAt(g);
+    final steps = type.wateringsAt(stage);
+    if (steps == 0) return 0;
+    final start = type.growthTo(stage);
+    final total = type.growthTo(stage + 1) - start;
+    return math.min(
+      steps,
+      (g - start).inMicroseconds * steps ~/ total.inMicroseconds + 1,
     );
   }
 
-  Plant copyWith({String? plot, int? stage, int? color}) => Plant(
+  /// Its stage at [now]: from its wet growth ([growthAt],
+  /// [PlantType.stageAt]), but never less than it has already grown
+  /// ([stage]). A plant only ever grows.
+  int stageAt(PlantType type, DateTime now) {
+    final last = type.stages.length - 1;
+    return math.max(stage.clamp(0, last), type.stageAt(growthAt(type, now)));
+  }
+
+  Plant copyWith({String? plot, int? stage, int? color, Duration? growth}) =>
+      _with(
+        plot: plot,
+        stage: stage,
+        color: color,
+        growth: growth,
+        wateredAt: wateredAt,
+      );
+
+  Plant _with({
+    String? plot,
+    int? stage,
+    int? color,
+    Duration? growth,
+    required DateTime? wateredAt,
+  }) => Plant(
     type,
     plot: plot ?? this.plot,
     stage: stage ?? this.stage,
     plantedAt: plantedAt,
     color: color ?? this.color,
+    growth: growth ?? this.growth,
+    wateredAt: wateredAt,
   );
 }

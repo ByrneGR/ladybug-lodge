@@ -120,7 +120,10 @@ void main() {
       expect(game.critterSprites.single.wander.plants, game.plantFeet);
       expect(game.plantFeet, hasLength(2));
       // It grows like any other.
-      clock.wind(const Duration(hours: 2));
+      for (var i = 0; i < 2; i++) {
+        game.water(sprite);
+        clock.wind(const Duration(hours: 1));
+      }
       await game.grow();
       expect(sprite.stage, 1);
     },

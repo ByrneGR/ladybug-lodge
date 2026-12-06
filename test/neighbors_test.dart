@@ -5,7 +5,9 @@ import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/critters.dart';
+import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/moss_bed.dart';
+import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
@@ -396,6 +398,17 @@ void main() {
         content: testContent,
         now: FakeClock(planted).call,
         random: math.Random(2),
+        // Watered before the jar opened: its nub grows into a button
+        // within the hour.
+        plants: [
+          Plant(
+            'mushroom',
+            plot: Garden.startingPlot,
+            plantedAt: planted,
+            growth: const Duration(hours: 1),
+            wateredAt: planted,
+          ),
+        ],
       ),
       (game) async {
         await game.ready();
@@ -403,7 +416,7 @@ void main() {
         final plant = game.plantFeet.single;
         expect((plant - bug.at).distance, lessThan(Wander.noticeRange));
         expect(bug.noticing, isNull);
-        await game.skipAhead(const Duration(hours: 3));
+        await game.skipAhead(const Duration(hours: 1));
         expect(game.plantSprites.single.stage, greaterThan(0));
         expect(bug.noticing, plant);
       },

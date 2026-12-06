@@ -1,7 +1,8 @@
 {
   "id": "mushroom",
   "name": "Mushroom",
-  "about": "A rosy toadstool, from a nub in the soil to a cap as tall as the ladybug. Each color past the first swaps the cap's palette colors (`tones`, as the sprites are written) when the game loads it. Each stage's growHours is how long it takes to reach the next.",
+  "about": "A rosy toadstool, from a nub in the soil to a cap as tall as the ladybug. Each color past the first swaps the cap's palette colors (`tones`, as the sprites are written) when the game loads it. Each stage's growHours is how long its soil has to be wet to reach the next; wetHours is about how long a watering keeps it wet.",
+  "wetHours": 4,
   "size": [26, 32],
   "foot": [13, 32],
   "stages": [

@@ -45,6 +45,7 @@ import 'pixel_fit.dart';
 import 'plant_sprite.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
+import 'watering.dart';
 
 /// The terrarium scene. World coordinates are art pixels (the background's
 /// top-left is 0, 0); the camera scales them up by a whole number of
@@ -888,6 +889,113 @@ class TerrariumGame extends FlameGame {
     await _redrawGround();
   }
 
+  /// Where a plant's top is in the jar, in art pixels: over its foot, at
+  /// the top of its stage's painted pixels.
+  ui.Offset topOf(PlantSprite plant) {
+    final top = _stageBounds[plant.type.id]?[plant.stage].top ?? 0;
+    return ui.Offset(plant.foot.dx, plant.foot.dy - plant.type.foot.dy + top);
+  }
+
+  /// Whether any plant in the jar can be watered now.
+  bool get anyToWater =>
+      plantSprites.any((s) => s.plant.canWater(s.type, gardenTime));
+
+  /// The tops of the plants that can be watered now ([topOf]).
+  List<ui.Offset> thirstyTops() {
+    final at = gardenTime;
+    return [
+      for (final s in plantSprites)
+        if (s.plant.canWater(s.type, at)) topOf(s),
+    ];
+  }
+
+  /// Whether watering is on ([startWatering]).
+  bool get watering => _wateringGuide != null;
+  WateringGuide? _wateringGuide;
+
+  /// Starts watering: a drop shows over each plant that wants water, until
+  /// [stopWatering].
+  void startWatering() {
+    if (!isLoaded || watering) return;
+    world.add(_wateringGuide = WateringGuide());
+  }
+
+  void stopWatering() {
+    _wateringGuide?.removeFromParent();
+    _wateringGuide = null;
+  }
+
+  /// Seconds the jar has been running, for [WateringRun]'s gap.
+  double _clockSeconds = 0;
+
+  /// The current run of waterings: how many so far, and when the last was.
+  int _runWaterings = 0;
+  double _lastWatering = double.negativeInfinity;
+
+  /// A tap at [screenPoint] while watering ([wateringTapAt]).
+  WateringTap waterTap(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !watering) return const WateringTap.missed();
+    return wateringTapAt(f.toArt(screenPoint));
+  }
+
+  /// A tap at [at] (art pixels) while watering: a plant there ([plantAt])
+  /// with dry soil is watered ([water]); one still wet or grown says so.
+  WateringTap wateringTapAt(ui.Offset at) {
+    if (!isLoaded) return const WateringTap.missed();
+    final sprite = plantAt(at);
+    if (sprite == null) return const WateringTap.missed();
+    final now = gardenTime;
+    final plant = sprite.plant;
+    final type = sprite.type;
+    if (plant.stageAt(type, now) >= type.stages.length - 1) {
+      return WateringTap.grown(type.name);
+    }
+    if (plant.dryIn(type, now) case final wait?) {
+      return WateringTap.stillWet(type.name, wait);
+    }
+    return water(sprite);
+  }
+
+  /// Waters [sprite]'s plant just now (it must be dry): its soil is wet
+  /// and it grows a step over the next while. Water splashes on its soil
+  /// (bigger each watering of a run), critters near it turn to look, a run
+  /// [WateringRun.cheerAt] long has the nearest cheer, and the garden is
+  /// saved.
+  WateringTap water(PlantSprite sprite) {
+    final now = gardenTime;
+    final type = sprite.type;
+    final number = sprite.plant.wateringNumber(type, now);
+    final of = type.wateringsAt(sprite.plant.stageAt(type, now));
+    sprite.water(sprite.plant.watered(type, now));
+    if (_clockSeconds - _lastWatering > WateringRun.gap.inMicroseconds / 1e6) {
+      _runWaterings = 0;
+    }
+    final step = _runWaterings++;
+    _lastWatering = _clockSeconds;
+    if (!reduceMotion) {
+      world.add(
+        WaterSplash(sprite.foot, step: step, width: type.patch.size.width),
+      );
+    }
+    for (final c in critterSprites) {
+      c.wander.notice(sprite.foot);
+    }
+    if (_runWaterings == WateringRun.cheerAt) {
+      final near = [...critterSprites]
+        ..sort(
+          (a, b) => (a.at - sprite.foot).distance.compareTo(
+            (b.at - sprite.foot).distance,
+          ),
+        );
+      for (final c in near.take(WateringRun.cheerers)) {
+        c.tap(sprite.foot);
+      }
+    }
+    onGardenChanged?.call(Garden(plants));
+    return WateringTap.watered(type.name, number: number, of: of, step: step);
+  }
+
   /// A critter stage's sheets: every pose facing right, then (a row down)
   /// every pose facing left.
   Future<SpriteBatch> _critterBatch(CritterStage stage) =>
@@ -1107,6 +1215,7 @@ class TerrariumGame extends FlameGame {
   @override
   void update(double dt) {
     clock.update(dt);
+    _clockSeconds += dt;
     super.update(dt);
     if (_feeding) _updateFeeding();
     // After the plants' own update, so a pop starts on this frame.

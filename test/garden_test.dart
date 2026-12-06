@@ -29,6 +29,20 @@ class FakeClock {
 PlantType? kindOf(String id) =>
     testContent.plants.where((p) => p.id == id).firstOrNull;
 
+/// Waters every plant in [game] that wants it, then winds [clock] on until
+/// they're all dry again and grows them: one watering's step each.
+Future<void> soak(TerrariumGame game, FakeClock clock) async {
+  var longest = Duration.zero;
+  for (final s in game.plantSprites) {
+    if (!s.plant.canWater(s.type, game.gardenTime)) continue;
+    game.water(s);
+    final wait = s.plant.dryIn(s.type, game.gardenTime)!;
+    if (wait > longest) longest = wait;
+  }
+  clock.wind(longest);
+  await game.grow();
+}
+
 /// How many pixels of the art's contact shadows are darker than painted.
 Future<int> darkerThanPainted(TerrariumGame game) async {
   final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
@@ -176,7 +190,7 @@ void main() {
     });
   });
 
-  group('Plant.stageAt', () {
+  group('watering', () {
     final plant = Plant(
       'mushroom',
       plot: Garden.startingPlot,
@@ -185,28 +199,99 @@ void main() {
     DateTime after(double hours) =>
         planted.add(Duration(minutes: (hours * 60).round()));
 
-    test('grows through its stages over about a day', () {
-      expect(plant.stageAt(mushroom, after(0)), 0);
-      expect(plant.stageAt(mushroom, after(1.9)), 0);
-      expect(plant.stageAt(mushroom, after(2)), 1);
-      expect(plant.stageAt(mushroom, after(7.9)), 1);
-      expect(plant.stageAt(mushroom, after(8)), 2);
-      expect(plant.stageAt(mushroom, after(23.9)), 2);
-      expect(plant.stageAt(mushroom, after(24)), 3);
-      expect(plant.stageAt(mushroom, after(24 * 30)), 3);
+    test('each stage takes a few waterings, about its wet time each', () {
+      expect(mushroom.wetTime, const Duration(hours: 4));
+      // The nub is a seedling (two at least), the button takes one long
+      // drink, the pin four.
+      expect(
+        [for (var i = 0; i < 4; i++) mushroom.wateringsAt(i)],
+        [2, 1, 4, 0],
+      );
+      expect(mushroom.stepEnd(Duration.zero), const Duration(hours: 1));
+      expect(mushroom.stepEnd(const Duration(hours: 1)), mushroom.growthTo(1));
+      expect(mushroom.stepEnd(const Duration(hours: 2)), mushroom.growthTo(2));
+      expect(
+        mushroom.stepEnd(const Duration(hours: 9)),
+        const Duration(hours: 12),
+      );
+      expect(mushroom.stepEnd(mushroom.growTime), mushroom.growTime);
+    });
+
+    test('a plant never watered never grows', () {
+      expect(plant.canWater(mushroom, after(0)), isTrue);
+      expect(plant.stageAt(mushroom, after(24 * 30)), 0);
+      expect(plant.growthAt(mushroom, after(24 * 30)), Duration.zero);
+    });
+
+    test('a watering grows it one step, then the soil is dry', () {
+      final wet = plant.watered(mushroom, after(0));
+      expect(wet.canWater(mushroom, after(0.5)), isFalse);
+      expect(wet.dryIn(mushroom, after(0.5)), const Duration(minutes: 30));
+      expect(wet.growthAt(mushroom, after(0.5)), const Duration(minutes: 30));
+      expect(wet.dryIn(mushroom, after(1)), isNull);
+      expect(wet.canWater(mushroom, after(1)), isTrue);
+      // Dry soil pauses it; nothing is undone.
+      expect(wet.growthAt(mushroom, after(50)), const Duration(hours: 1));
+      expect(wet.stageAt(mushroom, after(50)), 0);
+      expect(wet.wateringNumber(mushroom, after(50)), 2);
+      // The second watering of the nub grows it into a button as it dries.
+      final again = wet.watered(mushroom, after(50));
+      expect(again.stageAt(mushroom, after(50.9)), 0);
+      expect(again.stageAt(mushroom, after(51)), 1);
+      expect(again.canWater(mushroom, after(51)), isTrue);
+    });
+
+    test('seven waterings and a day of wet soil grow it', () {
+      var p = plant;
+      var t = planted;
+      var waterings = 0;
+      var wet = Duration.zero;
+      while (p.canWater(mushroom, t)) {
+        p = p.watered(mushroom, t);
+        waterings++;
+        final wait = p.dryIn(mushroom, t)!;
+        wet += wait;
+        t = t.add(wait).add(const Duration(hours: 3));
+      }
+      expect(waterings, 7);
+      expect(wet, const Duration(hours: 24));
+      expect(p.stageAt(mushroom, t), 3);
+      expect(p.canWater(mushroom, t), isFalse, reason: 'grown needs none');
     });
 
     test('never shrinks, even with the clock set backwards', () {
-      expect(plant.stageAt(mushroom, after(-5)), 0);
+      final wet = plant.watered(mushroom, after(0));
+      expect(wet.growthAt(mushroom, after(-5)), Duration.zero);
+      expect(wet.dryIn(mushroom, after(-5)), const Duration(hours: 1));
       final grown = plant.copyWith(stage: 2);
-      expect(grown.stageAt(mushroom, after(1)), 2);
       expect(grown.stageAt(mushroom, after(-48)), 2);
-      expect(grown.stageAt(mushroom, after(30)), 3);
     });
 
-    test('one with no planting time stays as it is', () {
-      const p = Plant('mushroom', plot: Garden.startingPlot, stage: 3);
-      expect(p.stageAt(mushroom, after(1)), 3);
+    test('one saved before watering keeps what it grew, from there', () {
+      final g = Garden([plant.copyWith(stage: 2)]).settled(bed.bed, kindOf);
+      final p = g.plants.single;
+      expect(p.growth, mushroom.growthTo(2));
+      expect(p.stageAt(mushroom, after(0)), 2);
+      expect(p.wateringNumber(mushroom, after(0)), 1);
+    });
+
+    test('its watering is saved and read back', () {
+      final wet = plant.watered(mushroom, after(0)).watered(mushroom, after(2));
+      final back = Garden.fromJson(Garden([wet]).toJson())!.plants.single;
+      expect(back.growth, const Duration(hours: 1));
+      expect(back.wateredAt, after(2));
+      expect(back.dryIn(mushroom, after(2.5)), const Duration(minutes: 30));
+      final bad = {
+        'plants': [
+          {'kind': 'mushroom', 'plot': 'bed2', 'wateredAt': 'soon'},
+          {'kind': 'mushroom', 'plot': 'bed1', 'growth': -1},
+          {'kind': 'mushroom', 'plot': 'bed3'},
+        ],
+      };
+      final read = Garden.fromJson(bad)!.plants;
+      expect(read.single.plot, 'bed3', reason: 'bad ones skipped');
+      expect(read.single.growth, Duration.zero);
+      expect(read.single.wateredAt, isNull);
     });
   });
 
@@ -270,7 +355,10 @@ void main() {
         final patch = game.soilPatches.single;
         final groundBefore = await darkerThanPainted(game);
         final patchBefore = await patchShade(game);
-        clock.wind(const Duration(hours: 2));
+        await soak(game, clock);
+        expect(sprite.stage, 0, reason: 'the nub takes two waterings');
+        game.water(sprite);
+        clock.wind(const Duration(hours: 1));
         // Not every frame...
         game.update(1);
         expect(sprite.stage, 0);
@@ -329,9 +417,10 @@ void main() {
         }
 
         final counts = [await shaded()];
-        for (final hours in [2, 6, 16]) {
-          clock.wind(Duration(hours: hours));
-          await game.grow();
+        for (var stage = 1; stage <= 3; stage++) {
+          while (game.plantSprites.single.stage < stage) {
+            await soak(game, clock);
+          }
           counts.add(await shaded());
         }
         expect(game.plantSprites.single.stage, 3);
@@ -345,9 +434,10 @@ void main() {
       game,
     ) async {
       await game.ready();
-      clock.wind(const Duration(hours: 9));
-      await game.grow();
       final sprite = game.plantSprites.single;
+      for (var i = 0; i < 3; i++) {
+        await soak(game, clock);
+      }
       expect(sprite.stage, 2);
       clock.wind(const Duration(days: -3));
       await game.grow();
@@ -363,8 +453,8 @@ void main() {
       (game) async {
         game.reduceMotion = true;
         await game.ready();
-        clock.wind(const Duration(hours: 2));
-        await game.grow();
+        await soak(game, clock);
+        await soak(game, clock);
         final sprite = game.plantSprites.single;
         expect(sprite.stage, 1);
         expect(sprite.slot.cell, 1);
@@ -378,8 +468,10 @@ void main() {
       (game) async {
         await game.ready();
         final sprite = game.plantSprites.single;
+        game.water(sprite);
         await game.skipAhead(const Duration(hours: 1));
         expect(sprite.stage, 0);
+        game.water(sprite);
         await game.skipAhead(const Duration(hours: 1));
         expect(sprite.stage, 1);
         expect(game.skipped, const Duration(hours: 2));
@@ -388,13 +480,16 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a garden planted a day ago opens grown, with no pop',
+      'a garden watered last visit opens grown, with no pop',
       () => jar(
         plants: [
           Plant(
             'mushroom',
             plot: Garden.startingPlot,
-            plantedAt: planted.subtract(const Duration(hours: 25)),
+            plantedAt: planted.subtract(const Duration(days: 3)),
+            stage: 2,
+            growth: const Duration(hours: 20),
+            wateredAt: planted.subtract(const Duration(hours: 5)),
           ),
         ],
       ),
@@ -424,8 +519,9 @@ void main() {
       game,
     ) async {
       await game.ready();
-      clock.wind(const Duration(hours: 3));
-      await game.grow();
+      await soak(game, clock);
+      await soak(game, clock);
+      game.water(game.plantSprites.single);
       SharedPreferences.setMockInitialValues({});
       final store = SaveStore(await SharedPreferences.getInstance());
       await store.write(Garden.section, saved.last.toJson());
@@ -433,6 +529,8 @@ void main() {
       expect(back.plants.single.plantedAt, planted);
       expect(back.plants.single.stage, 1);
       expect(back.plants.single.plot, Garden.startingPlot);
+      expect(back.plants.single.growth, mushroom.growthTo(1));
+      expect(back.plants.single.wateredAt, clock.time);
     });
   });
 }

@@ -36,7 +36,7 @@ void main() {
     expect(icon.scaleAt(6), 4);
   });
 
-  testWidgets('the Water button says watering is coming, for a moment', (
+  testWidgets('the Water button says so when nothing needs water', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -50,11 +50,14 @@ void main() {
     await tester.pump();
     expect(find.text('Water'), findsOneWidget);
     expect(find.byType(PixelIcon), findsOneWidget);
+    // The jar doesn't load in a widget test, so there's nothing to water
+    // (watering_test.dart waters in a loaded jar).
     await tester.tap(find.text('Water'));
     await tester.pump();
-    expect(find.text('Watering is coming soon'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 3));
-    expect(find.text('Watering is coming soon'), findsNothing);
+    expect(find.text('Nothing needs water right now'), findsOneWidget);
+    expect(find.text('Water'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('Nothing needs water right now'), findsNothing);
   });
 }
 

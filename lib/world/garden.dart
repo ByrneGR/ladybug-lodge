@@ -2,7 +2,8 @@ import 'moss_bed.dart';
 import 'plants.dart';
 
 /// The jar's plants as saved, under the save's [section]: each one's kind,
-/// plot, planting time, the furthest it has grown and its color.
+/// plot, planting time, the furthest it has grown, its color, its wet
+/// growth (whole seconds) and when it was last watered.
 class Garden {
   const Garden(this.plants);
 
@@ -14,8 +15,8 @@ class Garden {
   /// Where the first mushroom goes: the middle of the center bed.
   static const startingPlot = 'bed2';
 
-  /// A first jar: one mushroom planted [now], so a new player sees it grow
-  /// within the first couple of hours.
+  /// A first jar: one mushroom planted [now], its soil dry, so watering it
+  /// is the first thing to do; it grows within the hour.
   factory Garden.starting(DateTime now) =>
       Garden([Plant('mushroom', plot: startingPlot, plantedAt: now)]);
 
@@ -36,29 +37,36 @@ class Garden {
   static Plant? _plantFrom(Object? json) {
     if (json is! Map) return null;
     final kind = json['kind'], plot = json['plot'] ?? '';
-    final planted = json['plantedAt'], stage = json['stage'] ?? 0;
+    final stage = json['stage'] ?? 0, growth = json['growth'] ?? 0;
     final color = json['color'] ?? 0;
     if (kind is! String || plot is! String) return null;
     if (stage is! int || stage < 0) return null;
+    if (growth is! int || growth < 0) return null;
     // A color it can't read is the first: the plant still grows.
     final hue = color is int && color >= 0 ? color : 0;
-    final DateTime? plantedAt;
-    if (planted == null) {
-      plantedAt = null;
-    } else if (planted is String) {
-      plantedAt = DateTime.tryParse(planted);
-      if (plantedAt == null) return null;
-    } else {
-      return null;
-    }
+    final (plantedOk, plantedAt) = _time(json['plantedAt']);
+    final (wateredOk, wateredAt) = _time(json['wateredAt']);
+    if (!plantedOk || !wateredOk) return null;
     return Plant(
       kind,
       plot: plot,
       stage: stage,
       plantedAt: plantedAt,
       color: hue,
+      growth: Duration(seconds: growth),
+      wateredAt: wateredAt,
     );
   }
+
+  /// A saved time: whether it could be read, and the time (null if none).
+  static (bool, DateTime?) _time(Object? json) => switch (json) {
+    null => (true, null),
+    final String s => switch (DateTime.tryParse(s)) {
+      final t? => (true, t),
+      null => (false, null),
+    },
+    _ => (false, null),
+  };
 
   Map<String, Object?> toJson() => {
     'plants': [
@@ -70,13 +78,18 @@ class Garden {
             'plantedAt': t.toUtc().toIso8601String(),
           'stage': p.stage,
           if (p.color != 0) 'color': p.color,
+          'growth': p.growth.inSeconds,
+          if (p.wateredAt case final t?)
+            'wateredAt': t.toUtc().toIso8601String(),
         },
     ],
   };
 
   /// The plants that fit on [bed], in order: a kind [kindOf] doesn't know
   /// is dropped, a stage past its kind's last is its last, a color its
-  /// kind doesn't come in is its first, and a plant
+  /// kind doesn't come in is its first, its wet growth is at least what
+  /// its stage took (a plant saved before watering keeps what it grew,
+  /// from there), and a plant
   /// whose plot is taken (or too low for it) moves to the nearest open one
   /// ([MossBed.nearestSpot]; [MossBed.findSpot] if its plot is gone), or
   /// is dropped if there's no room.
@@ -96,11 +109,14 @@ class Garden {
         plot = spot;
       }
       taken.add(plot);
+      final stage = p.stage.clamp(0, type.stages.length - 1);
+      final floor = type.growthTo(stage);
       out.add(
         p.copyWith(
           plot: plot,
-          stage: p.stage.clamp(0, type.stages.length - 1),
+          stage: stage,
           color: type.colorIndex(p.color),
+          growth: p.growth < floor ? floor : p.growth,
         ),
       );
     }
