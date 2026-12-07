@@ -31,7 +31,7 @@ class DustMotes extends Component with HasGameReference<TerrariumGame> {
   final math.Random _random;
 
   /// Where dust floats: inside the glass, above the moss.
-  static const area = Rect.fromLTRB(12, 140, 340, 570);
+  static const area = Rect.fromLTRB(12, 140, 340, 670);
 
   final motes = <DustMote>[];
   double _t = 0;

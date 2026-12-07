@@ -148,7 +148,7 @@ void main() {
         expect(px[i + 3], 255, reason: 'opaque (Flutter premultiplies)');
       }
       // The moss by its row: the back row a little hazed, the front none.
-      final back = at(180, 182), middle = at(180, 380), front = at(180, 568);
+      final back = at(180, 182), middle = at(180, 380), front = at(180, 668);
       expect(back, closeTo(SceneLight.depthOfRow(182.5), 0.01));
       expect(back, inInclusiveRange(0.2, 0.45), reason: 'gentle: it\'s close');
       expect(middle, inExclusiveRange(front, back));
@@ -163,7 +163,7 @@ void main() {
       // The room and the window: none.
       expect(at(176, 150), 0, reason: 'the wall');
       expect(at(120, 60), 0, reason: 'sky');
-      expect(at(176, 600), 0, reason: 'the front board');
+      expect(at(176, 700), 0, reason: 'the front board');
     },
   );
 
@@ -189,7 +189,7 @@ void main() {
 
       bool near(int i) {
         final y = i ~/ 4 ~/ w;
-        return depth[i] == 0 && normal[i + 2] > 0 && y >= 572 && y < 612;
+        return depth[i] == 0 && normal[i + 2] > 0 && y >= 672 && y < 712;
       }
 
       for (final light in [day]) {

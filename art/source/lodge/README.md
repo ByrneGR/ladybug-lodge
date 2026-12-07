@@ -2,7 +2,7 @@
 
 The background's blueprint is `planter_blueprint.webp` (the whole room, one painting). It's too coarse to use directly: its pixels are about 4.5 source pixels, so it's about 205 pixels across, while the game's grid (the ladybug's) is 352. So each piece is made **on its own, at the game's grain**, and snapped 1:1.
 
-Game scale: the canvas is 352 × 643. The ladybug's body is about 36 × 64 (76 × 68 canvas). The planter's inside is about 332 across, about 9 ladybugs.
+Game scale: the canvas is 352 × 743 (the blueprint's 643 rows, the planter made 100 deeper by `build_lodge.py`). The ladybug's body is about 36 × 64 (76 × 68 canvas). The planter's inside is about 332 across, about 9 ladybugs.
 
 ## What to make
 

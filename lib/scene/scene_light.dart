@@ -103,8 +103,8 @@ class SceneLight {
   /// furthest back), and how the rows between are eased. Keep in step with
   /// `DEPTH_FRONT`, `DEPTH_BACK` and `DEPTH_EASE` in `lighting.py`,
   /// which bakes the art's depth map with them.
-  static const depthFront = 575.0;
-  static const depthBack = -700.0;
+  static const depthFront = 675.0;
+  static const depthBack = -600.0;
   static const depthEase = 1.0;
 
   /// How far back (0..1, for the haze) something standing on ground [row]

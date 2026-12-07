@@ -7,10 +7,11 @@ import '../art/terrarium_art.dart';
 /// pixels per art pixel, and placed on a whole physical pixel, so every art
 /// pixel is a crisp square.
 ///
-/// The scale is the largest at which the jar's core ([TerrariumArt.core]:
-/// every planting spot and almost every path) is still as wide as the
-/// screen and the art no taller than it (4 on an iPhone 17). On a phone the
-/// jar's sides then run a little off-screen.
+/// The scale is the largest at which the planter's core ([TerrariumArt.core]:
+/// its whole inside, the window's view and its front board) is still as
+/// wide as the screen and no taller than it (3 on an iPhone 17, where the
+/// whole art shows). On a phone the planter's sides then run a little
+/// off-screen. The core is centered, so the room fills above and below.
 class PixelFit {
   const PixelFit({
     required this.scale,
@@ -22,18 +23,17 @@ class PixelFit {
   /// Fits the terrarium into a [screen] of logical size, centered.
   factory PixelFit.of(Size screen, double devicePixelRatio) {
     const art = TerrariumArt.size;
+    const core = TerrariumArt.core;
     final physW = screen.width * devicePixelRatio;
     final physH = screen.height * devicePixelRatio;
     final scale = math.max(
       1,
-      math.min(
-        (physW / TerrariumArt.core.width).floor(),
-        (physH / art.height).floor(),
-      ),
+      math.min((physW / core.width).floor(), (physH / core.height).floor()),
     );
 
     final left = ((physW - art.width * scale) / 2).floorToDouble();
-    final top = ((physH - art.height * scale) / 2).floorToDouble();
+    final top = ((physH - core.height * scale) / 2 - core.top * scale)
+        .floorToDouble();
     return PixelFit(
       scale: scale,
       devicePixelRatio: devicePixelRatio,

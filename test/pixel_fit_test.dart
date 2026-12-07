@@ -42,16 +42,21 @@ void main() {
           greaterThanOrEqualTo(TerrariumArt.core.right),
           reason: name,
         );
-        expect(v.top, lessThanOrEqualTo(0), reason: name);
+        expect(v.top, lessThanOrEqualTo(TerrariumArt.core.top), reason: name);
         expect(
           v.bottom,
-          greaterThanOrEqualTo(TerrariumArt.size.height),
+          greaterThanOrEqualTo(TerrariumArt.core.bottom),
           reason: name,
+        );
+        expect(
+          v.top + v.bottom,
+          closeTo(TerrariumArt.core.top + TerrariumArt.core.bottom, 2),
+          reason: '$name: the core is off center',
         );
         final up = fit.scale + 1;
         final tooBig =
             TerrariumArt.core.width * up > size.width * dpr + 1e-6 ||
-            TerrariumArt.size.height * up > size.height * dpr + 1e-6;
+            TerrariumArt.core.height * up > size.height * dpr + 1e-6;
         expect(tooBig, isTrue, reason: '$name could scale up');
       }
     });
@@ -78,6 +83,20 @@ void main() {
       final fit = PixelFit.of(const Size(402, 874), 3);
       expect(fit.scale, 3);
       expect(fit.toArt(fit.artOrigin), Offset.zero);
+      final v = fit.visible;
+      expect(v.top, lessThanOrEqualTo(0));
+      expect(v.bottom, greaterThanOrEqualTo(TerrariumArt.size.height));
+    });
+
+    test("the moss fills over half an iPhone 17's height", () {
+      // The planter is the game: the room above and below is a frame.
+      final fit = PixelFit.of(const Size(402, 874), 3);
+      final moss = TerrariumArt.groundBand.height;
+      expect(moss / fit.visible.height, greaterThan(0.55));
+    });
+
+    test('an iPhone SE still shows the art at 2x', () {
+      expect(PixelFit.of(const Size(375, 667), 2).scale, 2);
     });
   });
 }

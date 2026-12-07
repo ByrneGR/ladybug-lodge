@@ -41,7 +41,7 @@ SHADE_MAX = 3.0
 # The ground rows mapped to depth 0 (the front) and 1 (the furthest back)
 # for the haze, and how the rows between are eased. Keep in step with
 # `SceneLight.depthFront`, `depthBack` and `depthEase`.
-DEPTH_FRONT, DEPTH_BACK, DEPTH_EASE = 575.0, -700.0, 1.0
+DEPTH_FRONT, DEPTH_BACK, DEPTH_EASE = 675.0, -600.0, 1.0
 
 
 def load_palette() -> np.ndarray:

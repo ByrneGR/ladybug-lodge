@@ -74,17 +74,17 @@ abstract final class TerrariumArt {
   static const birdBody = Offset(1, 1);
 
   /// The background's true pixel size.
-  static const size = Size(352, 643);
+  static const size = Size(352, 743);
 
   /// The room drawn around the art, and its top-left in art pixels.
-  static const roomSize = Size(432, 960);
+  static const roomSize = Size(432, 1060);
   static const roomOrigin = Offset(-40, -160);
 
   static Rect get roomRect => roomOrigin & roomSize;
 
   /// The air over the planter, from under the window's sill down to its
   /// front board: where the sunbeams fall and dust floats.
-  static final glass = RRect.fromLTRBR(4, 138, 348, 572, Radius.zero);
+  static final glass = RRect.fromLTRBR(4, 138, 348, 672, Radius.zero);
 
   /// The window's four panes (the view), below the transom. Keep in step
   /// with `PANES` in `build_lodge.py`.
@@ -100,11 +100,14 @@ abstract final class TerrariumArt {
       (windowPanes.first.left + windowPanes.last.right) / 2;
 
   /// The part of the planter that always stays on screen: its whole
-  /// inside, rim to rim. The fit scales this to the screen's width.
-  static const core = Rect.fromLTRB(8, 0, 344, 643);
+  /// inside, rim to rim, and from the window's view down to its front
+  /// board. The fit scales its width to the screen's and keeps it all on
+  /// screen; the art's top and bottom rows (the window's head, the floor
+  /// in front) may run off a short phone's edges.
+  static const core = Rect.fromLTRB(8, 44, 344, 704);
 
   /// Where the moss and paths are: the band critters and plants live in.
-  static const groundBand = Rect.fromLTRB(0, 170, 352, 572);
+  static const groundBand = Rect.fromLTRB(0, 170, 352, 672);
 }
 
 /// A row of window panes the clouds drift along, left to right, and the

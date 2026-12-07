@@ -317,15 +317,15 @@ void main() {
   });
 
   test('routes are shortest walks', () {
-    final route = map.route('leftBend', 'frontLeft')!;
+    final route = map.route('leftBend', 'middleWest')!;
     expect(route.first, 'leftBend');
-    expect(route.last, 'frontLeft');
+    expect(route.last, 'middleWest');
     // Down the left path, the way it winds.
-    expect(route, [
-      'leftBend',
-      'r3c1Left',
-      'leftLow',
-      'middleWest',
+    expect(route, ['leftBend', 'r3c1Left', 'leftLow', 'middleWest']);
+    // And on round its bend in the moss the planter grew.
+    expect(map.route('westLow', 'frontLeft'), [
+      'westLow',
+      'westBend',
       'frontLeft',
     ]);
     expect(map.route('back', 'back'), ['back']);

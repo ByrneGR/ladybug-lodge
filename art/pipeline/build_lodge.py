@@ -17,7 +17,7 @@ grain (`art/source/lodge/`, see its README), on the game's one pixel grid
   blueprint (`planter_blueprint.webp`) scaled down, until their own pieces
   are made. So are the waterfall and the sign.
 
-It writes `terrarium.png` (352 x 643), `room.png`, the clouds the game
+It writes `terrarium.png` (352 x 743), `room.png`, the clouds the game
 drifts (`terrarium_clouds.png`, split from the window's sky) and the sky
 they may cover (`terrarium_sky.png`), the palette (the
 game's sprite colors first, unchanged, then the lodge's families), the
@@ -54,10 +54,18 @@ PALETTE_PNG = ROOT / "art/palette/palette.png"
 PALETTE_DART = ROOT / "lib/art/palette.dart"
 MAP_DART = ROOT / "lib/world/lodge_map.dart"
 
-W, H = 352, 643
+W, H = 352, 743
 # The room around the art (`TerrariumArt.roomSize`, `roomOrigin`).
 ROOM_ORIGIN = (-40, -160)
-ROOM_W, ROOM_H = 432, 960
+ROOM_W, ROOM_H = 432, 1060
+
+# The planter is `GROW` rows deeper than the blueprint's, so the moss fills
+# more of a phone's height: the blueprint's rows from `GROW_AT` down (the
+# planter's front half, its front board and the floor) are moved down that
+# far, and so is everything placed below it here (paths, plots, props).
+# The rows between are new moss, with their own plots and paths.
+GROW, GROW_AT = 100, 470
+BLUEPRINT_H = H - GROW
 
 # The sprite families every critter and plant is drawn in, kept first and
 # unchanged so their palette indexes stay put.
@@ -65,7 +73,10 @@ SPRITE_FAMILIES = ("cream", "ink", "blush", "coral", "shell", "chitin", "fern")
 
 # The planter's inside, where the moss grows: its back corners, then its
 # front ones (wider, nearer the eye).
-INSIDE = [(35, 180), (325, 180), (338, 571), (14, 571)]
+INSIDE = [(35, 180), (325, 180), (338, 671), (14, 671)]
+# The planter's inside as the blueprint has it (before `GROW`), where the
+# palette's colors are sampled from it, so they stay as they were.
+BLUEPRINT_INSIDE = [(35, 180), (325, 180), (338, 571), (14, 571)]
 
 # The window's panes (the view), behind the frame: keep in step with
 # `TerrariumArt.windowPanes`.
@@ -89,16 +100,17 @@ TRAILS = {
         ((126, 228), "logMouth"), (134, 222), (128, 230), (110, 238), ((90, 246), "logBend"),
         (62, 256), (46, 268), (36, 282), ((38, 300), "leftUpper"), (50, 316), ((58, 332), "leftStone"),
         (40, 346), (26, 360), ((30, 376), "leftBend"), (50, 386), (40, 398), ((34, 410), "leftLow"),
-        (46, 422), (72, 434), ((106, 446), "middleWest"), (122, 458), (108, 472), ((92, 484), "frontLeft"),
-        (84, 498), (92, 510), ((104, 518), "frontLeftEnd"),
+        (46, 422), (72, 434), ((106, 446), "middleWest"), (122, 458), (112, 472), (90, 484),
+        ((66, 496), "westLow"), (52, 510), (54, 526), ((68, 540), "westBend"), (92, 552), (110, 562),
+        (108, 572), ((92, 584), "frontLeft"), (84, 598), (92, 610), ((104, 618), "frontLeftEnd"),
     ],
     "pondTrail": [
         ((230, 248), "pond"), (238, 256), (228, 266), ((222, 276), "pondBend"), (236, 286), (258, 294),
         ((274, 306), "right"), (296, 318), ((318, 328), "rightEdge"), (338, 336),
     ],
     "frontTrail": [
-        (340, 476), ((314, 486), "frontRight"), (288, 498), (262, 508), ((244, 520), "frontBend"),
-        (230, 534), (222, 548), ((230, 566), "front"),
+        (340, 576), ((314, 586), "frontRight"), (288, 598), (262, 608), ((244, 620), "frontBend"),
+        (230, 634), (222, 648), ((230, 666), "front"),
     ],
 }
 
@@ -112,12 +124,18 @@ MEADOW = {
     "middleBack": (180, 360),
     "east": (312, 380),
     "southEast": (300, 456),
-    "south": (180, 510),
-    "southWest": (136, 520),
+    "midLow": (180, 460),
+    "midSouth": (180, 510),
+    "midSouthEast": (266, 518),
+    "eastLow": (312, 530),
+    "midFront": (180, 560),
+    "south": (180, 610),
+    "southWest": (136, 620),
 }
 
 # Where plants grow: a plot's id (saved with its plant, so never renamed),
-# and its plant's foot. Each is a soil patch wide; the grid's columns are
+# and its plant's foot (the `m` rows are the moss `GROW` added). Each is a
+# soil patch wide; the grid's columns are
 # far enough apart that a critter eating from either side has room, and
 # neighbors' eat spots are apart (two critters resting stay 14 apart).
 PLOTS = [
@@ -125,8 +143,10 @@ PLOTS = [
     ("r2c1", (88, 334)), ("r2c2", (180, 334)), ("r2c3", (270, 344)),
     ("r3c1", (88, 384)), ("r3c2", (180, 384)), ("r3c3", (270, 394)),
     ("r4c2", (180, 434)), ("r4c3", (270, 444)),
-    ("r5c2", (180, 484)),
-    ("r6c2", (176, 534)),
+    ("m1c2", (180, 484)), ("m1c3", (270, 494)),
+    ("m2c1", (96, 522)), ("m2c2", (180, 534)), ("m2c3", (270, 544)),
+    ("r5c2", (180, 584)),
+    ("r6c2", (176, 634)),
 ]
 PLOT_MAX_HEIGHT = 80
 # How far to either side of its foot a critter eating a plant stands
@@ -145,9 +165,9 @@ PROPS = [
     ("rockBackLeft", "rocks_snapped.png", 3, (38, 222)),
     ("pebbleBackLeft", "rocks_snapped.png", 0, (60, 232)),
     ("rockLeft", "rocks_snapped.png", 2, (30, 326)),
-    ("pebbleRight", "rocks_snapped.png", 1, (296, 488)),
-    ("rockFrontRight", "rocks_snapped.png", 4, (292, 528)),
-    ("boulderFrontLeft", "rocks_snapped.png", 5, (20, 520)),
+    ("pebbleRight", "rocks_snapped.png", 1, (296, 588)),
+    ("rockFrontRight", "rocks_snapped.png", 4, (292, 628)),
+    ("boulderFrontLeft", "rocks_snapped.png", 5, (20, 620)),
 ]
 
 # How many columns of a stand-in prop's crop are the prop: the waterfall's
@@ -195,10 +215,10 @@ def inside(poly, x: float, y: float) -> bool:
     return lighting.inside(poly, x, y)
 
 
-def mask_of(poly) -> np.ndarray:
-    m = np.zeros((H, W), bool)
+def mask_of(poly, h: int = H) -> np.ndarray:
+    m = np.zeros((h, W), bool)
     # Even-odd fill, a row at a time.
-    for y in range(H):
+    for y in range(h):
         cy = y + 0.5
         cross = []
         n = len(poly)
@@ -251,9 +271,17 @@ def sheet_piece(img: np.ndarray, n: int) -> np.ndarray:
 
 def blueprint() -> np.ndarray:
     """The blueprint at game scale (a stand-in for the room, the window,
-    the planter's wood, the waterfall and the sign)."""
+    the planter's wood, the waterfall and the sign), as drawn: `BLUEPRINT_H`
+    rows."""
     im = Image.open(SRC / "planter_blueprint.webp").convert("RGB")
-    return np.asarray(im.resize((W, H), Image.BOX)).astype(int)
+    return np.asarray(im.resize((W, BLUEPRINT_H), Image.BOX)).astype(int)
+
+
+def grown(bp: np.ndarray) -> np.ndarray:
+    """[bp] made `GROW` rows deeper at `GROW_AT`: the rows from there down
+    move down, and the rows above it repeat into the gap (all of it moss,
+    walls and floor, which the art draws over)."""
+    return np.concatenate([bp[:GROW_AT], bp[GROW_AT - GROW : GROW_AT], bp[GROW_AT:]])
 
 
 def moss_tile() -> np.ndarray:
@@ -897,7 +925,7 @@ SKIRT = ((2, 12), (W - 12, W - 2))
 # centered on the planter. Along the planter's foot the floor steps a shade
 # darker (`PLANTER_SHADOW`), so the box sits on it.
 FLOOR_TOP = RIM_ROWS[0]
-FRONT_BOARD = [(1, 571), (351, 571), (348, 580), (347, 590), (345, 604), (342, 613), (9, 613), (6, 604), (4, 590), (3, 580)]
+FRONT_BOARD = [(1, 671), (351, 671), (348, 680), (347, 690), (345, 704), (342, 713), (9, 713), (6, 704), (4, 690), (3, 680)]
 MAT_SQUARE = (64, 52)
 MAT_BORDER = 2
 MAT_WEAVE = 3
@@ -1009,8 +1037,10 @@ def room_around(art: np.ndarray, bare: np.ndarray) -> np.ndarray:
 
 
 def main() -> None:
-    bp = blueprint()
+    bp0 = blueprint()
+    bp = grown(bp0)
     inside_mask = mask_of(INSIDE)
+    inside0 = mask_of(BLUEPRINT_INSIDE, BLUEPRINT_H)
     tile = moss_tile()
 
     # Palette: the sprite families as they were, then the lodge's.
@@ -1027,17 +1057,19 @@ def main() -> None:
     rock = ramp_of(rock_px[~is_turf(rock_px)], 10)
     bark = ramp_of(bark_px[~is_turf(bark_px)], 14)
     # Dirt: the blueprint's paths' colors (light browns).
-    r, g, b = bp[..., 0], bp[..., 1], bp[..., 2]
-    path_px = bp[(r > g + 15) & (g > b + 15) & (r > 150) & inside_mask]
+    # (Sampled from the blueprint as drawn, before `GROW`.)
+    r, g, b = bp0[..., 0], bp0[..., 1], bp0[..., 2]
+    path_px = bp0[(r > g + 15) & (g > b + 15) & (r > 150) & inside0]
     dirt_ramp = ramp_of(path_px, 4, seed=2)
-    pebbles = ramp_of(bp[(np.abs(r - g) < 12) & (np.abs(g - b) < 18) & (r > 160) & inside_mask], 2, seed=2)
-    # The stand-in room, window, waterfall and sign: the blueprint's colors.
-    stand = ~inside_mask.copy()
+    pebbles = ramp_of(bp0[(np.abs(r - g) < 12) & (np.abs(g - b) < 18) & (r > 160) & inside0], 2, seed=2)
+    # The stand-in room, window, waterfall and sign: the blueprint's colors
+    # (the stand-in props are all above `GROW_AT`).
+    stand = ~inside0.copy()
     for pid, img, (x0, y0), is_stand in the_props:
         if is_stand:
             h, w = img.shape[:2]
             stand[y0 : y0 + h, x0 : x0 + w] |= img[..., 3] > 0
-    room = ramp_of(bp[stand], 56, seed=4)
+    room = ramp_of(bp0[stand], 56, seed=4)
     # A stand-in's crop can take in the planter's rim beside it: the rim
     # stays in the art (redrawn straight, `draw_rims`), but isn't the prop (`PROP_TRIM`: columns from the
     # crop's left kept).

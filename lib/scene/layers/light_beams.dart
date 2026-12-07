@@ -45,7 +45,7 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
   /// The rows they run between: in through the window, down across the
   /// planter to its front board.
   static const top = 100.0;
-  static const bottom = 572.0;
+  static const bottom = 672.0;
 
   /// How much of a beam shows over the window's sky panes
   /// (`TerrariumArt.windowPanes`): 0 none, 1 all of it.

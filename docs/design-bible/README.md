@@ -16,7 +16,7 @@ The look of the game in three pieces: the map, one bug and one plant. Anything n
 
 ![The Ladybug Lodge, 2x](map.png)
 
-The Ladybug Lodge: a wooden planter of moss in a Japanese room, a window onto a hillside town above it. In the planter: a hollow log a ladybug can walk into, a rock waterfall and pond, the Ladybug Lodge sign, a few rocks and dirt paths. It's 352 × 643 game pixels (the room around it 432 × 960), about nine ladybugs across, so there's room for many plants and bugs. Built by `art/pipeline/build_lodge.py` from pieces made at the ladybug's grain (`art/source/lodge/`, with the blueprint painting and how to ask for new pieces in its README).
+The Ladybug Lodge: a wooden planter of moss in a Japanese room, a window onto a hillside town above it. In the planter: a hollow log a ladybug can walk into, a rock waterfall and pond, the Ladybug Lodge sign, a few rocks and dirt paths. It's 352 × 743 game pixels (the room around it 432 × 1060), about nine ladybugs across, so there's room for many plants and bugs. Built by `art/pipeline/build_lodge.py` from pieces made at the ladybug's grain (`art/source/lodge/`, with the blueprint painting and how to ask for new pieces in its README).
 
 ## The bug: the ladybug
 

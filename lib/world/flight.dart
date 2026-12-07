@@ -165,8 +165,8 @@ class Flight {
 
   /// Seconds rising up toward the window at the start of its crossing, and
   /// coming down at the end.
-  static const riseTime = 5.5;
-  static const descentTime = 5.0;
+  static const riseTime = 6.0;
+  static const descentTime = 6.0;
 
   /// The shortest crossing, in seconds: rising, a while up high, and
   /// coming down.
@@ -195,7 +195,7 @@ class Flight {
   /// Where its sights are picked from: ground points far enough inside the
   /// jar's sides that a flier there, wings and all, stays inside the core
   /// (`TerrariumArt.core`), from the back hills' feet to the front ones'.
-  static const sightArea = Rect.fromLTRB(44, 236, 308, 540);
+  static const sightArea = Rect.fromLTRB(44, 236, 308, 640);
 
   /// How far each sight is from the last at least, sideways and in depth,
   /// in art pixels, so its route sweeps across the jar.
