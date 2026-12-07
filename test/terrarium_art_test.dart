@@ -19,6 +19,38 @@ Future<(ui.Image, List<int>)> pixelsOf(String path) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('the room\'s tatami floor repeats with no seams', () async {
+    // The floor is drawn from data (`build_lodge.py`'s `tatami`): its mats
+    // repeat every two squares (128 across, 104 down). A floor patched
+    // together from the painting showed seams and stepped borders.
+    final (image, px) = await pixelsOf(
+      'assets/images/${TerrariumArt.roomFile}',
+    );
+    final w = image.width;
+    int at(int x, int y) {
+      final i = (y * w + x) * 4;
+      return px[i] << 16 | px[i + 1] << 8 | px[i + 2];
+    }
+
+    // Below the planter, across the whole room.
+    final below = (-TerrariumArt.roomOrigin.dy + TerrariumArt.size.height)
+        .toInt();
+    for (var y = below + 104; y < image.height; y++) {
+      for (var x = 0; x < w; x++) {
+        expect(at(x, y), at(x, y - 104), reason: 'at ($x, $y)');
+        if (x >= 128) expect(at(x, y), at(x - 128, y), reason: 'at ($x, $y)');
+      }
+    }
+    // Beside the planter, off the art's left side.
+    final top = (-TerrariumArt.roomOrigin.dy + 167).toInt();
+    for (var y = top + 104; y < below; y++) {
+      for (var x = 0; x < -TerrariumArt.roomOrigin.dx; x++) {
+        expect(at(x, y), at(x, y - 104), reason: 'at ($x, $y)');
+      }
+    }
+    image.dispose();
+  });
+
   test('every shipped image is at the game\'s own pixel', () async {
     // One pixel of every image is one of the game's: nothing is drawn
     // scaled up or down. An image at another scale (an old coarse sheet,

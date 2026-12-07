@@ -11,7 +11,9 @@ grain (`art/source/lodge/`, see its README), on the game's one pixel grid
 - The props (`PROPS`: the log, rocks, waterfall and sign) are sprites,
   placed by their top-left; each becomes an occluder, so critters walk
   behind it.
-- The room, the window and the planter's wood are a stand-in for now: the
+- The tatami floor is drawn from data (`tatami`), over the art and out to
+  the room's edges, so it has no seams.
+- The room's wall, the window and the planter's front board are a stand-in for now: the
   blueprint (`planter_blueprint.webp`) scaled down, until their own pieces
   are made. So are the waterfall and the sign.
 
@@ -316,8 +318,7 @@ def edge_x(poly_a, poly_b, y: float) -> float:
 
 def floor_at(art: np.ndarray, ax: int, ay: int):
     """The room's floor at art pixel (ax, ay), as `room_around` tiles it."""
-    l, r = FLOOR_PATCH
-    return art[TATAMI[0] + (ay - WALL_BOTTOM) % (TATAMI[1] - TATAMI[0]), l + ax % (r - l)]
+    return tatami(np.array(ax), np.array(ay))
 
 
 def draw_rims(art: np.ndarray, pal: np.ndarray) -> None:
@@ -875,9 +876,8 @@ def split_clouds(art: np.ndarray, sky_colors: set) -> tuple[np.ndarray, np.ndarr
 
 # The room around the art: the wall's shoji panels repeat out to the sides
 # (`SHOJI`: each side's columns of one panel and its post), the window's
-# head rail becomes the wall above it (`HEAD_ROW`), and below the window's
-# sill a patch of the tatami tiles out to each side (`FLOOR_PATCH`), and the
-# tatami's last rows repeat down (`TATAMI`).
+# head rail becomes the wall above it (`HEAD_ROW`), and the plain skirting
+# under the sill runs out to the sides (`SKIRT`, down to `FLOOR_TOP`).
 SHOJI = ((0, 40), (W - 40, W))
 WALL_BOTTOM = 160
 HEAD_ROW = 128
@@ -885,8 +885,83 @@ SHOJI_ROWS = (24, 72)
 # Rows of the wall under the sill where the right panel's columns hold the
 # waterfall's painted top: there the right side repeats the left's, mirrored.
 WALL_MIRROR_ROWS = (148, 160)
-FLOOR_PATCH = (120, 184)
-TATAMI = (H - 31, H)
+SKIRT = ((2, 12), (W - 12, W - 2))
+
+# The tatami floor: everything from `FLOOR_TOP` (the back rim's top) down
+# outside the planter (its walls, `draw_rims`, and the blueprint's front
+# board, `FRONT_BOARD`), drawn from data, so it tiles the whole room
+# with no seams. Mats are laid in squares (`MAT_SQUARE`, a little shorter
+# than wide, seen from the front), checkered two lying across and two
+# standing, each with a cloth border down its long sides (`MAT_BORDER`) and
+# its rush weave along it (a line every `MAT_WEAVE`). The squares are
+# centered on the planter. Along the planter's foot the floor steps a shade
+# darker (`PLANTER_SHADOW`), so the box sits on it.
+FLOOR_TOP = RIM_ROWS[0]
+FRONT_BOARD = [(1, 571), (351, 571), (348, 580), (347, 590), (345, 604), (342, 613), (9, 613), (6, 604), (4, 590), (3, 580)]
+MAT_SQUARE = (64, 52)
+MAT_BORDER = 2
+MAT_WEAVE = 3
+PLANTER_SHADOW = 2
+# The floor's colors (the blueprint's own tatami's), and each one's shade.
+STRAW_LIGHT, STRAW, STRAW_DARK = (239, 189, 115), (218, 170, 98), (195, 150, 91)
+SEAM, SEAM_DARK = (168, 128, 74), (137, 104, 61)
+CLOTH, CLOTH_DARK, CLOTH_DEEP = (110, 132, 70), (90, 92, 72), (66, 71, 61)
+SHADE_OF = {
+    STRAW_LIGHT: STRAW, STRAW: STRAW_DARK, STRAW_DARK: SEAM, SEAM: SEAM_DARK,
+    CLOTH: CLOTH_DARK, CLOTH_DARK: CLOTH_DEEP,
+}
+
+
+def tatami(rx: np.ndarray, ry: np.ndarray) -> np.ndarray:
+    """The floor's colors at art pixels (room x and y, as arrays)."""
+    sw, sh = MAT_SQUARE
+    fx = rx - (W // 2 + sw // 2)
+    fy = ry - FLOOR_TOP
+    i, j = np.floor_divide(fx, sw), np.floor_divide(fy, sh)
+    lx, ly = fx - i * sw, fy - j * sh
+    lying = (i + j) % 2 == 0
+    # Lying: two mats one above the other, long along x. Standing: two side
+    # by side, long along y.
+    along = np.where(lying, lx, ly)
+    across = np.where(lying, ly % (sh // 2), lx % (sw // 2))
+    width = np.where(lying, sh // 2, sw // 2)
+    out = np.empty(rx.shape + (3,), int)
+    out[:] = STRAW_LIGHT
+    out[across % MAT_WEAVE == 0] = STRAW
+    out[along == 0] = SEAM
+    edge = np.minimum(across, width - 1 - across)
+    out[edge == 1] = CLOTH
+    out[edge == 0] = CLOTH_DARK
+    return out
+
+
+def planter_mask() -> np.ndarray:
+    """The planter's outside edge: its walls as `draw_rims` draws them, and
+    its front board."""
+    m = mask_of(FRONT_BOARD)
+    for y in range(RIM_ROWS[0], RIM_ROWS[1] + 1):
+        cy = y + 0.5
+        left = int(math.ceil(edge_x(INSIDE[0], INSIDE[3], cy) - 0.5))
+        right = int(math.floor(edge_x(INSIDE[1], INSIDE[2], cy) - 0.5))
+        m[y, max(0, left - RIM_WIDTH) : min(W, right + RIM_WIDTH + 1)] = True
+    return m
+
+
+def floor_mask() -> np.ndarray:
+    ys = np.arange(H)[:, None]
+    return (ys >= FLOOR_TOP) & ~planter_mask()
+
+
+def draw_floor(art: np.ndarray) -> None:
+    """Lays the tatami over the art's floor, shaded along the planter."""
+    floor = floor_mask()
+    ys, xs = np.mgrid[0:H, 0:W]
+    mats = tatami(xs, ys)
+    near = ndimage.binary_dilation(planter_mask(), iterations=PLANTER_SHADOW) & floor
+    for c, d in SHADE_OF.items():
+        hit = near & np.all(mats == c, axis=-1)
+        mats[hit] = d
+    art[floor, :3] = mats[floor]
 
 
 def room_around(art: np.ndarray, bare: np.ndarray) -> np.ndarray:
@@ -895,6 +970,9 @@ def room_around(art: np.ndarray, bare: np.ndarray) -> np.ndarray:
     along the wall)."""
     out = np.zeros((ROOM_H, ROOM_W, 4), np.uint8)
     ox, oy = -ROOM_ORIGIN[0], -ROOM_ORIGIN[1]
+    ys, xs = np.mgrid[0:ROOM_H, 0:ROOM_W]
+    ax, ay = xs - ox, ys - oy
+    mats = tatami(ax, ay)
     for y in range(ROOM_H):
         ay = y - oy
         for x in range(ROOM_W):
@@ -902,11 +980,13 @@ def room_around(art: np.ndarray, bare: np.ndarray) -> np.ndarray:
             if 0 <= ax < W and 0 <= ay < H:
                 out[y, x] = art[ay, ax]
                 continue
+            if ay >= FLOOR_TOP:
+                out[y, x, :3] = mats[y, x]
+                out[y, x, 3] = 255
+                continue
             sy = ay
             if ay < 0:
                 sy = SHOJI_ROWS[0] + (ay % (SHOJI_ROWS[1] - SHOJI_ROWS[0]))
-            elif ay >= H:
-                sy = TATAMI[0] + (ay - H) % (TATAMI[1] - TATAMI[0])
             if 0 <= ax < W:
                 sx = ax
                 if ay < 0 and SHOJI[0][1] <= ax < SHOJI[1][0]:
@@ -918,10 +998,9 @@ def room_around(art: np.ndarray, bare: np.ndarray) -> np.ndarray:
                     (ll, lr) = SHOJI[0]
                     sx = lr - 1 - (sx - l)
             else:
-                # The floor: a patch of the tatami below the planter, tiled.
-                l, r = FLOOR_PATCH
-                sx = l + ax % (r - l)
-                sy = TATAMI[0] + (ay - WALL_BOTTOM) % (TATAMI[1] - TATAMI[0])
+                # The skirting under the sill, out to the floor.
+                (l, r) = SKIRT[0] if ax < 0 else SKIRT[1]
+                sx = l + (ax - l) % (r - l)
             out[y, x] = bare[sy, sx]
     return out
 
@@ -999,6 +1078,7 @@ def main() -> None:
     dirt &= inside_mask
     art[..., :3] = draw_dirt(art[..., :3], dirt, depth_in, dirt_ramp, pebbles)
     draw_rims(art, room_pal)
+    draw_floor(art)
     kinds = np.full((H, W), "room", object)
     kinds[inside_mask] = "turf"
     kinds[dirt] = "dirt"

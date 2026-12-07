@@ -22,7 +22,7 @@ Attach two references to every request: the blueprint (for the look) and a ladyb
 | `window_view.png` | The view out the window, no clouds | about 264 × 100 | Wanted |
 | `clouds.png` | Separate clouds | 20 to 60 wide each | Wanted |
 | `planter.png` | The planter box's wooden parts: corner, side rim, front board | pieces, see the prompt | Wanted |
-| `tatami.png` | Tatami floor, seamless | 64 × 64 | Wanted |
+| `tatami.png` | Tatami floor, seamless | 64 × 64 | Drawn from data for now (`build_lodge.py`'s `tatami`); a painted tile could replace it |
 | `path.png` | Dirt path with pebbles, seamless | 64 × 64 | Nice to have |
 
 ## How to ask for the size
