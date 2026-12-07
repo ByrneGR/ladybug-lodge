@@ -40,6 +40,7 @@ import 'pixel_fit.dart';
 import 'plant_sprite.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
+import 'water.dart';
 import 'watering.dart';
 
 /// The terrarium scene. World coordinates are art pixels (the background's
@@ -156,7 +157,7 @@ class TerrariumGame extends FlameGame {
   /// Set from the widget (MediaQuery) before layout.
   double devicePixelRatio = 1;
 
-  /// Reduce Motion: the light holds still, the dust and clouds don't
+  /// Reduce Motion: the light holds still, the dust, clouds and water don't
   /// drift, and no birds fly.
   bool reduceMotion = false;
 
@@ -183,6 +184,9 @@ class TerrariumGame extends FlameGame {
 
   /// The clouds drifting in the window's sky.
   late final CloudLayer clouds;
+
+  /// The waterfall's moving water, taken into the art as it's lit.
+  late final Water waterfall;
 
   /// Far birds now and then crossing the window.
   late final BirdLayer birds;
@@ -260,6 +264,13 @@ class TerrariumGame extends FlameGame {
         occlusion: occlusion,
         depth: depth,
         program: program,
+      ),
+    );
+    final waterFrames = await images.load(TerrariumArt.water.file);
+    world.add(
+      waterfall = Water(
+        colors: waterFrames,
+        index: await PaletteIndex.of(waterFrames),
       ),
     );
     final sky = await images.load(TerrariumArt.skyFile);
@@ -1245,7 +1256,13 @@ class TerrariumGame extends FlameGame {
   /// critters' shadows), then each kind of sprite.
   void relight(double dt) {
     if (!isLoaded) return;
-    litArt.relight(this, dt, casts: critterShadows, occluders: occluderSprites);
+    litArt.relight(
+      this,
+      dt,
+      casts: critterShadows,
+      occluders: occluderSprites,
+      water: waterfall,
+    );
     for (final batch in batches.values) {
       batch.relight(this);
     }

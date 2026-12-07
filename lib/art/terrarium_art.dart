@@ -54,6 +54,16 @@ abstract final class TerrariumArt {
     CloudBand(panes: [0, 1, 2, 3], top: 20, bottom: 74, speed: 0.5),
   ];
 
+  /// The waterfall's moving water (`art/pipeline/build_water.py`): its
+  /// frames, swapped into the art before it's lit. Keep in step with
+  /// `RECT`, `FRAMES` and `FPS` there.
+  static const water = WaterFrames(
+    file: 'water_frames.png',
+    rect: Rect.fromLTRB(208, 168, 304, 240),
+    frames: 24,
+    fps: 12,
+  );
+
   /// The far birds crossing the lower panes, above the town.
   static const birds = BirdSky(
     area: Rect.fromLTRB(47, 24, 302, 64),
@@ -186,4 +196,29 @@ class BirdSky {
 
   /// The most birds in one flight.
   final int flock;
+}
+
+/// The waterfall's water in motion: [frames] frames of the water alone,
+/// each the size of [rect] (where it sits in the art), side by side in
+/// [file], opaque only on the water's pixels, looping at [fps] frames a
+/// second. Each is the painted water with some pixels stepped along its
+/// blues: streaks down the falls, churning foam, rings on the pond.
+class WaterFrames {
+  const WaterFrames({
+    required this.file,
+    required this.rect,
+    required this.frames,
+    required this.fps,
+  });
+
+  final String file;
+  final Rect rect;
+  final int frames;
+  final double fps;
+
+  /// The frame showing [seconds] in.
+  int frameAt(double seconds) => (seconds * fps).floor() % frames;
+
+  /// Frame [n]'s cell in [file].
+  Rect cell(int n) => Rect.fromLTWH(n * rect.width, 0, rect.width, rect.height);
 }

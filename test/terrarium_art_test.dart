@@ -76,6 +76,10 @@ void main() {
       ])
         name: TerrariumArt.size,
       TerrariumArt.roomFile: TerrariumArt.roomSize,
+      TerrariumArt.water.file: ui.Size(
+        TerrariumArt.water.rect.width * TerrariumArt.water.frames,
+        TerrariumArt.water.rect.height,
+      ),
     };
     void maps(PlantStage look, ui.Size size) {
       for (final name in [

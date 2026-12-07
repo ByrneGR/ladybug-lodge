@@ -13,7 +13,7 @@ import 'terrarium_game.dart';
 /// shader (it failed to load) [image] is the albedo as painted.
 class LightPass {
   LightPass({
-    required this.albedo,
+    required this._albedo,
     required this.normal,
     required this.ramps,
     required this._occlusion,
@@ -23,8 +23,16 @@ class LightPass {
     ui.FragmentProgram? program,
   }) : _shader = program?.fragmentShader();
 
-  /// A palette index image ([PaletteIndex]).
-  final ui.Image albedo;
+  /// A palette index image ([PaletteIndex]). A new one (the art with the
+  /// water's next frame) relights at the next [update]; the caller owns
+  /// and disposes it.
+  ui.Image get albedo => _albedo;
+  ui.Image _albedo;
+  set albedo(ui.Image value) {
+    if (identical(value, _albedo)) return;
+    _albedo = value;
+    _moved = true;
+  }
 
   /// Its normal map (`lighting.py`'s format).
   final ui.Image normal;
@@ -64,7 +72,7 @@ class LightPass {
     _moved = true;
   }
 
-  /// Moved, or a new depth, since it was last lit.
+  /// Moved, or a new albedo or depth, since it was last lit.
   bool _moved = false;
 
   /// Lit as a sprite ([SceneLight.forSprites]): a gentler haze tint.

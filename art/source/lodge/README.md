@@ -16,7 +16,7 @@ Attach two references to every request: the blueprint (for the look) and a ladyb
 | `rocks.webp` | Five small rocks and a boulder | 9 to 37 wide | **Have it** (`rocks_snapped.png`) |
 | `boulders.png` | Two big mossy boulders | about 50 × 50 and 40 × 30 | Wanted |
 | `waterfall.png` | The rock waterfall and its pond | about 130 wide | Wanted |
-| `waterfall_water.png` | The same, only its water | same | Wanted |
+| `waterfall_water.png` | The same, only its water | same | Wanted (the water moves already, on the stand-in: `build_water.py`, whose regions are retraced when this comes) |
 | `sign.png` | The wooden sign, blank board | about 60 wide | Wanted |
 | `window_wall.png` | The wall: window, shoji panels and sill, the view out the window **cut out flat magenta** | 352 × about 170 | Wanted |
 | `window_view.png` | The view out the window, no clouds | about 264 × 100 | Wanted |

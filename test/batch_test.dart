@@ -61,11 +61,12 @@ void main() {
       expect(bugs.slots, hasLength(20));
       game.update(0.1);
       // A frame with everything moving and the beams drifting: the art's
-      // contact shadows, the art, and one pass per kind.
+      // contact shadows, the art with the water's next frame, the art lit,
+      // and one pass per kind.
       for (var i = 0; i < 5; i++) {
         final before = Offscreen.count;
         game.update(1 / 30);
-        expect(Offscreen.count - before, lessThanOrEqualTo(2 + 3));
+        expect(Offscreen.count - before, lessThanOrEqualTo(3 + 3));
       }
       // Each ladybug shows its own pose, where it is.
       final first = bugs.litOf(bugs.slots.first)!,
