@@ -33,10 +33,10 @@ void main() {
       ].reduce((a, b) => a > b ? a : b);
 
       // The moss right at the rocks' feet, the pebble's and the boulder's.
-      expect(most(20, 333, 341), greaterThanOrEqualTo(1.5), reason: 'rockLeft');
+      expect(most(32, 333, 341), greaterThanOrEqualTo(1.5), reason: 'rockLeft');
       expect(most(302, 491, 499), greaterThanOrEqualTo(1.5), reason: 'pebble');
       expect(most(312, 528, 536), greaterThanOrEqualTo(1.5), reason: 'rock');
-      expect(most(18, 522, 530), greaterThanOrEqualTo(1.5), reason: 'boulder');
+      expect(most(26, 522, 530), greaterThanOrEqualTo(1.5), reason: 'boulder');
       // Open moss, the wall behind the planter and the sky: untouched.
       expect(at(200, 300), lessThan(0.5));
       expect(at(176, 150), 0);

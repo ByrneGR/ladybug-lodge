@@ -674,9 +674,16 @@ class Wander {
   /// The way it faced when it noticed a plant: walking, it turns back.
   Facing _noticeFrom = Facing.right;
 
-  /// The nodes the [others] rest on or are heading to: it never sets off
-  /// for one of them.
-  Set<String> get claimed => {for (final o in _others) o.goal ?? o.node};
+  /// The nodes the [others] rest on or are heading to, and any node nearer
+  /// one of those than [restGap] (two nodes can be that close: resting on
+  /// both, they'd crowd each other): it never sets off for one of them.
+  Set<String> get claimed {
+    final held = [for (final o in _others) map.node(o.goal ?? o.node).at];
+    return {
+      for (final n in map.nodes)
+        if (held.any((p) => (p - n.at).distance < restGap)) n.id,
+    };
+  }
 
   /// Keeps track of who's close by, for its glances: a passing lasts until
   /// they've parted ([critterParted]).

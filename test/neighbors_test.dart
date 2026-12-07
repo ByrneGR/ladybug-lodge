@@ -146,6 +146,23 @@ void main() {
     );
   });
 
+  test('a node nearer a held one than restGap is held too', () {
+    // Two of the map's nodes close enough that resting on both would crowd.
+    final pair = [
+      for (final a in map.nodes)
+        for (final b in map.nodes)
+          if (a != b && (a.at - b.at).distance < Wander.restGap) (a, b),
+    ];
+    expect(pair, isNotEmpty, reason: 'the map has no such pair to check');
+    final (a, b) = pair.first;
+    final far = map.nodes.firstWhere(
+      (n) => (n.at - a.at).distance > 100 && (n.at - b.at).distance > 100,
+    );
+    final jar = jarOf([a.id, far.id], seed: 0);
+    expect(jar[1].claimed, containsAll([a.id, b.id]));
+    expect(jar[1].claimed, isNot(contains(far.id)));
+  });
+
   test('two never rest on the same node: another node, or a little off it', () {
     final plant = map.node('middle').at + const ui.Offset(8, -12);
     for (var seed = 0; seed < 6; seed++) {

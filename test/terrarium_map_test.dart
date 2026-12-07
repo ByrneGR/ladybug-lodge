@@ -79,17 +79,25 @@ List<Offset> coveredAboveFeet(
 ) {
   const bodyHalf = 6, bodyHeight = 22;
   final bad = <Offset>[];
+  final b = o.bounds;
   for (final p in samplesAlong(points, step: 0.5)) {
-    if (map.sortRowAt(p) >= o.baseY || o.contains(p)) continue;
+    // The part of its body checked below (its columns, from 3 to
+    // [bodyHeight] up) clear of [o]'s box: [o] can't cover any of it.
+    if (p.dx + bodyHalf < b.left ||
+        p.dx - bodyHalf > b.right ||
+        p.dy - 3 < b.top ||
+        p.dy - bodyHeight > b.bottom) {
+      continue;
+    }
+    final row = map.sortRowAt(p);
+    if (row >= o.baseY || o.contains(p)) continue;
     columns:
     for (var dx = -bodyHalf; dx <= bodyHalf; dx++) {
       final x = p.dx + dx;
       final bottom = Offset(x, p.dy - 1);
       // Its bottom row there hidden (by this hill or another in front):
       // it's behind, not through.
-      if (map.occluders.any(
-        (h) => map.sortRowAt(p) < h.baseY && h.contains(bottom),
-      )) {
+      if (map.occluders.any((h) => row < h.baseY && h.contains(bottom))) {
         continue;
       }
       for (var up = 3; up <= bodyHeight; up++) {

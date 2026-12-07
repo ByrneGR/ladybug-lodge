@@ -63,7 +63,7 @@ SPRITE_FAMILIES = ("cream", "ink", "blush", "coral", "shell", "chitin")
 
 # The planter's inside, where the moss grows: its back corners, then its
 # front ones (wider, nearer the eye).
-INSIDE = [(30, 172), (330, 172), (344, 571), (8, 571)]
+INSIDE = [(35, 180), (325, 180), (338, 571), (14, 571)]
 
 # The window's panes (the view), behind the frame: keep in step with
 # `TerrariumArt.windowPanes`.
@@ -84,7 +84,7 @@ PATCHES = {"size": 22.0, "light": 0.2, "shade": 0.22, "seed": 3}
 TRAIL_HALF = 5.0
 TRAILS = {
     "logTrail": [
-        ((106, 228), "logMouth"), (114, 222), (108, 230), (90, 238), ((74, 246), "logBend"),
+        ((126, 228), "logMouth"), (134, 222), (128, 230), (110, 238), ((90, 246), "logBend"),
         (62, 256), (46, 268), (36, 282), ((38, 300), "leftUpper"), (50, 316), ((58, 332), "leftStone"),
         (40, 346), (26, 360), ((30, 376), "leftBend"), (50, 386), (40, 398), ((34, 410), "leftLow"),
         (46, 422), (72, 434), ((106, 446), "middleWest"), (122, 458), (108, 472), ((92, 484), "frontLeft"),
@@ -137,16 +137,50 @@ PATCH_HALF = (26, 7)
 # left to right on a sheet), or "blueprint" with the blueprint's rect at
 # game scale (a stand-in until its own sprite is made).
 PROPS = [
-    ("log", "log_snapped.png", "all", (14, 158)),
+    ("log", "log_snapped.png", "all", (34, 158)),
     ("waterfall", "blueprint", (196, 146, 336, 242), (196, 146)),
-    ("sign", "blueprint", (278, 240, 342, 302), (278, 240)),
-    ("rockBackLeft", "rocks_snapped.png", 3, (28, 222)),
-    ("pebbleBackLeft", "rocks_snapped.png", 0, (52, 232)),
-    ("rockLeft", "rocks_snapped.png", 2, (18, 326)),
+    ("sign", "blueprint", (278, 240, 342, 302), (262, 240)),
+    ("rockBackLeft", "rocks_snapped.png", 3, (38, 222)),
+    ("pebbleBackLeft", "rocks_snapped.png", 0, (60, 232)),
+    ("rockLeft", "rocks_snapped.png", 2, (30, 326)),
     ("pebbleRight", "rocks_snapped.png", 1, (296, 488)),
     ("rockFrontRight", "rocks_snapped.png", 4, (292, 528)),
-    ("boulderFrontLeft", "rocks_snapped.png", 5, (12, 520)),
+    ("boulderFrontLeft", "rocks_snapped.png", 5, (20, 520)),
 ]
+
+# How many columns of a stand-in prop's crop are the prop: the waterfall's
+# takes in the right rim past its rocks.
+PROP_TRIM = {"waterfall": 130}
+# The sign's stand-in: its crop takes in the right rim behind it (from
+# column `SIGN_RIM` of the crop on), which its board covers only from
+# `SIGN_EAVE` down to `SIGN_BOARD` (rows of the crop) and only to column
+# `SIGN_EDGE`; and its roof's right eave lay over the rim, so the right
+# eave is the left one mirrored about the roof's peak (`SIGN_PEAK`).
+SIGN_RIM, SIGN_EDGE, SIGN_PEAK, SIGN_EAVE, SIGN_BOARD = 51, 57, 31.5, 23, 42
+
+# The planter's walls, drawn straight from data along `INSIDE` (the
+# blueprint's sides bow outward, past the art's side at the middle). Each
+# side, from the moss outward: a dark seam where the wall meets the moss,
+# the wall's inner face (`FACE_WIDTH`: its height, as it shows; the left
+# one faces away from the sun, the right one toward it, each darker by the
+# moss), the rim's top in light wood with streaks along it, and its outline;
+# beyond it the room's floor. The back wall's inner face faces the viewer:
+# `BACK_FACE` rows above `INSIDE`'s top, between the side walls, with its
+# grain along it, then its seam; above it its rim's top, across to the side
+# walls' outlines, and its outline. Colors are the blueprint rim's.
+BACK_FACE = 8
+RIM_ROWS = (INSIDE[0][1] - BACK_FACE - 4 - 1, INSIDE[2][1])
+RIM = {
+    "seam": (79, 47, 25),
+    "face_left": [(110, 62, 33), (129, 74, 39)],
+    "face_right": [(147, 85, 43), (169, 107, 59)],
+    "face_back": [(129, 74, 39), (147, 85, 43), (138, 80, 41)],
+    "top": [(244, 172, 99), (244, 172, 99), (221, 146, 79), (218, 170, 98)],
+    "outline": (192, 131, 72),
+}
+FACE_WIDTH = 7
+RIM_TOP = 4
+RIM_WIDTH = 1 + FACE_WIDTH + RIM_TOP + 1
 
 # The lodge's own palette families, after the sprites'.
 LODGE_FAMILIES = lighting.SCENE_ONLY
@@ -180,6 +214,14 @@ def mask_of(poly) -> np.ndarray:
 def luminance(rgb) -> float:
     r, g, b = (np.asarray(rgb, float) / 255).tolist()
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def relative_luminance(rgb) -> float:
+    """Brightness as Flutter's `Color.computeLuminance` measures it (linear
+    light), which orders the palette's ramps darkest first."""
+    c = np.asarray(rgb, float) / 255
+    lin = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return float(0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2])
 
 
 def opaque_crop(img: np.ndarray) -> np.ndarray:
@@ -248,6 +290,100 @@ def props(bp: np.ndarray, moss) -> list[tuple[str, np.ndarray, tuple[int, int], 
     return out
 
 
+def trim(img: np.ndarray, cols: int | None) -> np.ndarray:
+    """[img]'s first [cols] columns (its top-left stays put)."""
+    return img if cols is None else img[:, :cols].copy()
+
+
+def sign_piece(img: np.ndarray) -> np.ndarray:
+    """The sign's stand-in without the rim behind it: its board to
+    `SIGN_EDGE`, below it only its first `SIGN_RIM` columns, and its right
+    eave the left one mirrored about the peak."""
+    out = img.copy()
+    out[SIGN_EAVE:SIGN_BOARD, SIGN_EDGE:, 3] = 0
+    out[SIGN_BOARD:, SIGN_RIM:, 3] = 0
+    w = out.shape[1]
+    for c in range(SIGN_RIM, w):
+        m = round(2 * SIGN_PEAK - c)
+        out[:SIGN_EAVE, c] = img[:SIGN_EAVE, m] if 0 <= m < w else 0
+    return out
+
+
+def edge_x(poly_a, poly_b, y: float) -> float:
+    (ax, ay), (bx, by) = poly_a, poly_b
+    return ax + (bx - ax) * (y - ay) / (by - ay)
+
+
+def floor_at(art: np.ndarray, ax: int, ay: int):
+    """The room's floor at art pixel (ax, ay), as `room_around` tiles it."""
+    l, r = FLOOR_PATCH
+    return art[TATAMI[0] + (ay - WALL_BOTTOM) % (TATAMI[1] - TATAMI[0]), l + ax % (r - l)]
+
+
+def draw_rims(art: np.ndarray, pal: np.ndarray) -> None:
+    """The planter's walls, straight along `INSIDE`, and the floor beyond
+    the side walls (`RIM`)."""
+    rim = {k: [tuple(int(v) for v in lock(np.array([[c]]), pal)[0, 0]) for c in (cs if isinstance(cs, list) else [cs])] for k, cs in RIM.items()}
+    rng = np.random.default_rng(7)
+
+    def runs(n_lanes, length, colors, p):
+        """Streaks: per lane, a color changing every few pixels along it."""
+        out = []
+        for _ in range(n_lanes):
+            lane, i = [], 0
+            while i < length:
+                n = int(rng.integers(4, 14))
+                lane += [colors[int(rng.choice(len(colors), p=p))]] * n
+                i += n
+            out.append(lane)
+        return out
+
+    length = RIM_ROWS[1] - RIM_ROWS[0] + 1
+    tops = {side: runs(RIM_TOP, length, rim["top"], [0.45, 0.25, 0.18, 0.12]) for side in (0, 1)}
+    back = runs(BACK_FACE - 1, W, rim["face_back"], [0.5, 0.3, 0.2])
+    back_top = runs(RIM_TOP, W, rim["top"], [0.45, 0.25, 0.18, 0.12])
+    shade = (FACE_WIDTH + 1) // 2  # the face's columns by the moss, darker
+    top_y = INSIDE[0][1]
+    for y in range(RIM_ROWS[0], RIM_ROWS[1] + 1):
+        cy = y + 0.5
+        left = int(math.ceil(edge_x(INSIDE[0], INSIDE[3], cy) - 0.5))
+        right = int(math.floor(edge_x(INSIDE[1], INSIDE[2], cy) - 0.5))
+        # The back wall's rim, above its face: its outline, then its top,
+        # across to the side walls' outlines.
+        if y < top_y - BACK_FACE:
+            r = y - RIM_ROWS[0]
+            l, rr = left - RIM_WIDTH, right + RIM_WIDTH
+            for x in range(max(0, l), min(W, rr + 1)):
+                edge = r == 0 or x in (l, rr)
+                art[y, x, :3] = rim["outline"][0] if edge else back_top[r - 1][x]
+            for x in [*range(0, max(0, l)), *range(rr + 1, W)]:
+                art[y, x, :3] = floor_at(art, x, y)[:3]
+            continue
+        for side, x0, step in ((0, left - 1, -1), (1, right + 1, 1)):
+            face = rim["face_left" if side == 0 else "face_right"]
+            for k in range(RIM_WIDTH):
+                x = x0 + step * k
+                if not 0 <= x < W:
+                    continue
+                if k == 0:
+                    c = rim["seam"][0]
+                elif k <= FACE_WIDTH:
+                    c = face[0 if k <= shade else 1]
+                elif k <= FACE_WIDTH + RIM_TOP:
+                    c = tops[side][k - FACE_WIDTH - 1][y - RIM_ROWS[0]]
+                else:
+                    c = rim["outline"][0]
+                art[y, x, :3] = c
+            beyond = range(0, x0 - RIM_WIDTH + 1) if side == 0 else range(x0 + RIM_WIDTH, W)
+            for x in beyond:
+                art[y, x, :3] = floor_at(art, x, y)[:3]
+        # The back wall's face, between the side walls' seams.
+        if top_y - BACK_FACE <= y < top_y:
+            r = y - (top_y - BACK_FACE)
+            for x in range(left - 1, right + 2):
+                art[y, x, :3] = rim["seam"][0] if r == BACK_FACE - 1 else back[r][x]
+
+
 def stand_in_alpha(pid: str, crop: np.ndarray) -> np.ndarray:
     """Which of a blueprint stand-in's pixels are the prop, not the moss
     around it: everything but the field's greens."""
@@ -280,7 +416,7 @@ def ramp_of(colors: np.ndarray, k: int, seed: int = 1) -> list[tuple[int, int, i
     else:
         cent, _ = kmeans2(colors, k, minit="++", iter=40, seed=seed)
     cs = {tuple(int(v) for v in c) for c in cent.clip(0, 255).round()}
-    return sorted(cs, key=luminance)
+    return sorted(cs, key=relative_luminance)
 
 
 def headroom(ramp: list, up: int = 2, down: int = 1) -> list:
@@ -746,11 +882,17 @@ SHOJI = ((0, 40), (W - 40, W))
 WALL_BOTTOM = 160
 HEAD_ROW = 128
 SHOJI_ROWS = (24, 72)
+# Rows of the wall under the sill where the right panel's columns hold the
+# waterfall's painted top: there the right side repeats the left's, mirrored.
+WALL_MIRROR_ROWS = (148, 160)
 FLOOR_PATCH = (120, 184)
 TATAMI = (H - 31, H)
 
 
-def room_around(art: np.ndarray) -> np.ndarray:
+def room_around(art: np.ndarray, bare: np.ndarray) -> np.ndarray:
+    """The room: [art] in the middle, and round it the wall and floor
+    repeated from [bare], the art before its props (so no prop is repeated
+    along the wall)."""
     out = np.zeros((ROOM_H, ROOM_W, 4), np.uint8)
     ox, oy = -ROOM_ORIGIN[0], -ROOM_ORIGIN[1]
     for y in range(ROOM_H):
@@ -772,12 +914,15 @@ def room_around(art: np.ndarray) -> np.ndarray:
             elif sy < WALL_BOTTOM:
                 (l, r) = SHOJI[0] if ax < 0 else SHOJI[1]
                 sx = l + (ax - l) % (r - l)
+                if ax >= W and WALL_MIRROR_ROWS[0] <= sy < WALL_MIRROR_ROWS[1]:
+                    (ll, lr) = SHOJI[0]
+                    sx = lr - 1 - (sx - l)
             else:
                 # The floor: a patch of the tatami below the planter, tiled.
                 l, r = FLOOR_PATCH
                 sx = l + ax % (r - l)
                 sy = TATAMI[0] + (ay - WALL_BOTTOM) % (TATAMI[1] - TATAMI[0])
-            out[y, x] = art[sy, sx]
+            out[y, x] = bare[sy, sx]
     return out
 
 
@@ -814,6 +959,11 @@ def main() -> None:
             h, w = img.shape[:2]
             stand[y0 : y0 + h, x0 : x0 + w] |= img[..., 3] > 0
     room = ramp_of(bp[stand], 56, seed=4)
+    # A stand-in's crop can take in the planter's rim beside it: the rim
+    # stays in the art (redrawn straight, `draw_rims`), but isn't the prop (`PROP_TRIM`: columns from the
+    # crop's left kept).
+    the_props = [(pid, trim(img, PROP_TRIM.get(pid)), at, st) for pid, img, at, st in the_props]
+    the_props = [(pid, sign_piece(img) if pid == "sign" else img, at, st) for pid, img, at, st in the_props]
     lodge = {
         "turf": turf,
         "dirt": headroom(dirt_ramp),
@@ -848,9 +998,13 @@ def main() -> None:
     dirt, depth_in = trail_mask()
     dirt &= inside_mask
     art[..., :3] = draw_dirt(art[..., :3], dirt, depth_in, dirt_ramp, pebbles)
+    draw_rims(art, room_pal)
     kinds = np.full((H, W), "room", object)
     kinds[inside_mask] = "turf"
     kinds[dirt] = "dirt"
+
+    # The room repeats the art's wall and floor, before the props.
+    bare = art.copy()
 
     occ = []
     prop_masks = []
@@ -877,7 +1031,7 @@ def main() -> None:
     nodes, edges = build_map(occ, inside_mask)
     write_map(nodes, edges, occ)
 
-    room_img = room_around(art)
+    room_img = room_around(art, bare)
 
     n, response, shade, far = light_maps(art, kinds, prop_masks, inside_mask, dirt, occ)
     IMAGES.mkdir(parents=True, exist_ok=True)

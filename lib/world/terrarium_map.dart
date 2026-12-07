@@ -36,7 +36,12 @@ class Occluder {
   final List<Offset> outline;
   final double baseY;
 
-  Rect get bounds {
+  /// The outline's bounding box, measured once (the map is const data,
+  /// asked about every frame by each walking critter).
+  Rect get bounds => _bounds[this] ??= _measure();
+  static final _bounds = Expando<Rect>();
+
+  Rect _measure() {
     var l = outline.first.dx, t = outline.first.dy, r = l, b = t;
     for (final p in outline) {
       if (p.dx < l) l = p.dx;
@@ -65,6 +70,14 @@ class Occluder {
   /// in front of it, even if it's above [baseY] (a hill's foot slopes;
   /// [baseY] is one row for all of it).
   bool holdsAbove(Offset p) {
+    // Above its top, or clear of its sides by more than its feet reach, no
+    // column of it is above [p].
+    final b = bounds;
+    if (p.dy <= b.top ||
+        p.dx + footReach < b.left ||
+        p.dx - footReach > b.right) {
+      return false;
+    }
     if (contains(p)) return false;
     for (final dx in const [
       -footReach,
@@ -94,7 +107,13 @@ class Occluder {
   }
 
   /// Whether [p] is inside the outline (even-odd).
-  bool contains(Offset p) => _inside(outline, p);
+  bool contains(Offset p) {
+    final b = bounds;
+    if (p.dx < b.left || p.dx > b.right || p.dy < b.top || p.dy > b.bottom) {
+      return false;
+    }
+    return _inside(outline, p);
+  }
 }
 
 /// Whether [p] is inside [polygon] (even-odd).
