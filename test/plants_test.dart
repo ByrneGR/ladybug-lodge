@@ -129,7 +129,13 @@ void main() {
     for (final type in testContent.plants) {
       expect(type.stages, isNotEmpty, reason: type.id);
       expect(type.foot.dx, inInclusiveRange(0, type.size.width));
-      expect(type.foot.dy, type.size.height, reason: 'foot on the bottom');
+      // The foot is on the canvas; leaves may hang a little way below it
+      // (the fern's front fronds lie forward onto the moss).
+      expect(
+        type.foot.dy,
+        inInclusiveRange(type.size.height - 12, type.size.height),
+        reason: '${type.id}: foot on the canvas, near its bottom',
+      );
       for (final stage in type.stages) {
         final sprite = await decode(stage.sprite);
         final maps = [
@@ -141,10 +147,10 @@ void main() {
           expect(image.width, type.size.width, reason: stage.sprite);
           expect(image.height, type.size.height, reason: stage.sprite);
         }
-        // Something stands on the foot: the bottom row is opaque there.
+        // Something stands on the foot: the row above it is opaque there.
         final px = await bytesOf(sprite);
         final x = type.foot.dx.floor().clamp(0, sprite.width - 1);
-        final bottom = (sprite.height - 1) * sprite.width;
+        final bottom = (type.foot.dy.ceil() - 1) * sprite.width;
         final near = [
           for (var dx = -3; dx <= 3; dx++)
             if (x + dx >= 0 && x + dx < sprite.width)
@@ -239,6 +245,41 @@ void main() {
       expect(mushroom.shadowAt(3), same(mushroom.shadow));
     });
   });
+
+  test(
+    'the fern grows in its own greens, taller and wider each stage',
+    () async {
+      final fern = testContent.plant('fern');
+      expect(fern.stages, hasLength(5));
+      expect(fern.height, lessThanOrEqualTo(80), reason: 'fits every plot');
+      final greens = {
+        for (final c in Palette.ramps['fern']!) c.toARGB32() & 0xFFFFFF,
+      };
+      var last = ui.Rect.zero;
+      for (final stage in fern.stages) {
+        final px = await bytesOf(await decode(stage.sprite));
+        final w = fern.size.width.toInt();
+        ui.Rect? box;
+        for (var i = 0; i < px.length; i += 4) {
+          if (px[i + 3] == 0) continue;
+          final rgb = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
+          expect(greens, contains(rgb), reason: '${stage.sprite} at ${i ~/ 4}');
+          final p = ui.Rect.fromLTWH(
+            (i ~/ 4 % w).toDouble(),
+            (i ~/ 4 ~/ w).toDouble(),
+            1,
+            1,
+          );
+          box = box == null ? p : box.expandToInclude(p);
+        }
+        expect(box!.width, greaterThan(last.width), reason: stage.sprite);
+        if (last != ui.Rect.zero) {
+          expect(box.top, lessThan(last.top), reason: stage.sprite);
+        }
+        last = box;
+      }
+    },
+  );
 
   test('the mushroom\'s normal map follows its shapes', () async {
     const stage = 'plants/mushroom_grown_normal.png';

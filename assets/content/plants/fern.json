@@ -1,0 +1,41 @@
+{
+  "id": "fern",
+  "name": "Fern",
+  "about": "A lush Boston fern, the starter plant: a curl in the soil that stands up as a fiddlehead, unrolls into a crook, opens its first fronds and grows into a clump of arching fronds as wide as the log, a fiddlehead always in its middle. Made by art/source/draw_fern.py from a painting snapped to the game's pixels. Foliage: build_plants.py reads it as one leafy dome. Its overgrown look (fern_overgrown.png: two fronds browned, dead leaflets on the soil) waits for trimming. Each stage's growHours is how long its soil has to be wet to reach the next.",
+  "shape": "foliage",
+  "wetHours": 4,
+  "size": [102, 72],
+  "foot": [50, 61],
+  "stages": [
+    {
+      "name": "fern_curl",
+      "source": "fern_curl.png",
+      "shadow": { "halfWidth": 6, "halfHeight": 3 },
+      "growHours": 2
+    },
+    {
+      "name": "fern_fiddlehead",
+      "source": "fern_fiddlehead.png",
+      "shadow": { "halfWidth": 8, "halfHeight": 3 },
+      "growHours": 4
+    },
+    {
+      "name": "fern_crook",
+      "source": "fern_crook.png",
+      "shadow": { "halfWidth": 12, "halfHeight": 4 },
+      "growHours": 8
+    },
+    {
+      "name": "fern_fronds",
+      "source": "fern_fronds.png",
+      "shadow": { "halfWidth": 28 },
+      "growHours": 10
+    },
+    {
+      "name": "fern_grown",
+      "source": "fern_grown.png"
+    }
+  ],
+  "shadow": { "halfWidth": 36, "halfHeight": 7 },
+  "patch": "soil_patch"
+}

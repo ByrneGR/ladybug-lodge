@@ -70,12 +70,11 @@ def palette_colors() -> np.ndarray:
 
 def sprite_only() -> np.ndarray:
     """Which palette colors no other color steps into: the sprite-only cream,
-    blush, coral, shell and chitin ramps, and the town's ink, which only `darken_town`
-    places."""
+    blush, coral, shell, chitin and fern ramps, and the ink outline ramp."""
     import json
 
     data = json.loads(PALETTE.read_text())
-    return np.array([c["name"].startswith(("cream", "ink", "blush", "coral", "shell", "chitin")) for c in data["colors"]])
+    return np.array([c["name"].startswith(("cream", "ink", "blush", "coral", "shell", "chitin", "fern")) for c in data["colors"]])
 
 
 def lab(rgb: np.ndarray) -> np.ndarray:

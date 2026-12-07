@@ -36,7 +36,7 @@ void main() {
       expect(PlantColor.paletteColor('rose8'), Palette.rose8);
       expect(PlantColor.paletteColor('shell0'), Palette.shell0);
       expect(PlantColor.paletteColor('rose99'), isNull);
-      expect(PlantColor.paletteColor('fern1'), isNull);
+      expect(PlantColor.paletteColor('bamboo1'), isNull);
       expect(PlantColor.paletteColor('rose'), isNull);
     });
 

@@ -12,7 +12,8 @@ as the sprite, fully opaque (Flutter premultiplies alpha), R and G the facing
 (0 where the sprite is clear).
 
 The shapes come from simple solids, not from the colors' light and dark.
-The palette families only say which part a pixel is:
+How a kind's parts are read is its manifest's `shape`. A "toadstool" (the
+default; the mushroom) is read by its palette families:
 - rose is cap. Each cap is a dome: its top faces up, its sides face out and
   its lower rim faces the viewer;
 - cream inside a cap (enclosed by its rose) is a spot on the dome;
@@ -24,11 +25,16 @@ The palette families only say which part a pixel is:
   part it borders most closely, and responds a little less to the light, so
   the line stays a line.
 
+"Foliage" (the fern) is one leafy clump: its fern greens, and the bark and
+dirt of its dried fronds, are all frond, and the whole plant is one low,
+broad dome over its leaves (FROND_ROUND, FROND_TOP), its top facing up; its
+outline is `fern0` (and `bark3` on a dried frond), as above.
+
 Each stage also gets:
 - `<name>_occlusion.png`: contact shadows in `lighting.py`'s
   occlusion format (light-ramp steps darker, over SHADE_MAX): the top of
   each stem, under its cap's gills, and the foot of each stem, where it
-  meets the ground;
+  meets the ground (foliage: its base, round its foot, BASE_SHADE);
 - `<name>_haze.png`: how much of the plant's haze each pixel takes (gray,
   1 for most). The outline takes OUTLINE_HAZE: the haze lifts dark colors
   most, and the line art should stay a line. The game scales it by the
@@ -85,6 +91,9 @@ PLANTS = {s["name"]: SOURCE / s["source"] for s in plant_looks()}
 # cap doesn't wash out under the frame's grade and its spots stand out.
 # Each stage's `tones` in its manifest.
 TONES = {s["name"]: s.get("tones", {}) for s in plant_looks()}
+# How each stage's parts are read (its kind's `shape`), and its foot.
+SHAPES = {s["name"]: s["shape"] for s in plant_looks()}
+FEET = {s["name"]: s["foot"] for s in plant_looks()}
 
 # Soil patches: the canvas (w, h) and the oval of earth on it (its middle
 # and half its width and height, in canvas pixels). Keep in step with
@@ -121,12 +130,14 @@ CLODS = [(6, 4), (43, 4), (13, 9), (37, 8), (23, 10), (30, 5), (18, 3), (48, 7),
 CRUMBS = 24
 CRUMB_SEED = 11
 
-# The line art's color.
+# The line art's color: a toadstool's, and foliage's (its dried fronds' too).
 OUTLINE = "rose2"
+FOLIAGE_OUTLINE = ("fern0", "bark3")
+FOLIAGE_FAMILIES = ("fern", "bark", "dirt")
 # How much the light changes each part (the normal map's blue).
 # The art has its painted shading already, so keep the light gentle: the
 # outline hardly changes, and the pale stems a little less than the caps.
-RESPONSE = {"cap": 1.0, "spot": 1.0, "stem": 0.7, "gills": 1.0, "outline": 0.3}
+RESPONSE = {"cap": 1.0, "spot": 1.0, "stem": 0.7, "gills": 1.0, "frond": 0.45, "outline": 0.3}
 # The share of the plant's haze the outline takes (see the docstring).
 OUTLINE_HAZE = 0.0
 # How far a cap's sides turn out (1: fully sideways at its edge) and how
@@ -138,7 +149,11 @@ STEM_ROUND = 0.8
 # Gills face down by this much, and turn out a little with the cap.
 GILLS_DOWN, GILLS_ROUND = 0.75, 0.3
 
-PARTS = ["clear", "cap", "spot", "stem", "gills", "outline"]
+# Foliage's dome over the whole clump: how far its sides turn out and how
+# much of its top faces up. Gentle, like a cap's: the painting has its
+# leaves' light and shade already.
+FROND_ROUND, FROND_TOP = 0.5, 0.5
+PARTS = ["clear", "cap", "spot", "stem", "gills", "frond", "outline"]
 
 # Contact shadows, in light-ramp steps darker, row by row from the edge:
 # down a stem from under its gills, and up a stem from its foot (the
@@ -150,6 +165,9 @@ UNDER_CAP = [1.2, 0.5]
 FOOT = [1.0, 0.4]
 # A cap tucked under another one (or its gills), by rows below it.
 UNDER_OTHER = [1.2, 1.0, 0.4]
+# Foliage's base: steps darker by distance from its foot (pixels, the dome
+# of shade round where its stems leave the soil), within BASE_REACH.
+BASE_SHADE, BASE_REACH = 1.2, (14, 6)
 # Each of those steps holds this many rows: they were tuned in coarse
 # pixels, twice the jar's.
 ROWS_PER_STEP = 2
@@ -191,9 +209,16 @@ def load(path: Path) -> tuple[np.ndarray, np.ndarray]:
     return rgba, out
 
 
-def parts(names: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Which part (index into PARTS) each pixel is, and which are outline."""
+def parts(names: np.ndarray, shape: str = "toadstool") -> tuple[np.ndarray, np.ndarray]:
+    """Which part (index into PARTS) each pixel is, and which are outline,
+    read as a [shape] (the docstring)."""
     fam = np.vectorize(lambda n: re.sub(r"\d+$", "", n))(names)
+    if shape == "foliage":
+        leaf = np.isin(fam, FOLIAGE_FAMILIES)
+        if (~leaf & (names != "")).any():
+            sys.exit(f"foliage colors must be {', '.join(FOLIAGE_FAMILIES)}")
+        out = np.where(leaf, PARTS.index("frond"), 0)
+        return out, np.isin(names, FOLIAGE_OUTLINE)
     rose, cream = fam == "rose", fam == "cream"
     line = names == OUTLINE
     if (~(rose | cream) & (names != "")).any():
@@ -238,6 +263,16 @@ def normals(part: np.ndarray, line: np.ndarray) -> tuple[np.ndarray, np.ndarray]
         v = -(bottom - (ys + 0.5)) / (bottom - top) * CAP_TOP
         z = np.sqrt(np.clip(1 - u * u - v * v, 0.05, 1))
         n[m] = np.dstack([u, v, z])[m]
+    # Foliage: one low dome over the whole clump, its base at its bottom row.
+    if P["frond"].any():
+        fy, fx = np.nonzero(P["frond"])
+        left, right = fx.min() - 0.5, fx.max() + 0.5
+        top, bottom = fy.min() - 0.5, fy.max() + 0.5
+        mid, half = (left + right) / 2, (right - left) / 2
+        u = (xs + 0.5 - mid) / half * FROND_ROUND
+        v = -(bottom - (ys + 0.5)) / (bottom - top) * FROND_TOP
+        z = np.sqrt(np.clip(1 - u * u - v * v, 0.05, 1))
+        n[P["frond"]] = np.dstack([u, v, z])[P["frond"]]
     # Gills: facing down, turning out with the cap above them.
     gills, count = ndimage.label(P["gills"])
     for k in range(1, count + 1):
@@ -300,9 +335,16 @@ def stretch(steps: list[float]) -> list[float]:
     return [v for v in steps for _ in range(ROWS_PER_STEP)]
 
 
-def occlusion(part: np.ndarray, line: np.ndarray) -> np.ndarray:
+def occlusion(part: np.ndarray, line: np.ndarray, foot: tuple[float, float] | None = None) -> np.ndarray:
     """Light-ramp steps darker per pixel: stems under their gills, and their
-    feet. From the parts, not the colors."""
+    feet; foliage at its base, round its [foot]. From the parts, not the
+    colors."""
+    if (part == PARTS.index("frond")).any():
+        h, w = part.shape
+        ys, xs = np.mgrid[0:h, 0:w].astype(float) + 0.5
+        d = np.hypot((xs - foot[0]) / BASE_REACH[0], (ys - foot[1]) / BASE_REACH[1])
+        out = BASE_SHADE * np.clip(1 - d, 0, 1)
+        return np.where((part != 0) & ~line, out, 0)
     under_cap, foot, under_other = (stretch(v) for v in (UNDER_CAP, FOOT, UNDER_OTHER))
     h, w = part.shape
     out = np.zeros((h, w))
@@ -419,7 +461,7 @@ def preview(name: str, rgba, part, line, n, response, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     s = 6
     art = rgba.astype(float) / 255
-    colors = np.array([[0, 0, 0, 0], [200, 60, 80, 255], [255, 240, 200, 255], [240, 200, 150, 255], [120, 80, 200, 255], [40, 20, 30, 255]], np.uint8)
+    colors = np.array([[0, 0, 0, 0], [200, 60, 80, 255], [255, 240, 200, 255], [240, 200, 150, 255], [120, 80, 200, 255], [90, 170, 60, 255], [40, 20, 30, 255]], np.uint8)
     depth = (DEPTH_FRONT - 358) / (DEPTH_FRONT - DEPTH_BACK)
 
     def save(a, suffix):
@@ -438,7 +480,7 @@ def preview(name: str, rgba, part, line, n, response, out_dir: Path) -> None:
     n0, r0 = normals(part, line)
     CAP_ROUND, CAP_TOP, RESPONSE = kept
     save(light(art, n0, r0, light_ramps() / 255, depth=depth, offset=(180, 292)), "before")
-    shade = occlusion(part, line)
+    shade = occlusion(part, line, FEET[name])
     far = haze_share(part, line) * depth
     sprite = HAZE_TINT * SPRITE_HAZE_TINT
     save(light(art, n, response, sprite_ramps() / 255, shade, far, offset=(90, 146), haze_tint=sprite), "after")
@@ -501,12 +543,12 @@ def main() -> None:
     print(f"wrote {OUT_RAMPS.relative_to(ROOT)}")
     for name, path in PLANTS.items():
         rgba, names = load(path)
-        part, line = parts(names)
+        part, line = parts(names, SHAPES[name])
         n, response = normals(part, line)
         rgba = tone(rgba, TONES.get(name, {}))
         Image.fromarray(rgba).save(OUT / f"{name}.png", optimize=True)
         encode(n, response).save(OUT / f"{name}_normal.png", optimize=True)
-        encode_gray(occlusion(part, line) / SHADE_MAX).save(OUT / f"{name}_occlusion.png", optimize=True)
+        encode_gray(occlusion(part, line, FEET[name]) / SHADE_MAX).save(OUT / f"{name}_occlusion.png", optimize=True)
         encode_gray(haze_share(part, line)).save(OUT / f"{name}_haze.png", optimize=True)
         print(f"wrote assets/images/plants/{name}.png and its normal, occlusion and haze maps")
         if out_dir:

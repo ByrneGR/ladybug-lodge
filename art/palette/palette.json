@@ -270,6 +270,34 @@
       "hex": "#7e4049"
     },
     {
+      "name": "fern0",
+      "hex": "#1e4b15"
+    },
+    {
+      "name": "fern1",
+      "hex": "#3a6c17"
+    },
+    {
+      "name": "fern2",
+      "hex": "#588b17"
+    },
+    {
+      "name": "fern3",
+      "hex": "#7bab19"
+    },
+    {
+      "name": "fern4",
+      "hex": "#9cc31b"
+    },
+    {
+      "name": "fern5",
+      "hex": "#ccdd1d"
+    },
+    {
+      "name": "fern6",
+      "hex": "#f3f455"
+    },
+    {
       "name": "turf0",
       "hex": "#395d19"
     },

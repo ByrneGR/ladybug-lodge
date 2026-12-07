@@ -30,10 +30,13 @@ def plant_looks() -> list[dict]:
     """Every plant's every look: each stage (its `name`, `source` and
     `tones`), then its last stage bitten (`bitten_looks`), named and
     sourced `<last>_bitten_<left>_<right>`, with the last stage's tones and
-    its `bitten` pair."""
+    its `bitten` pair. Each also carries its kind's `shape` (how
+    `build_plants.py` reads its parts: "toadstool", the default, or
+    "foliage") and `foot`."""
     out = []
     for m in manifests("plants"):
-        out += list(m["stages"])
+        kind = {"shape": m.get("shape", "toadstool"), "foot": tuple(m["foot"])}
+        out += [{**s, **kind} for s in m["stages"]]
         last = m["stages"][-1]
         stem = last["source"].rsplit(".", 1)[0]
         for l, r in bitten_looks(m):
@@ -42,6 +45,7 @@ def plant_looks() -> list[dict]:
                 "source": f"{stem}_bitten_{l}_{r}.png",
                 "tones": last.get("tones", {}),
                 "bitten": (l, r),
+                **kind,
             })
     return out
 

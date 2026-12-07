@@ -170,7 +170,7 @@ void main() {
         // Fine where it is.
         Plant('mushroom', plot: Garden.startingPlot, plantedAt: planted),
         // A kind there's no manifest for.
-        const Plant('fern', plot: 'r3c1'),
+        const Plant('bamboo', plot: 'r3c1'),
         // Its plot is taken: the nearest open one.
         Plant('mushroom', plot: Garden.startingPlot),
         // A plot too low for it.
@@ -516,7 +516,7 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'a garden none of whose plants fit starts over',
-      () => jar(plants: const [Plant('fern', plot: 'nowhere')]),
+      () => jar(plants: const [Plant('bamboo', plot: 'nowhere')]),
       (game) async {
         await game.ready();
         final p = game.plants.single;
