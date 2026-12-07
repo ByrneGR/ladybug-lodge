@@ -503,7 +503,7 @@ class CritterShadow extends PositionComponent with DepthSorted {
   /// pixel middles (`FootShadow.stepsAt`), opaque where it reaches.
   void paint(ui.Canvas canvas) {
     final shadow = this.shadow;
-    final s = shadow.steps / SceneLight.sunset.shadeSteps;
+    final s = shadow.steps / SceneLight.day.shadeSteps;
     ui.Color gray(double t) {
       final g = (255 * s * (1 - t * t)).round().clamp(0, 255);
       return ui.Color.fromARGB(255, g, g, g);

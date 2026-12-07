@@ -42,6 +42,29 @@ void main() {
     expect(grey.$1, greaterThan(grey.$3), reason: 'mids lean warm');
   });
 
+  test('the day grade keeps the painting as painted, a little crisper', () {
+    final m = Grade.day.matrix;
+    for (final c in const [
+      (0.45, 0.72, 0.95), // the sky
+      (0.55, 0.69, 0.13), // moss
+      (0.66, 0.42, 0.23), // the planter's wood
+      (0.95, 0.90, 0.84), // the paper
+    ]) {
+      final out = applyColor(m, c);
+      expect(out.$1, closeTo(c.$1, 0.03), reason: 'red of $c');
+      expect(out.$2, closeTo(c.$2, 0.03), reason: 'green of $c');
+      expect(out.$3, closeTo(c.$3, 0.03), reason: 'blue of $c');
+    }
+    // No tinted lift: black stays black, grey stays grey.
+    final black = applyColor(m, (0, 0, 0));
+    expect(lum(black), closeTo(0, 0.02));
+    final grey = applyColor(m, (0.5, 0.5, 0.5));
+    expect(grey.$1, closeTo(grey.$3, 1e-6));
+    // Only the brightest things bloom.
+    expect(Bloom.day.threshold, greaterThan(Bloom.sunset.threshold));
+    expect(Bloom.day.strength, lessThan(Bloom.sunset.strength));
+  });
+
   test('night is darker and cooler than sunset', () {
     const c = (0.6, 0.5, 0.4);
     final night = applyColor(Grade.night.matrix, c);

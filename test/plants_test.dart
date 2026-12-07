@@ -32,7 +32,7 @@ Future<ui.Image> decode(String asset) async {
 
 /// Checks every pixel of a sprite's lit slot ([SpriteBatch.pixelsOf]), set
 /// at [topLeft] in the jar with [hazeDepth] its full haze, against the rig
-/// ([SceneLight.forSprites] at sunset): a palette color from its own sprite
+/// ([SceneLight.forSprites] by day): a palette color from its own sprite
 /// ramp, tinted by the light. Returns how many pixels it checked, stepped,
 /// sat in contact shadow and took less than the full haze.
 Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
@@ -42,7 +42,7 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
   double hazeDepth,
 ) async {
   const steps = SceneLight.rampSteps;
-  final sunset = SceneLight.sunset.forSprites;
+  final day = SceneLight.day.forSprites;
   final w = px.width;
   final art = px.colors;
   final normal = px.normal;
@@ -81,7 +81,7 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
       if (far < hazeDepth - 0.05) lessHaze++;
       final painted =
           (0.2126 * art[i] + 0.7152 * art[i + 1] + 0.0722 * art[i + 2]) / 255;
-      final shift = sunset.rampShiftAt(
+      final shift = day.rampShiftAt(
         p,
         n,
         response: response,
@@ -90,7 +90,7 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
         depth: far,
         painted: painted,
       );
-      final t = sunset.tintAt(p, n, response: response, beam: beam, depth: far);
+      final t = day.tintAt(p, n, response: response, beam: beam, depth: far);
       final tint = [t.$1, t.$2, t.$3];
       // A palette color from its own ramp, tinted by the light: the
       // same as the jar's art.
@@ -572,7 +572,7 @@ void main() {
       expect(at(shade, 24, 62), greaterThan(at(shade, 24, 60)));
       // Gently: about a step at the seam, never more than two.
       for (var i = 0; i < shade.length; i += 4) {
-        expect(shade[i] / 255 * SceneLight.sunset.shadeSteps, lessThan(2));
+        expect(shade[i] / 255 * SceneLight.day.shadeSteps, lessThan(2));
       }
       // The outline takes no contact shadow and less haze.
       final outline = Palette.rose2.toARGB32() & 0xFFFFFF;
@@ -634,7 +634,7 @@ void main() {
   );
 
   test('sprites take less of the haze\'s cool tint, nothing else', () {
-    const light = SceneLight.sunset;
+    const light = SceneLight.day;
     final sprite = light.forSprites;
     expect(sprite.hazeTint, light.hazeTint * SceneLight.spriteHazeTint);
     expect(sprite.hazeLift, light.hazeLift);

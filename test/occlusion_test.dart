@@ -12,7 +12,7 @@ Future<Uint8List> bytesOf(ui.Image image) async =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final shadeSteps = SceneLight.sunset.shadeSteps;
+  final shadeSteps = SceneLight.day.shadeSteps;
 
   testWithGame<TerrariumGame>(
     'contact shadows sit where the rocks and pebbles meet the moss',

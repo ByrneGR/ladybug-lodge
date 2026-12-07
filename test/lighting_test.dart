@@ -13,6 +13,25 @@ void main() {
       );
     });
 
+    test('the lodge shows the painting\'s midday', () {
+      expect(TimeOfDay.values.first, TimeOfDay.day);
+      expect(Lighting.of(TimeOfDay.day), same(Lighting.day));
+      final day = Lighting.day;
+      // No dusk: the sky untinted, no lit windows, light shade, paler and
+      // gentler beams than sunset's.
+      expect(day.skyTintStrength, 0);
+      expect(day.townGlowStrength, 0);
+      expect(day.shadeStrength, lessThan(Lighting.sunset.shadeStrength));
+      expect(day.beamStrength, lessThan(Lighting.sunset.beamStrength));
+      // A high sun, whiter than sunset's, and a brighter, more neutral sky.
+      final sun = day.scene, dusk = Lighting.sunset.scene;
+      expect(sun.sunPos.$3, greaterThan(dusk.sunPos.$3));
+      expect(sun.sunColor.$3, greaterThan(dusk.sunColor.$3));
+      final (r, g, b) = sun.ambient;
+      expect((r - b).abs(), lessThan(0.1));
+      expect(g, greaterThan(dusk.ambient.$2));
+    });
+
     test('night lights the town and darkens the sky more than sunset', () {
       expect(
         Lighting.night.townGlowStrength,

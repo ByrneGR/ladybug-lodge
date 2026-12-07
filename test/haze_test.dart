@@ -80,11 +80,11 @@ ui.Image noDepth(int w, int h) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const sunset = SceneLight.sunset;
+  const day = SceneLight.day;
   const p = SceneLight.neutralAt, flat = (0.0, 0.0, 1.0);
 
   test('no depth, no haze', () {
-    for (final light in [sunset, SceneLight.sunrise, SceneLight.night]) {
+    for (final light in [day, SceneLight.sunrise, SceneLight.night]) {
       expect(light.hazeStepsAt(0, 0.2), 0);
       expect(
         light.rampShiftAt(p, flat, depth: 0, painted: 0.2),
@@ -96,15 +96,15 @@ void main() {
 
   test('far off, colors step lighter and closer together', () {
     // Lighter on the whole...
-    expect(sunset.hazeStepsAt(1, SceneLight.hazePivot), sunset.hazeLift);
-    expect(sunset.rampShiftAt(p, flat, depth: 1), greaterThan(0));
+    expect(day.hazeStepsAt(1, SceneLight.hazePivot), day.hazeLift);
+    expect(day.rampShiftAt(p, flat, depth: 1), greaterThan(0));
     // ...and dark colors more than light ones: lower contrast.
-    final dark = sunset.hazeStepsAt(1, 0.35);
-    final light = sunset.hazeStepsAt(1, 0.7);
+    final dark = day.hazeStepsAt(1, 0.35);
+    final light = day.hazeStepsAt(1, 0.7);
     expect(dark, greaterThan(light + 0.5));
     // Gentle: never more than a couple of steps.
     for (final painted in [0.2, 0.4, 0.6, 0.8]) {
-      expect(sunset.hazeStepsAt(1, painted).abs(), lessThanOrEqualTo(2.5));
+      expect(day.hazeStepsAt(1, painted).abs(), lessThanOrEqualTo(2.5));
     }
   });
 
@@ -116,35 +116,32 @@ void main() {
 
     final toSun = unit(-0.8, -0.5, 0.35), away = unit(0.8, 0.6, 0.2);
     int spread(double depth) =>
-        sunset.rampShiftAt(p, toSun, depth: depth) -
-        sunset.rampShiftAt(p, away, depth: depth);
+        day.rampShiftAt(p, toSun, depth: depth) -
+        day.rampShiftAt(p, away, depth: depth);
     expect(spread(1), lessThan(spread(0)));
     // And contact shadows are softer there too.
     expect(
-      sunset.rampShiftAt(p, flat, shade: 2 / 3, depth: 1),
-      greaterThan(sunset.rampShiftAt(p, flat, shade: 2 / 3)),
+      day.rampShiftAt(p, flat, shade: 2 / 3, depth: 1),
+      greaterThan(day.rampShiftAt(p, flat, shade: 2 / 3)),
     );
   });
 
   test('the haze follows the time of day', () {
     double coolness((double, double, double) t) => t.$3 / t.$1;
-    final near = sunset.tintAt(p, flat);
-    final far = sunset.tintAt(p, flat, depth: 1);
+    final near = day.tintAt(p, flat);
+    final far = day.tintAt(p, flat, depth: 1);
     expect(coolness(far), greaterThan(coolness(near)), reason: 'cooler');
     // Night's haze is bluer, and hardly lightens.
     const night = SceneLight.night;
     expect(
       coolness(night.hazeTintFull),
-      greaterThan(coolness(sunset.hazeTintFull)),
+      greaterThan(coolness(day.hazeTintFull)),
     );
-    expect(night.hazeLift, lessThan(sunset.hazeLift));
+    expect(night.hazeLift, lessThan(day.hazeLift));
     // Lighting eases the haze between times of day.
-    final half = Lighting.lerp(Lighting.sunset, Lighting.night, 0.5).scene;
-    expect(
-      half.hazeLift,
-      closeTo((sunset.hazeLift + night.hazeLift) / 2, 1e-9),
-    );
-    expect(half.hazeColor.$1, lessThan(sunset.hazeColor.$1));
+    final half = Lighting.lerp(Lighting.day, Lighting.night, 0.5).scene;
+    expect(half.hazeLift, closeTo((day.hazeLift + night.hazeLift) / 2, 1e-9));
+    expect(half.hazeColor.$1, lessThan(day.hazeColor.$1));
   });
 
   testWithGame<TerrariumGame>(
@@ -207,7 +204,7 @@ void main() {
         return depth[i] == 0 && normal[i + 2] > 0 && y >= 572 && y < 612;
       }
 
-      for (final light in [sunset, SceneLight.night, SceneLight.sunrise]) {
+      for (final light in [day, SceneLight.night, SceneLight.sunrise]) {
         final clear = await litWith(game, light, none);
         final hazed = await litWith(game, light, lit.depth);
         final before = stats(clear, far), after = stats(hazed, far);

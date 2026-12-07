@@ -25,7 +25,7 @@ Future<Uint8List> bytesOf(ui.Image image) async =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const sunset = SceneLight.sunset;
+  const day = SceneLight.day;
   const steps = SceneLight.rampSteps;
 
   test('the light shader fits in Metal\'s 31 uniform slots', () {
@@ -53,60 +53,63 @@ void main() {
 
   test('a flat surface in the middle keeps its painted colors', () {
     const p = SceneLight.neutralAt;
-    expect(lum(sunset.relativeAt(p, (0, 0, 1))), closeTo(1, 0.07));
-    expect(sunset.rampShiftAt(p, (0, 0, 1)), 0);
+    expect(lum(day.relativeAt(p, (0, 0, 1))), closeTo(1, 0.07));
+    expect(day.rampShiftAt(p, (0, 0, 1)), 0);
   });
 
   test('surfaces turned toward the sun step up, away step down', () {
     const p = ui.Offset(176, 340);
-    expect(sunset.rampShiftAt(p, unit(-0.6, -0.2, 0.75)), greaterThan(0));
-    expect(sunset.rampShiftAt(p, unit(0.6, 0.4, 0.7)), lessThan(0));
+    expect(day.rampShiftAt(p, unit(-0.6, -0.2, 0.75)), greaterThan(0));
+    expect(day.rampShiftAt(p, unit(0.6, 0.4, 0.7)), lessThan(0));
     // Less response, smaller steps.
-    expect(sunset.rampShiftAt(p, unit(-0.6, -0.2, 0.75), response: 0), 0);
+    expect(day.rampShiftAt(p, unit(-0.6, -0.2, 0.75), response: 0), 0);
   });
 
   test('edges turned up toward the window catch a warm rim', () {
     const p = ui.Offset(240, 320);
     final up = unit(0, -0.9, 0.4), down = unit(0, 0.9, 0.4);
-    expect(sunset.rampShiftAt(p, up), greaterThan(sunset.rampShiftAt(p, down)));
-    final (r, _, b) = sunset.at(p, up);
+    expect(day.rampShiftAt(p, up), greaterThan(day.rampShiftAt(p, down)));
+    final (r, _, b) = day.at(p, up);
     expect(r, greaterThan(b), reason: 'warm: more red than blue');
   });
 
   test('the occlusion map steps a color darker, on its ramp', () {
     const p = SceneLight.neutralAt, n = (0.0, 0.0, 1.0);
-    expect(sunset.rampShiftAt(p, n), 0);
-    expect(sunset.rampShiftAt(p, n, shade: 1 / 3), -1);
-    expect(sunset.rampShiftAt(p, n, shade: 2 / 3), -2);
-    expect(sunset.rampShiftAt(p, n, shade: 1), -sunset.shadeSteps.round());
+    expect(day.rampShiftAt(p, n), 0);
+    expect(day.rampShiftAt(p, n, shade: 1 / 3), -1);
+    expect(day.rampShiftAt(p, n, shade: 2 / 3), -2);
+    expect(day.rampShiftAt(p, n, shade: 1), -day.shadeSteps.round());
     // Shade doesn't care how much the light changes a surface: the soil and
     // the wall (low response) sit in contact shadow too.
-    expect(sunset.rampShiftAt(p, n, response: 0.45, shade: 1 / 3), -1);
+    expect(day.rampShiftAt(p, n, response: 0.45, shade: 1 / 3), -1);
     // It still can't step off the ramps.
-    final dark = sunset.rampShiftAt(p, unit(1, 1, 0.2), shade: 1);
+    final dark = day.rampShiftAt(p, unit(1, 1, 0.2), shade: 1);
     expect(dark, greaterThanOrEqualTo(-steps));
   });
 
   test('ramp steps stay within the ramps', () {
     for (final n in [unit(0, 0, 1), unit(-1, -1, 0.2), unit(1, 1, 0.1)]) {
       for (final p in const [ui.Offset(0, 240), ui.Offset(340, 500)]) {
-        expect(sunset.rampShiftAt(p, n), inInclusiveRange(-steps, steps));
+        expect(day.rampShiftAt(p, n), inInclusiveRange(-steps, steps));
       }
     }
   });
 
-  test('night is darker than sunset; the rig eases between them', () {
+  test('night is darker than day; the rig eases between them', () {
     const n = (0.0, 0.0, 1.0);
     const p = SceneLight.neutralAt;
     expect(
       lum(SceneLight.night.relativeAt(p, n)),
-      lessThan(lum(sunset.relativeAt(p, n))),
+      lessThan(lum(day.relativeAt(p, n))),
     );
     expect(SceneLight.night.rampShiftAt(p, n), lessThan(0));
-    final half = SceneLight.lerp(sunset, SceneLight.night, 0.5);
-    expect(half.sunStrength, closeTo(0.525, 1e-9));
+    final half = SceneLight.lerp(day, SceneLight.night, 0.5);
     expect(
-      Lighting.lerp(Lighting.sunset, Lighting.night, 1).scene.ambient,
+      half.sunStrength,
+      closeTo((day.sunStrength + SceneLight.night.sunStrength) / 2, 1e-9),
+    );
+    expect(
+      Lighting.lerp(Lighting.day, Lighting.night, 1).scene.ambient,
       SceneLight.night.ambient,
     );
   });
@@ -255,13 +258,13 @@ void main() {
           final beam = game.beams.intensityAt(p);
           if (beam > 0) inBeams++;
           final shade = occlusion[i] / 255;
-          if (shade * sunset.shadeSteps >= 1) shaded++;
+          if (shade * day.shadeSteps >= 1) shaded++;
           final far = depth[i] / 255;
           if (far >= 0.2) hazed++;
           final painted =
               (0.2126 * art[i] + 0.7152 * art[i + 1] + 0.0722 * art[i + 2]) /
               255;
-          final shift = sunset.rampShiftAt(
+          final shift = day.rampShiftAt(
             p,
             n,
             response: response,
@@ -270,7 +273,7 @@ void main() {
             depth: far,
             painted: painted,
           );
-          final t = sunset.tintAt(
+          final t = day.tintAt(
             p,
             n,
             response: response,
@@ -310,6 +313,14 @@ void main() {
     },
   );
 
+  testWithGame<TerrariumGame>('the jar opens by day', TerrariumGame.new, (
+    game,
+  ) async {
+    await game.ready();
+    expect(game.clock.time, TimeOfDay.day);
+    expect(game.lighting.scene.sunPos, SceneLight.day.sunPos);
+  });
+
   testWithGame<TerrariumGame>(
     'a new time of day relights the art',
     TerrariumGame.new,
@@ -323,17 +334,14 @@ void main() {
 
   test('a surface in a sunbeam, facing it, is lit brighter', () {
     const p = ui.Offset(120, 300);
-    final facing = SceneLight.sunset.beamFrom;
+    final facing = SceneLight.day.beamFrom;
     final n = unit(facing.$1, facing.$2, facing.$3);
-    expect(
-      lum(sunset.at(p, n, beam: 1)),
-      greaterThan(lum(sunset.at(p, n)) + 0.1),
-    );
+    expect(lum(day.at(p, n, beam: 1)), greaterThan(lum(day.at(p, n)) + 0.1));
     // Turned away from the beams, it gets none of them.
     final away = unit(-facing.$1, -facing.$2, 0.2);
     expect(
-      lum(sunset.relativeAt(p, away, beam: 1)),
-      closeTo(lum(sunset.relativeAt(p, away)), 1e-9),
+      lum(day.relativeAt(p, away, beam: 1)),
+      closeTo(lum(day.relativeAt(p, away)), 1e-9),
     );
   });
 

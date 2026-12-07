@@ -4,9 +4,10 @@ import '../art/palette.dart';
 import 'glow_and_grade.dart';
 import 'scene_light.dart';
 
-/// The time of day the jar is lit for. Only [sunset] is shown so far; the
-/// others are drafts for when the sky changes.
-enum TimeOfDay { sunrise, sunset, night }
+/// The time of day the lodge is lit for. Only [day] is shown, the
+/// painting's bright midday; the others are the jar's drafts, kept for when
+/// the sky changes.
+enum TimeOfDay { day, sunrise, sunset, night }
 
 /// Everything the light layers read: how warm, how strong, which way.
 ///
@@ -88,6 +89,31 @@ class Lighting {
   /// The glow that spills past bright things.
   final Bloom bloom;
 
+  /// The painting's midday: a soft warm-white wash, pale beams through the
+  /// window, light shade.
+  static const day = Lighting(
+    glow: Palette.cream3,
+    glowStrength: 0.06,
+    beam: Color(0xFFFFF1D2),
+    beamStrength: 0.3,
+    dust: Color(0xFFFFF6E2),
+    dustStrength: 0.8,
+    shade: Color(0xFF2A1E14),
+    shadeStrength: 0.22,
+    skyTint: Palette.dusk0,
+    skyTintStrength: 0,
+    townGlowStrength: 0,
+    glassStrength: 0.8,
+    // Dark against the bright blue sky.
+    bird: Palette.dusk0,
+    birdShare: 1,
+    smoke: [Palette.dusk3, Palette.dusk4],
+    shimmer: 0.6,
+    scene: SceneLight.day,
+    grade: Grade.day,
+    bloom: Bloom.day,
+  );
+
   static const sunset = Lighting(
     glow: Palette.glow3,
     // The shader lights the art; this is only the warm haze in the air.
@@ -164,6 +190,7 @@ class Lighting {
   );
 
   static Lighting of(TimeOfDay time) => switch (time) {
+    TimeOfDay.day => day,
     TimeOfDay.sunrise => sunrise,
     TimeOfDay.sunset => sunset,
     TimeOfDay.night => night,

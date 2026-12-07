@@ -192,6 +192,29 @@ class SceneLight {
   /// -rampSteps..rampSteps). Keep in step with `build_lighting.py`.
   static const rampSteps = 4;
 
+  /// The painting's midday: a high warm-white sun from the upper left
+  /// (through the window), a bright, slightly cool sky light, a soft rim,
+  /// and clear air with only a little haze far back.
+  static const day = SceneLight(
+    sunPos: (-40, -40, 220),
+    sunColor: (1, 0.95, 0.84),
+    sunStrength: 0.7,
+    sunReach: 700,
+    ambient: (0.80, 0.82, 0.86),
+    rimColor: (1, 0.94, 0.82),
+    rimStrength: 0.35,
+    rimPower: 1.6,
+    townColor: (1, 0.72, 0.36),
+    townStrength: 0,
+    beamColor: (1, 0.94, 0.80),
+    beamStrength: 0.45,
+    // Clear midday air: a touch bluer and paler far back.
+    hazeColor: (0.9, 0.96, 1.15),
+    hazeStrength: 1,
+    hazeLift: 0.7,
+    hazeFlatten: 2,
+  );
+
   static const sunset = SceneLight(
     sunPos: (-68, 60, 140),
     sunColor: (1, 0.80, 0.56),
@@ -254,10 +277,10 @@ class SceneLight {
     hazeFlatten: 2,
   );
 
-  /// What a flat surface facing the viewer in the jar's middle gets at
-  /// sunset, when the art was painted, so the painted colors there stay as
+  /// What a flat surface facing the viewer in the planter's middle gets by
+  /// day, as the art was painted, so the painted colors there stay as
   /// painted then. Every light is divided by it, so night comes out darker.
-  static const neutralAt = Offset(176, 340);
+  static const neutralAt = Offset(176, 384);
 
   static double _lum((double, double, double) c) =>
       0.2126 * c.$1 + 0.7152 * c.$2 + 0.0722 * c.$3;
@@ -311,7 +334,7 @@ class SceneLight {
   }
 
   /// See [neutralAt].
-  static final double neutral = _lum(sunset.at(neutralAt, (0, 0, 1)));
+  static final double neutral = _lum(day.at(neutralAt, (0, 0, 1)));
 
   /// The light on a surface facing [n] at [p] relative to the painted
   /// colors (1 leaves them as painted), kept in range: the shader's light.

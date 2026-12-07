@@ -88,6 +88,9 @@ class Grade {
 
   static const neutral = Grade();
 
+  /// The painting's midday: as painted, a little crisper.
+  static const day = Grade(saturation: 1.02, contrast: 1.02);
+
   static const sunset = Grade(
     warmth: 0.015,
     contrast: 1.03,
@@ -174,6 +177,15 @@ class Bloom {
   final double color;
 
   static const none = Bloom(threshold: 1, gain: 0, radius: 0, strength: 0);
+
+  /// Midday: only the brightest things (the water, the clouds) glow a
+  /// little.
+  static const day = Bloom(
+    threshold: 0.8,
+    gain: 2.4,
+    radius: 4,
+    strength: 0.35,
+  );
 
   static const sunset = Bloom(
     threshold: 0.62,

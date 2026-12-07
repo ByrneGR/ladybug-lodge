@@ -58,7 +58,7 @@ import 'watering.dart';
 class TerrariumGame extends FlameGame {
   TerrariumGame({
     this.map = TerrariumMap.lodge,
-    TimeOfDay time = TimeOfDay.sunset,
+    TimeOfDay time = TimeOfDay.day,
     List<Plant>? plants,
     List<Critter> critters = startingCritters,
     Nursery? nursery,

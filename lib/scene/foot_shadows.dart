@@ -63,12 +63,7 @@ Future<ui.Image> footShadowsOver(
   Iterable<(FootShadow, ui.Offset)> shadows,
 ) {
   final bytes = Uint8List.fromList(base);
-  addFootShadows(
-    bytes,
-    width,
-    shadows,
-    shadeSteps: SceneLight.sunset.shadeSteps,
-  );
+  addFootShadows(bytes, width, shadows, shadeSteps: SceneLight.day.shadeSteps);
   final done = Completer<ui.Image>();
   ui.decodeImageFromPixels(
     bytes,
