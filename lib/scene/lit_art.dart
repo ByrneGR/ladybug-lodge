@@ -49,13 +49,13 @@ class LitArt extends Component {
   /// The same as palette indices ([PaletteIndex]), as the shader reads it.
   final ui.Image index;
 
-  /// Its normal map (`art/pipeline/build_lighting.py`).
+  /// Its normal map (`art/pipeline/build_lodge.py`).
   final ui.Image normal;
 
   /// The palette's light ramps (`light_ramps.png`).
   final ui.Image ramps;
 
-  /// Its contact shadows and ambient occlusion (`build_lighting.py`), with
+  /// Its contact shadows and ambient occlusion (`build_lodge.py`), with
   /// the plants' shadows: without the critters'. Set anew when a plant
   /// grows (its shadow changes); the critters' shadows are added over it
   /// again at the next [relight]. Whoever sets it owns the old one.
@@ -71,7 +71,7 @@ class LitArt extends Component {
   }
 
   /// How far back each pixel of the ground is, for the haze
-  /// (`build_lighting.py`).
+  /// (`build_lodge.py`).
   final ui.Image depth;
 
   /// The art's size in art pixels: the world's units.

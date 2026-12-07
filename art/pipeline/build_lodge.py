@@ -17,9 +17,9 @@ grain (`art/source/lodge/`, see its README), on the game's one pixel grid
 
 It writes `terrarium.png` (352 x 643), `room.png`, the clouds the game
 drifts (`terrarium_clouds.png`, split from the window's sky) and the sky
-they may cover (`terrarium_sky.png`), an empty haze cut, the palette (the
+they may cover (`terrarium_sky.png`), the palette (the
 game's sprite colors first, unchanged, then the lodge's families), the
-light ramps, the normal, occlusion and depth maps in `build_lighting.py`'s
+light ramps, the normal, occlusion and depth maps in `lighting.py`'s
 formats, and `lib/world/lodge_map.dart`: the map (walk nodes and edges,
 plots and the props' occluders), generated from `TRAILS`, `PLOTS` and
 `PROPS` here, the one place they're written down.
@@ -42,7 +42,7 @@ from scipy import ndimage
 from scipy.cluster.vq import kmeans2
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import build_lighting as bl  # noqa: E402
+import lighting  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "art/source/lodge"
@@ -149,14 +149,14 @@ PROPS = [
 ]
 
 # The lodge's own palette families, after the sprites'.
-LODGE_FAMILIES = bl.SCENE_ONLY
+LODGE_FAMILIES = lighting.SCENE_ONLY
 
 # Where nothing may be placed by the map (the planter's rim and beyond).
 NODE_MARGIN = 10
 
 
 def inside(poly, x: float, y: float) -> bool:
-    return bl.inside(poly, x, y)
+    return lighting.inside(poly, x, y)
 
 
 def mask_of(poly) -> np.ndarray:
@@ -603,7 +603,7 @@ def write_map(nodes, edges, occ) -> None:
         "/// The Ladybug Lodge's layout: walk paths along the dirt and across",
         "/// the moss, each plot's eat spots, the plots, and the props (the log,",
         "/// rocks, waterfall and sign) as occluders, so critters walk behind",
-        "/// them. A flat floor: no hilltops.",
+        "/// them. A flat floor.",
         "const lodgeMap = TerrariumMap(",
         "  nodes: [",
     ]
@@ -617,7 +617,7 @@ def write_map(nodes, edges, occ) -> None:
             lines.append(f"    PathEdge('{a}', '{b}'),")
     lines += ["  ],", "  plots: ["]
     for pid, foot in PLOTS:
-        lines.append(f"    Plot('{pid}', foot: {off(foot)}, hill: null, maxHeight: {PLOT_MAX_HEIGHT}),")
+        lines.append(f"    Plot('{pid}', foot: {off(foot)}, maxHeight: {PLOT_MAX_HEIGHT}),")
     lines += ["  ],", "  occluders: ["]
     for oid, poly, base in occ:
         lines.append(f"    Occluder('{oid}', [{', '.join(off(p) for p in poly)}], baseY: {base:g}),")
@@ -629,7 +629,7 @@ def write_map(nodes, edges, occ) -> None:
 
 # --- light maps ------------------------------------------------------------------
 
-# How far the floor tips up toward the back (as `build_lighting.GROUND_TILT`).
+# How far the floor tips up toward the back (0 faces the viewer, 1 faces up).
 FLOOR_TILT = 0.55
 # How much the art's own light and dark bumps each surface.
 DETAIL = {"turf": 1.3, "dirt": 0.5, "prop": 0.6, "room": 0.3}
@@ -639,7 +639,7 @@ PROP_REACH, PROP_HEIGHT = 9.0, 9.0
 # and at the back (full). Keep in step with `SceneLight.depthFront` and
 # `depthBack`. The planter is close: far beyond its back, so its back row
 # gets only a little haze.
-DEPTH_FRONT, DEPTH_BACK = 575.0, -700.0
+from lighting import DEPTH_BACK, DEPTH_FRONT  # noqa: E402
 # Contact shadows (light-ramp steps): the planter's walls on the moss
 # along them, each prop on the ground round its foot, and the moss's lip
 # over the dirt's back edge.
@@ -652,7 +652,7 @@ def light_maps(art: np.ndarray, kinds: np.ndarray, prop_masks, inside_mask, dirt
     lum = (0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]) / 255
     height = np.zeros((H, W))
     for m in prop_masks:
-        height = np.where(m, np.maximum(height, bl.mound(m, PROP_REACH, PROP_HEIGHT)), height)
+        height = np.where(m, np.maximum(height, lighting.mound(m, PROP_REACH, PROP_HEIGHT)), height)
     gain = np.vectorize(DETAIL.get)(kinds).astype(float)
     detail = lum - ndimage.uniform_filter(lum, 3)
     height = ndimage.gaussian_filter(height, 1.2) + detail * gain * 12
@@ -676,12 +676,12 @@ def light_maps(art: np.ndarray, kinds: np.ndarray, prop_masks, inside_mask, dirt
     floor = inside_mask & ~any_prop
 
     def shade(receivers, mask, reach, steps, side="above"):
-        k = bl._kernel(*reach)
+        k = lighting.kernel(*reach)
         r = k.shape[0] // 2
         full = np.zeros_like(k, bool)
         full[:r] = side == "above"
         full[r + 1 :] = side == "below"
-        c = np.clip(bl._cover(mask, k, full), 0, 1)
+        c = np.clip(lighting.cover(mask, k, full), 0, 1)
         return np.where(receivers, steps * c, 0)
 
     walls = ~inside_mask
@@ -691,7 +691,7 @@ def light_maps(art: np.ndarray, kinds: np.ndarray, prop_masks, inside_mask, dirt
     lip = np.zeros_like(dirt)
     lip[1:] = dirt[1:] & ~dirt[:-1]
     out = np.maximum(out, np.where(lip, 0.8, 0))
-    shade_steps = np.clip(out, 0, bl.SHADE_MAX)
+    shade_steps = np.clip(out, 0, lighting.SHADE_MAX)
 
     # Depth: the floor by its row, each prop by its foot's.
     rows = np.arange(H)[:, None] + 0.5 * np.ones((1, W))
@@ -885,11 +885,10 @@ def main() -> None:
     Image.fromarray(room_img).save(IMAGES / "room.png", optimize=True)
     Image.fromarray(clouds).save(IMAGES / "terrarium_clouds.png", optimize=True)
     Image.fromarray(sky).save(IMAGES / "terrarium_sky.png", optimize=True)
-    Image.fromarray(np.zeros((H, W, 4), np.uint8)).save(IMAGES / "terrarium_haze.png", optimize=True)
-    bl.encode(n, response).save(IMAGES / "terrarium_normal.png", optimize=True)
-    bl.encode_occlusion(shade).save(IMAGES / "terrarium_occlusion.png", optimize=True)
-    bl.encode_gray(far).save(IMAGES / "terrarium_depth.png", optimize=True)
-    ramps = bl.light_ramps().astype(np.uint8)
+    lighting.encode(n, response).save(IMAGES / "terrarium_normal.png", optimize=True)
+    lighting.encode_occlusion(shade).save(IMAGES / "terrarium_occlusion.png", optimize=True)
+    lighting.encode_gray(far).save(IMAGES / "terrarium_depth.png", optimize=True)
+    ramps = lighting.light_ramps().astype(np.uint8)
     Image.fromarray(np.dstack([ramps, np.full(ramps.shape[:2], 255, np.uint8)])).save(
         IMAGES / "light_ramps.png", optimize=True
     )
@@ -901,7 +900,7 @@ def main() -> None:
         from light_model import light
 
         a = art.astype(float) / 255
-        lit = light(a, n, response, bl.light_ramps() / 255, shade, far)
+        lit = light(a, n, response, lighting.light_ramps() / 255, shade, far)
         for name, img in (("painted", a), ("lit", lit)):
             im = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8))
             im.resize((W * 3, H * 3), Image.NEAREST).save(out_dir / f"{name}.png")

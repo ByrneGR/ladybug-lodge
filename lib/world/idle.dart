@@ -92,7 +92,7 @@ class IdleAnimation {
   bool get smiling => _frames.any((f) => f.$1 == CritterPose.happy);
 
   /// Moves the loop on by [dt] seconds. Without [smiles] (while it's
-  /// making another face, or sleepy at night) a smile that comes due waits.
+  /// making another face) a smile that comes due waits.
   void update(double dt, {bool smiles = true}) {
     _untilBreath -= dt;
     _untilBlink -= dt;

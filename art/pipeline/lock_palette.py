@@ -12,7 +12,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from build_background import load_palette
+from lighting import load_palette
 
 
 def main() -> None:

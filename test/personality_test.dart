@@ -5,7 +5,6 @@ import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/critter_sprite.dart';
-import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/cheer.dart';
 import 'package:little_critters/world/critters.dart';
@@ -328,66 +327,6 @@ void main() {
         }
       }
     });
-
-    test(
-      'at night, resting, it\'s sleepy, then falls asleep and stays put',
-      () {
-        final w = Wander(
-          map: map,
-          node: 'middleWest',
-          random: math.Random(4),
-          windowX: TerrariumArt.windowMiddleX,
-        )..night = true;
-        final seen = <CritterPose>{};
-        for (var t = 0.0; t < 120; t += 1 / 30) {
-          w.update(1 / 30);
-          if (w.travelling) continue;
-          seen.add(w.pose);
-          expect(w.glancing, isFalse);
-        }
-        expect(
-          seen,
-          containsAll([
-            CritterPose.sleepy,
-            CritterPose.blinkHalf,
-            CritterPose.blink,
-            ...CritterPose.asleep,
-          ]),
-        );
-        expect(
-          seen.difference({
-            CritterPose.sleepy,
-            CritterPose.blinkHalf,
-            CritterPose.blink,
-            ...CritterPose.asleep,
-            CritterPose.rest, // turning round
-            CritterPose.front,
-          }),
-          isEmpty,
-        );
-        // Asleep, it breathes slowly, in and out; it doesn't with Reduce
-        // Motion.
-        final asleep = Wander(
-          map: map,
-          node: 'middleWest',
-          random: math.Random(4),
-        )..night = true;
-        for (var t = 0.0; !asleep.asleep; t += 1 / 30) {
-          expect(t, lessThan(60));
-          asleep.update(1 / 30);
-        }
-        expect(asleep.pose, CritterPose.sleeping);
-        asleep.update(Wander.sleepBreath);
-        expect(asleep.pose, CritterPose.sleepingBreathe);
-        asleep.reduceMotion = true;
-        expect(asleep.pose, CritterPose.sleeping);
-        // A tap still wakes a smile out of it.
-        final tapped = resting()
-          ..night = true
-          ..cheer(toward: Facing.right);
-        expect(tapped.pose, CritterPose.crouch);
-      },
-    );
   });
 
   group('in the jar', () {
@@ -434,13 +373,12 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'at night the ladybug knows it',
-      () => TerrariumGame(time: TimeOfDay.night, random: math.Random(1)),
+      'the ladybug knows where the plants and the window are',
+      () => TerrariumGame(random: math.Random(1)),
       (game) async {
         await game.ready();
         final bug = game.critterSprites.single;
         bug.update(dt);
-        expect(bug.wander.night, isTrue);
         expect(bug.wander.plants, game.plantFeet);
         expect(bug.wander.windowX, TerrariumArt.windowMiddleX);
       },

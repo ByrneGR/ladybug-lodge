@@ -10,7 +10,6 @@ import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import '../world/wander.dart';
 import 'depth.dart';
-import 'lighting.dart';
 import 'plant_sprite.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
@@ -34,7 +33,7 @@ import 'terrarium_game.dart';
 ///
 /// It can be tapped ([hitBox], [tap]): it turns to the finger, hops and
 /// beams ([Wander.cheer]). It knows where the plants are, to go and see
-/// them, and the window, to glance up at; at night it's sleepy at rest.
+/// them, and the window, to glance up at.
 class CritterSprite extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   CritterSprite({
@@ -250,11 +249,9 @@ class CritterSprite extends PositionComponent
       wander.cheer(toward: point.dx < at.dx ? Facing.left : Facing.right);
 
   /// How far back it is for the haze (0..1): the depth map's value for the
-  /// row it stands on (whole rows, so it's relit once a row); walking on a
-  /// hilltop, its hill's, like the plants there ([TerrariumMap.hazeRowAt]).
-  double get hazeDepth => SceneLight.depthOfRow(
-    (wander.flying ? at.dy : map.hazeRowAt(at)).roundToDouble(),
-  );
+  /// row it stands on, or flies over (whole rows, so it's relit once a
+  /// row).
+  double get hazeDepth => SceneLight.depthOfRow(at.dy.roundToDouble());
 
   void _place() {
     final tl = topLeft;
@@ -288,7 +285,6 @@ class CritterSprite extends PositionComponent
     }
     wander
       ..reduceMotion = game.reduceMotion
-      ..night = game.clock.time == TimeOfDay.night
       ..update(dt);
     _place();
     _light();

@@ -24,22 +24,22 @@ abstract final class TerrariumArt {
   static const roomFile = 'room.png';
 
   /// The art's normal map and the palette's light ramps
-  /// (`art/pipeline/build_lighting.py`).
+  /// (`art/pipeline/build_lodge.py`).
   static const normalFile = 'terrarium_normal.png';
   static const rampsFile = 'light_ramps.png';
 
   /// The art's contact shadows and ambient occlusion: how many light-ramp
   /// steps darker each pixel is where it meets a hill, rock or pebble
-  /// (`build_lighting.py`, `SceneLight.shadeSteps`).
+  /// (`build_lodge.py`, `SceneLight.shadeSteps`).
   static const occlusionFile = 'terrarium_occlusion.png';
 
   /// How far back each pixel of the ground is, for the haze over the far
   /// hills (aerial perspective): 0 at the front hills, 1 at the furthest
-  /// back (`build_lighting.py`, `SceneLight.hazeStrength`).
+  /// back (`build_lodge.py`, `SceneLight.hazeStrength`).
   static const depthFile = 'terrarium_depth.png';
 
   /// The clouds, split from the painted sky so they can drift
-  /// (`build_background.py`, `split_clouds`): the cloud pixels, clear
+  /// (`build_lodge.py`, `split_clouds`): the cloud pixels, clear
   /// elsewhere, the same size as the art.
   static const cloudsFile = 'terrarium_clouds.png';
 
@@ -73,35 +73,6 @@ abstract final class TerrariumArt {
   ];
   static const birdBody = Offset(1, 1);
 
-  /// Chimneys in the town that smoke: none in the day's town.
-  static const chimneys = <Offset>[];
-
-  /// How the chimneys' smoke rises.
-  static const smoke = SmokeWisp(
-    every: 0.75,
-    rise: 2.6,
-    wind: 0.6,
-    sway: 1.2,
-    swayRate: 0.9,
-    life: (3.5, 6.5),
-    thin: 0.45,
-  );
-
-  /// The far hills' ridge and the sky just above it, cut from the art to
-  /// shimmer (`build_background.py`, `cut_haze`): those pixels, clear
-  /// elsewhere (the town, the steeple), the art's size.
-  static const hazeFile = 'terrarium_haze.png';
-
-  /// How the haze over the far hills shimmers (the lodge's haze cut is
-  /// empty for now, so nothing does).
-  static const hazeShimmer = ShimmerWave(
-    top: 74,
-    bottom: 90,
-    reach: 1.5,
-    period: 9,
-    rowPhase: 0.8,
-  );
-
   /// The background's true pixel size.
   static const size = Size(352, 643);
 
@@ -127,9 +98,6 @@ abstract final class TerrariumArt {
   /// The window's middle, sideways: where critters glance up to.
   static double get windowMiddleX =>
       (windowPanes.first.left + windowPanes.last.right) / 2;
-
-  /// Lit windows in the town: none by day.
-  static const townWindows = <Offset>[];
 
   /// The part of the planter that always stays on screen: its whole
   /// inside, rim to rim. The fit scales this to the screen's width.
@@ -215,65 +183,4 @@ class BirdSky {
 
   /// The most birds in one flight.
   final int flock;
-}
-
-/// How a chimney's smoke rises, in art pixels and seconds: a thin wisp of
-/// one-pixel puffs, each rising, drifting with the wind and swaying, and
-/// gone after its own [life], so the wisp frays out as it rises.
-class SmokeWisp {
-  const SmokeWisp({
-    required this.every,
-    required this.rise,
-    required this.wind,
-    required this.sway,
-    required this.swayRate,
-    required this.life,
-    required this.thin,
-  });
-
-  /// Seconds between one puff and the next.
-  final double every;
-
-  /// How fast a puff rises, pixels a second.
-  final double rise;
-
-  /// How fast it drifts right, pixels a second (the clouds' way).
-  final double wind;
-
-  /// How far it sways either side, pixels, and how fast (radians a second).
-  final double sway;
-  final double swayRate;
-
-  /// Each puff lasts anywhere in this range, seconds.
-  final (double, double) life;
-
-  /// The share of its life after which a puff thins to its paler color.
-  final double thin;
-}
-
-/// A slow sideways ripple through rows of the art, like heat haze: each
-/// row slides along a sine, its phase a little on from the row below, so
-/// the ripple climbs. In art pixels and seconds.
-class ShimmerWave {
-  const ShimmerWave({
-    required this.top,
-    required this.bottom,
-    required this.reach,
-    required this.period,
-    required this.rowPhase,
-  });
-
-  /// The rows it ripples.
-  final int top;
-  final int bottom;
-
-  /// How far a row slides either way at most, art pixels (under one, so
-  /// only edges waver).
-  final double reach;
-
-  /// Seconds for one ripple.
-  final double period;
-
-  /// How far on each row's ripple is from the one below (radians).
-  final double rowPhase;
 }

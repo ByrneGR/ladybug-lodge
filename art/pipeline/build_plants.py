@@ -6,7 +6,7 @@
 For each plant stage in PLANTS, writes its source (already on the palette:
 checked here), recolored by its TONES, to `assets/images/plants/<name>.png`
 (the source in `art/source/` is never changed) and writes
-`<name>_normal.png` beside it, in `build_lighting.py`'s format: the same size
+`<name>_normal.png` beside it, in `lighting.py`'s format: the same size
 as the sprite, fully opaque (Flutter premultiplies alpha), R and G the facing
 (x right, y down, -1..1 mapped to 0..255), B how much the light changes it
 (0 where the sprite is clear).
@@ -25,7 +25,7 @@ The palette families only say which part a pixel is:
   the line stays a line.
 
 Each stage also gets:
-- `<name>_occlusion.png`: contact shadows in `build_lighting.py`'s
+- `<name>_occlusion.png`: contact shadows in `lighting.py`'s
   occlusion format (light-ramp steps darker, over SHADE_MAX): the top of
   each stem, under its cap's gills, and the foot of each stem, where it
   meets the ground;
@@ -35,11 +35,11 @@ Each stage also gets:
   plant's haze depth to make its depth map.
 
 And for every sprite, `assets/images/sprite_ramps.png`: the light ramps
-(`build_lighting.light_ramps`) with steps up kept within each color's own
+(`lighting.light_ramps`) with steps up kept within each color's own
 family, or the sprite-only ramp that's its highlights (HIGHLIGHTS: rose
 steps up into blush, where the background's ramps would step it into
 orange glow); with neither, the color holds. Steps down are the same.
-Rerun this after `build_lighting.py`.
+Rerun this after `build_lodge.py`.
 
 The soil patch every planted plant stands in (PATCHES; `SoilPatch` in
 `lib/world/plants.dart`) is drawn here from data, not painted: a low oval
@@ -142,7 +142,7 @@ PARTS = ["clear", "cap", "spot", "stem", "gills", "outline"]
 
 # Contact shadows, in light-ramp steps darker, row by row from the edge:
 # down a stem from under its gills, and up a stem from its foot (the
-# sprite's bottom row). Keep within SHADE_MAX (`build_lighting.py`).
+# sprite's bottom row). Keep within SHADE_MAX (`lighting.py`).
 # About one step at the seam: the stems are pale and the steps below cream
 # are browns, so more reads as a hole. The outline takes none (it's dark
 # already, and its steps down are near black).
@@ -272,7 +272,7 @@ def normals(part: np.ndarray, line: np.ndarray) -> tuple[np.ndarray, np.ndarray]
 
 
 def encode(n: np.ndarray, response: np.ndarray) -> Image.Image:
-    """build_lighting.py's format: R, G the facing, B the response, opaque."""
+    """lighting.py's format: R, G the facing, B the response, opaque."""
     xy = np.clip(np.round((n[..., :2] * 0.5 + 0.5) * 255), 0, 255).astype(np.uint8)
     xy[response == 0] = 128
     b = np.round(response * 255).astype(np.uint8)
@@ -352,7 +352,7 @@ def sprite_ramps() -> np.ndarray:
     """`light_ramps()` with steps up kept within each color's own family or
     its sprite-only highlights (HIGHLIGHTS), holding where there's none."""
     sys.path.insert(0, str(Path(__file__).parent))
-    from build_lighting import RAMP_MIN_GAP, RAMP_STEPS, lab, light_ramps, palette_colors
+    from lighting import RAMP_MIN_GAP, RAMP_STEPS, lab, light_ramps, palette_colors
 
     ramps = light_ramps()
     pal = palette_colors()
@@ -362,7 +362,7 @@ def sprite_ramps() -> np.ndarray:
     lum = (pal @ np.array([0.2126, 0.7152, 0.0722])) / 255
 
     def up(i: int) -> int:
-        """The next lighter color for a sprite (build_lighting's cost): in
+        """The next lighter color for a sprite (`lighting.light_ramps`' cost): in
         its own family, or past its lightest, in its highlights."""
         for allowed in (fam[i], HIGHLIGHTS.get(fam[i])):
             best, cost = i, np.inf
@@ -402,7 +402,7 @@ def tone(rgba: np.ndarray, recolor: dict[str, str]) -> np.ndarray:
 
 
 def encode_gray(v: np.ndarray) -> Image.Image:
-    """Opaque gray: v (0..1) in every channel (`build_lighting.encode_gray`)."""
+    """Opaque gray: v (0..1) in every channel (`lighting.encode_gray`)."""
     g = np.round(np.clip(v, 0, 1) * 255).astype(np.uint8)
     return Image.fromarray(np.dstack([g, g, g, np.full(g.shape, 255, np.uint8)]))
 
@@ -413,7 +413,7 @@ def preview(name: str, rgba, part, line, n, response, out_dir: Path) -> None:
     first draft: steep domes, full response, full haze, the background's
     ramps, no shadows) and after."""
     sys.path.insert(0, str(Path(__file__).parent))
-    from build_lighting import DEPTH_BACK, DEPTH_FRONT, light_ramps
+    from lighting import DEPTH_BACK, DEPTH_FRONT, light_ramps
     from light_model import HAZE_TINT, SPRITE_HAZE_TINT, light
 
     out_dir.mkdir(parents=True, exist_ok=True)

@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from build_background import OUT_JSON, load_palette
+from lighting import PALETTE as OUT_JSON, load_palette
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets/images/icons"

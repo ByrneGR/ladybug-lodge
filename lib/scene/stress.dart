@@ -25,15 +25,13 @@ class StressScene {
     int seed = 1,
   }) {
     final random = math.Random(seed);
-    // On the dirt, not the hilltops (where critters only go to eat).
-    final rest = base.restNodes;
+    final rest = base.nodes;
     final plantCount = critters * 3 ~/ 4;
     final strips = [
       for (var i = 0; i < plantCount; i++)
         Plot(
           'stress$i',
           foot: _alongPaths(base, random),
-          hill: null,
           maxHeight: double.infinity,
         ),
     ];
@@ -42,7 +40,6 @@ class StressScene {
       edges: base.edges,
       plots: [...base.plots, ...strips],
       occluders: base.occluders,
-      tops: base.tops,
     );
     return StressScene(
       map: map,
@@ -65,7 +62,7 @@ class StressScene {
   /// A whole-pixel point a little to one side of a random path edge on the
   /// dirt (not up a hilltop).
   static Offset _alongPaths(TerrariumMap map, math.Random random) {
-    final rest = {for (final n in map.restNodes) n.id};
+    final rest = {for (final n in map.nodes) n.id};
     final edges = [
       for (final e in map.edges)
         if (rest.contains(e.from) && rest.contains(e.to)) e,

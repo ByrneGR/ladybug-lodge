@@ -35,7 +35,6 @@ void main() {
         final at = scene.map.bed.footOf(p.plot);
         expect(at.dx, at.dx.roundToDouble(), reason: 'whole pixels');
         expect(at.dx, inInclusiveRange(0, TerrariumArt.size.width));
-        expect(scene.map.bed.plot(p.plot).hill, isNull);
         expect(
           scene.map.bed.canPlace(mushroom, p.plot, const {}),
           isTrue,

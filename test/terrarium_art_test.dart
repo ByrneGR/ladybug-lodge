@@ -41,7 +41,6 @@ void main() {
         TerrariumArt.depthFile,
         TerrariumArt.cloudsFile,
         TerrariumArt.skyFile,
-        TerrariumArt.hazeFile,
       ])
         name: TerrariumArt.size,
       TerrariumArt.roomFile: TerrariumArt.roomSize,
@@ -107,16 +106,6 @@ void main() {
     final glass = TerrariumArt.glass.outerRect;
     expect((left + right) / 2, closeTo(glass.center.dx, 2));
     expect((left + right) / 2, closeTo(TerrariumArt.size.width / 2, 2));
-  });
-
-  test('the lit town windows are in the panes', () {
-    for (final w in TerrariumArt.townWindows) {
-      expect(
-        TerrariumArt.windowPanes.any((p) => p.contains(w)),
-        isTrue,
-        reason: '$w',
-      );
-    }
   });
 
   test('no other color lights into the town\'s ink', () async {

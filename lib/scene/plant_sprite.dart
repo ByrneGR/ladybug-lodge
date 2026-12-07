@@ -5,8 +5,6 @@ import 'dart:ui' show Offset, Rect, Size;
 import 'package:flame/components.dart';
 
 import '../world/plants.dart';
-import '../world/soil_drape.dart';
-import '../world/terrarium_map.dart';
 import 'depth.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
@@ -42,23 +40,10 @@ class PlantSprite extends PositionComponent
   PlantSprite({
     required Plant plant,
     required this.type,
-    required TerrariumMap map,
     required Offset foot,
     required this.slot,
     Bitten bitten = Bitten.none,
-  }) : hill = switch (map.bed.plot(plant.plot).hill) {
-         final id? => map.occluder(id),
-         null => null,
-       },
-       _onHillRow = switch (map.bed.plot(plant.plot).hill) {
-         final id? => map.standingRow(
-           map.occluder(id),
-           foot.dy,
-           TerrariumMap.plantSteps,
-         ),
-         null => null,
-       },
-       _plant = plant,
+  }) : _plant = plant, // ignore: prefer_initializing_formals
        // ignore: prefer_initializing_formals
        _bitten = bitten,
        // ignore: prefer_initializing_formals
@@ -121,36 +106,21 @@ class PlantSprite extends PositionComponent
     updateDepth();
   }
 
-  /// The row it sorts by on its hill's top ([TerrariumMap.standingRow]),
-  /// or null on the open floor.
-  final double? _onHillRow;
-
-  /// The hill whose top its plot is on, or null on the open floor.
-  final Occluder? hill;
-
   /// Where it's lit, in its kind's batch.
   final SpriteSlot slot;
 
-  /// The row of ground it stands on: the `baseY` of its [hill], or its
-  /// foot's own row on the open floor.
-  double get groundRow => hill?.baseY ?? foot.dy;
-
-  /// Whether it's on a hill's top.
-  bool get onHill => hill != null;
+  /// The row of ground it stands on: its foot's.
+  double get groundRow => foot.dy;
 
   /// One step of [Depth.of].
   static const step = 1 / 16;
 
-  /// On the open floor, its foot's row; on a hill's top, just in front of
-  /// that hill (whose front would otherwise cover it), then by its foot's
-  /// row among what stands there, as critters on the hilltop do
-  /// ([TerrariumMap.standingRow]): a plant in front and its soil draw over
-  /// one behind, and a critter beside it eating draws over it.
+  /// Its foot's row: a plant in front and its soil draw over one behind.
   @override
-  double get footY => _onHillRow ?? groundRow;
+  double get footY => groundRow;
 
   /// How far back it is for the haze (0..1): the depth map's value for the
-  /// ground it stands on, so it hazes like the hill under it. Its depth map
+  /// ground it stands on. Its depth map
   /// is its haze map times this.
   double get hazeDepth => SceneLight.depthOfRow(groundRow);
 
@@ -311,13 +281,6 @@ class SoilPatchSprite extends PositionComponent with DepthSorted {
     follow();
   }
 
-  /// How it lies on the ground under it ([SoilDrape]): set by the scene
-  /// each time it moves; null draws it as painted.
-  SoilDrape? drape;
-
-  /// The seed for its [drape]'s pattern: its planting's plot.
-  int get drapeSeed => SoilDrape.seedOf(plant.plant.plot);
-
   /// Stands where the plant stands now, showing its shadow at its stage.
   void follow() {
     final topLeft = plant.foot - plant.type.patch.foot;
@@ -333,13 +296,7 @@ class SoilPatchSprite extends PositionComponent with DepthSorted {
   double get footY => plant.footY - PlantSprite.step;
 
   @override
-  void render(ui.Canvas canvas) {
-    final d = drape;
-    if (d == null) return slot.render(canvas);
-    for (final (from, to) in d.pieces) {
-      slot.batch.renderPart(canvas, slot, from, to);
-    }
-  }
+  void render(ui.Canvas canvas) => slot.render(canvas);
 
   @override
   void onRemove() {

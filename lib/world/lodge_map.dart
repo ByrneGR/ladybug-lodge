@@ -9,7 +9,7 @@ import 'terrarium_map.dart';
 /// The Ladybug Lodge's layout: walk paths along the dirt and across
 /// the moss, each plot's eat spots, the plots, and the props (the log,
 /// rocks, waterfall and sign) as occluders, so critters walk behind
-/// them. A flat floor: no hilltops.
+/// them. A flat floor.
 const lodgeMap = TerrariumMap(
   nodes: [
     PathNode('logMouth', Offset(106, 228)),
@@ -172,18 +172,18 @@ const lodgeMap = TerrariumMap(
     PathEdge('pond', 'right'),
   ],
   plots: [
-    Plot('r1c1', foot: Offset(88, 284), hill: null, maxHeight: 80),
-    Plot('r1c2', foot: Offset(180, 284), hill: null, maxHeight: 80),
-    Plot('r2c1', foot: Offset(88, 334), hill: null, maxHeight: 80),
-    Plot('r2c2', foot: Offset(180, 334), hill: null, maxHeight: 80),
-    Plot('r2c3', foot: Offset(270, 344), hill: null, maxHeight: 80),
-    Plot('r3c1', foot: Offset(88, 384), hill: null, maxHeight: 80),
-    Plot('r3c2', foot: Offset(180, 384), hill: null, maxHeight: 80),
-    Plot('r3c3', foot: Offset(270, 394), hill: null, maxHeight: 80),
-    Plot('r4c2', foot: Offset(180, 434), hill: null, maxHeight: 80),
-    Plot('r4c3', foot: Offset(270, 444), hill: null, maxHeight: 80),
-    Plot('r5c2', foot: Offset(180, 484), hill: null, maxHeight: 80),
-    Plot('r6c2', foot: Offset(176, 534), hill: null, maxHeight: 80),
+    Plot('r1c1', foot: Offset(88, 284), maxHeight: 80),
+    Plot('r1c2', foot: Offset(180, 284), maxHeight: 80),
+    Plot('r2c1', foot: Offset(88, 334), maxHeight: 80),
+    Plot('r2c2', foot: Offset(180, 334), maxHeight: 80),
+    Plot('r2c3', foot: Offset(270, 344), maxHeight: 80),
+    Plot('r3c1', foot: Offset(88, 384), maxHeight: 80),
+    Plot('r3c2', foot: Offset(180, 384), maxHeight: 80),
+    Plot('r3c3', foot: Offset(270, 394), maxHeight: 80),
+    Plot('r4c2', foot: Offset(180, 434), maxHeight: 80),
+    Plot('r4c3', foot: Offset(270, 444), maxHeight: 80),
+    Plot('r5c2', foot: Offset(180, 484), maxHeight: 80),
+    Plot('r6c2', foot: Offset(176, 534), maxHeight: 80),
   ],
   occluders: [
     Occluder('log', [

@@ -227,7 +227,7 @@ def colors(names: np.ndarray) -> np.ndarray:
 def preview(name: str, rgba, names, part, n, response, shade, haze, width: int, out_dir: Path) -> None:
     """The sprite, its parts, its normals and lit at sunset on the path
     left of the mushroom (light_model.py's math, no beams), 12x."""
-    from build_lighting import DEPTH_BACK, DEPTH_EASE, DEPTH_FRONT
+    from lighting import DEPTH_BACK, DEPTH_EASE, DEPTH_FRONT
     from build_plants import sprite_ramps
     from light_model import HAZE_TINT, SPRITE_HAZE_TINT, light
 

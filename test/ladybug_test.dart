@@ -97,18 +97,6 @@ void main() {
       expect(headTop(CritterPose.pushOff), headTop(CritterPose.liftoff3) + 2);
       expect(headTop(CritterPose.touchdown), headTop(CritterPose.liftoff3) + 2);
       expect(headTop(CritterPose.squash), headTop(CritterPose.crouch) + 1);
-      // Asleep, it breathes out a row lower (between its feet).
-      int lowest(CritterPose pose, int x) {
-        for (var y = h - 1; y >= 0; y--) {
-          if (at(pose, x, y) & 0xFF != 0) return y;
-        }
-        return -1;
-      }
-
-      expect(
-        lowest(CritterPose.sleepingBreathe, 38),
-        lowest(CritterPose.sleeping, 38) + 1,
-      );
     },
   );
 

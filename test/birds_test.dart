@@ -24,11 +24,10 @@ Future<Uint8List> _sky() async {
 
 TerrariumGame _game() => TerrariumGame(random: math.Random(4));
 
-/// Steps [game]'s birds (and its light, for the time of day) [seconds] in
+/// Steps [game]'s birds [seconds] in
 /// frames of [dt], calling [each] after every one. Only the birds: the
 /// whole scene relights as the beams drift, too slow for minutes of frames.
 void _step(TerrariumGame game, double dt) {
-  game.clock.update(dt);
   game.birds.update(dt);
 }
 
@@ -60,24 +59,6 @@ void main() {
         TerrariumArt.birdFrames.first,
         isNot(TerrariumArt.birdFrames.last),
       );
-    });
-
-    test('is a dusk or ink palette color at every time of day', () {
-      final dark = [...Palette.ramps['dusk']!, ...Palette.ramps['ink']!];
-      for (final time in TimeOfDay.values) {
-        expect(dark, contains(Lighting.of(time).bird), reason: '$time');
-      }
-      // A change of time of day swaps it rather than mixing off-palette.
-      for (var t = 0.0; t <= 1; t += 0.1) {
-        final l = Lighting.lerp(Lighting.sunset, Lighting.night, t);
-        expect([Lighting.sunset.bird, Lighting.night.bird], contains(l.bird));
-      }
-    });
-
-    test('flies at sunset and sunrise, never at night', () {
-      expect(Lighting.sunset.birdShare, 1);
-      expect(Lighting.sunrise.birdShare, greaterThan(0));
-      expect(Lighting.night.birdShare, 0);
     });
 
     test('flies across the window, in the clouds\' band', () {
@@ -203,10 +184,8 @@ void main() {
       },
     );
 
-    testWithGame<TerrariumGame>('stays home at night', _game, (game) async {
-      await game.ready();
-      game.clock.change(TimeOfDay.night, seconds: 0);
-      _run(game, 600, each: (_) => expect(game.birds.flight, isNull));
+    test('is a dark palette color, a silhouette against the sky', () {
+      expect(Palette.ramps['dusk'], contains(Lighting.day.bird));
     });
 
     testWithGame<TerrariumGame>('none fly with Reduce Motion', _game, (

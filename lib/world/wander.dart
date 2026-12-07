@@ -33,8 +33,7 @@ import 'terrarium_map.dart';
 /// path node nearest one of [plants]) and stands beside it looking at it
 /// with its curious face ([visitFor]); resting, it glances up toward the
 /// window ([windowGlanceEvery], at [windowX]); and its idle loop has it
-/// smile to itself ([IdleAnimation.smileEvery]). At [night] it's sleepy at
-/// rest, and doesn't glance about. Tapped, it [cheer]s: stops, turns to
+/// smile to itself ([IdleAnimation.smileEvery]). Tapped, it [cheer]s: stops, turns to
 /// your finger, hops and beams ([Cheer]), then carries on.
 ///
 /// It knows the jar's [others]. Walking up behind one standing on its way
@@ -101,10 +100,6 @@ class Wander {
   /// The middle of the window, sideways, in art pixels: where it glances
   /// up to (null: it doesn't).
   double? windowX;
-
-  /// Night: resting, it's sleepy ([CritterPose.sleepy]) and doesn't glance
-  /// about or smile.
-  bool night = false;
 
   /// The jar's critters (the scene's list, which may hold this one too), so
   /// it keeps its distance and notices them.
@@ -178,12 +173,6 @@ class Wander {
 
   /// The share of its flights that are happy ones ([Flight.happy]).
   static const happyFlightChance = 0.25;
-
-  /// At night, resting, it's sleepy for this long (seconds, at random),
-  /// then falls asleep ([CritterPose.asleep]), breathing in and out every
-  /// [sleepBreath] seconds (holding still with Reduce Motion).
-  static const dozeAfter = (6.0, 14.0);
-  static const sleepBreath = 1.4;
 
   /// Seconds between visits to a plant (from when it sets off on the last
   /// one), and how long it stands looking at the plant.
@@ -318,13 +307,6 @@ class Wander {
   /// Whether its glance at a passing critter is a wink.
   bool _glanceWink = false;
 
-  /// How long it has rested sleepy at night, and how long till it sleeps.
-  double _sleepyFor = 0;
-  late double _dozeAfter = _between(dozeAfter);
-
-  /// Asleep: at night, resting, a while after it got sleepy.
-  bool get asleep => night && !travelling && _sleepyFor >= _dozeAfter;
-
   /// Waiting behind someone in its way.
   bool get waiting => walking && _waitLeft > 0;
   double _waitLeft = 0;
@@ -421,12 +403,6 @@ class Wander {
     if (lookingAtPlant || lookingAtWindow || lookingAtCritter) {
       return _blinkOr(CritterPose.curious);
     }
-    if (asleep) {
-      if (reduceMotion) return CritterPose.sleeping;
-      final breath = ((_sleepyFor - _dozeAfter) / sleepBreath).floor();
-      return CritterPose.asleep[breath % 2];
-    }
-    if (night && !travelling) return _blinkOr(CritterPose.sleepy);
     return reduceMotion ? CritterPose.rest : idle.pose;
   }
 
@@ -467,12 +443,6 @@ class Wander {
   void update(double dt) {
     _untilVisit -= dt;
     if (_cheer == null) _sinceCheer += dt;
-    if (night && !travelling && _cheer == null && _noticeLeft <= 0) {
-      _sleepyFor += dt;
-    } else if (_sleepyFor > 0) {
-      _sleepyFor = 0;
-      _dozeAfter = _between(dozeAfter);
-    }
     _untilCritterGlance -= dt;
     _swivelLeft -= dt;
     _meet();
@@ -552,18 +522,15 @@ class Wander {
   }
 
   /// Resting or paused: its idle loop, and now and then a glance, the
-  /// other way or (resting) up at the window. At night, resting, it's
-  /// sleepy and stays put.
+  /// other way or (resting) up at the window.
   void _still(double dt) {
     if (reduceMotion) return;
-    final sleepy = night && !travelling;
-    idle.update(dt, smiles: !sleepy && !_glancing);
+    idle.update(dt, smiles: !_glancing);
     if (_glancing) {
       _glanceLeft -= dt;
       if (_glanceLeft <= 0) _endGlance();
       return;
     }
-    if (sleepy) return;
     _untilGlance -= dt;
     if (!travelling) {
       _untilWindow -= dt;
@@ -678,7 +645,7 @@ class Wander {
 
   /// Something changed in the jar at [plant] (planted or grown there): if
   /// it's within [noticeRange], on the ground and not busy (in the air,
-  /// mid-cheer, already looking at a plant, or asleep), it stops and turns
+  /// mid-cheer or already looking at a plant), it stops and turns
   /// to look with its curious face for [noticeFor]; resting, it may then
   /// walk over to see it ([noticeVisitChance], a [visit]); walking, it
   /// carries on. Not with Reduce Motion. Returns whether it noticed.
@@ -686,7 +653,6 @@ class Wander {
     if (reduceMotion || flying || _flutter != null || _cheer != null) {
       return false;
     }
-    if (night && !travelling) return false;
     if ((plant - _at).distance > noticeRange) return false;
     if (_visitLeft > 0 || _noticeLeft > 0) return false;
     _endGlance();
@@ -862,7 +828,7 @@ class Wander {
   String _nearestFreeNode(Offset point) {
     final taken = claimed..remove(_node);
     final free = [
-      for (final n in map.restNodes)
+      for (final n in map.nodes)
         if (!taken.contains(n.id)) n,
     ];
     if (free.isEmpty) return nearestNode(point);
@@ -873,9 +839,9 @@ class Wander {
         .id;
   }
 
-  /// The path node on the dirt ([TerrariumMap.restNodes]) nearest [point].
+  /// The path node on the dirt  nearest [point].
   String nearestNode(Offset point) {
-    final nodes = map.restNodes;
+    final nodes = map.nodes;
     var best = nodes.first;
     for (final n in nodes) {
       if ((n.at - point).distance < (best.at - point).distance) best = n;
@@ -927,7 +893,7 @@ class Wander {
     }
     final taken = claimed;
     final reachable = [
-      for (final n in map.restNodes)
+      for (final n in map.nodes)
         if (n.id != _node && map.route(_node, n.id) != null) n.id,
     ];
     final free = [

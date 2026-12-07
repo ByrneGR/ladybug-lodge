@@ -1,31 +1,30 @@
 #version 460 core
 
-// Lights pixel art with a normal map: a warm sun, the cool sky as ambient,
-// a rim along edges turned up toward the bright window, the town's lit
-// windows as small warm fills, and the sunbeams (`LightBeams`) as slanted
-// bands of light that drift and pulse. Drawn one fragment per art pixel (the
+// Lights pixel art with a normal map: a warm sun, the sky as ambient, a rim
+// along edges turned up toward the bright window, and the sunbeams
+// (`LightBeams`) as slanted bands of light that drift and pulse. Drawn one fragment per art pixel (the
 // image is lit at its own size, then scaled up crisp), so the light stays on
 // the pixel grid.
 //
 // The art already has its painted shading, so the light is divided by what
-// a flat surface in the jar's middle gets at sunset (uSun.w, the neutral):
+// a flat surface in the planter's middle gets by day (uSun.w, the neutral):
 // it changes the art around its painted colors rather than lighting it from
 // black.
 //
 // Like pixel art is shaded by hand, light doesn't scale a color (that pushes
 // saturated colors to neon): it steps the color up or down its light ramp of
-// palette colors (uRamps, from art/pipeline/build_lighting.py), then tints
+// palette colors (uRamps, from art/pipeline/lighting.py), then tints
 // it a little with the light's own color. The albedo is a palette *index*
 // image (`PaletteIndex`: the index in red, made when the art loads), so the
 // color's ramp is read straight from its column.
 //
 // Contact shadows and ambient occlusion come from the occlusion map
-// (uOcclusion, `occlusion` in build_lighting.py): how many steps darker a
+// (uOcclusion, from build_lodge.py): how many steps darker a
 // pixel is where it sits against a hill, rock or pebble. They're added to
 // the light's own steps, so shaded pixels stay on their ramps too.
 //
 // Aerial perspective (depth haze) comes from the depth map (uDepth,
-// `depth` in build_lighting.py): how far back each pixel of the ground is.
+// from build_lodge.py): how far back each pixel of the ground is.
 // Far pixels step up their ramps (darker colors more, so they flatten
 // toward the pivot, uHazeShape.z), their light and contact shadows soften,
 // and the light's tint gives way to the haze's (uHazeTint), so the back hills read
@@ -54,8 +53,7 @@ uniform vec4 uSunPos;     // art pixels, z toward the viewer; w its reach
 uniform vec4 uSun;        // color times strength; w the neutral light
 uniform vec4 uAmbient;    // color; w the rim's power
 uniform vec4 uRim;        // color times strength; w the least light
-uniform vec4 uTown;       // color times strength, shared by every window; w its reach
-uniform vec4 uTownShape;  // the windows' z, how many, the most light, ramp steps per unit of light
+uniform vec4 uLightShape; // the most light, ramp steps per unit of light (zw unused)
 uniform vec4 uRampShape;  // ramp steps each way, how much the light tints, the palette's size, shade steps
 uniform vec4 uBeam;       // the beams' color times strength; w the row their x is measured on
 uniform vec4 uBeamFrom;   // unit vector toward where the beams come from; w how many beams
@@ -72,8 +70,6 @@ uniform vec4 uHazeShape;
 uniform vec4 uBatch;
 // The sheet's size (xy; zw unused). Every image's pixels are the jar's.
 uniform vec4 uSheet;
-// The town's windows, two to a vec4 (xy, then zw).
-uniform vec4 uTownAt[6];
 // Each beam: x where its middle crosses uBeam.w, half its width, how
 // bright it is now (0..1), unused.
 uniform vec4 uBeams[8];
@@ -176,26 +172,15 @@ void main() {
   float edge = pow(clamp(1.0 - n.z, 0.0, 1.0), uAmbient.w);
   light += uRim.rgb * edge * max(-n.y, 0.0);
 
-  vec3 town = vec3(0.0);
-  for (int i = 0; i < 12; i++) {  // SceneLight.maxTownWindows
-    if (float(i) >= uTownShape.y) break;
-    vec4 pair = uTownAt[i / 2];
-    vec2 at = (i - (i / 2) * 2) == 0 ? pair.xy : pair.zw;
-    vec3 to = vec3(at - p, uTownShape.x);
-    float d = length(to.xy) / uTown.w;
-    town += max(dot(n, normalize(to)), 0.0) / (1.0 + d * d);
-  }
-  light += uTown.rgb * town;
-
   light += uBeam.rgb * beamAt(p) * max(dot(n, uBeamFrom.xyz), 0.0);
 
-  light = clamp(light / uSun.w, uRim.w, uTownShape.z);
+  light = clamp(light / uSun.w, uRim.w, uLightShape.x);
   float bright = dot(light, vec3(0.2126, 0.7152, 0.0722));
   vec3 tint = 1.0 + (light / bright - 1.0) * (uRampShape.y * response);
   tint = mix(tint, uHazeTint.xyz, haze);
   float lum = dot(painted, vec3(0.2126, 0.7152, 0.0722));
   float hazeSteps = haze * (uHazeShape.x + uHazeShape.y * (uHazeShape.z - lum));
-  float steps = ((bright - 1.0) * uTownShape.w * response - shade) *
+  float steps = ((bright - 1.0) * uLightShape.y * response - shade) *
                     (1.0 - haze * uHazeShape.w) + hazeSteps;
 
   float shift = clamp(floor(steps + 0.5), -uRampShape.x, uRampShape.x);

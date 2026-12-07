@@ -10,7 +10,6 @@ import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/foot_shadows.dart';
 import 'package:little_critters/scene/light_pass.dart';
-import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/scene_light.dart';
 import 'package:little_critters/scene/sprite_batch.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
@@ -274,13 +273,13 @@ void main() {
   });
 
   test('the haze depth and sprite tint match the pipeline', () {
-    final src = File('art/pipeline/build_lodge.py').readAsStringSync();
-    final m = RegExp(r'DEPTH_FRONT, DEPTH_BACK = (-?[\d.]+), (-?[\d.]+)')
-        .firstMatch(src)!;
+    final src = File('art/pipeline/lighting.py').readAsStringSync();
+    final m = RegExp(
+      r'DEPTH_FRONT, DEPTH_BACK, DEPTH_EASE = (-?[\d.]+), (-?[\d.]+), ([\d.]+)',
+    ).firstMatch(src)!;
     expect(double.parse(m[1]!), SceneLight.depthFront);
     expect(double.parse(m[2]!), SceneLight.depthBack);
-    // The lodge's depth is linear in the row.
-    expect(SceneLight.depthEase, 1);
+    expect(double.parse(m[3]!), SceneLight.depthEase);
     expect(SceneLight.depthOfRow(SceneLight.depthFront), 0);
     expect(SceneLight.depthOfRow(SceneLight.depthBack), 1);
     expect(SceneLight.depthOfRow(800), 0);
@@ -302,8 +301,7 @@ void main() {
       expect(plant.foot, foot);
       expect(plant.position.x + mushroom.foot.dx, foot.dx);
       expect(plant.position.y + mushroom.foot.dy, foot.dy);
-      // On the open floor: no hill, sorted by its own foot.
-      expect(plant.hill, isNull);
+      // Sorted by its own foot.
       expect(plant.priority, Depth.of(plant.footY));
 
       int prop(String id) =>
@@ -654,21 +652,6 @@ void main() {
     expect(r, greaterThan(gr));
     expect(b - r, lessThan(0.06), reason: 'hardly cooler than its own light');
   });
-
-  testWithGame<TerrariumGame>(
-    'the mushroom is relit with the time of day',
-    TerrariumGame.new,
-    (game) async {
-      game.reduceMotion = true;
-      await game.ready();
-      final batch = game.plantSprites.single.slot.batch;
-      game.update(0.1);
-      final before = batch.relights;
-      game.clock.change(TimeOfDay.night, seconds: 1);
-      game.update(0.5);
-      expect(batch.relights, greaterThan(before));
-    },
-  );
 
   testWithGame<TerrariumGame>(
     'the mushroom\'s canvas, top and tap bounds are its own pixels',

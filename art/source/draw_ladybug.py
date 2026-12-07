@@ -155,16 +155,6 @@ EYE_HAPPY = [".......",
              ".......",
              ".......",
              "......."]
-# Sleepy: a heavy lid across the middle, the glow still showing under it.
-EYE_SLEEPY = [".......",
-              ".......",
-              ".......",
-              ".......",
-              "KKKKKKK",
-              "KhhhhhK",
-              "KhooFhK",
-              ".KoooK.",
-              "..KKK.."]
 # Surprised: a row taller (the lid lifts).
 EYE_WIDE = ["..KKK..",
             ".KkkkK.",
@@ -182,13 +172,11 @@ MOUTH = (["KKKKK", "KmmmK", ".KMK."], (16, 33))
 MOUTH_HAPPY = (["KKKKK", "KmmmK", "KmMmK", ".KKK."], (16, 33))
 MOUTH_CURIOUS = ([".KK.", "KmmK", ".KK."], (16, 33))
 # A round open mouth (surprised); open wide for a drop of nectar (gulp);
-# chewing, shut in a little "w" (munch); licking its lips (yum); a tiny
-# sleeping mouth.
+# chewing, shut in a little "w" (munch); licking its lips (yum).
 MOUTH_O = ([".KKK.", "KmmmK", "KmMmK", ".KKK."], (16, 33))
 MOUTH_GULP = ([".KKK.", "KmmmK", "KmMmK", "KmmmK", ".KKK."], (16, 32))
 MOUTH_MUNCH = (["K.K.K", ".K.K."], (16, 34))
 MOUTH_YUM = (["KKKKK", "KmmmK", ".KMMK", "..KK."], (16, 33))
-MOUTH_SLEEP = ([".KK."], (17, 34))
 # Rosy cheeks under the eyes' outer sides; rosier, happy.
 BLUSH = [(["bOOb", ".bb."], (9, 34)), (["bOOb", ".bb."], (23, 34))]
 BLUSH_HAPPY = [(["bOOOb", "bOOOb", ".bbb."], (8, 33)), (["bOOOb", "bOOOb", ".bbb."], (23, 33))]
@@ -199,8 +187,6 @@ FACES = {
     "happy": dict(eyes=EYE_HAPPY, mouth=MOUTH_HAPPY, blush=BLUSH_HAPPY),
     # looking up a pixel
     "curious": dict(eyes=EYE, mouth=MOUTH_CURIOUS, blush=BLUSH, look=-1),
-    "sleepy": dict(eyes=EYE_SLEEPY, mouth=MOUTH, blush=BLUSH),
-    "sleeping": dict(eyes=EYE_SHUT, mouth=MOUTH_SLEEP, blush=BLUSH),
     # its right eye shut in a happy curve, grinning
     "wink": dict(eyes=EYE, mouth=MOUTH_HAPPY, blush=BLUSH_HAPPY, right=EYE_HAPPY),
     "surprised": dict(eyes=EYE_WIDE, mouth=MOUTH_O, blush=BLUSH, look=-1),
@@ -563,11 +549,6 @@ def frames():
         frame(face_name="happy", settle=3, sway=(3, -3)),
         # curious: looking up, antennae perked out
         frame(face_name="curious", sway=(-2, 2)),
-        frame(face_name="sleepy"),
-        # sleeping: eyes shut, a tiny mouth, settled, antennae drooping;
-        # then breathing out a row lower
-        frame(face_name="sleeping", settle=1, sway=(1, -1)),
-        frame(face_name="sleeping", settle=2, sway=(1, -1)),
         frame(face_name="wink", sway=(0, 2)),
         # surprised: eyes a row taller, mouth round, antennae shot out
         frame(face_name="surprised", sway=(-3, 3)),

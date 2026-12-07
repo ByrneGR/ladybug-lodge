@@ -1,11 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import '../art/terrarium_art.dart';
 import 'layers/light_beams.dart';
 
 /// The lights the light shader (`shaders/light.frag`) shines on anything with
-/// a normal map: the jar's art now, plants and critters later.
+/// a normal map: the lodge's art, its plants and critters.
 ///
 /// Positions are art pixels (z toward the viewer). Colors are linear 0..1
 /// triples, times their strength. Keep in step with the shader's uniforms
@@ -20,13 +19,9 @@ class SceneLight {
     required this.rimColor,
     required this.rimStrength,
     required this.rimPower,
-    required this.townColor,
-    required this.townStrength,
     required this.beamColor,
     required this.beamStrength,
     this.beamZ = 1.2,
-    this.townReach = 92,
-    this.townZ = 20,
     this.lightMin = 0.55,
     this.lightMax = 1.35,
     this.rampSpan = 5,
@@ -58,13 +53,6 @@ class SceneLight {
   /// Higher keeps the rim to the very edges.
   final double rimPower;
 
-  /// The town's lit windows ([TerrariumArt.townWindows]), each a small warm
-  /// light; [townStrength] is shared among them.
-  final (double, double, double) townColor;
-  final double townStrength;
-  final double townReach;
-  final double townZ;
-
   /// The light is kept within this range of the painted colors.
   final double lightMin;
   final double lightMax;
@@ -80,7 +68,7 @@ class SceneLight {
   /// How many ramp steps darker a pixel is where the occlusion map
   /// (`terrarium_occlusion.png`) is white: the contact shadows where hills,
   /// rocks and pebbles meet the ground. Keep the default in step with
-  /// `SHADE_MAX` in `build_lighting.py`, so the map means what it was built
+  /// `SHADE_MAX` in `lighting.py`, so the map means what it was built
   /// to.
   final double shadeSteps;
 
@@ -113,7 +101,7 @@ class SceneLight {
 
   /// The ground rows mapped to depth 0 (the front hills) and 1 (the
   /// furthest back), and how the rows between are eased. Keep in step with
-  /// `DEPTH_FRONT`, `DEPTH_BACK` and `DEPTH_EASE` in `build_lighting.py`,
+  /// `DEPTH_FRONT`, `DEPTH_BACK` and `DEPTH_EASE` in `lighting.py`,
   /// which bakes the art's depth map with them.
   static const depthFront = 575.0;
   static const depthBack = -700.0;
@@ -144,13 +132,9 @@ class SceneLight {
     rimColor: rimColor,
     rimStrength: rimStrength,
     rimPower: rimPower,
-    townColor: townColor,
-    townStrength: townStrength,
     beamColor: beamColor,
     beamStrength: beamStrength,
     beamZ: beamZ,
-    townReach: townReach,
-    townZ: townZ,
     lightMin: lightMin,
     lightMax: lightMax,
     rampSpan: rampSpan,
@@ -189,7 +173,7 @@ class SceneLight {
   }
 
   /// Steps each way in the light ramps (`light_ramps.png`'s rows are
-  /// -rampSteps..rampSteps). Keep in step with `build_lighting.py`.
+  /// -rampSteps..rampSteps). Keep in step with `lighting.py`.
   static const rampSteps = 4;
 
   /// The painting's midday: a high warm-white sun from the upper left
@@ -204,8 +188,6 @@ class SceneLight {
     rimColor: (1, 0.94, 0.82),
     rimStrength: 0.35,
     rimPower: 1.6,
-    townColor: (1, 0.72, 0.36),
-    townStrength: 0,
     beamColor: (1, 0.94, 0.80),
     beamStrength: 0.45,
     // Clear midday air: a touch bluer and paler far back.
@@ -215,71 +197,9 @@ class SceneLight {
     hazeFlatten: 2,
   );
 
-  static const sunset = SceneLight(
-    sunPos: (-68, 60, 140),
-    sunColor: (1, 0.80, 0.56),
-    sunStrength: 0.8,
-    sunReach: 520,
-    ambient: (0.62, 0.56, 0.72),
-    rimColor: (1, 0.70, 0.52),
-    rimStrength: 0.7,
-    rimPower: 1.6,
-    townColor: (1, 0.72, 0.36),
-    townStrength: 0.35,
-    beamColor: (1, 0.80, 0.52),
-    beamStrength: 0.6,
-    // A cool blue dusk air: the far moss goes a little greener and paler.
-    hazeColor: (0.84, 0.94, 1.3),
-    hazeStrength: 1,
-    hazeLift: 1,
-    hazeFlatten: 2.5,
-  );
-
-  /// Draft: a pinker, lower sun and a paler sky.
-  static const sunrise = SceneLight(
-    sunPos: (-68, 120, 120),
-    sunColor: (1, 0.82, 0.78),
-    sunStrength: 0.55,
-    sunReach: 480,
-    ambient: (0.70, 0.66, 0.76),
-    rimColor: (1, 0.80, 0.78),
-    rimStrength: 0.45,
-    rimPower: 1.6,
-    townColor: (1, 0.72, 0.36),
-    townStrength: 0.1,
-    beamColor: (1, 0.86, 0.80),
-    beamStrength: 0.3,
-    // Morning mist: paler, and a touch pinker.
-    hazeColor: (0.96, 0.9, 1.15),
-    hazeStrength: 1,
-    hazeLift: 1.4,
-    hazeFlatten: 2.5,
-  );
-
-  /// Draft: no sun, a dark blue sky and the town's windows lit.
-  static const night = SceneLight(
-    sunPos: (176, -120, 160),
-    sunColor: (0.62, 0.70, 1),
-    sunStrength: 0.25,
-    sunReach: 800,
-    ambient: (0.34, 0.36, 0.62),
-    rimColor: (0.55, 0.62, 1),
-    rimStrength: 0.35,
-    rimPower: 1.8,
-    townColor: (1, 0.70, 0.32),
-    townStrength: 1.4,
-    beamColor: (0.72, 0.78, 1),
-    beamStrength: 0.05,
-    // Night air: bluer and flatter far off, hardly lighter.
-    hazeColor: (0.62, 0.72, 1.25),
-    hazeStrength: 0.8,
-    hazeLift: 0.3,
-    hazeFlatten: 2,
-  );
-
   /// What a flat surface facing the viewer in the planter's middle gets by
   /// day, as the art was painted, so the painted colors there stay as
-  /// painted then. Every light is divided by it, so night comes out darker.
+  /// painted then. Every light is divided by it.
   static const neutralAt = Offset(176, 384);
 
   static double _lum((double, double, double) c) =>
@@ -308,21 +228,6 @@ class SceneLight {
     r += rimColor.$1 * rim;
     g += rimColor.$2 * rim;
     b += rimColor.$3 * rim;
-
-    var town = 0.0;
-    for (final w in TerrariumArt.townWindows) {
-      final tx = w.dx - p.dx, ty = w.dy - p.dy;
-      final tl = math.sqrt(tx * tx + ty * ty + townZ * townZ);
-      final k = math.max(0.0, (n.$1 * tx + n.$2 * ty + n.$3 * townZ) / tl);
-      final q = math.sqrt(tx * tx + ty * ty) / townReach;
-      town += k / (1 + q * q);
-    }
-    final t = TerrariumArt.townWindows.isEmpty
-        ? 0.0
-        : townStrength / TerrariumArt.townWindows.length * town;
-    r += townColor.$1 * t;
-    g += townColor.$2 * t;
-    b += townColor.$3 * t;
 
     final from = beamFrom;
     final facing = math.max(
@@ -426,7 +331,6 @@ class SceneLight {
       put(v.$3 * k);
     }
 
-    final windows = TerrariumArt.townWindows;
     final shown = beams.take(maxBeams).toList();
     final across = LightBeams.across;
     // uFrame
@@ -446,14 +350,11 @@ class SceneLight {
     // uRim
     put3(rimColor, rimStrength);
     put(lightMin);
-    // uTown
-    put3(townColor, windows.isEmpty ? 0 : townStrength / windows.length);
-    put(townReach);
-    // uTownShape
-    put(townZ);
-    put(windows.length.toDouble());
+    // uLightShape
     put(lightMax);
     put(rampSpan);
+    put(0);
+    put(0);
     // uRampShape
     put(rampSteps.toDouble());
     put(tint);
@@ -487,11 +388,6 @@ class SceneLight {
     put(batch?.sheet.height ?? 0);
     put(0);
     put(0);
-    for (var w = 0; w < maxTownWindows; w++) {
-      final at = w < windows.length ? windows[w] : Offset.zero;
-      put(at.dx);
-      put(at.dy);
-    }
     for (var k = 0; k < maxBeams; k++) {
       final b = k < shown.length ? shown[k] : const BeamLight(0, 1, 0);
       put(b.x);
@@ -530,50 +426,8 @@ class SceneLight {
   /// light.frag).
   static const maxSlots = 48;
 
-  /// The shader's room for town windows and beams.
-  static const maxTownWindows = 12; // uTownAt[6] in light.frag
+  /// The shader's room for beams (uBeams[8] in light.frag).
   static const maxBeams = 8;
-
-  static (double, double, double) _mix3(
-    (double, double, double) a,
-    (double, double, double) b,
-    double t,
-  ) => (
-    a.$1 + (b.$1 - a.$1) * t,
-    a.$2 + (b.$2 - a.$2) * t,
-    a.$3 + (b.$3 - a.$3) * t,
-  );
-
-  static double _mix(double a, double b, double t) => a + (b - a) * t;
-
-  static SceneLight lerp(SceneLight a, SceneLight b, double t) => SceneLight(
-    sunPos: _mix3(a.sunPos, b.sunPos, t),
-    sunColor: _mix3(a.sunColor, b.sunColor, t),
-    sunStrength: _mix(a.sunStrength, b.sunStrength, t),
-    sunReach: _mix(a.sunReach, b.sunReach, t),
-    ambient: _mix3(a.ambient, b.ambient, t),
-    rimColor: _mix3(a.rimColor, b.rimColor, t),
-    rimStrength: _mix(a.rimStrength, b.rimStrength, t),
-    rimPower: _mix(a.rimPower, b.rimPower, t),
-    townColor: _mix3(a.townColor, b.townColor, t),
-    townStrength: _mix(a.townStrength, b.townStrength, t),
-    townReach: _mix(a.townReach, b.townReach, t),
-    townZ: _mix(a.townZ, b.townZ, t),
-    lightMin: _mix(a.lightMin, b.lightMin, t),
-    lightMax: _mix(a.lightMax, b.lightMax, t),
-    rampSpan: _mix(a.rampSpan, b.rampSpan, t),
-    tint: _mix(a.tint, b.tint, t),
-    shadeSteps: _mix(a.shadeSteps, b.shadeSteps, t),
-    beamColor: _mix3(a.beamColor, b.beamColor, t),
-    beamStrength: _mix(a.beamStrength, b.beamStrength, t),
-    beamZ: _mix(a.beamZ, b.beamZ, t),
-    hazeColor: _mix3(a.hazeColor, b.hazeColor, t),
-    hazeStrength: _mix(a.hazeStrength, b.hazeStrength, t),
-    hazeLift: _mix(a.hazeLift, b.hazeLift, t),
-    hazeFlatten: _mix(a.hazeFlatten, b.hazeFlatten, t),
-    hazeSoften: _mix(a.hazeSoften, b.hazeSoften, t),
-    hazeTint: _mix(a.hazeTint, b.hazeTint, t),
-  );
 }
 
 /// A sunbeam as the light shader sees it: where its middle crosses

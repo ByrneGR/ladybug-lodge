@@ -120,15 +120,12 @@ void main() {
             ...[for (var i = 0; i < 6; i++) 'fly$i'],
             'happy',
             'curious',
-            'sleepy',
           ],
         ),
       ]).grown;
       expect(plain.shown(CritterPose.stretch), CritterPose.happy);
       expect(plain.shown(CritterPose.wink), CritterPose.happy);
       expect(plain.shown(CritterPose.surprised), CritterPose.curious);
-      expect(plain.shown(CritterPose.sleeping), CritterPose.sleepy);
-      expect(plain.shown(CritterPose.sleepingBreathe), CritterPose.sleepy);
       for (var i = 0; i < 6; i++) {
         expect(plain.shown(CritterPose.flyHappy[i]), CritterPose.fly[i]);
         expect(CritterPose.flyHappy[i].airborne, isTrue);

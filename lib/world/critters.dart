@@ -120,16 +120,6 @@ enum CritterPose {
   /// mouth (beside a plant it went to see).
   curious,
 
-  /// Sleepy: half-lidded (resting at night).
-  sleepy,
-
-  /// Asleep (resting at night, a while after it got sleepy): eyes shut, a
-  /// tiny mouth, settled onto its feet, antennae drooping.
-  sleeping,
-
-  /// Asleep, breathing out: settled a pixel lower.
-  sleepingBreathe,
-
   /// A wink: one eye shut in a happy curve, grinning (tapped again soon
   /// after a cheer, or now and then glancing at another critter).
   wink,
@@ -217,16 +207,13 @@ enum CritterPose {
   /// Every frame of the wing beat, whatever its feet are doing.
   static const inFlight = [...fly, ...flyKick, ...flyReach, ...flyHappy];
 
-  /// Asleep, breathing slowly in and out.
-  static const asleep = [sleeping, sleepingBreathe];
-
   /// The faces it makes, each on its standing frame with only its face (and
   /// the curious one's antennae) changed.
-  static const expressions = [happy, curious, sleepy];
+  static const expressions = [happy, curious];
 
-  /// Faces only some sheets have (others show their [fallback]): asleep,
-  /// a wink, surprise.
-  static const moreFaces = [sleeping, sleepingBreathe, wink, surprised];
+  /// Faces only some sheets have (others show their [fallback]): a wink,
+  /// surprise.
+  static const moreFaces = [wink, surprised];
 
   /// Eating nectar, in order: open wide, chew (and bob), lick its lips.
   static const eating = [gulp, munch, munchDown, yum];
@@ -254,8 +241,7 @@ enum CritterPose {
   /// (null for the frames every sheet with them needs): a half frame its
   /// whole one, [front] the standing frame, [crouch] and [stretch] the
   /// happy face, [squash] the crouch, pushing off and touching down the
-  /// last takeoff frame, a hop-flutter's landing the breath out, sleeping the
-  /// sleepy face, the wink the happy one, surprise and the eating faces the
+  /// last takeoff frame, a hop-flutter's landing the breath out, the wink the happy one, surprise and the eating faces the
   /// nearest face it has (curious, or happy), a bite's frames the eating
   /// face each leans with (open wide, then chewing), and a kick, reach or happy
   /// flight frame the plain wing beat ([wings]).
@@ -270,8 +256,6 @@ enum CritterPose {
     pushOff => liftoff3,
     touchdown => liftoff3,
     flutterLand => breathe,
-    sleeping => sleepy,
-    sleepingBreathe => sleeping,
     wink => happy,
     surprised => curious,
     gulp => curious,

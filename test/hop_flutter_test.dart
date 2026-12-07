@@ -103,7 +103,7 @@ void main() {
     expect(tries, greaterThan(12));
   });
 
-  test('not when it can fly, nor with Reduce Motion, nor asleep', () {
+  test('not when it can fly, nor with Reduce Motion', () {
     for (final w in [
       Wander(map: map, node: 'middleWest', random: math.Random(1)),
       Wander(
@@ -114,13 +114,6 @@ void main() {
         canFlutter: true,
         reduceMotion: true,
       ),
-      Wander(
-        map: map,
-        node: 'middleWest',
-        random: math.Random(1),
-        canFly: false,
-        canFlutter: true,
-      )..night = true,
     ]) {
       run(w, 200, () => expect(w.fluttering, isNull));
     }

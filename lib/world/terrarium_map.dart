@@ -110,25 +110,6 @@ bool _inside(List<Offset> polygon, Offset p) {
   return inside;
 }
 
-/// The top of a hill a critter can walk on, to eat what grows there: its
-/// [area], in art pixels. Standing in it, something sorts just in front of
-/// its [hill] (whose front would otherwise cover it), by its row among the
-/// plants there ([TerrariumMap.standingRow]), and hazes like the hill.
-///
-/// A top's paths join the rest by one ramp from the dirt behind it, where
-/// the hill's top edge meets the dirt with no face between, so walks
-/// between the dirt's nodes never cross it, and critters go up only to eat
-/// ([TerrariumMap.restNodes]).
-class Hilltop {
-  const Hilltop(this.hill, this.area);
-
-  /// The `Occluder` it's the top of.
-  final String hill;
-  final List<Offset> area;
-
-  bool contains(Offset p) => _inside(area, p);
-}
-
 /// The terrarium's layout as data, in art pixels: walk paths, the moss bed's
 /// plots (where plants grow) and hill fronts. None of it is baked into the art, so it can be edited,
 /// drawn for debugging (Settings.showMap) and tested.
@@ -138,18 +119,13 @@ class TerrariumMap {
     required this.edges,
     required this.plots,
     required this.occluders,
-    this.tops = const [],
   });
 
-  /// Every path node: the dirt's, where critters rest and land
-  /// ([restNodes]), and the hilltops' ([tops]), where they go to eat.
+  /// Every path node: where critters walk, rest and land.
   final List<PathNode> nodes;
   final List<PathEdge> edges;
 
-  /// The hills' tops critters can walk on, to eat.
-  final List<Hilltop> tops;
-
-  /// Where plants grow: one plant to a plot, on the hills' tops ([MossBed]).
+  /// Where plants grow: one plant to a plot ([MossBed]).
   final List<Plot> plots;
   final List<Occluder> occluders;
 
@@ -160,69 +136,17 @@ class TerrariumMap {
 
   Occluder occluder(String id) => occluders.firstWhere((o) => o.id == id);
 
-  /// The hilltop [p] is on, or null.
-  Hilltop? topAt(Offset p) {
-    for (final t in tops) {
-      if (t.contains(p)) return t;
-    }
-    return null;
-  }
-
-  /// The nodes on the dirt, not on a hilltop: where critters rest, start
-  /// out and land. They go up a hilltop only to eat.
-  List<PathNode> get restNodes => [
-    for (final n in nodes)
-      if (topAt(n.at) == null) n,
-  ];
-
   /// The id of the node a critter stands on to eat the plant on [plot] from
   /// [side] (at [Plot.eatAt]).
   static String spotId(String plot, PlantSide side) =>
       '$plot${side == PlantSide.left ? 'Left' : 'Right'}';
 
   /// The node to eat the plant on [plot] from [side], or null if critters
-  /// can't get there (its hill has no walkable top yet).
+  /// has none).
   PathNode? spotNode(String plot, PlantSide side) {
     final id = spotId(plot, side);
     return nodes.where((n) => n.id == id).firstOrNull;
   }
-
-  /// Sort steps ([Depth.of]'s sixteenths of a row) per row on a hilltop (as
-  /// many to a coarse row as there were when rows were coarse),
-  /// and where a plant and a critter at the same row sit: a critter beside
-  /// a plant draws in front of it (and its shadow, a step behind it, too),
-  /// and each one's soil patch, a step behind its plant, behind both.
-  static const rowSteps = 2.0, plantSteps = 4.0, critterSteps = 6.0;
-
-  /// The row something standing on [hill]'s top at [row] sorts by: just in
-  /// front of the hill (whose front would otherwise cover it), then by row
-  /// among what stands there ([rowSteps] steps a row from the hill's
-  /// back row of plots, plus [steps]), never so far forward that it passes
-  /// the next hill or rock in front, nor less than two steps in front of
-  /// its own hill (so a critter's shadow is too).
-  double standingRow(Occluder hill, double row, double steps) {
-    var first = double.infinity, next = double.infinity;
-    for (final p in plots) {
-      if (p.hill == hill.id) first = math.min(first, p.foot.dy);
-    }
-    for (final o in occluders) {
-      if (o.baseY > hill.baseY) next = math.min(next, o.baseY);
-    }
-    if (first.isInfinite) first = row;
-    final most = next.isInfinite
-        ? double.infinity
-        : (next - hill.baseY) * 16 - 1;
-    final at = (steps + rowSteps * (row - first)).clamp(2.0, most);
-    return hill.baseY + at / 16;
-  }
-
-  /// The row whose haze something at [p] takes: on a hilltop, its hill's
-  /// `baseY`, like the plants there; elsewhere its own (paths run behind
-  /// hills, so never a hill's `baseY` there).
-  double hazeRowAt(Offset p) => switch (topAt(p)) {
-    final t? => occluder(t.hill).baseY,
-    null => p.dy,
-  };
 
   /// The hill or rock whose top [p] stands on: the front-most (largest
   /// `baseY`) whose outline holds it, or null on the open floor. Something
@@ -244,12 +168,8 @@ class TerrariumMap {
   /// or just in front of each hill it stands below ([Occluder.holdsAbove])
   /// while above that hill's `baseY`. On the dirt along a hill's sloping
   /// foot its feet show, so the hill's moss mustn't cover the rest of it.
-  /// (Two steps in front, so its shadow, a step behind it, is too.) On a
-  /// hilltop, by [standingRow].
+  /// (Two steps in front, so its shadow, a step behind it, is too.)
   double sortRowAt(Offset p) {
-    if (topAt(p) case final top?) {
-      return standingRow(occluder(top.hill), p.dy, critterSteps);
-    }
     var row = p.dy;
     for (final o in occluders) {
       if (o.baseY > p.dy && o.holdsAbove(p)) {

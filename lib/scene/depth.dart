@@ -3,15 +3,11 @@ import 'package:flame/components.dart';
 /// Draw order in the terrarium's world.
 ///
 /// Fixed layers sit below and above a depth-sorted band, where anything
-/// standing on the ground (hill fronts, rocks, later plants and critters) is
+/// standing on the ground (props, plants and critters) is
 /// ordered by the art row its foot rests on: lower on screen draws in front.
 abstract final class Depth {
   static const room = 0;
   static const art = 1;
-
-  /// The haze shimmering over the far hills in the window, just over the
-  /// art.
-  static const haze = 2;
 
   /// The clouds drifting in the window's sky, over the art's sky and
   /// under the frame (they're drawn only on the sky's pixels).
@@ -20,9 +16,6 @@ abstract final class Depth {
   /// Far birds crossing the window, in front of the clouds.
   static const birds = 4;
 
-  /// Chimney smoke rising from the town in the window.
-  static const smoke = 5;
-
   /// The depth-sorted band starts here.
   static const ground = 1000;
 
@@ -30,12 +23,10 @@ abstract final class Depth {
   /// ground, under the light.
   static const guide = 99990;
 
-  /// Lighting, dust and glass, over everything on the ground.
+  /// Lighting and dust, over everything on the ground.
   static const sunGlow = 100000;
   static const beams = 100010;
-  static const townGlow = 100020;
   static const dust = 100030;
-  static const glass = 100040;
   static const debug = 200000;
 
   /// Sixteen steps per art pixel, so sub-pixel feet still sort.

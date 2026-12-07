@@ -86,11 +86,9 @@ class BirdFlight {
 /// flapping frames each, every 20 to 60 seconds.
 ///
 /// Seen only through the glass: they're drawn only on the sky's pixels
-/// ([TerrariumArt.skyFile]), so the frame, the steeple and the town stay in
-/// front. The panes are unlit, so a bird is one palette color
-/// (`Lighting.bird`), graded with the frame like the sky. How many flights
-/// happen is `Lighting.birdShare`: none at night. With Reduce Motion none
-/// fly. Each bird is drawn at whole coarse pixels.
+/// ([TerrariumArt.skyFile]), so the frame and the town stay in front. The panes are unlit, so a bird is one palette color
+/// (`Lighting.bird`), graded with the frame like the sky. With Reduce
+/// Motion none fly. Each bird is drawn at whole coarse pixels.
 class BirdLayer extends Component with HasGameReference<TerrariumGame> {
   BirdLayer({required this.sky, math.Random? random})
     : _random = random ?? math.Random(),
@@ -128,7 +126,7 @@ class BirdLayer extends Component with HasGameReference<TerrariumGame> {
     _wait -= dt;
     if (_wait > 0) return;
     _wait = _between(TerrariumArt.birds.every);
-    if (_random.nextDouble() < game.lighting.birdShare) flight = _newFlight();
+    flight = _newFlight();
   }
 
   BirdFlight _newFlight() {

@@ -27,9 +27,7 @@ void main() {
     edges: lodge.edges,
     plots: [
       for (final p in lodge.plots)
-        p.id == 'r6c2'
-            ? Plot(p.id, foot: p.foot, hill: p.hill, maxHeight: 24)
-            : p,
+        p.id == 'r6c2' ? Plot(p.id, foot: p.foot, maxHeight: 24) : p,
     ],
     occluders: lodge.occluders,
   );

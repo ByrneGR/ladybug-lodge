@@ -21,7 +21,7 @@
         "flyKick0", "flyKick1", "flyKick2", "flyKick3", "flyKick4", "flyKick5",
         "flyReach0", "flyReach1", "flyReach2", "flyReach3", "flyReach4", "flyReach5",
         "flyHappy0", "flyHappy1", "flyHappy2", "flyHappy3", "flyHappy4", "flyHappy5",
-        "happy", "crouch", "stretch", "squash", "curious", "sleepy", "sleeping", "sleepingBreathe", "wink", "surprised",
+        "happy", "crouch", "stretch", "squash", "curious", "wink", "surprised",
         "gulp", "munch", "munchDown", "yum",
         "reach", "chomp", "tug"
       ]

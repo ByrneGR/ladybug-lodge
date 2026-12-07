@@ -26,7 +26,7 @@ class LightPass {
   /// A palette index image ([PaletteIndex]).
   final ui.Image albedo;
 
-  /// Its normal map (`build_lighting.py`'s format).
+  /// Its normal map (`lighting.py`'s format).
   final ui.Image normal;
 
   /// The palette's light ramps (`light_ramps.png`).

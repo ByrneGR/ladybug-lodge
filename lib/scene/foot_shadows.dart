@@ -9,7 +9,7 @@ import 'scene_light.dart';
 /// Draws plants' shadows on the ground ([FootShadow]) into the art's
 /// occlusion map's raw RGBA bytes ([occlusion], [width] wide), in place: each
 /// pixel keeps the darker of its own contact shadow and the plants'. The map
-/// holds steps over [SceneLight.shadeSteps], like `build_lighting.py`'s.
+/// holds steps over [SceneLight.shadeSteps], like `lighting.py`'s.
 void addFootShadows(
   Uint8List occlusion,
   int width,

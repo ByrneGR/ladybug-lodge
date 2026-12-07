@@ -91,31 +91,6 @@ class Grade {
   /// The painting's midday: as painted, a little crisper.
   static const day = Grade(saturation: 1.02, contrast: 1.02);
 
-  static const sunset = Grade(
-    warmth: 0.015,
-    contrast: 1.03,
-    lift: (0.02, 0.008, 0.035),
-  );
-
-  /// Draft: soft and pink.
-  static const sunrise = Grade(
-    exposure: 1.04,
-    warmth: 0.02,
-    tint: -0.02,
-    saturation: 0.96,
-    contrast: 1.02,
-    lift: (0.05, 0.03, 0.05),
-  );
-
-  /// Draft: dark and blue, the lit windows still warm.
-  static const night = Grade(
-    exposure: 0.78,
-    warmth: -0.1,
-    saturation: 0.8,
-    contrast: 1.1,
-    lift: (0.01, 0.015, 0.06),
-  );
-
   ColorMatrix get matrix {
     final e = _scaleOffset(exposure, exposure, exposure);
     final wb = _scaleOffset(1 + warmth, 1 + tint, 1 - warmth);
@@ -132,22 +107,6 @@ class Grade {
     final up = _scaleOffset(1 - lift.$1, 1 - lift.$2, 1 - lift.$3, lift);
     return [e, wb, sat, con, up].reduce((m, next) => composeColor(next, m));
   }
-
-  static double _mix(double a, double b, double t) => a + (b - a) * t;
-
-  static Grade lerp(Grade a, Grade b, double t) => Grade(
-    exposure: _mix(a.exposure, b.exposure, t),
-    warmth: _mix(a.warmth, b.warmth, t),
-    tint: _mix(a.tint, b.tint, t),
-    saturation: _mix(a.saturation, b.saturation, t),
-    contrast: _mix(a.contrast, b.contrast, t),
-    pivot: _mix(a.pivot, b.pivot, t),
-    lift: (
-      _mix(a.lift.$1, b.lift.$1, t),
-      _mix(a.lift.$2, b.lift.$2, t),
-      _mix(a.lift.$3, b.lift.$3, t),
-    ),
-  );
 }
 
 /// The soft glow that spills past bright things: the sky near the horizon,
@@ -187,30 +146,6 @@ class Bloom {
     strength: 0.35,
   );
 
-  static const sunset = Bloom(
-    threshold: 0.62,
-    gain: 2.6,
-    radius: 4,
-    strength: 0.75,
-  );
-
-  /// Draft.
-  static const sunrise = Bloom(
-    threshold: 0.78,
-    gain: 2.5,
-    radius: 6,
-    strength: 0.45,
-  );
-
-  /// Draft: the lit windows glow most.
-  static const night = Bloom(
-    threshold: 0.6,
-    gain: 3,
-    radius: 4,
-    strength: 0.7,
-    color: 0.6,
-  );
-
   /// Keeps only what's brighter than [threshold], times [gain]: each channel
   /// is mostly the luminance, with [color] of the channel itself.
   ColorMatrix get brightPass {
@@ -226,16 +161,6 @@ class Bloom {
     ];
     return [...row(0), ...row(1), ...row(2), 0, 0, 0, 1, 0];
   }
-
-  static double _mix(double a, double b, double t) => a + (b - a) * t;
-
-  static Bloom lerp(Bloom a, Bloom b, double t) => Bloom(
-    threshold: _mix(a.threshold, b.threshold, t),
-    gain: _mix(a.gain, b.gain, t),
-    radius: _mix(a.radius, b.radius, t),
-    strength: _mix(a.strength, b.strength, t),
-    color: _mix(a.color, b.color, t),
-  );
 }
 
 /// The camera's post process: the frame's [Grade] around everything, with

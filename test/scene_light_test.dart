@@ -6,8 +6,6 @@ import 'dart:ui' as ui;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
-import 'package:little_critters/art/terrarium_art.dart';
-import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/scene_light.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 
@@ -37,18 +35,6 @@ void main() {
         .map((l) => l.trim())
         .where((l) => l.startsWith('uniform ') && !l.contains('sampler2D'));
     expect(uniforms.length, lessThanOrEqualTo(31));
-  });
-
-  test('the shader has room for every lit town window', () {
-    expect(
-      TerrariumArt.townWindows.length,
-      lessThanOrEqualTo(SceneLight.maxTownWindows),
-    );
-    // Two windows to a vec4, and the loop over them, match the Dart side.
-    final source = File('shaders/light.frag').readAsStringSync();
-    const max = SceneLight.maxTownWindows;
-    expect(source, contains('uniform vec4 uTownAt[${max ~/ 2}];'));
-    expect(source, contains('for (int i = 0; i < $max; i++)'));
   });
 
   test('a flat surface in the middle keeps its painted colors', () {
@@ -93,25 +79,6 @@ void main() {
         expect(day.rampShiftAt(p, n), inInclusiveRange(-steps, steps));
       }
     }
-  });
-
-  test('night is darker than day; the rig eases between them', () {
-    const n = (0.0, 0.0, 1.0);
-    const p = SceneLight.neutralAt;
-    expect(
-      lum(SceneLight.night.relativeAt(p, n)),
-      lessThan(lum(day.relativeAt(p, n))),
-    );
-    expect(SceneLight.night.rampShiftAt(p, n), lessThan(0));
-    final half = SceneLight.lerp(day, SceneLight.night, 0.5);
-    expect(
-      half.sunStrength,
-      closeTo((day.sunStrength + SceneLight.night.sunStrength) / 2, 1e-9),
-    );
-    expect(
-      Lighting.lerp(Lighting.day, Lighting.night, 1).scene.ambient,
-      SceneLight.night.ambient,
-    );
   });
 
   testWithGame<TerrariumGame>(
@@ -310,25 +277,6 @@ void main() {
       // The sky glows on its own: untouched.
       final sky = (40 * w + 80) * 4;
       expect(out.sublist(sky, sky + 4), art.sublist(sky, sky + 4));
-    },
-  );
-
-  testWithGame<TerrariumGame>('the jar opens by day', TerrariumGame.new, (
-    game,
-  ) async {
-    await game.ready();
-    expect(game.clock.time, TimeOfDay.day);
-    expect(game.lighting.scene.sunPos, SceneLight.day.sunPos);
-  });
-
-  testWithGame<TerrariumGame>(
-    'a new time of day relights the art',
-    TerrariumGame.new,
-    (game) async {
-      await game.ready();
-      game.clock.change(TimeOfDay.night, seconds: 1);
-      game.update(0.5);
-      expect(game.litArt.relights, greaterThan(1));
     },
   );
 

@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/scene_light.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 
@@ -84,7 +83,7 @@ void main() {
   const p = SceneLight.neutralAt, flat = (0.0, 0.0, 1.0);
 
   test('no depth, no haze', () {
-    for (final light in [day, SceneLight.sunrise, SceneLight.night]) {
+    for (final light in [day]) {
       expect(light.hazeStepsAt(0, 0.2), 0);
       expect(
         light.rampShiftAt(p, flat, depth: 0, painted: 0.2),
@@ -126,22 +125,11 @@ void main() {
     );
   });
 
-  test('the haze follows the time of day', () {
+  test('far off, the haze is cooler', () {
     double coolness((double, double, double) t) => t.$3 / t.$1;
     final near = day.tintAt(p, flat);
     final far = day.tintAt(p, flat, depth: 1);
-    expect(coolness(far), greaterThan(coolness(near)), reason: 'cooler');
-    // Night's haze is bluer, and hardly lightens.
-    const night = SceneLight.night;
-    expect(
-      coolness(night.hazeTintFull),
-      greaterThan(coolness(day.hazeTintFull)),
-    );
-    expect(night.hazeLift, lessThan(day.hazeLift));
-    // Lighting eases the haze between times of day.
-    final half = Lighting.lerp(Lighting.day, Lighting.night, 0.5).scene;
-    expect(half.hazeLift, closeTo((day.hazeLift + night.hazeLift) / 2, 1e-9));
-    expect(half.hazeColor.$1, lessThan(day.hazeColor.$1));
+    expect(coolness(far), greaterThan(coolness(near)));
   });
 
   testWithGame<TerrariumGame>(
@@ -204,7 +192,7 @@ void main() {
         return depth[i] == 0 && normal[i + 2] > 0 && y >= 572 && y < 612;
       }
 
-      for (final light in [day, SceneLight.night, SceneLight.sunrise]) {
+      for (final light in [day]) {
         final clear = await litWith(game, light, none);
         final hazed = await litWith(game, light, lit.depth);
         final before = stats(clear, far), after = stats(hazed, far);

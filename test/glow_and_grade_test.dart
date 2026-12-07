@@ -4,7 +4,6 @@ import 'package:flame/components.dart';
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/glow_and_grade.dart';
-import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 
 double lum((double, double, double) c) =>
@@ -19,27 +18,6 @@ void main() {
       final identity = (i % 6 == 0 && i < 19) ? 1.0 : 0.0;
       expect(m[i], closeTo(identity, 1e-9), reason: 'entry $i');
     }
-  });
-
-  test('the sunset grade is gentle: warm shadows, a little contrast', () {
-    final m = Grade.sunset.matrix;
-    // Every channel, not just brightness: a grade that pushes one channel
-    // (red, say) turns a pink sky hot pink while its brightness barely moves.
-    for (final c in const [
-      (0.73, 0.43, 0.61), // the pink sky
-      (0.53, 0.47, 0.09), // moss
-      (0.70, 0.34, 0.19), // the wood frame
-      (0.39, 0.19, 0.15), // soil
-    ]) {
-      final out = applyColor(m, c);
-      expect(out.$1, closeTo(c.$1, 0.035), reason: 'red of $c');
-      expect(out.$2, closeTo(c.$2, 0.035), reason: 'green of $c');
-      expect(out.$3, closeTo(c.$3, 0.035), reason: 'blue of $c');
-    }
-    final black = applyColor(m, (0, 0, 0));
-    expect(black.$3, greaterThan(black.$2), reason: 'shadows lift purple');
-    final grey = applyColor(m, (0.5, 0.5, 0.5));
-    expect(grey.$1, greaterThan(grey.$3), reason: 'mids lean warm');
   });
 
   test('the day grade keeps the painting as painted, a little crisper', () {
@@ -60,43 +38,18 @@ void main() {
     expect(lum(black), closeTo(0, 0.02));
     final grey = applyColor(m, (0.5, 0.5, 0.5));
     expect(grey.$1, closeTo(grey.$3, 1e-6));
-    // Only the brightest things bloom.
-    expect(Bloom.day.threshold, greaterThan(Bloom.sunset.threshold));
-    expect(Bloom.day.strength, lessThan(Bloom.sunset.strength));
-  });
-
-  test('night is darker and cooler than sunset', () {
-    const c = (0.6, 0.5, 0.4);
-    final night = applyColor(Grade.night.matrix, c);
-    final sunset = applyColor(Grade.sunset.matrix, c);
-    expect(lum(night), lessThan(lum(sunset)));
-    expect(night.$3 - night.$1, greaterThan(sunset.$3 - sunset.$1));
+    // Every channel, not just brightness: a grade that pushes one channel
+    // turns the sky off-color while its brightness barely moves.
   });
 
   test('only bright things glow, not merely saturated ones', () {
-    final pass = Bloom.sunset.brightPass;
-    const sky = (0.73, 0.43, 0.61); // the pink sky: saturated, not bright
-    const moss = (0.80, 0.72, 0.11); // a sunlit crest
-    const window = (1.0, 0.85, 0.5); // a lit town window
+    final pass = Bloom.day.brightPass;
+    const sky = (0.27, 0.62, 0.90); // the blue sky: saturated, not bright
+    const moss = (0.55, 0.69, 0.13); // sunlit moss
+    const cloud = (1.0, 1.0, 0.98); // a cloud, or the water's sparkle
     expect(lum(applyColor(pass, sky)), 0);
-    expect(lum(applyColor(pass, window)), greaterThan(0.3));
-    expect(
-      lum(applyColor(pass, moss)),
-      lessThan(lum(applyColor(pass, window)) / 2),
-      reason: 'a sunlit crest glows a little, a lit window a lot',
-    );
-  });
-
-  test('grade and bloom ease between times of day', () {
-    final half = Lighting.lerp(Lighting.sunset, Lighting.night, 0.5);
-    expect(
-      half.grade.exposure,
-      closeTo((Grade.sunset.exposure + Grade.night.exposure) / 2, 1e-9),
-    );
-    expect(
-      half.bloom.threshold,
-      closeTo((Bloom.sunset.threshold + Bloom.night.threshold) / 2, 1e-9),
-    );
+    expect(lum(applyColor(pass, moss)), 0);
+    expect(lum(applyColor(pass, cloud)), greaterThan(0.3));
   });
 
   testWithGame<TerrariumGame>(

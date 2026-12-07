@@ -33,12 +33,10 @@ List<Offset> samplesAlong(List<Offset> points, {double step = 0.25}) {
 /// [TerrariumMap.sortRowAt]) and inside its outline on a stretch that
 /// comes out in front of it, or came from in front, right up to where it does. (Behind a hill, a critter
 /// may go inside its outline: it's hidden, as long as it's out in the clear
-/// before it comes out in front. On a hilltop it sorts in front of its
-/// hill.)
+/// before it comes out in front.)
 List<Offset> throughFace(TerrariumMap map, List<Offset> points, Occluder o) {
   final samples = samplesAlong(points);
-  bool behind(Offset p) =>
-      (map.topAt(p) == null ? p.dy : map.sortRowAt(p)) < o.baseY;
+  bool behind(Offset p) => p.dy < o.baseY;
   final bad = <Offset>[];
   var start = 0;
   while (start < samples.length) {
@@ -214,17 +212,16 @@ void main() {
     });
 
     test('no node is where walking sorts it differently from flying', () {
-      // A critter takes off and lands on the dirt's nodes: sorted the same
-      // either way, so it never pops behind or in front of a hill as it
-      // does. (It never flies from or to a hilltop's.)
-      for (final n in map.restNodes) {
+      // A critter takes off and lands on the nodes: sorted the same either
+      // way, so it never pops behind or in front of a prop as it does.
+      for (final n in map.nodes) {
         expect(map.sortRowAt(n.at), n.at.dy, reason: n.id);
       }
     });
 
-    test('no node on the dirt sits inside a hill or rock', () {
+    test('no node sits inside a prop', () {
       final bad = [
-        for (final n in map.restNodes)
+        for (final n in map.nodes)
           for (final o in map.occluders)
             if (o.contains(n.at)) '${n.id} in ${o.id}',
       ];

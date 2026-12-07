@@ -37,10 +37,9 @@ void main() {
         final foot = p.foot, why = '${p.id}: $foot';
         expect(foot.dx, foot.dx.roundToDouble(), reason: why);
         expect(foot.dy, foot.dy.roundToDouble(), reason: why);
-        // On its hill's moss, not a hill in front (which would cover it) or
-        // the wall behind; a row back too.
-        expect(map.standingOn(foot)?.id, p.hill, reason: why);
-        expect(map.standingOn(foot.translate(0, -2))?.id, p.hill, reason: why);
+        // On the open moss, not on a prop; a row back too.
+        expect(map.standingOn(foot), isNull, reason: why);
+        expect(map.standingOn(foot.translate(0, -2)), isNull, reason: why);
         expect(TerrariumArt.glass.contains(foot), isTrue, reason: why);
         expect(TerrariumArt.groundBand.contains(foot), isTrue, reason: why);
         // Its whole soil patch is always on screen: the view fits the core.
@@ -69,12 +68,6 @@ void main() {
     });
 
     test('the plots are on the open floor, in a grid of rows', () {
-      // No hills in the planter: every plot is on the floor, none in a
-      // back row behind another on its hill.
-      for (final p in map.plots) {
-        expect(p.hill, isNull, reason: p.id);
-        expect(bed.inBackRow(p), isFalse, reason: p.id);
-      }
       // Its columns far enough apart that a critter eating from either side
       // has room between two plants.
       for (final a in map.plots) {
@@ -115,10 +108,10 @@ void main() {
 
   group('MossBed', () {
     const small = MossBed([
-      Plot('a', foot: Offset(40, 200), hill: 'h', maxHeight: 40),
-      Plot('b', foot: Offset(92, 200), hill: 'h', maxHeight: 40),
-      Plot('c', foot: Offset(66, 214), hill: 'h', maxHeight: 24),
-      Plot('far', foot: Offset(240, 200), hill: null, maxHeight: 80),
+      Plot('a', foot: Offset(40, 200), maxHeight: 40),
+      Plot('b', foot: Offset(92, 200), maxHeight: 40),
+      Plot('c', foot: Offset(66, 214), maxHeight: 24),
+      Plot('far', foot: Offset(240, 200), maxHeight: 80),
     ]);
     const short = Shape(20), tall = Shape(32);
 
@@ -133,12 +126,6 @@ void main() {
       expect(small.openSpots(short, const {'b'}), ['a', 'c', 'far']);
       expect(small.openSpots(tall, const {'b'}), ['a', 'far']);
       expect(small.freePlots(const {'a', 'b'}), 2);
-    });
-
-    test('the back row is behind another plot on its hill', () {
-      expect(small.inBackRow(small.plot('a')), isTrue);
-      expect(small.inBackRow(small.plot('c')), isFalse);
-      expect(small.inBackRow(small.plot('far')), isFalse, reason: 'no hill');
     });
 
     test('settling finds the nearest open plot it fits', () {

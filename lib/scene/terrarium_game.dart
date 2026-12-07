@@ -16,7 +16,6 @@ import '../world/garden.dart';
 import '../world/moss_bed.dart';
 import '../world/nursery.dart';
 import '../world/plants.dart';
-import '../world/soil_drape.dart';
 import '../world/terrarium_map.dart';
 import 'critter_sprite.dart';
 import 'depth.dart';
@@ -25,13 +24,10 @@ import 'nectar_treat.dart';
 import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
 import 'layers/birds.dart';
-import 'layers/chimney_smoke.dart';
 import 'layers/cloud_layer.dart';
 import 'layers/dust_motes.dart';
-import 'layers/haze_shimmer.dart';
 import 'layers/light_beams.dart';
 import 'layers/sun_glow.dart';
-import 'layers/town_glow.dart';
 import 'lighting.dart';
 import 'light_pass.dart';
 import 'lit_art.dart';
@@ -51,14 +47,11 @@ import 'watering.dart';
 /// physical pixels ([PixelFit]) so the art stays crisp.
 ///
 /// Layers, back to front ([Depth]): the room, the art, the window's sky
-/// (the haze shimmering over the far hills, drifting clouds, birds and
-/// chimney smoke), the depth-sorted ground band (hill fronts, rocks, plants
-/// and critters), then the light: glow and shade, beams, town lights, dust
-/// and the glass.
+/// (drifting clouds and birds), the depth-sorted ground band (props, plants
+/// and critters), then the light: glow and shade, beams and dust.
 class TerrariumGame extends FlameGame {
   TerrariumGame({
     this.map = TerrariumMap.lodge,
-    TimeOfDay time = TimeOfDay.day,
     List<Plant>? plants,
     List<Critter> critters = startingCritters,
     Nursery? nursery,
@@ -70,8 +63,7 @@ class TerrariumGame extends FlameGame {
   }) : _givenPlants = plants,
        _givenCritters = critters,
        _givenNursery = nursery,
-       _givenContent = content,
-       clock = LightingClock(time);
+       _givenContent = content;
 
   final ContentRegistry? _givenContent;
 
@@ -157,15 +149,15 @@ class TerrariumGame extends FlameGame {
   /// Who lives in the jar before there are rules for raising critters: a
   /// ladybug on the path by the mushroom.
   static const startingCritters = [Critter('ladybug', node: 'middleWest')];
-  final LightingClock clock;
 
-  Lighting get lighting => clock.current;
+  /// The light: the painting's midday, the lodge's one time of day.
+  Lighting get lighting => Lighting.day;
 
   /// Set from the widget (MediaQuery) before layout.
   double devicePixelRatio = 1;
 
   /// Reduce Motion: the light holds still, the dust and clouds don't
-  /// drift, the haze doesn't shimmer, and no birds fly or smoke rises.
+  /// drift, and no birds fly.
   bool reduceMotion = false;
 
   /// A debug build in the iOS Simulator, which draws on the Mac's CPU: it
@@ -189,17 +181,12 @@ class TerrariumGame extends FlameGame {
   PixelFit? fit;
   late final LitArt litArt;
 
-  /// The haze shimmering over the far hills in the window.
-  late final HazeShimmer haze;
-
   /// The clouds drifting in the window's sky.
   late final CloudLayer clouds;
 
   /// Far birds now and then crossing the window.
   late final BirdLayer birds;
 
-  /// Smoke rising from the town's chimneys.
-  late final ChimneySmoke smoke;
   LightBeams? _beams;
   LightBeams get beams => _beams!;
 
@@ -231,8 +218,6 @@ class TerrariumGame extends FlameGame {
     plantFeet = [for (final p in plants) map.bed.footOf(p.plot)];
     final art = await images.load(TerrariumArt.artFile);
     final normal = await images.load(TerrariumArt.normalFile);
-    _normalWidth = normal.width;
-    _normal = await rgbaOf(normal);
     final ramps = await images.load(TerrariumArt.rampsFile);
     // The plants' shadows on the ground are drawn into the art's own
     // contact shadows, so the moss under them steps darker on its ramps.
@@ -279,13 +264,11 @@ class TerrariumGame extends FlameGame {
     );
     final sky = await images.load(TerrariumArt.skyFile);
     world.addAll([
-      haze = HazeShimmer(haze: await images.load(TerrariumArt.hazeFile)),
       clouds = CloudLayer(
         clouds: await images.load(TerrariumArt.cloudsFile),
         sky: sky,
       ),
       birds = BirdLayer(sky: sky, random: random),
-      smoke = ChimneySmoke(random: random),
     ]);
 
     final rgba = (await art.toByteData(format: ui.ImageByteFormat.rawRgba))!
@@ -318,7 +301,6 @@ class TerrariumGame extends FlameGame {
       final sprite = PlantSprite(
         plant: plant,
         type: type,
-        map: map,
         foot: plantFeet[i],
         slot: (await _plantBatch(type)).add(),
         bitten: plant.bittenAt(type, opened),
@@ -329,7 +311,6 @@ class TerrariumGame extends FlameGame {
         slot: (await _patchBatch(type)).add(),
       );
       soilPatches.add(patch);
-      await _drape(patch);
     }
     final order = [for (var i = 0; i < plants.length; i++) i]
       ..sort((a, b) => plantFeet[a].dy.compareTo(plantFeet[b].dy));
@@ -346,7 +327,7 @@ class TerrariumGame extends FlameGame {
       final first = startingCritters.map((c) => c.node).toList();
       final nodes = [
         ...first,
-        for (final n in map.restNodes)
+        for (final n in map.nodes)
           if (!first.contains(n.id)) n.id,
       ];
       final raised = [
@@ -402,7 +383,7 @@ class TerrariumGame extends FlameGame {
     ]);
     if (nursery case final n?) onNurseryChanged?.call(n);
 
-    world.addAll([SunGlow(), _beams = LightBeams(), TownGlow(), DustMotes()]);
+    world.addAll([SunGlow(), _beams = LightBeams(), DustMotes()]);
     _applyDevTicker();
   }
 
@@ -561,57 +542,6 @@ class TerrariumGame extends FlameGame {
       if (settled.plants.isNotEmpty || given.isEmpty) return settled;
     }
     return Garden.starting(opened).settled(map.bed, kindOf);
-  }
-
-  /// The art's normal map (raw RGBA, [_normalWidth] wide), for how the
-  /// ground under each soil patch slopes.
-  late final Uint8List _normal;
-  late final int _normalWidth;
-
-  /// Each soil patch kind's opaque pixels, by id.
-  final _patchShapes = <String, List<bool>>{};
-
-  /// How much the ground at art pixel ([x], [y]) faces the viewer (-1
-  /// facing up to 1 facing out), from the normal map, averaged over a few
-  /// pixels around it so the moss's painted texture doesn't count.
-  double groundFacing(int x, int y) {
-    final height = _normal.length ~/ (4 * _normalWidth);
-    const c = TerrariumArt.coarse;
-    var sum = 0.0, n = 0;
-    // Five coarse pixels across and three down.
-    for (var dy = -c; dy < 2 * c; dy++) {
-      for (var dx = -2 * c; dx < 3 * c; dx++) {
-        final px = (x + dx).clamp(0, _normalWidth - 1);
-        final py = (y + dy).clamp(0, height - 1);
-        sum += (_normal[(py * _normalWidth + px) * 4 + 1] - 128) / 127;
-        n++;
-      }
-    }
-    return sum / n;
-  }
-
-  /// Lays a soil patch on the ground where it is now ([SoilDrape]): on a
-  /// hill, ragged and following its slope; on the open floor, as painted.
-  Future<void> _drape(SoilPatchSprite patch) async {
-    if (!patch.plant.onHill) {
-      patch.drape = null;
-      return;
-    }
-    final soil = patch.plant.type.patch;
-    final shape = _patchShapes[soil.id] ??= await () async {
-      final px = await rgbaOf(await images.load(soil.maps.sprite));
-      return [for (var i = 3; i < px.length; i += 4) px[i] > 0];
-    }();
-    final left = patch.x.round(), top = patch.y.round();
-    patch.drape = SoilDrape.of(
-      width: soil.size.width.toInt(),
-      height: soil.size.height.toInt(),
-      opaque: shape,
-      footRow: soil.foot.dy.floor(),
-      facing: (x, y) => groundFacing(left + x, top + y),
-      seed: patch.drapeSeed,
-      step: TerrariumArt.coarse,
-    );
   }
 
   /// The art's occlusion map as painted (raw RGBA, [_groundWidth] wide):
@@ -884,7 +814,6 @@ class TerrariumGame extends FlameGame {
     final sprite = PlantSprite(
       plant: plant,
       type: type,
-      map: map,
       foot: foot,
       slot: (await _plantBatch(type)).add(),
     )..popIn(animate: !reduceMotion);
@@ -894,7 +823,6 @@ class TerrariumGame extends FlameGame {
     );
     plantSprites.add(sprite);
     soilPatches.add(patch);
-    await _drape(patch);
     plantFeet = [...plantFeet, foot];
     world.addAll([patch, sprite]);
     for (final c in critterSprites) {
@@ -1301,7 +1229,6 @@ class TerrariumGame extends FlameGame {
 
   @override
   void update(double dt) {
-    clock.update(dt);
     _clockSeconds += dt;
     super.update(dt);
     if (_feeding) _updateFeeding();

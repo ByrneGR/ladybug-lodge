@@ -1,32 +1,23 @@
 """The scene's light, in numpy, for previews: the same math as
-`shaders/light.frag` with the sunset rig from `lib/scene/scene_light.dart`.
+`shaders/light.frag` with the day rig from `lib/scene/scene_light.dart`.
 Keep the three in step."""
 
 from __future__ import annotations
 
 import numpy as np
 
-# Keep in step with `SceneLight.sunset`.
-SUN_POS = np.array([-68.0, 60.0, 140.0])  # art pixels; z is toward the viewer
-SUN_COLOR = np.array([1.0, 0.80, 0.56])
-SUN_STRENGTH = 0.8
-SUN_REACH = 520.0
-AMBIENT = np.array([0.62, 0.56, 0.72])  # the dusk sky's cool fill
-RIM_COLOR = np.array([1.0, 0.70, 0.52])  # the bright sky behind the jar
-RIM_STRENGTH = 0.7
+# Keep in step with `SceneLight.day`.
+SUN_POS = np.array([-40.0, -40.0, 220.0])  # art pixels; z is toward the viewer
+SUN_COLOR = np.array([1.0, 0.95, 0.84])
+SUN_STRENGTH = 0.7
+SUN_REACH = 700.0
+AMBIENT = np.array([0.80, 0.82, 0.86])  # the bright sky's fill
+RIM_COLOR = np.array([1.0, 0.94, 0.82])  # the bright window
+RIM_STRENGTH = 0.35
 RIM_POWER = 1.6
-TOWN = [
-    (56, 231), (76, 223), (99, 227), (132, 228), (145, 232),
-    (218, 223), (234, 234), (283, 225), (287, 232), (314, 223),
-    (249, 210),  # the church steeple's
-]
-TOWN_COLOR = np.array([1.0, 0.72, 0.36])
-TOWN_STRENGTH = 0.35
-TOWN_REACH = 92.0
-TOWN_Z = 20.0
-# What a flat pixel (facing the viewer) in the jar's middle gets: the light
-# is divided by this, so the painted colors stay as painted there.
-NEUTRAL_AT = (176.0, 340.0)
+# What a flat pixel (facing the viewer) in the planter's middle gets: the
+# light is divided by this, so the painted colors stay as painted there.
+NEUTRAL_AT = (176.0, 384.0)
 
 
 def _norm(v):
@@ -42,16 +33,11 @@ def rig(n: np.ndarray, px: np.ndarray, py: np.ndarray) -> np.ndarray:
     fall = 1 / (1 + (dist / SUN_REACH) ** 2)
     light = AMBIENT + SUN_COLOR * (SUN_STRENGTH * diff * fall)[..., None]
 
-    # Rim: edges turned up toward the bright window behind the jar.
+    # Rim: edges turned up toward the bright window.
     edge = np.clip(1 - n[..., 2], 0, 1) ** RIM_POWER
     up = np.clip(-n[..., 1], 0, None)
     light = light + RIM_COLOR * (RIM_STRENGTH * edge * up)[..., None]
 
-    for wx, wy in TOWN:
-        to = np.dstack([wx - px, wy - py, np.full_like(px, TOWN_Z)])
-        d = np.linalg.norm(to[..., :2], axis=-1)
-        k = np.clip((n * _norm(to)).sum(-1), 0, None) / (1 + (d / TOWN_REACH) ** 2)
-        light = light + TOWN_COLOR * (TOWN_STRENGTH / len(TOWN) * k)[..., None]
     return light
 
 
@@ -70,9 +56,9 @@ TINT = 0.35
 # The haze over the far hills (aerial perspective), by the depth map: its
 # color (hue only), strength, ramp steps up at the back, more steps per unit
 # darker than the pivot, the share of the light's steps it takes away and
-# how strongly it tints. Keep in step with `SceneLight.sunset`.
-HAZE_COLOR = np.array([0.84, 0.94, 1.3])
-HAZE_STRENGTH, HAZE_LIFT, HAZE_FLATTEN, HAZE_PIVOT = 1.0, 1.0, 2.5, 0.55
+# how strongly it tints. Keep in step with `SceneLight.day`.
+HAZE_COLOR = np.array([0.9, 0.96, 1.15])
+HAZE_STRENGTH, HAZE_LIFT, HAZE_FLATTEN, HAZE_PIVOT = 1.0, 0.7, 2.0, 0.55
 HAZE_SOFTEN, HAZE_TINT = 0.5, 1.0
 # The share of the haze's tint sprites take. Keep in step with
 # `SceneLight.spriteHazeTint`.
@@ -85,8 +71,8 @@ def _lum(c):
 
 def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarray, shade=None, depth=None, offset=(0.0, 0.0), haze_tint=HAZE_TINT) -> np.ndarray:
     """Steps each palette color along its light ramp, then tints it. [shade]
-    is the occlusion map in ramp steps darker (`build_lighting.occlusion`),
-    [depth] the depth map, 0..1 (`build_lighting.depth`), or one depth for
+    is the occlusion map in ramp steps darker (`build_lodge.py`),
+    [depth] the depth map, 0..1 (`build_lodge.py`), or one depth for
     the whole image. [offset] is where the image's top-left sits in the jar
     (the shader's uOffset), for a sprite lit at its own size. [haze_tint]
     is how strongly the haze tints (HAZE_TINT * SPRITE_HAZE_TINT for a

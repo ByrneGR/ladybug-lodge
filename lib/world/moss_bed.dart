@@ -10,16 +10,9 @@ abstract interface class Footprint {
   double get height;
 }
 
-/// One spot on the moss bed where one plant grows: its soil patch's size,
-/// on a hill's top. Traced from the background, so a plant on it stands on
-/// the moss of [hill] and in front of everything behind it.
+/// One spot on the moss where one plant grows: its soil patch's size.
 class Plot {
-  const Plot(
-    this.id, {
-    required this.foot,
-    required this.hill,
-    required this.maxHeight,
-  });
+  const Plot(this.id, {required this.foot, required this.maxHeight});
 
   /// Saved with the plant on it, so it never changes.
   final String id;
@@ -27,13 +20,8 @@ class Plot {
   /// Where the plant's foot stands, on the art's grid.
   final Offset foot;
 
-  /// The `Occluder` whose top it's on, or null on the open floor (the
-  /// stress test's): a plant on it sorts just in front of that hill and
-  /// hazes like it.
-  final String? hill;
-
   /// The tallest plant that may grow here, in art pixels above its foot:
-  /// low at the front, so plants there don't hide the jar.
+  /// low at the front, so plants there don't hide the planter.
   final double maxHeight;
 
   /// Where a critter eating its plant from [side] stands: [MossBed.eatReach]
@@ -68,13 +56,6 @@ class MossBed {
 
   /// Where a plant's foot goes on the plot called [id].
   Offset footOf(String id) => plot(id).foot;
-
-  /// Whether [plot] is one of a back row on its hill: another plot on the
-  /// same hill stands more than a row in front of it. Its plant draws
-  /// behind theirs.
-  bool inBackRow(Plot plot) =>
-      plot.hill != null &&
-      plots.any((p) => p.hill == plot.hill && p.foot.dy > plot.foot.dy + 4);
 
   /// Whether [plant] fits on the plot called [id], none of [taken].
   bool canPlace(Footprint plant, String id, Set<String> taken) =>

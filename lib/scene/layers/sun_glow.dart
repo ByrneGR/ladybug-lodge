@@ -7,9 +7,8 @@ import '../../art/terrarium_art.dart';
 import '../depth.dart';
 import '../terrarium_game.dart';
 
-/// The golden-hour light: a warm wash from the upper left that breathes
-/// slowly, shade toward the room's edges, and a tint over the sky panes
-/// (none at sunset; night darkens them).
+/// The light in the air: a warm wash from the upper left that breathes
+/// slowly, and shade toward the room's edges.
 class SunGlow extends Component with HasGameReference<TerrariumGame> {
   SunGlow() : super(priority: Depth.sunGlow);
 
@@ -33,15 +32,6 @@ class SunGlow extends Component with HasGameReference<TerrariumGame> {
   void render(Canvas canvas) {
     final l = game.lighting;
     final room = TerrariumArt.roomRect;
-
-    if (l.skyTintStrength > 0) {
-      final tint = Paint()
-        ..blendMode = BlendMode.multiply
-        ..color = Color.lerp(_white, l.skyTint, l.skyTintStrength)!;
-      for (final pane in TerrariumArt.windowPanes) {
-        canvas.drawRect(pane, tint);
-      }
-    }
 
     final shade = Color.lerp(_white, l.shade, l.shadeStrength)!;
     canvas.drawRect(
