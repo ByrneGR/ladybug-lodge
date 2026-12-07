@@ -1,8 +1,6 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/world/cheer.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/flight.dart';
@@ -11,10 +9,7 @@ import 'package:little_critters/world/idle.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
-import 'content_helper.dart';
-import 'plants_test.dart' show bytesOf, decode;
-
-/// The adolescent ladybug trying its soft wings: a hop and a buzz on its
+/// A young critter trying its soft wings: a hop and a buzz on its
 /// spot, never a flight.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -145,46 +140,5 @@ void main() {
     }
     expect(w.cheer(toward: Facing.left), isFalse);
     expect(w.cheering, isNull);
-  });
-
-  group('the adolescent ladybug', () {
-    final ladybug = testContent.critter('ladybug');
-    final young = ladybug.stageNamed('adolescent')!;
-
-    test('comes before the grown one, a day apart, and only flutters', () {
-      expect([for (final s in ladybug.stages) s.name], ['adolescent', 'grown']);
-      expect(young.growTime, const Duration(hours: 24));
-      expect(young.flutters, isTrue);
-      expect(young.flies, isFalse);
-      expect(young.walks, isTrue);
-      expect(ladybug.grown.flies, isTrue);
-      expect(young.look.sprite, 'critters/ladybug_adolescent.png');
-      // The same canvas and feet as grown, so it can take its place.
-      expect(young.size, ladybug.grown.size);
-      expect(young.foot, ladybug.grown.foot);
-      expect(young.shadow.halfWidth, lessThan(ladybug.grown.shadow.halfWidth));
-    });
-
-    test('has no spots on its shell yet', () async {
-      // The spots are the shell's chitin marks: count them in the rest
-      // frame's shell rows (below the face, above the feet).
-      Future<int> spots(CritterStage stage) async {
-        final px = await bytesOf(await decode(stage.look.sprite));
-        final w = stage.size.width.toInt() * stage.poses.length;
-        const spot = Palette.chitin1;
-        var n = 0;
-        for (var y = 42; y < 56; y++) {
-          for (var x = 18; x < 52; x++) {
-            final i = (y * w + x) * 4;
-            final c = Color.fromARGB(px[i + 3], px[i], px[i + 1], px[i + 2]);
-            if (c == spot) n++;
-          }
-        }
-        return n;
-      }
-
-      expect(await spots(ladybug.grown), greaterThan(10));
-      expect(await spots(young), 0);
-    });
   });
 }

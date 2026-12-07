@@ -29,10 +29,7 @@ void main() {
     await tester.pump();
     expect(container.read(settingsProvider).showMap, isTrue);
     expect(find.bySemanticsLabel('Hide map'), findsOneWidget);
-    expect(SaveStore(prefs).read('settings'), {
-      'showMap': true,
-      'freshLadybug': false,
-    });
+    expect(SaveStore(prefs).read('settings'), {'showMap': true});
   });
 
   testWidgets('the debug clock button moves the jar an hour on a tap', (

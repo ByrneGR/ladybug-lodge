@@ -24,10 +24,7 @@ void main() {
 
   test('every ladybug leans its head toward the plant to bite, its feet '
       'planted and its body whole', () async {
-    final stages = [
-      ...testContent.critter('ladybug').stages,
-      testContent.critter('ladybug_fresh').grown,
-    ];
+    final stages = testContent.critter('ladybug').stages;
     for (final stage in stages) {
       final name = '${stage.look.sprite} ${stage.name}';
       // after the eating faces, in order
@@ -40,8 +37,7 @@ void main() {
       final px = await bytesOf(await decode(stage.look.sprite));
       final w = stage.size.width.toInt(), h = stage.size.height.toInt();
       final sheet = w * poses.length;
-      // A coarse pixel, as the first ladybug's drawn and the fresh one's
-      // leans and steps.
+      // A coarse pixel, as far as it leans and steps.
       const k = TerrariumArt.coarse;
       bool opaque(CritterPose pose, int x, int y) =>
           px[(y * sheet + stage.frameLeft(pose).toInt() + x) * 4 + 3] != 0;

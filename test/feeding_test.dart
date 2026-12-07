@@ -22,7 +22,7 @@ final arrived = DateTime.utc(2026, 12, 5, 9);
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const dt = 1 / 60;
-  final ladybug = testContent.critter('ladybug');
+  final ladybug = growingContent.critter('ladybug');
   final growUp = ladybug.stages.first.growTime!;
 
   group('a critter fed nectar', () {
@@ -141,7 +141,7 @@ void main() {
       clock = FakeClock(arrived);
       saved = [];
       return TerrariumGame(
-        content: testContent,
+        content: growingContent,
         plants: grownMushroom,
         nursery: nursery,
         now: clock.call,
@@ -154,12 +154,12 @@ void main() {
         c.hitBox(zoom: game.fit?.zoom ?? 1).center;
 
     testWithGame<TerrariumGame>(
-      'a first jar has one hungry adolescent ladybug, saved at load',
+      'a first jar has one hungry young ladybug, saved at load',
       () => jar(Nursery.starting(arrived)),
       (game) async {
         await game.ready();
         final c = game.critterSprites.single;
-        expect(c.stage.name, 'adolescent');
+        expect(c.stage.name, 'young');
         expect(c.wander.canFly, isFalse);
         expect(game.isHungry(c), isTrue);
         expect(game.canEat(c), isTrue);
@@ -205,7 +205,7 @@ void main() {
       ),
       (game) async {
         await game.ready();
-        expect(game.critterSprites.single.stage.name, 'adolescent');
+        expect(game.critterSprites.single.stage.name, 'young');
       },
     );
 
@@ -225,7 +225,7 @@ void main() {
         await game.ready();
         final c = game.critterSprites.single;
         final oldSlot = c.slot;
-        expect(c.stage.name, 'adolescent');
+        expect(c.stage.name, 'young');
         clock.wind(const Duration(minutes: 2));
         // Wherever it is, it grows once it's on the ground and not busy.
         for (var i = 0; i < 200 && c.stage.name != 'grown'; i++) {
@@ -234,7 +234,6 @@ void main() {
         }
         expect(c.stage.name, 'grown');
         expect(c.slot, isNot(same(oldSlot)));
-        expect(c.slot.batch, isNot(same(oldSlot.batch)));
         expect(c.wander.canFly, isTrue);
         expect(c.wander.canFlutter, isFalse);
         expect(saved.last.critters.single.stage, 1);

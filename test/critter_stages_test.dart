@@ -193,16 +193,10 @@ void main() {
 
     test('is grown, with every pose', () {
       expect(ladybug.grown.name, 'grown');
-      // All but the faces and moves only the fresh ladybug has drawn.
+      // All but the hop-flutter's landing: it never flutters.
       expect(ladybug.grown.poses, [
         for (final p in CritterPose.values)
-          if (p != CritterPose.stretch &&
-              p != CritterPose.squash &&
-              p != CritterPose.pushOff &&
-              p != CritterPose.touchdown &&
-              !CritterPose.flyHappy.contains(p) &&
-              !CritterPose.moreFaces.contains(p))
-            p,
+          if (p != CritterPose.flutterLand) p,
       ]);
       expect(ladybug.grown.look.sprite, 'critters/ladybug.png');
     });

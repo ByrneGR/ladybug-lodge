@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:little_critters/content/content.dart';
@@ -16,3 +17,27 @@ final testContent = ContentRegistry.fromFiles({
 /// A grown mushroom where a first jar plants its own, that never grows (no
 /// planting time): for tests of the grown plant's look.
 const grownMushroom = [Plant('mushroom', plot: Garden.startingPlot, stage: 3)];
+
+/// [testContent] with the ladybug in two stages: a young one that grows
+/// up after a day of being fed (it doesn't fly), then the grown one, both drawn as the
+/// grown ladybug. The ladybug has one stage for now; tests of growing up
+/// use this.
+final growingContent = ContentRegistry.fromFiles({
+  for (final f in Directory(
+    ContentRegistry.root,
+  ).listSync(recursive: true).whereType<File>())
+    if (f.path.endsWith('.json'))
+      f.path: f.path.endsWith('critters/ladybug.json')
+          ? _twoStages(f.readAsStringSync())
+          : f.readAsStringSync(),
+});
+
+String _twoStages(String manifest) {
+  final json = jsonDecode(manifest) as Map<String, Object?>;
+  final grown = (json['stages']! as List).single as Map<String, Object?>;
+  json['stages'] = [
+    {...grown, 'name': 'young', 'flight': 'none', 'growHours': 24},
+    grown,
+  ];
+  return jsonEncode(json);
+}

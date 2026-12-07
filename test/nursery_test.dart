@@ -7,19 +7,19 @@ import 'content_helper.dart';
 final arrived = DateTime.utc(2026, 12, 5, 9);
 
 CritterType? kindOf(String id) =>
-    testContent.critters.where((c) => c.id == id).firstOrNull;
+    growingContent.critters.where((c) => c.id == id).firstOrNull;
 
 void main() {
-  final ladybug = testContent.critter('ladybug');
+  final ladybug = growingContent.critter('ladybug');
   final growUp = ladybug.stages.first.growTime!;
   DateTime at(Duration d) => arrived.add(d);
 
   group('Nursling', () {
-    test('a first jar is one hungry adolescent ladybug', () {
+    test('a first jar is one hungry young ladybug', () {
       final c = Nursery.starting(arrived).critters.single;
       expect(c.kind, 'ladybug');
       expect(c.stage, 0);
-      expect(ladybug.stages[c.stage].name, 'adolescent');
+      expect(ladybug.stages[c.stage].name, 'young');
       expect(c.hungry(arrived), isTrue);
       expect(c.fedFor, Duration.zero);
     });

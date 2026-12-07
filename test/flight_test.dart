@@ -417,7 +417,7 @@ void main() {
       expect(up.offset, shadow.offset, reason: 'still under it');
       last = up;
     }
-    // At its highest: smaller and a little fainter, but a dot two dozen
+    // At its highest: smaller and a little fainter, but a dot a score of
     // pixels wide and nearly as dark as on the ground, so it doesn't
     // vanish on the speckled path.
     expect(
@@ -425,7 +425,7 @@ void main() {
       closeTo(shadow.halfWidth * CritterShadow.highSize, 1e-9),
     );
     expect(last.halfWidth, lessThan(shadow.halfWidth * 0.75));
-    expect(last.halfWidth, greaterThanOrEqualTo(11));
+    expect(last.halfWidth, greaterThanOrEqualTo(10));
     // A soft dot a few rows deep, not a one-pixel line.
     expect(last.halfHeight, CritterShadow.minHalfHeight);
     expect(last.steps, closeTo(shadow.steps * CritterShadow.highSteps, 1e-9));
@@ -540,30 +540,5 @@ void main() {
       }
     }
     expect(trips, greaterThan(10));
-  });
-
-  test('the adolescent never flies: it only hop-flutters on its spot', () {
-    final adolescent = testContent.critter('ladybug').stages.first;
-    expect(adolescent.flies, isFalse);
-    expect(adolescent.flutters, isTrue);
-    var flutters = 0;
-    for (var seed = 0; seed < 8; seed++) {
-      final w = Wander(
-        map: map,
-        node: 'middleWest',
-        random: math.Random(seed),
-        canFly: adolescent.flies,
-        canFlutter: adolescent.flutters,
-      );
-      var was = false;
-      for (var t = 0.0; t < 240; t += 1 / 30) {
-        w.update(1 / 30);
-        expect(w.flying, isFalse);
-        expect(w.lift, lessThan(10), reason: 'only a little hop');
-        if (w.fluttering != null && !was) flutters++;
-        was = w.fluttering != null;
-      }
-    }
-    expect(flutters, greaterThan(8));
   });
 }

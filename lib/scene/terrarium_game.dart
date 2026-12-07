@@ -68,7 +68,6 @@ class TerrariumGame extends FlameGame {
     this.now = DateTime.now,
     this.onGardenChanged,
     this.onNurseryChanged,
-    this.lookAs = const {},
   }) : _givenPlants = plants,
        _givenCritters = critters,
        _givenNursery = nursery,
@@ -76,17 +75,6 @@ class TerrariumGame extends FlameGame {
        clock = LightingClock(time);
 
   final ContentRegistry? _givenContent;
-
-  /// Debug: critter kinds drawn as other kinds, by id (the first ladybug
-  /// as the fresh one, `ladybug_fresh`, to compare them in the jar). Each
-  /// is shown as the other kind's grown stage, with its poses; it's raised
-  /// as its own kind, so the nursery is fed and saved as before, but it
-  /// doesn't change shape when it grows.
-  final Map<String, String> lookAs;
-
-  /// The fresh ladybug, drawn in place of the first one by the debug
-  /// compare button ([lookAs]).
-  static const freshLadybug = {'ladybug': 'ladybug_fresh'};
 
   /// Every kind of plant and critter (`assets/content/`): the one given,
   /// or read from the app's assets at load.
@@ -378,11 +366,7 @@ class TerrariumGame extends FlameGame {
     } else {
       _nurslings.addAll([for (final _ in critters) null]);
     }
-    for (final raised in critters) {
-      final shown = lookAs[raised.type];
-      final critter = shown == null
-          ? raised
-          : Critter(shown, node: raised.node);
+    for (final critter in critters) {
       final type = content.critter(critter.type);
       critterSprites.add(
         CritterSprite(

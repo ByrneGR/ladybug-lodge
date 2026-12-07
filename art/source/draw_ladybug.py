@@ -1,25 +1,28 @@
-"""Draws the upright ladybug's sheet from data, on the palette.
+"""Draws the ladybug's sheet, on the palette, at fine pixels.
 
-    .venv/bin/python art/source/draw_ladybug.py [out.png] [--big preview.png]
+    .venv/bin/python art/source/draw_ladybug.py [--big preview.png]
 
-From `art/source/ladybug_cute_reference.webp` (a mockup: big low eyes
-with white sparkles and a rosy glow, a glossy plum hood, a bright red
-shell with big maroon spots): a chibi ladybug standing
-upright, facing the viewer and turned a little to the right. The bug is
-24 x 32 on a 38 x 32 canvas (its wings unfold to the sides), feet at
-(19, 32). Frames in `CritterPose` order ([frames]): rest, breatheHalf,
-breathe, blinkHalf, blink, twitchHalf, twitch, front, walk0-7, liftoff0-3,
-fly0-5, flyKick0-5, flyReach0-5, flutterLand, happy, crouch, curious,
-sleepy, then eating: gulp, munch, munchDown, yum, then biting: reach,
-chomp, tug. Writes each of its
-forms ([FORMS]) into `art/source/`: the grown ladybug as `ladybug.png`, the
-adolescent as `ladybug_adolescent.png` (no spots yet, a shell a column in
-at each side and a row shorter under its head, so it's a pixel shorter, and
-small, pale wings still too soft to fly on: it only hop-flutters), each with
-its parts sheet beside it (`<name>_parts.png`), which the pipeline shapes
-the light from (`art/pipeline/parts.py`), since every pixel here knows its
-part. Rerun it, then `art/pipeline/build_critters.py`, after changing the
-bug. With an output path, it writes just the grown one there.
+Drawn from the mockup (`art/source/ladybug_cute_reference.webp`): its body ([BODY]) is the mockup
+traced at its own resolution, 36 x 64, snapped to the palette and cleaned
+by hand (`art/studies/ladybug_fresh/draw_fresh.py` made the first pass).
+That's the jar's own fine pixels: each of its pixels is one of the jar's.
+Its canvas ([CW] x [CH], 76 x 68 pixels, feet at (38, 68)) is wider than
+its body, for its wings, and a little taller, for its legs to hang in
+flight.
+
+The body stays as traced; the poses move its parts: the features are
+stamped over its face ([EYES], [MOUTH], [BLUSH], per face in [FACES]),
+the antennae bend from their roots ([antennae]: a tip moves most), the
+shell sags, stretches or the whole body settles onto its feet, and the
+feet ([FOOT], drawn first, behind) step. Flying, its shell's halves swing
+apart below their hinge under its head ([open_shell]), its wings beat from
+behind its shoulders ([wing], [BEAT]) and its body rides up so its legs
+hang, kick or reach ([HANG], [KICK], [REACH]). Frames in its manifest's
+`poses` order ([frames]); the motion bible
+(`art/studies/ladybug_fresh_motion/`) mocked them up first. Writes
+`art/source/ladybug.png` and its parts sheet
+(`ladybug_parts.png`, `art/pipeline/parts.py`). Rerun it, then
+`art/pipeline/build_critters.py`, after changing it.
 """
 
 import json
@@ -31,503 +34,555 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
-KEY = {
-    "K": "chitin0", "k": "chitin1", "h": "chitin2", "H": "chitin3",
-    "r": "shell0", "s": "shell1", "S": "shell2", "R": "shell3", "L": "shell4",
-    "c": "cream0", "C": "cream1", "f": "cream2", "F": "cream3",
-    "w": "wood2", "W": "wood4",
-    "b": "blush0", "B": "blush1", "m": "coral0", "M": "coral1",
-    "l": "chitin1", "o": "rose2", "O": "coral0", "q": "shell0",
-    "G": "glow0",
-}
-W, H = 38, 32
-OX = 9  # the bug's left column on the canvas (it's 20 wide)
-LIGHT = (-0.55, -0.65, 0.52)
+KEY = {"K": "chitin0", "k": "chitin1", "h": "chitin2", "H": "chitin3",
+       "r": "shell0", "s": "shell1", "S": "shell2", "R": "shell3", "L": "shell4",
+       "c": "cream0", "C": "cream1", "f": "cream2", "F": "cream3",
+       "b": "blush0", "B": "blush1", "p": "blush2", "m": "coral0", "M": "coral1",
+       "g": "glow0", "G": "glow1", "y": "glow2", "o": "rose2", "q": "rose7", "O": "rose9"}
+W, H = 36, 64
 
+# The body without its feet or face: hood, face, shell and antennae.
+BODY = [
+    "....KKKK....................KKKK....",
+    "...KyGGOK..................KyGGOK...",
+    "...KGGOOK..................KGGOOK...",
+    "...KOOssK..................KOOssK...",
+    "....KssKHk..................KssK....",
+    ".....KKKHoK................khkKKK...",
+    "........Kok...............KHhK......",
+    "........KHoK.............KohK.......",
+    ".........kHk.............KHK........",
+    ".........KHHK..KKKKKKK..KohK........",
+    "..........KHKKkooooooHKKKhK.........",
+    "..........KKHooooHHHHHHHHhK.........",
+    ".........KoOOoooooHHHHHHHHhK........",
+    "........kOGGOooooooHHHHHHhhhK.......",
+    ".......KOGGOoooooooHHHHHhhhhhK......",
+    "......KoOGOooooooooHHHHHHhhhhhK.....",
+    ".....KoOGOooooooooHHHHHHHHhhhhhK....",
+    ".....KoOOoooooooooHHHHHHhHhhhkhk....",
+    "....KooooooooooooHHHHHHHhhhhhkkhK...",
+    "...KoooooooooooHHHHHHHHHhhhhhkkkhK..",
+    "...KoooooooooHHhCCCCCHHhhhhhkkkkhK..",
+    "...KoooooooohCCCFFFFFCCChhhhkkkkhK..",
+    "..KooooooohCCfFFFFFFFFFFCChhkkkkkhK.",
+    "..KoooooooCffffFFFFFFFFFFFCkkkkkkhK.",
+    "..KooooohCffffffFFFFFFFFFFFCkkkkkkK.",
+    "..KoooohCffffffffFFFFFFFFFFFCkkkkkK.",
+    "..KooohCffffffffffFFFFFFFFFFFCkkkkK.",
+    "..KHHohCfffffffffffFFFFFFFFFFCkkkkK.",
+    "..KHHhCffffffffffffffffffffffCkkkK..",
+    "..KHHhCffffffffffffffffffffffCkkkK..",
+    "...KHhCffffffffffffffffffffffCkkkK..",
+    "...KhhCffffffffffffffffffffffCkkK...",
+    "...KhhhCfffffffffffffffffffffCkkK...",
+    "....KhhoCfffffffffffffffffffCkkK....",
+    "....KhhhCCfffffffffffffffffCkkkK....",
+    ".....KhhhhCffffffffffffffCChkkK.....",
+    ".....KKhhhhCCffffffffffCChhhkkrK....",
+    ".....kHKKhhhhCCCCCCCCCChhhhhKsssK...",
+    "....KooHHHKKhhhcccochhhhhhKKssssK...",
+    "...KRRRRHHHKKKhhhhhhhhKKKkrssssssK..",
+    "..KRRRRRRHHHrrKKKKKKKKsssrrssssrsK..",
+    "..KRRRRRRSSHrrrrrrrKssssssssssrrrsK.",
+    ".KRRRRRRhhhhSSrrrrkrssSSSkkkkssrrsK.",
+    ".KRRRRSrhhhhhSSSSSkRSSSSkkkkksssshsK",
+    ".KRRRRSshhhhhSSSSKkRSSSSkkkkkrsssksK",
+    "KRhRRSSShhhhhSSSSKRSSSSSkkkkkssskkhK",
+    "KRhhSSSShhhhSSSSSKRSSSSShkkkkssskkhK",
+    "KShhSSSSSSSSSSSSKRSSSSSSSSssssshkkhK",
+    "KShhSSSSSSSSSSSSKRSSSSSSSSSSssshkkhK",
+    "KShrSSSSSSSSSSSSkRSSSSSSSSSssssrkkhK",
+    "KShSSSSSSSSSSSSkRSSSSssSSSSssssrrsK.",
+    ".KSSSSHhhhhSSSSkRSSSskkkrSssssrrrsK.",
+    ".KSSSShhhhhhSSSkSSShkkkkkssssrrrsrK.",
+    "..KSSShhhhhhSSSkSSSkkkkkkrrsrrrrsK..",
+    "..KSSSShhhhSSSskSSSkkkkkkrsrrrrsK...",
+    "...KSSShhhSSSssksssskkkkhsrrrrsK....",
+    "....KssSSSSSSsskssssssrssrrrrrrK....",
+    ".....KssssSssssksssssssrrrrrrKk.....",
+    "......KKssssssskssssrrrrrrrkk.......",
+    "........KKssssskrrrrrrrrrKK.........",
+    "..........KKKKKKKKKKKKKKK...........",
+    "....................................",
+    "....................................",
+    "....................................",]
+SHELL_COLORS = "rsSRL"
+# Where the antennae end and the hood begins: above this row, and outside
+# the hood's top (left of column 13, right of 23).
+ANTENNA_ROWS = 10
+# The rows of an antenna that bend: the stalk's root, at this row, stays.
+BEND_ROOT = 9
 
-def rgba(ch):
-    h = PAL[KEY[ch]].lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
-
-
-def shade(nx, ny, ramp):
-    nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
-    d = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]
-    i = int(round((d + 0.15) / 1.15 * (len(ramp) - 1)))
-    return ramp[max(0, min(len(ramp) - 1, i))]
-
-
-# The head: a big round hood, as wide as the shell under it, over rows
-# 5-19 of the bug's columns, with a big face window low in it (a baby's
-# face: its eyes below the head's middle). After the mockup
-# (`art/source/ladybug_cute_reference.webp`): the hood a warm plum,
-# lighter toward the sun at the upper left and darker round its lower
-# right, with a long glossy streak across its crown, and a dark outline
-# all round.
-HEAD_C, HEAD_R = (10.0, 12.5), (10.0, 7.6)
-HEAD_ROUND = 2.3  # a little squarer than an ellipse, like a helmet
-FACE_C, FACE_R = (10.0, 14.3), (7.6, 4.6)
-FACE_TOP = 10
-# The crown's gloss: a long streak slanting up to the right, a soft coral
-# round its bright middle.
-SHINE = {(5, 6): "O", (6, 6): "O", (7, 6): "O",
-         (3, 7): "O", (4, 7): "G", (5, 7): "G", (6, 7): "O",
-         (2, 8): "O", (3, 8): "G", (4, 8): "O",
-         (2, 9): "O"}
-
-
-def inside(x, y, c, r, n=2):
-    return abs((x + 0.5 - c[0]) / r[0]) ** n + abs((y + 0.5 - c[1]) / r[1]) ** n <= 1
-
-
-HEAD_CELLS = {(x, y) for y in range(H) for x in range(20) if inside(x, y, HEAD_C, HEAD_R, HEAD_ROUND)}
-
-
-def edge(cells, x, y):
-    return any((x + ox, y + oy) not in cells for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-
-
-def bands(d, ramp, limits=(-0.05, 0.42, 0.78)):
-    """A band of [ramp] (darkest first) for a light amount d."""
-    for limit, ch in zip(limits, ramp):
-        if d < limit:
-            return ch
-    return ramp[-1]
-
-
-def light_of(nx, ny):
-    nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
-    return nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]
-
-
-def head_cells():
-    """The hood and face, before the face's features: (x, y) -> (ch, part)."""
-    cells = {}
-    for x, y in HEAD_CELLS:
-        if edge(HEAD_CELLS, x, y):
-            cells[(x, y)] = ("K", "outline")
-            continue
-        if y >= FACE_TOP and inside(x, y, FACE_C, FACE_R):
-            # soft cream, a little warmer at its edges and paler where the
-            # light falls across its upper right
-            fx, fy = (x + 0.5 - FACE_C[0]) / FACE_R[0], (y + 0.5 - FACE_C[1]) / FACE_R[1]
-            ring = fx * fx + fy * fy
-            ch = "C" if ring > 0.72 else "f"
-            cells[(x, y)] = (ch, "round_dome")
-            continue
-        nx, ny = (x + 0.5 - HEAD_C[0]) / HEAD_R[0], (y + 0.5 - HEAD_C[1]) / HEAD_R[1]
-        cells[(x, y)] = (bands(light_of(nx * 0.9, ny * 0.9), ["k", "h", "H"], (0.15, 0.62)), "round_dome")
-    for p, ch in SHINE.items():
-        cells[p] = (ch, "round_dome")
-    return cells
-
-
-# Big tall eyes, low and wide apart: dark, with a tall white sparkle at
-# the upper left and a rosy glow in their lower half, like the mockup's.
-EYE = [".KK.", "KFkK", "KFkK", "KkkK", "KoOK", ".KK."]
-EYE_SHUT = ["....", "....", "....", "KKKK", "....", "...."]
-# Half shut, on the way down to a blink and back up: the lid over its top
-# half, no sparkle.
-EYE_HALF = ["....", "....", "KKKK", "KkkK", "KoOK", ".KK."]
-# The expressions' eyes: happy shut in upturned curves, sleepy half-lidded
-# (the lid's edge across the middle, the eye's lower half under it).
-EYE_HAPPY = ["....", ".KK.", "K..K", "....", "....", "...."]
-EYE_SLEEPY = ["....", "....", "....", "KKKK", "KoOK", ".KK."]
-EYES = [(4, 11), (12, 11)]  # top-left corners, bug columns
-# Facing straight out, halfway through turning round: the face centered on
-# the head (its middle is between columns 9 and 10), so it's the same
-# mirrored and the turn doesn't snap.
-EYES_FRONT = [(4, 11), (12, 11)]
-# A little open smile between the eyes' lower halves, and round rosy
-# cheeks under their outer sides.
-MOUTH = (["KKK", "KmK", ".K."], (9, 15))
-BLUSH = [(["bb"], (4, 17)), (["bb"], (14, 17))]
-# The expressions' own mouths and blush: a wide grin with bigger cheeks
-# (happy), a little "o" (curious).
-MOUTH_HAPPY = (["KKKK", "KmmK", ".KK."], (8, 15))
-MOUTH_CURIOUS = ([".K.", "KmK", ".K."], (9, 15))
-BLUSH_HAPPY = [(["bbb", "bbb"], (4, 16)), (["bbb", "bbb"], (13, 16))]
-MOUTH_FRONT = (["KKKK", "KmmK", ".KK."], (8, 15))
-# Eating nectar: its mouth wide open for the drop, a little tongue inside
-# (gulp); chewing with its mouth shut in a little "w" (munch); and a happy
-# lick, its tongue poking out past its chin (yum).
-MOUTH_GULP = ([".KK.", "KmmK", "KMMK", ".KK."], (8, 14))
-MOUTH_MUNCH = (["K.K.K", ".K.K."], (8, 17))
-MOUTH_YUM = (["KKKK", "KmmK", ".MM."], (8, 15))
-BLUSH_FRONT = [(["bb"], (3, 17)), (["bb"], (15, 17))]
+# The face's features, each (rows, top-left). Big eyes: dark on top with a
+# big sparkle, warming to a rosy glow below with a small sparkle.
+EYE = ["..KKK..",
+       ".KkkkK.",
+       "KkFFkkK",
+       "KkFFkkK",
+       "KkkkkhK",
+       "KhhhhhK",
+       "KhooFhK",
+       ".KoooK.",
+       "..KKK.."]
+# Half shut, on the way into a blink: the lid over its top half.
+EYE_HALF = [".......",
+            ".......",
+            ".......",
+            "..KKK..",
+            ".KkkkK.",
+            "KhhhhhK",
+            "KhooFhK",
+            ".KoooK.",
+            "..KKK.."]
+# Shut, a soft downward curve.
+EYE_SHUT = [".......",
+            ".......",
+            ".......",
+            ".......",
+            "K.....K",
+            ".KKKKK.",
+            ".......",
+            ".......",
+            "......."]
+# Happy: shut in upturned curves.
+EYE_HAPPY = [".......",
+             ".......",
+             ".......",
+             "..KKK..",
+             ".K...K.",
+             "K.....K",
+             ".......",
+             ".......",
+             "......."]
+# Sleepy: a heavy lid across the middle, the glow still showing under it.
+EYE_SLEEPY = [".......",
+              ".......",
+              ".......",
+              ".......",
+              "KKKKKKK",
+              "KhhhhhK",
+              "KhooFhK",
+              ".KoooK.",
+              "..KKK.."]
+# Surprised: a row taller (the lid lifts).
+EYE_WIDE = ["..KKK..",
+            ".KkkkK.",
+            "KkFFkkK",
+            "KkFFkkK",
+            "KkkkkkK",
+            "KkkkkhK",
+            "KhhhhhK",
+            "KhooFhK",
+            ".KoooK."]
+EYES = [(8, 24), (22, 24)]
+EYE_BOX = (7, 9)
+# An open smile; a wide grin (happy); a little "o" (curious).
+MOUTH = (["KKKKK", "KmmmK", ".KMK."], (16, 33))
+MOUTH_HAPPY = (["KKKKK", "KmmmK", "KmMmK", ".KKK."], (16, 33))
+MOUTH_CURIOUS = ([".KK.", "KmmK", ".KK."], (16, 33))
+# A round open mouth (surprised); open wide for a drop of nectar (gulp);
+# chewing, shut in a little "w" (munch); licking its lips (yum); a tiny
+# sleeping mouth.
+MOUTH_O = ([".KKK.", "KmmmK", "KmMmK", ".KKK."], (16, 33))
+MOUTH_GULP = ([".KKK.", "KmmmK", "KmMmK", "KmmmK", ".KKK."], (16, 32))
+MOUTH_MUNCH = (["K.K.K", ".K.K."], (16, 34))
+MOUTH_YUM = (["KKKKK", "KmmmK", ".KMMK", "..KK."], (16, 33))
+MOUTH_SLEEP = ([".KK."], (17, 34))
+# Rosy cheeks under the eyes' outer sides; rosier, happy.
+BLUSH = [(["bOOb", ".bb."], (9, 34)), (["bOOb", ".bb."], (23, 34))]
+BLUSH_HAPPY = [(["bOOOb", "bOOOb", ".bbb."], (8, 33)), (["bOOOb", "bOOOb", ".bbb."], (23, 33))]
 FACES = {
-    "rest": dict(eyes=EYE, mouth=MOUTH, blush=BLUSH, look=0),
-    "half": dict(eyes=EYE_HALF, mouth=MOUTH, blush=BLUSH, look=0),
-    "shut": dict(eyes=EYE_SHUT, mouth=MOUTH, blush=BLUSH, look=0),
-    "front": dict(eyes=EYE, mouth=MOUTH_FRONT, blush=BLUSH_FRONT, look=0, at=EYES_FRONT),
-    "happy": dict(eyes=EYE_HAPPY, mouth=MOUTH_HAPPY, blush=BLUSH_HAPPY, look=0),
-    # looking up: its eyes a pixel higher
+    "rest": dict(eyes=EYE, mouth=MOUTH, blush=BLUSH),
+    "half": dict(eyes=EYE_HALF, mouth=MOUTH, blush=BLUSH),
+    "shut": dict(eyes=EYE_SHUT, mouth=MOUTH, blush=BLUSH),
+    "happy": dict(eyes=EYE_HAPPY, mouth=MOUTH_HAPPY, blush=BLUSH_HAPPY),
+    # looking up a pixel
     "curious": dict(eyes=EYE, mouth=MOUTH_CURIOUS, blush=BLUSH, look=-1),
-    "sleepy": dict(eyes=EYE_SLEEPY, mouth=MOUTH, blush=BLUSH, look=0),
-    # eating: eyes wide and looking up at the drop as it opens wide; then
-    # chewing, eyes shut happy and cheeks full; then licking its lips
+    "sleepy": dict(eyes=EYE_SLEEPY, mouth=MOUTH, blush=BLUSH),
+    "sleeping": dict(eyes=EYE_SHUT, mouth=MOUTH_SLEEP, blush=BLUSH),
+    # its right eye shut in a happy curve, grinning
+    "wink": dict(eyes=EYE, mouth=MOUTH_HAPPY, blush=BLUSH_HAPPY, right=EYE_HAPPY),
+    "surprised": dict(eyes=EYE_WIDE, mouth=MOUTH_O, blush=BLUSH, look=-1),
     "gulp": dict(eyes=EYE, mouth=MOUTH_GULP, blush=BLUSH, look=-1),
-    "munch": dict(eyes=EYE_HAPPY, mouth=MOUTH_MUNCH, blush=BLUSH_HAPPY, look=0),
-    "yum": dict(eyes=EYE_HAPPY, mouth=MOUTH_YUM, blush=BLUSH_HAPPY, look=0),
+    "munch": dict(eyes=EYE_HAPPY, mouth=MOUTH_MUNCH, blush=BLUSH_HAPPY),
+    "yum": dict(eyes=EYE_HAPPY, mouth=MOUTH_YUM, blush=BLUSH_HAPPY),
 }
-# Antennae: a bead (".KK.", "KLRK", ".KK.") and a stalk down to where it
-# meets the hood.
-BEADS = [(1, 0), (15, 0)]  # bead top-left corners
-ROOTS = [(5, 4), (14, 4)]  # where each stalk meets the hood
 
-# The shell: an ellipse over rows 17-28, behind the head, with a seam (in
-# its own darkest red, so it stays one patch) and spots (chitin1, marks).
-SHELL_ROWS = {17: (5, 14), 18: (3, 16), 19: (2, 17), 20: (1, 18), 21: (0, 19), 22: (0, 19),
-              23: (0, 19), 24: (0, 19), 25: (1, 18), 26: (2, 17), 27: (3, 16), 28: (5, 14)}
-SEAM_X = 10
-# Big round spots in a deep maroon (chitin1, marks): four, each a squat
-# oval four wide, two high toward the sides and two low toward the seam,
-# a clear row of red between them. Each is its top-left corner and shape.
-SPOT_SHAPES = {"big": [".XX.", "XXXX", ".XX."]}
-SPOTS = [(2, 21, "big"), (14, 21, "big"), (5, 25, "big"), (12, 25, "big")]
-# The shell's shine down its lit left side: its brightest red.
-SHELL_SHINE = [(2, 20), (3, 20), (1, 21), (2, 21), (1, 22), (1, 23), (2, 22)]
-# Two small feet under the shell, stubby, toes turned a little right (the
-# way it faces): a short brown leg, a brown foot (the wood ramp's darker
-# browns, so they read against the moss and the path) on a black
-# sole on the ground row. Drawn first, behind. Each is (x, row) -> color, in
-# the bug's columns, from each foot's left column ([FEET]).
-GROUND = H - 1
-FOOT = {(1, GROUND - 2): "W",
-        (0, GROUND - 1): "W", (1, GROUND - 1): "W", (2, GROUND - 1): "w",
-        (0, GROUND): "K", (1, GROUND): "K", (2, GROUND): "K", (3, GROUND): "K"}
-FEET = {"left": 5, "right": 12}  # each foot's left column
-
-
-# Each form it grows through, by its sheet's name: how many columns its
-# shell is in at each side (`inset`), how many rows lower its head and
-# antennae sit (`drop`: a shorter bug, its shell's top hidden under its
-# head), whether it has its spots, and its wings' length (`wing`, pixels
-# off the grown wings') and whether they're soft (pale, with a soft
-# outline).
-FORMS = {
-    "ladybug": dict(inset=0, drop=0, spots=True, wing=0, soft=False),
-    "ladybug_adolescent": dict(inset=1, drop=1, spots=False, wing=-2, soft=True),
-}
-FORM = FORMS["ladybug"]
-
-
-def blank():
-    return [[None] * W for _ in range(H)]
-
-
-def put(g, x, y, ch, part, mark=False):
-    """Sets a pixel's color and its part for the parts sheet (`parts.py`)."""
-    if 0 <= x < W and 0 <= y < H:
-        g[y][x] = (ch, part, mark)
-
-
-def wing(g, joint, side, length, angle):
-    """A wing from the shell's shoulder, outward (side -1 left, +1 right),
-    `angle` degrees up from level: cream, a vein, an outline. Drawn first,
-    so the bug covers its root."""
-    jx, jy = joint
-    a = math.radians(angle)
-    dx, dy = side * math.cos(a), -math.sin(a)
-    cx, cy = jx + dx * length / 2, jy + dy * length / 2
-    ra, rb = length / 2 + 0.6, 3.1 if length > 5 else 2.0
-    inside = set()
-    for y in range(H):
-        for x in range(W):
-            px, py = x + 0.5 - cx, y + 0.5 - cy
-            u = px * dx + py * dy
-            v = -px * dy + py * dx
-            if (u / ra) ** 2 + (v / rb) ** 2 <= 1:
-                inside.add((x, y))
-    for x, y in inside:
-        px, py = x + 0.5 - cx, y + 0.5 - cy
-        u = px * dx + py * dy
-        v = -px * dy + py * dx
-        edge = any((x + ox, y + oy) not in inside for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-        soft = FORM["soft"]
-        if edge:
-            put(g, x, y, "H" if soft else "K", "outline")
-        elif abs(v) < 0.5 and u > -ra * 0.5:
-            put(g, x, y, "f" if soft else "C", "wing")  # the vein
-        else:
-            put(g, x, y, "F" if soft or v * side < 0 or py < 0 else "f", "wing")
-
-
-def shell(g, open_=(0, 0)):
-    """The shell: shaded from the upper left, with its seam and spots and
-    a dark outline. [open_] parts its halves at the seam (taking off), the
-    left one that many pixels left and the right one right, showing the
-    dark body between them."""
-    left, right = open_
-    parted = left or right
-    cy, ry = 22.9, 6.2
-    inset = FORM["inset"]
-    cx, rx = 9.5, 10.0 - inset
-    cells = {}
-    for y, (a, b) in SHELL_ROWS.items():
-        for x in range(a + inset, b - inset + 1):
-            nx, ny = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
-            cells[(x, y)] = bands(light_of(nx * 0.85, ny * 0.85), ["r", "s", "S", "R"], (-0.1, 0.25, 0.6))
-    for p in SHELL_SHINE:
-        if p in cells and not edge(cells, *p):
-            cells[p] = "L"
-    if not parted:
-        for y in range(19, 28):
-            cells[(SEAM_X, y)] = "r"
-    spots = set()
-    for sx, sy, shape in SPOTS if FORM["spots"] else []:
-        for oy, row in enumerate(SPOT_SHAPES[shape]):
-            for ox, ch in enumerate(row):
-                p = (sx + ox, sy + oy)
-                if ch == "X" and p in cells and not edge(cells, *p):
-                    cells[p] = "k"
-                    spots.add(p)
-    halves = [{p for p in cells if p[0] < SEAM_X}, {p for p in cells if p[0] >= SEAM_X}] if parted else [set(cells)]
-    if parted:
-        for y in range(19, 28):
-            for x in range(SEAM_X - left, SEAM_X + right):
-                put(g, OX + x, y, "h", "flat")
-    for i, half in enumerate(halves):
-        shift = (-left if i == 0 else right) if parted else 0
-        for x, y in half:
-            rim = edge(half, x, y)
-            ch = "K" if rim else cells[(x, y)]
-            part = "outline" if rim else "dome"
-            put(g, OX + x + shift, y, ch, part, (x, y) in spots and not rim)
-
-
-def head(g, face="rest"):
-    f = FACES[face]
-    drop = FORM["drop"]
-    for (x, y), (ch, part) in head_cells().items():
-        put(g, OX + x, y + drop, ch, part)
-
-    def stamp(rows, at):
-        # the eyes (sparkle, glow and all) and the mouth are marks: they stay
-        # as painted in the light, so the eyes stay dark and round
-        for dy, row in enumerate(rows):
-            for dx, ch in enumerate(row):
-                if ch != ".":
-                    put(g, OX + at[0] + dx, at[1] + dy + drop, ch, "round_dome", ch in "KkmMoOF")
-
-    for x, y in f.get("at", EYES):
-        stamp(f["eyes"], (x, y + f["look"]))
-    stamp(*f["mouth"])
-    for rows, at in f["blush"]:
-        stamp(rows, at)
-
-
-def line(a, b):
-    """The pixels from a to b (Bresenham)."""
-    (x0, y0), (x1, y1) = a, b
-    dx, dy = abs(x1 - x0), -abs(y1 - y0)
-    sx, sy = (1 if x1 > x0 else -1), (1 if y1 > y0 else -1)
-    err, out = dx + dy, []
-    while True:
-        out.append((x0, y0))
-        if (x0, y0) == (x1, y1):
-            return out
-        e2 = 2 * err
-        if e2 >= dy:
-            err += dy
-            x0 += sx
-        if e2 <= dx:
-            err += dx
-            y0 += sy
-
-
-def antennae(g, twitch=0, sway=(0, 0)):
-    """The antennae; [sway] moves each bead sideways (a wobble as it
-    walks, or both spread out, perked), [twitch] the right one out that
-    many pixels."""
-    drop = FORM["drop"]
-    for i, ((bx, by), root) in enumerate(zip(BEADS, ROOTS)):
-        bx += sway[i] + (twitch if i == 1 else 0)
-        by += drop
-        root = (root[0], root[1] + drop)
-        for dy, row in enumerate([".KK.", "KLRK", ".KK."]):
-            for dx, ch in enumerate(row):
-                if ch != ".":
-                    put(g, OX + bx + dx, by + dy, ch, "outline" if ch == "K" else "small_dome")
-        start = (bx + 3, 3 + drop) if i == 0 else (bx, 3 + drop)
-        for x, y in line(start, root):
-            put(g, OX + x, y, "k", "flat")
-
-
-def legs(g, step=None, dangle=False):
-    """The two feet. [step] maps each foot to (dx, lifted): moved dx forward
-    (right), and lifted that many rows; [dangle] lets them hang under the
-    bug in the air, off the ground row."""
-    for side, left in FEET.items():
-        dx, lifted = (step or {}).get(side, (0, 0))
-        up = max(int(lifted), 1 if dangle else 0)
-        for (x, y), ch in FOOT.items():
-            # A mark (little light, no haze), so they stay as dark as
-            # painted rather than washing out against the path.
-            put(g, OX + left + x + dx, y - up, ch, "flat", mark=True)
-
-
-# The walk's eight frames: each foot is planted for four of them, sliding
-# back a pixel a frame as the bug moves a pixel on (so it stays put on the
-# ground: from a pixel ahead of where it stands to two behind), then swings
-# forward for four, lifted a row as it peels off, two passing the other
-# and one coming down. One foot is always down. Each entry is (dx, rows
-# lifted), for the left foot; the right one is four frames on.
-STEP = [(1, 0), (0, 0), (-1, 0), (-2, 0), (-2, 1), (-1, 2), (0, 2), (1, 1)]
-# The antennae wobble with it, easing through the middle, once a cycle.
+# A foot: a dark plum nub, lit at its upper left, its top hidden under the
+# shell. Each foot's left column ([FEET]), the bottom on the ground row.
+FOOT = [".KhhK.",
+        ".KhhK.",
+        "KHhhhK",
+        "KhhhkK",
+        ".KKKK."]
+FEET = {"left": 8, "right": 20}
+# The walk's eight frames: each foot planted for four, sliding back two
+# pixels (an art pixel) a frame as the bug moves an art pixel on, so it
+# stays put on the ground; then swinging forward for four, lifted (under
+# the shell, which hides it). (dx, rows lifted) for the left foot; the
+# right one is four frames on.
+STEP = [(2, 0), (0, 0), (-2, 0), (-4, 0), (-4, 2), (-2, 3), (0, 3), (2, 2)]
+# The antennae wobble as it walks, once a cycle.
 WOBBLE = [1, 1, 0, -1, -1, -1, 0, 1]
 
 
-def gait(i):
-    """The walk's feet on its [i]th frame ([STEP])."""
-    return {"left": STEP[i], "right": STEP[(i + 4) % 8]}
+def part_of(x, y, ch):
+    """A body pixel's part (`parts.py`) and whether it's a mark."""
+    if ch == "K":
+        return "outline", False
+    if y <= ANTENNA_ROWS and (x <= 12 or x >= 24):
+        return ("small_dome" if y <= 4 else "flat"), False
+    if ch in SHELL_COLORS or y > 38:
+        # the spots and the seam stay dark in the light
+        return "dome", ch in "khH"
+    return "round_dome", False
 
 
-def frame(*, face="rest", twitch=0, step=None, sway=(0, 0), wings=None, open_=(0, 0), airborne=False, settle=0,
-          sag=0, lean=(0, 0), stretch=0):
-    """One frame: the feet, then the body (wings, shell, head, antennae)
-    over them, [settle] rows lower (its feet stay put); [sag] lowers just
-    the wings and shell under the head, as the body starts to settle.
-    [lean] moves the head and antennae (right, down) over the shell, as it
-    reaches for a bite, and [stretch] raises the shell's top and the head
-    that many rows (on tiptoe: the shell's bottom stays on its feet); where
-    the head leaves the shell's top it shows the shell's shade ([neck])."""
-    g = blank()
-    legs(g, step, dangle=airborne)
-    s = blank()
+def put(g, x, y, ch, part, mark=False):
+    if 0 <= x < CW and 0 <= y < CH:
+        g[y][x] = (ch, part, mark)
+
+
+def body():
+    """The body as traced: (x, y) -> (ch, part, mark)."""
+    return {(x, y): (ch, *part_of(x, y, ch))
+            for y, row in enumerate(BODY) for x, ch in enumerate(row) if ch != "."}
+
+
+def antennae(cells, sway=(0, 0)):
+    """[cells] with each antenna bent sideways: its tip [sway] pixels (left,
+    right), less toward its root, which stays."""
+    out = {}
+    for (x, y), v in cells.items():
+        if y < BEND_ROOT and (x <= 12 or x >= 24):
+            dx = sway[0] if x <= 12 else sway[1]
+            x += round(dx * (BEND_ROOT - y) / BEND_ROOT)
+        out[(x, y)] = v
+    return out
+
+
+def face(cells, name):
+    """[cells] with the face [name] drawn on: the eyes' boxes cleared to
+    the face's cream first, then the features (marks: they stay as painted
+    in the light; the cheeks take it)."""
+    f = FACES[name]
+    look = f.get("look", 0)
+    out = dict(cells)
+    for ex, ey in EYES:
+        for dy in range(-1, EYE_BOX[1]):
+            for dx in range(EYE_BOX[0]):
+                p = (ex + dx, ey + dy)
+                if p in out and out[p][1] == "round_dome" or out.get(p, ("",))[0] == "K" and 0 <= dy:
+                    out[p] = ("f", "round_dome", False)
+
+    def stamp(rows, at, mark=True):
+        for dy, row in enumerate(rows):
+            for dx, ch in enumerate(row):
+                if ch != ".":
+                    out[(at[0] + dx, at[1] + dy)] = (ch, "round_dome", mark)
+
+    for i, (ex, ey) in enumerate(EYES):
+        eyes = f.get("right", f["eyes"]) if i == 1 else f["eyes"]
+        stamp(eyes, (ex, ey + (0 if eyes is not f["eyes"] else look)))
+    stamp(*f["mouth"])
+    for rows, at in f["blush"]:
+        stamp(rows, at, mark=False)
+    return out
+
+
+# The canvas: wider and a little taller than the body (`W` x `H`), so the
+# wings have room at its sides and its legs can hang below it in flight.
+# The body's top-left sits at (OX, OY); its feet stay on the bottom row, in
+# the middle. 76 x 68 fine pixels: 38 x 34 art pixels, feet at (19, 34).
+CW, CH = 76, 68
+OX, OY = 20, 4
+GROUND = OY + H - 1
+
+
+def seam_x(y):
+    """The shell's seam on body row [y]: the dark pixel nearest a line
+    from (19, 41) to (15, 59)."""
+    want = 19 - (y - 41) * 4 / 18
+    best = None
+    for x in range(13, 22):
+        if BODY[y][x] in "Kk" and (best is None or abs(x - want) < abs(best - want)):
+            best = x
+    return best
+
+
+# The shell's halves stay joined above this row, under the head, and swing
+# apart below it, more toward the bottom, like a real ladybug's elytra.
+HINGE = 40
+
+
+def spread_at(spread, y):
+    return math.ceil(spread * (y - HINGE) / (60 - HINGE))
+
+
+def open_shell(cells, spread):
+    """[cells] with the shell's halves swung apart about their hinge: each
+    half moves out by up to [spread] pixels at its bottom; the dark body
+    shows between them (`flat`)."""
+    if not spread:
+        return cells
+    out, halves = {}, {}
+    for (x, y), v in cells.items():
+        if HINGE < y < 61 and v[1] == "dome":
+            s = seam_x(y)
+            if x == s:
+                continue
+            halves[(x, y)] = -1 if x < s else 1
+        else:
+            out[(x, y)] = v
+    for y in range(HINGE + 1, 60):
+        s, k = seam_x(y), spread_at(spread, y)
+        if s is None or not k:
+            continue
+        for x in range(s - k, s + k + 1):
+            out[(x, y)] = ("H" if abs(x - s) < k - 1 else "h", "flat", False)
+    for (x, y), side in halves.items():
+        out[(x + side * spread_at(spread, y), y)] = cells[(x, y)]
+    # the halves' inner edges outlined again
+    for (x, y), side in halves.items():
+        nx = x + side * spread_at(spread, y)
+        inner = out.get((nx - side, y))
+        if inner and inner[1] == "flat" and out[(nx, y)][0] != "K":
+            out[(nx, y)] = ("K", "outline", False)
+    return out
+
+
+# The wings' joints, behind the shell's shoulders (body pixels).
+JOINTS = [(6.5, 44.5, -1), (29.5, 44.5, 1)]
+
+
+def wing(g, joint, side, length, angle, open_=0):
+    """A wing from behind the shoulder, outward (side -1 left, +1 right),
+    [angle] degrees up from level, like a real ladybug's hind wing: a long,
+    round-tipped membrane in smoky amber-tan (`C`), paler toward its root
+    (`f`) and smokier at its tip (`c`), with a thick dark vein along its
+    leading edge (the costa, `h`), a dark spot partway along it (`H`, where
+    the wing folds) and two thin veins fanning from the root toward the tip
+    (`H`); its trailing edge outlined softer (`H`). Drawn first, so the body
+    covers its root."""
+    jx, jy = joint
+    jx += OX + side * open_ * 0.5
+    jy += OY
+    a = math.radians(angle)
+    dx, dy = side * math.cos(a), -math.sin(a)
+    cx, cy = jx + dx * length / 2, jy + dy * length / 2
+    ra = length / 2 + 0.6
+    rb = max(2.0, min(4.6, length * 0.21))
+
+    def half_width(u):
+        # narrow at the root, widest two-thirds out, round at the tip
+        return rb * (0.55 + 0.45 * min(1.0, (u / ra + 1) / 1.35))
+
+    def uv(x, y):
+        px, py = x + 0.5 - cx, y + 0.5 - cy
+        return px * dx + py * dy, -px * dy + py * dx
+
+    inside = set()
+    for y in range(CH):
+        for x in range(CW):
+            u, v = uv(x, y)
+            if (u / ra) ** 2 + (v / half_width(u)) ** 2 <= 1:
+                inside.add((x, y))
+    lead = -side  # the leading edge is toward -side in v
+    for x, y in inside:
+        u, v = uv(x, y)
+        w = half_width(u)
+        edge = any((x + ox, y + oy) not in inside for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        on_lead = v * lead > 0
+        t = (u / ra + 1) / 2  # 0 at the root, 1 at the tip
+        if edge and on_lead:
+            put(g, x, y, "h", "outline")  # the costa, thick and dark
+        elif edge:
+            put(g, x, y, "H", "outline")  # the trailing edge, softer
+        elif on_lead and abs(v * lead - w * 0.62) < 0.6 and 0.42 < t < 0.56:
+            put(g, x, y, "H", "wing", True)  # the fold spot on the costa
+        elif t < 0.72 and abs(v - lead * w * (0.15 - 0.25 * t)) < 0.45:
+            put(g, x, y, "H", "wing", True)  # a vein toward the tip
+        elif 0.3 < t < 0.8 and abs(v + lead * w * (1.3 * (t - 0.3))) < 0.45:
+            put(g, x, y, "H", "wing", True)  # a vein fanning back
+        elif t > 0.78:
+            put(g, x, y, "c", "wing")  # smoky at the tip
+        elif t < 0.32 or (on_lead and t < 0.6):
+            put(g, x, y, "f", "wing")  # paler toward the root
+        else:
+            put(g, x, y, "C", "wing")
+
+
+def foot(g, left, bottom, extra=0):
+    """A foot ([FOOT]) on the canvas with its bottom on row [bottom], and
+    [extra] rows of leg above it, so it hangs."""
+    rows = [FOOT[0]] * extra + FOOT
+    top = bottom - len(rows) + 1
+    for fy, row in enumerate(rows):
+        for fx, ch in enumerate(row):
+            if ch != ".":
+                put(g, OX + left + fx, top + fy, ch, "flat", True)
+
+
+def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=0,
+          wings=None, open_=0, feet=None, lean=(0, 0)):
+    """One frame on the canvas: the wings, the feet, then the body over
+    them. [sag] stretches the shell that many rows down under the head,
+    [stretch] up (the head rising with it), [settle] moves the whole body
+    down (up if negative; the feet stay put). [wings] is (length, angle),
+    [open_] how far the shell's halves part. [feet]: None stands (with
+    [step]); else per foot (dx, rows up off the ground, rows of leg).
+    [lean] moves the head (right, down) over the shell, reaching for a
+    bite; where it leaves the shell's top, the shell's shade shows ([neck])."""
+    g = [[None] * CW for _ in range(CH)]
     if wings:
-        length, angle = wings
-        length = max(3, length + FORM["wing"])
-        inset = FORM["inset"]
-        wing(s, (OX + 1.5 + inset - open_[0], 20.5), -1, length, angle)
-        wing(s, (OX + 18.5 - inset + open_[1], 20.5), 1, length, angle)
-    shell(s, open_)
-    b = blank()
-    for y in range(H):
-        for x in range(W):
-            if s[y][x] and y + sag < H:
-                b[y + sag][x] = s[y][x]
-    if lean != (0, 0) or stretch:
-        rest = [row[:] for row in b]
-        head(rest, face)
-        hd = blank()
-        head(hd, face)
-        antennae(hd, twitch, sway)
-        up = blank()
-        for y in range(H):
-            for x in range(W):
-                if b[y][x]:
-                    up[y][x] = b[y][x]
-                    if 0 <= y - stretch:
-                        up[y - stretch][x] = b[y][x]
-        top = min(y for y in range(H) if any(up[y])) if any(any(r) for r in up) else H
-        b = up
-        dx, dy = lean[0], lean[1] - stretch
-        for y in range(H):
-            for x in range(W):
-                if hd[y][x] and 0 <= x + dx < W and 0 <= y + dy < H:
-                    b[y + dy][x + dx] = hd[y][x]
-        neck(b, rest, stretch, top)
-    else:
-        head(b, face)
-        antennae(b, twitch, sway)
-    for y in range(H):
-        for x in range(W):
-            if b[y][x] and y + settle < H:
-                g[y + settle][x] = b[y][x]
+        for jx, jy, side in JOINTS:
+            wing(g, (jx, jy + settle - stretch), side, *wings, open_=open_)
+    for side, left in FEET.items():
+        if feet is None:
+            dx, up = (step or {}).get(side, (0, 0))
+            foot(g, left + dx, GROUND - up)
+        else:
+            dx, up, extra = feet[side]
+            foot(g, left + dx, GROUND - up, extra)
+    cells = open_shell(face(antennae(body(), sway), face_name), open_)
+    layers = [cells]
+    if sag or stretch or lean != (0, 0):
+        shell = {p: v for p, v in cells.items() if p[1] > 38}
+        if lean != (0, 0):
+            # the shell's corners rise beside the chin: leaning, they stay
+            # with the shell, outline and all
+            reds = {p for p, v in cells.items() if v[0] in "rsSRL" and p[1] > 30}
+            shell.update({p: cells[p] for p in reds})
+            shell.update({(x + dx, y): cells[(x + dx, y)] for x, y in reds for dx in (1, 2)
+                          if cells.get((x + dx, y), ("",))[0] == "K"
+                          and (x + dx + 1, y) not in cells})
+        head = {p: v for p, v in cells.items() if p not in shell}
+        if sag:
+            # the shell as it was, then moved down over it: stretched
+            layers = [shell, {(x, y + sag): v for (x, y), v in shell.items()}, head]
+        else:
+            # leaning on tiptoe: only the shell's top half rises (its middle
+            # row drawn again under it), so its top keeps its shape beside
+            # the moved head; standing tall, the whole shell's drawn again
+            top = {(x, y - stretch): v for (x, y), v in shell.items()
+                   if y <= MID or lean == (0, 0)}
+            layers = [shell, top,
+                      {(x + lean[0], y + lean[1] - stretch): v for (x, y), v in head.items()}]
+    for layer in layers:
+        for (x, y), v in layer.items():
+            put(g, OX + x, OY + y + settle, *v)
+    if lean != (0, 0):
+        neck(g, settle)
     return g
 
 
-def neck(b, rest, stretch, top):
-    """Fills where a leaning head left the body: a pixel the head covered
-    standing straight (in [rest], raised [stretch] rows), now empty but
-    with the body on both sides of it in its row and below it, shows the
-    shell's shade (its outline at the row's ends). Only from a few rows
-    above the shell's [top] down: under the chin, never the hood's top."""
-    for y in range(max(0, top - 3), H):
-        row = [x for x in range(W) if b[y][x]]
+def neck(g, settle=0):
+    """Where a leaning head moved off the shell's top it leaves a gap, under
+    the chin: filled with the shell's shade (its outline at the row's ends),
+    as if the shell's top had been there under the hood."""
+    for y in range(OY + 32 + settle, min(CH, OY + 46 + settle)):
+        row = [x for x in range(CW) if g[y][x]]
         if not row:
             continue
         for x in range(row[0], row[-1] + 1):
-            was = y + stretch < H and rest[y + stretch][x]
-            below = any(b[yy][x] for yy in range(y + 1, min(H, y + 4)))
-            if b[y][x] is None and was and below:
-                rim = (x == 0 or b[y][x - 1] is None) or (x == W - 1 or b[y][x + 1] is None)
-                b[y][x] = ("K", "outline", False) if rim else ("r", "dome", False)
+            if g[y][x] is None and any(g[yy][x] for yy in range(y + 1, min(CH, y + 6))):
+                rim = g[y][x - 1] is None or g[y][x + 1] is None
+                g[y][x] = ("K", "outline", False) if rim else ("r", "dome", False)
+
+
+MID = 50  # the shell's widest row (body coordinates), where it stretches
+
+
+def gait(i):
+    return {"left": STEP[i], "right": STEP[(i + 4) % 8]}
 
 
 # The wing beat's six frames (length, angle): from up, the downstroke
 # sweeps them out and down a step a frame, then the upstroke brings them
-# back up a little folded (shorter, so it isn't the downstroke's frame
-# again) to start over: no frame jumps further than the next.
-BEAT = [(9, 55), (9, 38), (9, 20), (9, 0), (8, -20), (7, 22)]
-# Taking off, on its feet: its wings slide out from under its shell, then
-# the shell parts at the seam a pixel at a time (right, then left) as they
-# rise, up to fly0's: (length, angle, (left, right) parted).
-LIFTOFF = [(4, -25, (0, 0)), (6, -8, (0, 1)), (7, 12, (1, 1)), (8, 35, (1, 1))]
-OPEN = (1, 1)  # the shell's halves in flight
-# Its wings bumping down as a hop-flutter lands (with the body squashed a
-# row onto its feet): out a little below level.
-FLUTTER_LAND = (8, -5)
-# Its feet in the air: kicking, the front one tucked up two rows and a
-# pixel forward while the back one hangs a pixel back; reaching for the
-# ground, both stretched down to the ground row, a pixel apart further.
-KICK = {"right": (1, 2), "left": (-1, 1)}
-REACH = {"left": (-1, 0), "right": (1, 0)}
+# back up a little folded.
+BEAT = [(24, 55), (24, 38), (24, 20), (24, 0), (22, -20), (18, 22)]
+# Taking off, on its feet: the wings slide out from behind the shoulders,
+# then the shell's halves part as they rise, up to fly0's:
+# (length, angle, parted).
+LIFTOFF = [(12, -25, 0), (16, -8, 1), (20, 12, 1), (24, 35, 2)]
+OPEN = 2  # the shell's halves in flight
+# Its wings crouched to push off (up and back, ready to sweep down), and
+# touching down (out a little below level, braking).
+PUSH_OFF = (23, 45)
+TOUCHDOWN = (23, -8)
+# In flight the body rides two rows up, so its legs hang below it (off the
+# bottom row, which only a foot on the ground or reaching for it touches):
+# hanging,
+# kicking (the front foot tucked up and forward, the back one hanging
+# back), reaching (both stretched down and apart, the body a row higher).
+UP = -2
+HANG = {"left": (1, 1, 2), "right": (-1, 1, 2)}
+KICK = {"left": (-2, 1, 2), "right": (3, 4, 0)}
+REACH = {"left": (-2, 0, 3), "right": (2, 0, 3)}
 
 
 def frames():
+    """Every frame, in the manifest's `poses` order."""
     return [
         frame(),
-        # breathe: the shell sags first, then the whole body settles a pixel
-        # onto its feet
+        # breathe: the shell sags under the head, then the body settles
         frame(sag=1),
         frame(settle=1),
-        # blink: half shut, then shut
-        frame(face="half"),
-        frame(face="shut"),
-        # twitch: the right antenna flicks out a pixel, then two
-        frame(twitch=1),
-        frame(twitch=2),
-        # front: facing straight out, halfway round a turn
-        frame(face="front"),
-        # walk: the feet take turns ([STEP]), the antennae wobbling with it
-        # (the game bobs the body up as a foot swings past)
+        frame(face_name="half"),
+        frame(face_name="shut"),
+        # twitch: the right antenna's tip flicks out
+        frame(sway=(0, 1)),
+        frame(sway=(0, 3)),
+        # front, the middle of a turn: half-shut eyes and antennae swung,
+        # so the flip to the other way reads as its head turning
+        frame(face_name="half", sway=(2, -2)),
         *[frame(step=gait(i), sway=(WOBBLE[i], WOBBLE[i])) for i in range(8)],
-        # liftoff: wings slide out from under the shell, then its halves
-        # part at the seam as the wings rise
-        *[frame(wings=(n, a), open_=o) for n, a, o in LIFTOFF],
-        # fly: shell open, the wings' beat, feet hanging
-        *[frame(wings=w, open_=OPEN, airborne=True) for w in BEAT],
-        # flyKick: the same beat, its feet paddling (one tucked up and
-        # forward, the other back)
-        *[frame(wings=w, open_=OPEN, step=KICK) for w in BEAT],
-        # flyReach: the same beat, its feet stretched down and apart, reaching
-        # for the ground (just off it, and coming in to land)
-        *[frame(wings=w, open_=OPEN, step=REACH) for w in BEAT],
-        # flutterLand: a hop-flutter's bump down, squashed onto its feet
-        frame(wings=FLUTTER_LAND, open_=OPEN, settle=1),
-        # expressions: happy (eyes shut in curves, a grin, rosier cheeks),
-        # curious (looking up, antennae perked out, a little "o"), sleepy
-        # (half-lidded)
-        frame(face="happy"),
-        # crouch: happy, settled a row onto its feet (before a hop and as it
-        # lands)
-        frame(face="happy", settle=1),
-        frame(face="curious", sway=(-1, 1)),
-        frame(face="sleepy"),
-        # eating: mouth wide for the drop (antennae perked, like curious),
-        # chewing (bobbing a row onto its feet and back), then a lick
-        frame(face="gulp", sway=(-1, 1)),
-        frame(face="munch"),
-        frame(face="munch", settle=1),
-        frame(face="yum"),
+        # liftoff: wings out from behind, then the halves part as they rise
+        *[frame(wings=(n, a), open_=o, face_name="curious" if i == 3 else "rest",
+                sway=(-1, 1) if i >= 2 else (0, 0))
+          for i, (n, a, o) in enumerate(LIFTOFF)],
+        # pushOff: wings out, crouched two rows onto its feet, antennae
+        # swung down by it, the moment before it springs up
+        frame(wings=PUSH_OFF, open_=OPEN, settle=2, sway=(2, -2), face_name="curious"),
+        # touchdown: wings still out, squashed onto its feet as it lands
+        frame(wings=TOUCHDOWN, open_=OPEN, settle=2, sway=(2, -2)),
+        *[frame(wings=w, open_=OPEN, settle=UP, feet=HANG) for w in BEAT],
+        *[frame(wings=w, open_=OPEN, settle=UP, feet=KICK) for w in BEAT],
+        *[frame(wings=w, open_=OPEN, settle=UP - 1, feet=REACH) for w in BEAT],
+        # flyHappy: the beat with its happy face (a happy flight)
+        *[frame(wings=w, open_=OPEN, settle=UP, feet=HANG, face_name="happy") for w in BEAT],
+        frame(face_name="happy"),
+        # crouch: happy, settled onto its feet
+        frame(face_name="happy", settle=2),
+        # stretch: happy, a row taller, legs hanging (the top of a hop)
+        frame(face_name="happy", stretch=1, sway=(-2, 2),
+              feet={"left": (1, 0, 3), "right": (-1, 0, 3)}),
+        # squash: landing a hop, happy, three rows down onto its feet, its
+        # antennae carried on down
+        frame(face_name="happy", settle=3, sway=(3, -3)),
+        # curious: looking up, antennae perked out
+        frame(face_name="curious", sway=(-2, 2)),
+        frame(face_name="sleepy"),
+        # sleeping: eyes shut, a tiny mouth, settled, antennae drooping;
+        # then breathing out a row lower
+        frame(face_name="sleeping", settle=1, sway=(1, -1)),
+        frame(face_name="sleeping", settle=2, sway=(1, -1)),
+        frame(face_name="wink", sway=(0, 2)),
+        # surprised: eyes a row taller, mouth round, antennae shot out
+        frame(face_name="surprised", sway=(-3, 3)),
+        # eating: mouth wide for the drop (antennae perked), chewing (and
+        # bobbing onto its feet), then a lick
+        frame(face_name="gulp", sway=(-2, 2)),
+        frame(face_name="munch"),
+        frame(face_name="munch", settle=1),
+        frame(face_name="yum"),
         # biting: on tiptoe, its head over its shell toward the plant, mouth
         # wide (reach); pushed in further, shut on the cap's edge (chomp);
         # then back off its toes, pulling the bite away (tug)
-        frame(face="gulp", lean=(1, 0), stretch=1, sway=(-1, 1)),
-        frame(face="munch", lean=(2, 0), stretch=1),
-        frame(face="munch", lean=(1, 1)),
+        frame(face_name="gulp", lean=(3, 0), stretch=1, sway=(-1, 3)),
+        frame(face_name="munch", lean=(4, 1), stretch=1, sway=(0, 2)),
+        frame(face_name="munch", lean=(1, 1), sway=(1, 0)),
     ]
 
 
@@ -535,41 +590,34 @@ KEYS = {"dome": (255, 0, 0), "round_dome": (255, 128, 0), "small_dome": (255, 25
         "flat": (0, 255, 0), "wing": (0, 0, 255), "outline": (0, 0, 0)}
 
 
+def rgba(ch):
+    h = PAL[KEY[ch]].lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+
+
 def render(fs):
-    """The sprite sheet and its parts sheet (`art/pipeline/parts.py`)."""
-    im = Image.new("RGBA", (W * len(fs), H), (0, 0, 0, 0))
+    im = Image.new("RGBA", (CW * len(fs), CH), (0, 0, 0, 0))
     parts = Image.new("RGBA", im.size, (0, 0, 0, 0))
     for i, g in enumerate(fs):
-        for y in range(H):
-            for x in range(W):
+        for y in range(CH):
+            for x in range(CW):
                 if g[y][x]:
                     ch, part, mark = g[y][x]
-                    im.putpixel((i * W + x, y), rgba(ch))
+                    im.putpixel((i * CW + x, y), rgba(ch))
                     key = KEYS[part]
                     if mark:
                         key = tuple((v + 1) // 2 for v in key)
-                    parts.putpixel((i * W + x, y), key + (255,))
+                    parts.putpixel((i * CW + x, y), key + (255,))
     return im, parts
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    big = None
-    if "--big" in args:
-        big = args[args.index("--big") + 1]
-        del args[args.index("--big"):args.index("--big") + 2]
-    outs = {"ladybug": Path(args[0])} if args else {name: ROOT / f"art/source/{name}.png" for name in FORMS}
-    sheets = []
-    for name, out in outs.items():
-        FORM = FORMS[name]
-        im, parts = render(frames())
-        im.save(out)
-        parts.save(out.with_name(out.stem + "_parts.png"))
-        sheets.append(im)
-        print(out, im.size)
-    if big:
-        # every form's sheet, one under another
-        bg = Image.new("RGBA", (W * len(frames()), H * len(sheets)), rgba("F"))
-        for i, im in enumerate(sheets):
-            bg.alpha_composite(im, (0, i * H))
-        bg.resize((bg.width * 10, bg.height * 10), Image.NEAREST).save(big)
+    im, parts = render(frames())
+    out = ROOT / "art/source/ladybug.png"
+    im.save(out)
+    parts.save(out.with_name("ladybug_parts.png"))
+    print(out, im.size)
+    if "--big" in sys.argv:
+        bg = Image.new("RGBA", im.size, (110, 135, 80, 255))
+        bg.alpha_composite(im)
+        bg.resize((im.width * 6, im.height * 6), Image.NEAREST).save(sys.argv[sys.argv.index("--big") + 1])

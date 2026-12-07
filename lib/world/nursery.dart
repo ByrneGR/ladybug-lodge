@@ -132,7 +132,7 @@ class Nursery {
   /// The save's section for it (`SaveStore`).
   static const section = 'nursery';
 
-  /// A first jar: one adolescent ladybug, hungry, so the first thing to do
+  /// A first jar: one ladybug, hungry, so the first thing to do
   /// is feed it and watch it grow up.
   factory Nursery.starting(DateTime now) =>
       Nursery([Nursling('ladybug', checkedAt: now)]);
