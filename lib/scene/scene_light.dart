@@ -115,8 +115,8 @@ class SceneLight {
   /// furthest back), and how the rows between are eased. Keep in step with
   /// `DEPTH_FRONT`, `DEPTH_BACK` and `DEPTH_EASE` in `build_lighting.py`,
   /// which bakes the art's depth map with them.
-  static const depthFront = 386.0;
-  static const depthBack = 306.0;
+  static const depthFront = 575.0;
+  static const depthBack = -700.0;
   static const depthEase = 1.0;
 
   /// How far back (0..1, for the haze) something standing on ground [row]
@@ -294,7 +294,9 @@ class SceneLight {
       final q = math.sqrt(tx * tx + ty * ty) / townReach;
       town += k / (1 + q * q);
     }
-    final t = townStrength / TerrariumArt.townWindows.length * town;
+    final t = TerrariumArt.townWindows.isEmpty
+        ? 0.0
+        : townStrength / TerrariumArt.townWindows.length * town;
     r += townColor.$1 * t;
     g += townColor.$2 * t;
     b += townColor.$3 * t;
@@ -422,7 +424,7 @@ class SceneLight {
     put3(rimColor, rimStrength);
     put(lightMin);
     // uTown
-    put3(townColor, townStrength / windows.length);
+    put3(townColor, windows.isEmpty ? 0 : townStrength / windows.length);
     put(townReach);
     // uTownShape
     put(townZ);

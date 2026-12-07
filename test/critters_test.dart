@@ -36,7 +36,7 @@ Future<Uint8List> cellOf(ui.Image image, SpriteSheet sheet, int cell) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.sunsetJar;
+  const map = TerrariumMap.lodge;
   final ladybug = testContent.critter('ladybug');
   final grown = ladybug.grown;
 
@@ -263,9 +263,9 @@ void main() {
       // Its feet stay on the same spot when it turns.
       expect(grown.footFacing(Facing.left).dx, grown.size.width - 38);
 
-      // Walking left (to leftMid), it shows a left-facing walk frame, lit
+      // Walking left (to leftLow), it shows a left-facing walk frame, lit
       // where it's drawn.
-      bug.wander.walkTo('leftMid', pauses: false);
+      bug.wander.walkTo('leftLow', pauses: false);
       run(bug, game.critterShadows.single, 1);
       expect(bug.facing, Facing.left);
       expect(CritterPose.walk, contains(bug.pose));
@@ -293,7 +293,7 @@ void main() {
       final bug = game.critterSprites.single;
       final shadow = game.critterShadows.single;
       final scale = game.fit!.scale;
-      bug.wander.flyTo('rockEast');
+      bug.wander.flyTo('east');
       var up = 0;
       for (var t = 0.0; t < 40 && bug.wander.flying; t += 1 / 30) {
         run(bug, shadow, 1 / 30);
@@ -344,7 +344,7 @@ void main() {
         );
       }
       expect(up, greaterThan(20));
-      expect(bug.wander.node, 'rockEast');
+      expect(bug.wander.node, 'east');
       expect(bug.lift, 0);
     },
   );
@@ -359,7 +359,14 @@ void main() {
       final scale = game.fit!.scale;
       bug.wander.walkTo('back', pauses: false);
       final route = map.route('middleWest', 'back')!;
-      expect(route, ['middleWest', 'left', 'leftMid', 'back']);
+      expect(route, [
+        'middleWest',
+        'r3c1Right',
+        'r3c2Left',
+        'r2c2Left',
+        'r1c2Left',
+        'back',
+      ]);
       var last = bug.at;
       var moves = 0, bobs = 0;
       for (var t = 0.0; t < 40 && bug.wander.walking; t += 1 / 30) {
@@ -472,11 +479,9 @@ void main() {
           if (lum(out, j) < lum(under, j) - 2) darker++;
         }
       }
-      // At middleWest the hill in front of it (leftMidHill) covers part of
-      // its shadow; the rest darkens the path.
+      // At middleWest, out on the open moss, its shadow darkens the ground.
       expect(added + cut, greaterThan(20));
       expect(added, greaterThan(8));
-      expect(cut, greaterThan(0));
       expect(darker, greaterThan(added * 0.6));
       // Outside the oval, nothing changes.
       for (var i = 0; i < art.length; i += 4) {
@@ -498,7 +503,7 @@ void main() {
           0.2126 * b[i] + 0.7152 * b[i + 1] + 0.0722 * b[i + 2];
       // The beams hold still, so only its shadow changes the lit art.
       game.reduceMotion = true;
-      bug.wander.flyTo('rockEast');
+      bug.wander.flyTo('east');
       final counts = <int>[];
       var since = 0.0;
       for (var t = 0.0; t < 40 && bug.wander.flying; t += 1 / 30) {
@@ -544,7 +549,7 @@ void main() {
       final bug = game.critterSprites.single;
       final shadow = game.critterShadows.single;
       final seen = <CritterPose>{};
-      for (var t = 0.0; t < 60; t += 1 / 30) {
+      for (var t = 0.0; t < 120; t += 1 / 30) {
         run(bug, shadow, 1 / 30);
         seen.add(bug.pose);
         expect(bug.slot.cell, grown.cellOf(bug.facing, bug.pose));
@@ -553,7 +558,7 @@ void main() {
       expect(
         seen,
         containsAll(CritterPose.values.take(CritterPose.walk7.index + 1)),
-        reason: 'in a minute',
+        reason: 'in two minutes',
       );
 
       game.reduceMotion = true;

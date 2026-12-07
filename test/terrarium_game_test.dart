@@ -8,7 +8,6 @@ import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/layers/dust_motes.dart';
-import 'package:little_critters/scene/layers/glass_shine.dart';
 import 'package:little_critters/scene/layers/light_beams.dart';
 import 'package:little_critters/scene/layers/sun_glow.dart';
 import 'package:little_critters/scene/layers/town_glow.dart';
@@ -40,7 +39,7 @@ void main() {
               .map((c) => c.runtimeType)
               .toList();
       final light = kinds.sublist(kinds.indexOf(SunGlow));
-      expect(light, [SunGlow, LightBeams, TownGlow, DustMotes, GlassShine]);
+      expect(light, [SunGlow, LightBeams, TownGlow, DustMotes]);
       expect(
         kinds.whereType<Type>().where((t) => t == OccluderSprite).length,
         game.map.occluders.length,
@@ -77,12 +76,12 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'things lower on screen draw in front of hills, higher ones behind',
+    'things lower on screen draw in front of props, higher ones behind',
     TerrariumGame.new,
     (game) async {
       await game.ready();
       final hill = game.occluderSprites.firstWhere(
-        (o) => o.occluder.id == 'centerHill',
+        (o) => o.occluder.id == 'log',
       );
       final behind = Stander(hill.occluder.baseY - 10);
       final inFront = Stander(hill.occluder.baseY + 2);
@@ -169,18 +168,18 @@ void main() {
     (game) async {
       await game.ready();
       final beam = LightBeams.beams[1];
-      // Down the same beam: over the lower-left pane, then below the window.
-      final overSky =
-          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 232;
+      // Down a beam, across the planter below the window.
       final belowWindow =
-          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 280;
-      expect(TerrariumArt.windowPanes[2].contains(overSky), isTrue);
+          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 240;
       expect(
         TerrariumArt.windowPanes.any((p) => p.contains(belowWindow)),
         isFalse,
       );
-      expect(game.beams.intensityAt(overSky), 0);
+      expect(TerrariumArt.glass.contains(belowWindow), isTrue);
       expect(game.beams.intensityAt(belowWindow), greaterThan(0));
+      for (final pane in TerrariumArt.windowPanes) {
+        expect(game.beams.intensityAt(pane.center), 0);
+      }
 
       // And as drawn: nothing over any pane, light just below the window.
       final size = TerrariumArt.size;
@@ -210,8 +209,8 @@ void main() {
     await game.ready();
     game.setDevicePixelRatio(3);
     game.onGameResize(Vector2(402, 874));
-    expect(game.fit!.scale, 4);
-    expect(game.camera.viewfinder.zoom, closeTo(4 / 3, 1e-6));
+    expect(game.fit!.scale, 3);
+    expect(game.camera.viewfinder.zoom, closeTo(1, 1e-6));
   });
 
   test('OccluderCut keeps only moss inside the outline', () {

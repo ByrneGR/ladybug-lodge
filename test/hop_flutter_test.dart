@@ -13,7 +13,7 @@ import 'package:little_critters/world/wander.dart';
 /// spot, never a flight.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.sunsetJar;
+  const map = TerrariumMap.lodge;
   const dt = 1 / 60;
 
   test('it cracks open, buzzes up and drops back with a bump', () {

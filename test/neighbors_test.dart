@@ -16,7 +16,7 @@ import 'garden_test.dart' show FakeClock, planted;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.sunsetJar;
+  const map = TerrariumMap.lodge;
   const dt = 1 / 30;
 
   /// Critters on [nodes] who know each other.
@@ -53,7 +53,7 @@ void main() {
         // One stands on the middle node (it's never updated, so it stays);
         // the other walks through it.
         final [walker, stander] = jarOf(['middleWest', 'middle'], seed: seed);
-        walker.walkTo('rockSouth', pauses: false);
+        walker.walkTo('middleEast', pauses: false);
         var waited = false, steppedBeforeWaiting = false;
         var closest = double.infinity;
         for (var t = 0.0; walker.walking && t < 40; t += dt) {
@@ -71,8 +71,8 @@ void main() {
           }
         }
         expect(walker.walking, isFalse, reason: 'it gets there ($seed)');
-        expect(walker.node, 'rockSouth');
-        expect(walker.at, map.node('rockSouth').at);
+        expect(walker.node, 'middleEast');
+        expect(walker.at, map.node('middleEast').at);
         // It went round, never through.
         expect(closest, greaterThan(Wander.minAside - 0.5), reason: '$seed');
         if (waited) waitedFirst++;
@@ -104,8 +104,8 @@ void main() {
 
     test('it follows one walking ahead of it rather than passing through', () {
       final [behind, ahead] = jarOf(['middleWest', 'middle'], seed: 3);
-      behind.walkTo('rockSouth', pauses: false);
-      ahead.walkTo('rockSouth', pauses: false);
+      behind.walkTo('middleEast', pauses: false);
+      ahead.walkTo('middleEast', pauses: false);
       var closest = double.infinity;
       for (var t = 0.0; t < 20 && behind.walking; t += dt) {
         ahead.update(dt);
@@ -120,10 +120,10 @@ void main() {
       () {
         for (var seed = 0; seed < 8; seed++) {
           final jar = jarOf([
-            'left',
+            'leftUpper',
             'middleWest',
             'middle',
-            'rockSouth',
+            'middleEast',
             'front',
           ], seed: seed);
           for (var t = 0.0; t < 240; t += dt) {
@@ -152,7 +152,7 @@ void main() {
       // They all visit the same plant now and then, so they arrive where
       // one may be resting.
       final jar = jarOf(
-        ['leftMid', 'middleWest', 'rockSouth', 'front'],
+        ['backLeft', 'middleWest', 'middleEast', 'front'],
         seed: seed,
         canFly: true,
         plants: [plant],
@@ -179,8 +179,8 @@ void main() {
   test('a resting one never sets off for a node another has', () {
     final [a, b] = jarOf(['middleWest', 'middle'], seed: 2);
     expect(a.claimed, {'middle'});
-    b.walkTo('rockSouth');
-    expect(a.claimed, {'rockSouth'});
+    b.walkTo('middleEast');
+    expect(a.claimed, {'middleEast'});
     for (var i = 0; i < 40; i++) {
       final [c, d] = jarOf(['middleWest', 'middle'], seed: i);
       for (var t = 0.0; !c.travelling && t < 30; t += dt) {
@@ -227,10 +227,10 @@ void main() {
       var glances = 0, total = 0;
       for (var seed = 0; seed < 4; seed++) {
         final jar = jarOf([
-          'left',
+          'leftUpper',
           'middleWest',
           'middle',
-          'rockSouth',
+          'middleEast',
         ], seed: seed);
         for (final list in passings(jar, 900).values) {
           total += list.length;
@@ -247,7 +247,7 @@ void main() {
 
     test('a glance shows the curious face (or a wink), turned toward '
         'the other', () {
-      final jar = jarOf(['middleWest', 'middle', 'rockSouth'], seed: 5);
+      final jar = jarOf(['middleWest', 'middle', 'middleEast'], seed: 5);
       final faces = <CritterPose>{};
       for (var t = 0.0; t < 900; t += dt) {
         for (final w in jar) {
@@ -271,7 +271,7 @@ void main() {
     test('none with Reduce Motion', () {
       for (var seed = 0; seed < 3; seed++) {
         final jar = jarOf(
-          ['left', 'middleWest', 'middle', 'rockSouth'],
+          ['leftUpper', 'middleWest', 'middle', 'middleEast'],
           seed: seed,
           reduceMotion: true,
         );
@@ -318,7 +318,8 @@ void main() {
     test('now and then it walks over to see it', () {
       var visits = 0;
       for (var seed = 0; seed < 20; seed++) {
-        final [w] = jarOf(['middle'], seed: seed);
+        // Near the plant, but not on the node nearest it.
+        final [w] = jarOf(['r3c1Right'], seed: seed);
         w.notice(plant);
         for (var t = 0.0; t < Wander.noticeFor.$2 + 1; t += dt) {
           w.update(dt);
@@ -331,7 +332,7 @@ void main() {
 
     test('walking, it stops to look, then carries on its way', () {
       final [w] = jarOf(['middleWest'], seed: 1);
-      w.walkTo('rockSouth', pauses: false);
+      w.walkTo('middleEast', pauses: false);
       for (var t = 0.0; t < 1; t += dt) {
         w.update(dt);
       }
@@ -344,11 +345,11 @@ void main() {
       for (var t = 0.0; w.walking && t < 30; t += dt) {
         w.update(dt);
       }
-      expect(w.node, 'rockSouth');
+      expect(w.node, 'middleEast');
     });
 
     test('not in the air, mid-cheer, far off, or with Reduce Motion', () {
-      final [far] = jarOf(['rightBend']);
+      final [far] = jarOf(['rightEdge']);
       expect(far.notice(plant), isFalse);
 
       final [cheering] = jarOf(['middleWest']);
@@ -357,7 +358,7 @@ void main() {
       expect(cheering.cheering, isNotNull);
 
       final [flying] = jarOf(['middleWest'], canFly: true);
-      flying.flyTo('rockEast');
+      flying.flyTo('east');
       for (var t = 0.0; flying.lift < 4; t += dt) {
         flying.update(dt);
       }

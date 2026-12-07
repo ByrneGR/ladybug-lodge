@@ -27,7 +27,7 @@ Rect patchOf(Plot p) => Rect.fromLTRB(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.sunsetJar;
+  const map = TerrariumMap.lodge;
   final bed = map.bed;
 
   group('the jar\'s plots', () {
@@ -68,20 +68,24 @@ void main() {
       }
     });
 
-    test('the center bed has a back row and a front row', () {
-      final bedPlots = map.plots.where((p) => p.hill == 'centerHill');
-      final back = bedPlots.where(bed.inBackRow).map((p) => p.id);
-      final front = bedPlots.where((p) => !bed.inBackRow(p)).map((p) => p.id);
-      expect(back, ['bed1', 'bed2', 'bed3']);
-      expect(front, ['bed4', 'bed5']);
-      // The front row sits between the back row's plots.
-      for (final id in ['bed4', 'bed5']) {
-        final x = bed.footOf(id).dx;
-        expect(
-          back.any((b) => (bed.footOf(b).dx - x).abs() == 26),
-          isTrue,
-          reason: id,
-        );
+    test('the plots are on the open floor, in a grid of rows', () {
+      // No hills in the planter: every plot is on the floor, none in a
+      // back row behind another on its hill.
+      for (final p in map.plots) {
+        expect(p.hill, isNull, reason: p.id);
+        expect(bed.inBackRow(p), isFalse, reason: p.id);
+      }
+      // Its columns far enough apart that a critter eating from either side
+      // has room between two plants.
+      for (final a in map.plots) {
+        for (final b in map.plots) {
+          if (a == b || (a.foot.dy - b.foot.dy).abs() > 12) continue;
+          expect(
+            (a.foot.dx - b.foot.dx).abs(),
+            greaterThanOrEqualTo(2 * MossBed.eatReach),
+            reason: '${a.id} ${b.id}',
+          );
+        }
       }
     });
 
@@ -90,12 +94,10 @@ void main() {
         expect(bed.openSpots(type, const {}), isNotEmpty, reason: type.id);
       }
       expect(bed.freePlots(const {}), map.plots.length);
-      // As tall as the ladybug: it fits the back hills and the center bed
-      // and the ledge, but not the front hills, kept for short plants.
+      // As tall as the ladybug: it fits every plot.
       final mushroom = testContent.plant('mushroom');
       final open = bed.openSpots(mushroom, const {});
-      expect(open, hasLength(10));
-      expect(open.where((id) => id.startsWith('front')), isEmpty);
+      expect(open, hasLength(map.plots.length));
       // Filled one at a time where findSpot likes, every plot it fits.
       final taken = <String>{};
       for (String? p; (p = bed.findSpot(mushroom, taken)) != null;) {
@@ -172,21 +174,21 @@ void main() {
       critters: const [],
       content: testContent,
       plants: const [
-        Plant('mushroom', plot: 'bed4'),
-        Plant('mushroom', plot: 'bed1'),
-        Plant('mushroom', plot: 'bed2'),
+        Plant('mushroom', plot: 'r3c1'),
+        Plant('mushroom', plot: 'r2c1'),
+        Plant('mushroom', plot: 'r3c2'),
       ],
     ),
     (game) async {
       await game.ready();
       final mushroom = testContent.plant('mushroom');
       expect(game.plantFeet, [
-        for (final id in ['bed4', 'bed1', 'bed2']) map.bed.footOf(id),
+        for (final id in ['r3c1', 'r2c1', 'r3c2']) map.bed.footOf(id),
       ]);
       final byPlot = {for (final s in game.plantSprites) s.plant.plot: s};
-      expect(byPlot['bed4']!.priority, greaterThan(byPlot['bed1']!.priority));
-      // The back row's two tie in depth; drawn back to front by foot.
-      expect(byPlot['bed1']!.priority, byPlot['bed2']!.priority);
+      expect(byPlot['r3c1']!.priority, greaterThan(byPlot['r2c1']!.priority));
+      // Two on one row tie in depth.
+      expect(byPlot['r3c1']!.priority, byPlot['r3c2']!.priority);
       for (final s in game.plantSprites) {
         expect(s.position.x + mushroom.foot.dx, s.foot.dx);
       }

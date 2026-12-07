@@ -8,6 +8,7 @@ import 'package:little_critters/save/save_store.dart';
 import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/moss_bed.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,7 +17,7 @@ import 'content_helper.dart';
 import 'plants_test.dart' show bytesOf, decode;
 
 final planted = DateTime.utc(2026, 12, 5, 9);
-const bed = TerrariumMap.sunsetJar;
+const bed = TerrariumMap.lodge;
 
 /// A clock tests can move on.
 class FakeClock {
@@ -77,7 +78,7 @@ void main() {
     test('reads back what it wrote', () {
       final g = Garden([
         Plant('mushroom', plot: Garden.startingPlot, plantedAt: planted),
-        const Plant('mushroom', plot: 'bed4', stage: 2),
+        const Plant('mushroom', plot: 'r3c1', stage: 2),
       ]);
       final back = Garden.fromJson(g.toJson())!;
       expect(back.plants, hasLength(2));
@@ -85,7 +86,7 @@ void main() {
       expect(back.plants[0].plot, Garden.startingPlot);
       expect(back.plants[1].plantedAt, isNull);
       expect(back.plants[1].stage, 2);
-      expect(back.plants[1].plot, 'bed4');
+      expect(back.plants[1].plot, 'r3c1');
     });
 
     test('a missing or broken garden reads as none, never throws', () {
@@ -99,10 +100,10 @@ void main() {
         {
           'plants': [
             {'kind': 'mushroom', 'plot': 3},
-            {'kind': 4, 'plot': 'bed2'},
-            {'kind': 'mushroom', 'plot': 'bed2', 'plantedAt': 'yesterday'},
-            {'kind': 'mushroom', 'plot': 'bed2', 'stage': -1},
-            {'kind': 'mushroom', 'plot': 'bed2', 'plantedAt': 12},
+            {'kind': 4, 'plot': 'r3c2'},
+            {'kind': 'mushroom', 'plot': 'r3c2', 'plantedAt': 'yesterday'},
+            {'kind': 'mushroom', 'plot': 'r3c2', 'stage': -1},
+            {'kind': 'mushroom', 'plot': 'r3c2', 'plantedAt': 12},
           ],
         },
       ]) {
@@ -116,7 +117,7 @@ void main() {
           {'kind': 'mushroom', 'plot': 7},
           {
             'kind': 'mushroom',
-            'plot': 'bed2',
+            'plot': 'r3c2',
             'plantedAt': planted.toIso8601String(),
           },
         ],
@@ -155,19 +156,31 @@ void main() {
     });
 
     test('settles plants onto the bed', () {
+      // The planter with its front plot taking only short plants.
+      final bed = TerrariumMap(
+        nodes: TerrariumMap.lodge.nodes,
+        edges: TerrariumMap.lodge.edges,
+        plots: [
+          for (final p in TerrariumMap.lodge.plots)
+            p.id == 'r6c2'
+                ? Plot(p.id, foot: p.foot, hill: p.hill, maxHeight: 24)
+                : p,
+        ],
+        occluders: TerrariumMap.lodge.occluders,
+      );
       final g = Garden([
         // Fine where it is.
         Plant('mushroom', plot: Garden.startingPlot, plantedAt: planted),
         // A kind there's no manifest for.
-        const Plant('fern', plot: 'bed4'),
+        const Plant('fern', plot: 'r3c1'),
         // Its plot is taken: the nearest open one.
         Plant('mushroom', plot: Garden.startingPlot),
         // A plot too low for it.
-        const Plant('mushroom', plot: 'front1'),
+        const Plant('mushroom', plot: 'r6c2'),
         // A plot that's gone.
         const Plant('mushroom', plot: 'nowhere'),
         // A stage past its last.
-        const Plant('mushroom', plot: 'bed4', stage: 9),
+        const Plant('mushroom', plot: 'r3c1', stage: 9),
       ]).settled(bed.bed, kindOf);
       final plants = g.plants;
       expect(plants, hasLength(5));
@@ -178,7 +191,7 @@ void main() {
       final first = bed.bed.footOf(Garden.startingPlot);
       final moved = bed.bed.footOf(plants[1].plot);
       expect((moved - first).distance, lessThan(80), reason: 'nearby');
-      expect(plants[2].plot, isNot('front1'));
+      expect(plants[2].plot, isNot('r6c2'));
       expect(plants[3].plot, isNot('nowhere'));
       expect(plants[4].stage, mushroom.stages.length - 1);
       // Each on a plot of its own that takes it.
@@ -283,13 +296,13 @@ void main() {
       expect(back.dryIn(mushroom, after(2.5)), const Duration(minutes: 30));
       final bad = {
         'plants': [
-          {'kind': 'mushroom', 'plot': 'bed2', 'wateredAt': 'soon'},
-          {'kind': 'mushroom', 'plot': 'bed1', 'growth': -1},
-          {'kind': 'mushroom', 'plot': 'bed3'},
+          {'kind': 'mushroom', 'plot': 'r3c2', 'wateredAt': 'soon'},
+          {'kind': 'mushroom', 'plot': 'r2c1', 'growth': -1},
+          {'kind': 'mushroom', 'plot': 'r2c3'},
         ],
       };
       final read = Garden.fromJson(bad)!.plants;
-      expect(read.single.plot, 'bed3', reason: 'bad ones skipped');
+      expect(read.single.plot, 'r2c3', reason: 'bad ones skipped');
       expect(read.single.growth, Duration.zero);
       expect(read.single.wateredAt, isNull);
     });

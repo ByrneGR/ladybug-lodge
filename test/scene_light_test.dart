@@ -229,7 +229,7 @@ void main() {
       final art = await bytesOf(lit.albedo);
       final map = await bytesOf(lit.normal);
       final ramps = await bytesOf(lit.ramps);
-      final occlusion = await bytesOf(lit.occlusion);
+      final occlusion = await bytesOf(lit.shadows);
       final depth = await bytesOf(lit.depth);
       final out = await bytesOf(lit.image);
       final palette = {
@@ -257,7 +257,7 @@ void main() {
           final shade = occlusion[i] / 255;
           if (shade * sunset.shadeSteps >= 1) shaded++;
           final far = depth[i] / 255;
-          if (far >= 0.5) hazed++;
+          if (far >= 0.2) hazed++;
           final painted =
               (0.2126 * art[i] + 0.7152 * art[i + 1] + 0.0722 * art[i + 2]) /
               255;

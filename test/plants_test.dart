@@ -123,7 +123,7 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.sunsetJar;
+  const map = TerrariumMap.lodge;
   const steps = SceneLight.rampSteps;
 
   test('every stage of a plant shares one canvas and one foot', () async {
@@ -262,24 +262,25 @@ void main() {
     expect(at(24, 52).$2.abs(), lessThan(0.05), reason: 'stems stand upright');
   });
 
-  test('a point on a hill\'s top stands on that hill', () {
-    const center = ui.Offset(196, 330); // the mushroom's foot
-    expect(map.standingOn(center)?.id, 'centerHill');
-    expect(map.groundRowAt(center), 358);
+  test('a point on a prop stands on that prop', () {
+    final log = map.occluder('log');
+    final top = log.bounds.center; // on the log's back
+    expect(map.standingOn(top)?.id, 'log');
+    expect(map.groundRowAt(top), log.baseY);
     // On the open floor, a point stands on its own row.
-    const floor = ui.Offset(200, 368); // the 'middle' path node
+    final floor = map.node('middle').at;
     expect(map.standingOn(floor), isNull);
-    expect(map.groundRowAt(floor), 368);
+    expect(map.groundRowAt(floor), floor.dy);
   });
 
   test('the haze depth and sprite tint match the pipeline', () {
-    final src = File('art/pipeline/build_lighting.py').readAsStringSync();
-    final m = RegExp(
-      r'DEPTH_FRONT, DEPTH_BACK, DEPTH_EASE = ([\d.]+), ([\d.]+), ([\d.]+)',
-    ).firstMatch(src)!;
+    final src = File('art/pipeline/build_lodge.py').readAsStringSync();
+    final m = RegExp(r'DEPTH_FRONT, DEPTH_BACK = (-?[\d.]+), (-?[\d.]+)')
+        .firstMatch(src)!;
     expect(double.parse(m[1]!), SceneLight.depthFront);
     expect(double.parse(m[2]!), SceneLight.depthBack);
-    expect(double.parse(m[3]!), SceneLight.depthEase);
+    // The lodge's depth is linear in the row.
+    expect(SceneLight.depthEase, 1);
     expect(SceneLight.depthOfRow(SceneLight.depthFront), 0);
     expect(SceneLight.depthOfRow(SceneLight.depthBack), 1);
     expect(SceneLight.depthOfRow(800), 0);
@@ -289,7 +290,7 @@ void main() {
   });
 
   testWithGame<TerrariumGame>(
-    'the mushroom stands on its squares, sorted with the hills',
+    'the mushroom stands on its squares, sorted with the props',
     TerrariumGame.new,
     (game) async {
       await game.ready();
@@ -301,21 +302,20 @@ void main() {
       expect(plant.foot, foot);
       expect(plant.position.x + mushroom.foot.dx, foot.dx);
       expect(plant.position.y + mushroom.foot.dy, foot.dy);
-      expect(plant.hill?.id, 'centerHill');
+      // On the open floor: no hill, sorted by its own foot.
+      expect(plant.hill, isNull);
       expect(plant.priority, Depth.of(plant.footY));
 
-      int hill(String id) =>
+      int prop(String id) =>
           game.occluderSprites.firstWhere((o) => o.occluder.id == id).priority;
-      // In front of the hill it stands on and everything behind it...
-      expect(plant.priority, greaterThan(hill('centerHill')));
-      expect(plant.priority, greaterThan(hill('backCenterHill')));
-      expect(plant.priority, greaterThan(hill('backLeftHill')));
-      // ...and behind the hills further forward.
-      expect(plant.priority, lessThan(hill('bigRock')));
-      expect(plant.priority, lessThan(hill('leftMidHill')));
-      expect(plant.priority, lessThan(hill('frontLip')));
-      // It hazes like the hill under it.
-      expect(plant.hazeDepth, SceneLight.depthOfRow(358));
+      // In front of the props further back...
+      expect(plant.priority, greaterThan(prop('log')));
+      expect(plant.priority, greaterThan(prop('waterfall')));
+      // ...and behind the ones further forward.
+      expect(plant.priority, lessThan(prop('boulderFrontLeft')));
+      expect(plant.priority, lessThan(prop('rockFrontRight')));
+      // It hazes like the ground under it.
+      expect(plant.hazeDepth, SceneLight.depthOfRow(foot.dy));
     },
   );
 
@@ -368,11 +368,11 @@ void main() {
       );
       expect(soil.size.height - soil.foot.dy, greaterThan(soil.foot.dy));
 
-      // Just behind the plant, in front of the hill it's dug into.
-      int hill(String id) =>
+      // Just behind the plant, in front of the props further back.
+      int prop(String id) =>
           game.occluderSprites.firstWhere((o) => o.occluder.id == id).priority;
       expect(patch.priority, lessThan(plant.priority));
-      expect(patch.priority, greaterThan(hill('centerHill')));
+      expect(patch.priority, greaterThan(prop('log')));
 
       // The plant's shadow falls on it, most under the foot.
       game.update(0.1);

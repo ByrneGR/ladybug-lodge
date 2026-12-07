@@ -7,7 +7,7 @@ import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
 void main() {
-  const map = TerrariumMap.sunsetJar;
+  const map = TerrariumMap.lodge;
   const dt = 1 / 60;
 
   test('corners are rounded, and the ends stay put', () {
@@ -102,8 +102,8 @@ void main() {
     for (var t = 0.0; back.walking; t += dt) {
       back.update(dt);
     }
-    back.walkTo('middleSouth', pauses: false);
-    final d = map.node('middleSouth').at - map.node('middle').at;
+    back.walkTo('south', pauses: false);
+    final d = map.node('south').at - map.node('middle').at;
     expect(d.dx.abs(), lessThan(d.distance * 0.9));
     back.update(0.3);
     if (d.dx.abs() < Wander.turnShare * d.distance) {
@@ -231,7 +231,7 @@ void main() {
   test('it sometimes stops on the way, then sets off gently again', () {
     var paused = false;
     for (var seed = 0; seed < 20 && !paused; seed++) {
-      final w = Wander(map: map, node: 'leftNook', random: math.Random(seed))
+      final w = Wander(map: map, node: 'leftBend', random: math.Random(seed))
         ..walkTo('front');
       for (var t = 0.0; w.walking && t < 60; t += dt) {
         w.update(dt);

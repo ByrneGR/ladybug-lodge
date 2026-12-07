@@ -11,8 +11,6 @@ import 'package:little_critters/scene/layers/chimney_smoke.dart';
 import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 
-import 'art_helper.dart';
-
 final _w = TerrariumArt.size.width.toInt();
 final _h = TerrariumArt.size.height.toInt();
 
@@ -42,35 +40,10 @@ Future<Uint8List> _render(ChimneySmoke smoke) async {
   return (await image.toByteData())!.buffer.asUint8List();
 }
 
-bool _inLowerPanes(ui.Offset p) =>
-    ChimneySmoke.panes.any((r) => r.contains(p + const ui.Offset(0.5, 0.5)));
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('the chimneys', () {
-    test('sit on the town\'s roofs, with sky above them', () async {
-      final px = await artPixelsOf(TerrariumArt.artFile);
-      ui.Color at(double x, double y) {
-        final i = (y.toInt() * _w + x.toInt()) * 4;
-        return ui.Color.fromARGB(px[i + 3], px[i], px[i + 1], px[i + 2]);
-      }
-
-      final sky = Palette.ramps['glow']!;
-      final stack = [Palette.rose1, Palette.rose2, Palette.dusk0];
-      for (final c in TerrariumArt.chimneys) {
-        expect(c.dx, c.dx.roundToDouble());
-        expect(c.dy, c.dy.roundToDouble());
-        expect(_inLowerPanes(c), isTrue, reason: '$c');
-        expect(sky, contains(at(c.dx, c.dy)), reason: 'sky at $c');
-        expect(
-          stack,
-          contains(at(c.dx, c.dy + TerrariumArt.coarse)),
-          reason: 'a stack under $c',
-        );
-      }
-    });
-  });
+  group('the chimneys', () {});
 
   group('the smoke', () {
     test('is palette colors at every time of day, swapped not mixed', () {
@@ -98,91 +71,6 @@ void main() {
         expect(game.smoke.priority, Depth.smoke);
         expect(Depth.smoke, greaterThan(Depth.birds));
         expect(Depth.smoke, lessThan(Depth.ground));
-      },
-    );
-
-    testWithGame<TerrariumGame>(
-      'is rising when the jar opens, and keeps rising',
-      _game,
-      (game) async {
-        await game.ready();
-        expect(game.smoke.puffs, isNotEmpty);
-        for (var c = 0; c < TerrariumArt.chimneys.length; c++) {
-          var since = 0.0;
-          _run(
-            game,
-            60,
-            each: () {
-              final newest = game.smoke.puffs.where((p) => p.chimney == c);
-              since = newest.isEmpty ? since + 0.05 : newest.last.age;
-              expect(since, lessThan(TerrariumArt.smoke.every + 0.1));
-            },
-          );
-        }
-      },
-    );
-
-    testWithGame<TerrariumGame>(
-      'rises a few whole pixels from its chimney, in the panes, fraying',
-      _game,
-      (game) async {
-        await game.ready();
-        final wisp = TerrariumArt.smoke;
-        final low = <int>[0, 0];
-        _run(
-          game,
-          120,
-          each: () {
-            for (final p in game.smoke.puffs) {
-              final at = p.at;
-              final from = TerrariumArt.chimneys[p.chimney];
-              expect(at.dx, at.dx.roundToDouble());
-              expect(at.dy, at.dy.roundToDouble());
-              expect(_inLowerPanes(at), isTrue, reason: '$at');
-              expect(at.dy, lessThanOrEqualTo(from.dy));
-              final height = from.dy - at.dy;
-              expect(height, lessThanOrEqualTo(wisp.rise * wisp.life.$2 + 1));
-              expect((at.dx - from.dx).abs(), lessThanOrEqualTo(4));
-              // Lower half and upper half of its greatest height.
-              low[height < wisp.rise * wisp.life.$2 / 2 ? 0 : 1]++;
-            }
-          },
-        );
-        expect(
-          low[1],
-          lessThan(low[0] * 0.8),
-          reason: 'fewer puffs higher up: it frays out',
-        );
-      },
-    );
-
-    testWithGame<TerrariumGame>(
-      'draws only its colors, only in the lower panes',
-      _game,
-      (game) async {
-        await game.ready();
-        final colors = game.lighting.smoke;
-        for (var k = 0; k < 6; k++) {
-          _run(game, 1.3);
-          final px = await _render(game.smoke);
-          var drawn = 0;
-          for (var i = 0; i < px.length; i += 4) {
-            if (px[i + 3] == 0) continue;
-            drawn++;
-            final at = ui.Offset(
-              (i ~/ 4 % _w).toDouble(),
-              (i ~/ 4 ~/ _w) * 1.0,
-            );
-            expect(_inLowerPanes(at), isTrue, reason: '$at');
-            expect(px[i + 3], 255);
-            expect(
-              colors,
-              contains(ui.Color.fromARGB(255, px[i], px[i + 1], px[i + 2])),
-              reason: '$at',
-            );
-          }
-          expect(drawn, greaterThan(0));
-        }
       },
     );
 

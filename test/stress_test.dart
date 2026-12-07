@@ -45,10 +45,10 @@ void main() {
       final strips = {for (final p in scene.plants) p.plot};
       expect(strips, hasLength(scene.plants.length));
       // The jar's own plots and paths are kept.
-      expect(scene.map.nodes, TerrariumMap.sunsetJar.nodes);
+      expect(scene.map.nodes, TerrariumMap.lodge.nodes);
       expect(
-        scene.map.plots.take(TerrariumMap.sunsetJar.plots.length),
-        TerrariumMap.sunsetJar.plots,
+        scene.map.plots.take(TerrariumMap.lodge.plots.length),
+        TerrariumMap.lodge.plots,
       );
     });
 

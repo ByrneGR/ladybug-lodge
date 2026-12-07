@@ -168,6 +168,12 @@ def lab(rgb: np.ndarray) -> np.ndarray:
     return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
 
 
+# The lodge's own families (`LODGE_FAMILIES` in build_lodge.py): the
+# sprite-only colors never step into them, so a sprite stays in the families
+# it was drawn with.
+SCENE_ONLY = ("turf", "dirt", "pebble", "rock", "bark", "room")
+
+
 def light_ramps() -> np.ndarray:
     """(2 * RAMP_STEPS + 1, palette size, 3): each color stepped by light."""
     pal = palette_colors()
@@ -178,6 +184,7 @@ def light_ramps() -> np.ndarray:
 
     names = [c["name"] for c in json.loads(PALETTE.read_text())["colors"]]
     in_art = ~sprite | np.array([n.startswith("ink") for n in names])
+    scene_only = np.array([re.sub(r"\d+$", "", n) in SCENE_ONLY for n in names])
     L = lab(pal)
     lum = (pal @ np.array([0.2126, 0.7152, 0.0722])) / 255
 
@@ -185,6 +192,8 @@ def light_ramps() -> np.ndarray:
         best, cost = i, np.inf
         for j in range(len(pal)):
             if sprite[j] and in_art[i]:
+                continue
+            if scene_only[j] and sprite[i]:
                 continue
             gap = lum[j] - lum[i] if up else lum[i] - lum[j]
             if gap < RAMP_MIN_GAP:

@@ -165,23 +165,27 @@ class Flight {
 
   /// Seconds rising up toward the window at the start of its crossing, and
   /// coming down at the end.
-  static const riseTime = 3.5;
-  static const descentTime = 4.0;
+  static const riseTime = 5.5;
+  static const descentTime = 5.0;
 
   /// The shortest crossing, in seconds: rising, a while up high, and
   /// coming down.
   static const minCrossing = riseTime + 3.0 + descentTime;
 
-  /// The rows of the jar its feet cruise at (random each flight): about
-  /// half the open air above the moss (the jar's glass starts at row 0, the
-  /// back hills' tops at about 276), up in front of the window's lower
-  /// panes. Even with its [wave] and [bob], a 64-pixel-tall bug stays below
-  /// [ceiling].
-  static const cruiseRows = (144.0, 184.0);
+  /// The rows of the planter its feet cruise at (random each flight): up in
+  /// front of the window's sill, above every prop's top (the waterfall's,
+  /// the tallest, is at row 146), so it clears them all crossing. Even with
+  /// its [wave] and [bob], a 64-pixel-tall bug stays below [ceiling].
+  static const cruiseRows = (110.0, 140.0);
 
   /// The highest row any part of a flier may be drawn: under the glass's
   /// rounded shoulders (`TerrariumArt.glass`), where the jar's air ends.
-  static const ceiling = 60.0;
+  static const ceiling = 24.0;
+
+  /// The highest row its feet go, climbing or settling over a tall prop as
+  /// well as cruising: its highest cruising row less its [wave] and [bob],
+  /// so it stays under [ceiling].
+  static const highestRow = 110.0 - wave - bob;
 
   /// How far its cruising row drifts up and down, in art pixels, and about
   /// how often, in seconds per rise and fall.
@@ -191,12 +195,12 @@ class Flight {
   /// Where its sights are picked from: ground points far enough inside the
   /// jar's sides that a flier there, wings and all, stays inside the core
   /// (`TerrariumArt.core`), from the back hills' feet to the front ones'.
-  static const sightArea = Rect.fromLTRB(56, 316, 296, 408);
+  static const sightArea = Rect.fromLTRB(44, 236, 308, 540);
 
   /// How far each sight is from the last at least, sideways and in depth,
   /// in art pixels, so its route sweeps across the jar.
   static const sweep = 100.0;
-  static const depthSweep = 28.0;
+  static const depthSweep = 80.0;
 
   /// The shortest route it flies, in art pixels: shorter, it adds a sight.
   static const minRoute = 300.0;
@@ -585,8 +589,9 @@ class Flight {
   /// [heightAt] where its [envelope] is [e].
   double _heightAt(double s, double e) {
     final base = climb * (1 - s) + settle * s;
-    final cruise = groundAt(s).dy - cruiseRowAt(s);
-    return base * (1 - e) + cruise * e;
+    final ground = groundAt(s).dy;
+    final cruise = ground - cruiseRowAt(s);
+    return math.min(base * (1 - e) + cruise * e, ground - highestRow);
   }
 
   /// The point on the ground under it, in art pixels.
@@ -685,5 +690,7 @@ class Flight {
         }
       }
     }
+    climb = math.min(climb, groundAt(0).dy - highestRow);
+    settle = math.min(settle, groundAt(1).dy - highestRow);
   }
 }

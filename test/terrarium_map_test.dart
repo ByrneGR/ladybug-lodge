@@ -3,7 +3,6 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/terrarium_art.dart';
-import 'package:little_critters/world/moss_bed.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
@@ -148,7 +147,7 @@ Iterable<(String, List<Offset>)> walkedStretches(TerrariumMap map) sync* {
 }
 
 void main() {
-  const map = TerrariumMap.sunsetJar;
+  const map = TerrariumMap.lodge;
 
   group('the paths stay on ground a critter could stand on', () {
     test('no edge goes through a hill\'s face', () {
@@ -295,114 +294,6 @@ void main() {
     });
   });
 
-  group('hilltops', () {
-    final rest = {for (final n in map.restNodes) n.id};
-    final onTop = [
-      for (final n in map.nodes)
-        if (!rest.contains(n.id)) n,
-    ];
-
-    test('every center bed plot has a spot each side, on its hill\'s top', () {
-      for (final plot in map.plots.where((p) => p.hill == 'centerHill')) {
-        for (final side in PlantSide.values) {
-          final node = map.spotNode(plot.id, side);
-          expect(node, isNotNull, reason: '${plot.id} $side');
-          expect(node!.at, plot.eatAt(side), reason: node.id);
-          expect(map.topAt(node.at)?.hill, plot.hill, reason: node.id);
-          expect(map.occluder(plot.hill!).contains(node.at), isTrue);
-        }
-      }
-      // A plot on a hill with no walkable top has none.
-      expect(map.spotNode('front1', PlantSide.left), isNull);
-    });
-
-    test(
-      'a spot is a reach to the side of its plant, a coarse row in front',
-      () {
-        final plot = map.bed.plot('bed2');
-        expect(plot.eatAt(PlantSide.left), plot.foot + const Offset(-38, 2));
-        expect(plot.eatAt(PlantSide.right), plot.foot + const Offset(38, 2));
-      },
-    );
-
-    test('each top joins the dirt by one ramp, from outside its hill', () {
-      for (final top in map.tops) {
-        final hill = map.occluder(top.hill);
-        final ramps =
-            [
-              for (final e in map.edges)
-                if (rest.contains(e.from) != rest.contains(e.to)) e,
-            ].where(
-              (e) =>
-                  top.contains(map.node(e.from).at) ||
-                  top.contains(map.node(e.to).at),
-            );
-        expect(ramps, hasLength(1), reason: top.hill);
-        final foot = rest.contains(ramps.single.from)
-            ? ramps.single.from
-            : ramps.single.to;
-        expect(hill.contains(map.node(foot).at), isFalse);
-      }
-    });
-
-    test('walks between the dirt\'s nodes never go up a hilltop', () {
-      for (final a in rest) {
-        for (final b in rest) {
-          final route = map.route(a, b)!;
-          expect(route.every(rest.contains), isTrue, reason: '$a>$b');
-        }
-      }
-      // and the dirt's paths keep off the tops
-      for (final e in map.edges) {
-        if (!rest.contains(e.from) || !rest.contains(e.to)) continue;
-        for (final p in samplesAlong(map.edgePoints(e.from, e.to))) {
-          expect(map.topAt(p), isNull, reason: '${e.from}>${e.to} at $p');
-        }
-      }
-      expect(onTop, isNotEmpty);
-    });
-
-    test('a critter eating sorts in front of its hill and the plant it '
-        'eats, behind the plants in front and the next hill', () {
-      final hill = map.occluder('centerHill');
-      double plant(String plot) => map.standingRow(
-        hill,
-        map.bed.footOf(plot).dy,
-        TerrariumMap.plantSteps,
-      );
-      double soil(String plot) => plant(plot) - 1 / 16;
-      final bed1Right = map.bed.plot('bed1').eatAt(PlantSide.right);
-      final eater = map.sortRowAt(bed1Right);
-      expect(eater - 1 / 16, greaterThan(hill.baseY), reason: 'its shadow');
-      expect(eater, greaterThan(plant('bed1')));
-      // in front of its neighbor in the back row too, which it stands by
-      expect(eater, greaterThan(plant('bed2')));
-      // behind the front row and its soil
-      expect(eater, lessThan(soil('bed4')));
-      expect(eater, lessThan(soil('bed5')));
-      // and the big rock, in front of the hill
-      expect(eater, lessThan(map.occluder('bigRock').baseY));
-      // Eating from the front row, it's in front of all of them.
-      final bed5Right = map.bed.plot('bed5').eatAt(PlantSide.right);
-      expect(map.sortRowAt(bed5Right), greaterThan(plant('bed5')));
-      // Plants: the back row behind the front, each soil behind its plant.
-      expect(plant('bed1'), lessThan(soil('bed4')));
-      expect(soil('bed1'), greaterThan(hill.baseY));
-      // Coming down the ramp, behind the back row, it's behind its plants
-      // but still in front of the hill.
-      final ramp = map.sortRowAt(const Offset(224, 320));
-      expect(ramp, lessThan(soil('bed2')));
-      expect(ramp - 1 / 16, greaterThan(hill.baseY));
-    });
-
-    test('on a hilltop a critter hazes like its hill', () {
-      final spot = map.bed.plot('bed4').eatAt(PlantSide.left);
-      expect(map.hazeRowAt(spot), map.occluder('centerHill').baseY);
-      // on the dirt behind a hill, by its own row
-      expect(map.hazeRowAt(map.node('back').at), map.node('back').at.dy);
-    });
-  });
-
   test('ids are unique and edges join known nodes', () {
     final ids = map.nodes.map((n) => n.id).toList();
     expect(ids.toSet().length, ids.length);
@@ -421,17 +312,16 @@ void main() {
   });
 
   test('routes are shortest walks', () {
-    final route = map.route('leftNook', 'frontWest')!;
-    expect(route.first, 'leftNook');
-    expect(route.last, 'frontWest');
+    final route = map.route('leftBend', 'frontLeft')!;
+    expect(route.first, 'leftBend');
+    expect(route.last, 'frontLeft');
+    // Down the left path, the way it winds.
     expect(route, [
-      'leftNook',
-      'left',
+      'leftBend',
+      'r3c1Left',
+      'leftLow',
       'middleWest',
-      'middle',
-      'middleSouth',
-      'front',
-      'frontWest',
+      'frontLeft',
     ]);
     expect(map.route('back', 'back'), ['back']);
   });
@@ -461,16 +351,5 @@ void main() {
     expect(square.contains(const Offset(5, 5)), isTrue);
     expect(square.contains(const Offset(15, 5)), isFalse);
     expect(square.bounds, const Rect.fromLTRB(0, 0, 10, 10));
-  });
-
-  test('the back path runs behind the center hill', () {
-    const hill = 'centerHill';
-    final center = map.occluders.firstWhere((o) => o.id == hill);
-    final a = map.node('back').at, b = map.node('leftMid').at;
-    final behind = [for (var t = 0.0; t <= 1; t += 0.05) Offset.lerp(a, b, t)!]
-        .where((p) => center.contains(p) && p.dy < center.baseY);
-    expect(behind, isNotEmpty);
-    // The front path is in front of it.
-    expect(map.node('front').at.dy, greaterThan(center.baseY));
   });
 }

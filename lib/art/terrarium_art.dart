@@ -1,11 +1,13 @@
 import 'dart:ui';
 
-/// The terrarium background's geometry, in art pixels.
+/// The background's geometry, in art pixels: the Ladybug Lodge, a wooden
+/// planter of moss in a Japanese room, its window above
+/// (`art/pipeline/build_lodge.py`).
 ///
 /// The scene's world coordinates are art pixels, the art's own pixels, with
 /// its top-left at (0, 0). One is one pixel of every shipped image: the
 /// game's only pixel size (the fine pixel). Keep these in step with
-/// `art/pipeline/build_background.py`.
+/// `art/pipeline/build_lodge.py`.
 abstract final class TerrariumArt {
   static const artFile = 'terrarium.png';
 
@@ -47,16 +49,14 @@ abstract final class TerrariumArt {
   static const skyFile = 'terrarium_sky.png';
 
   /// Each row of panes the clouds drift along. Keep in step with
-  /// `CLOUD_BANDS` in `build_background.py`.
+  /// `CLOUD_ROWS` in `build_lodge.py`.
   static const cloudBands = [
-    CloudBand(panes: [0, 1], top: 0, bottom: 84, speed: 0.56),
-    // Lower, nearer the horizon and so further off: a little slower.
-    CloudBand(panes: [2, 3], top: 114, bottom: 198, speed: 0.4),
+    CloudBand(panes: [0, 1, 2, 3], top: 20, bottom: 74, speed: 0.5),
   ];
 
   /// The far birds crossing the lower panes, above the town.
   static const birds = BirdSky(
-    area: Rect.fromLTRB(34, 136, 320, 180),
+    area: Rect.fromLTRB(47, 24, 302, 64),
     every: (20, 60),
     speed: (7, 11),
     climb: 0.04,
@@ -73,10 +73,8 @@ abstract final class TerrariumArt {
   ];
   static const birdBody = Offset(1, 1);
 
-  /// Chimneys in the town that smoke: the pixel just above each one's top
-  /// (a thin stack at x 70 in the left pane, a dark one at x 206 in the
-  /// right), where its wisp starts: a coarse pixel's top-left.
-  static const chimneys = [Offset(70, 202), Offset(206, 208)];
+  /// Chimneys in the town that smoke: none in the day's town.
+  static const chimneys = <Offset>[];
 
   /// How the chimneys' smoke rises.
   static const smoke = SmokeWisp(
@@ -94,74 +92,51 @@ abstract final class TerrariumArt {
   /// elsewhere (the town, the steeple), the art's size.
   static const hazeFile = 'terrarium_haze.png';
 
-  /// How the haze over the far hills shimmers. Keep its rows in step with
-  /// `HAZE_ROWS` in `build_background.py`.
+  /// How the haze over the far hills shimmers (the lodge's haze cut is
+  /// empty for now, so nothing does).
   static const hazeShimmer = ShimmerWave(
-    top: 198,
-    bottom: 214,
+    top: 74,
+    bottom: 90,
     reach: 1.5,
     period: 9,
     rowPhase: 0.8,
   );
 
   /// The background's true pixel size.
-  static const size = Size(352, 528);
+  static const size = Size(352, 643);
 
-  /// The room drawn around the jar, and its top-left in art pixels.
+  /// The room drawn around the art, and its top-left in art pixels.
   static const roomSize = Size(432, 960);
-  static const roomOrigin = Offset(-40, -216);
+  static const roomOrigin = Offset(-40, -160);
 
   static Rect get roomRect => roomOrigin & roomSize;
 
-  /// The inside of the glass jar (its outline runs along this shape).
-  static final glass = RRect.fromLTRBAndCorners(
-    3,
-    -2,
-    349,
-    515,
-    topLeft: const Radius.elliptical(36, 62),
-    topRight: const Radius.elliptical(38, 62),
-    bottomLeft: const Radius.elliptical(52, 42),
-    bottomRight: const Radius.elliptical(52, 42),
-  );
+  /// The air over the planter, from under the window's sill down to its
+  /// front board: where the sunbeams fall and dust floats.
+  static final glass = RRect.fromLTRBR(4, 138, 348, 572, Radius.zero);
 
-  /// The four window panes (the sky). The pipeline moves the window to be
-  /// centered over the jar (`WINDOW_SHIFT`).
+  /// The window's four panes (the view), below the transom. Keep in step
+  /// with `PANES` in `build_lodge.py`.
   static const windowPanes = [
-    Rect.fromLTRB(34, 0, 158, 84),
-    Rect.fromLTRB(186, 0, 320, 84),
-    Rect.fromLTRB(34, 114, 158, 238),
-    Rect.fromLTRB(186, 114, 320, 238),
+    Rect.fromLTRB(47, 20, 87, 127),
+    Rect.fromLTRB(94, 20, 173, 127),
+    Rect.fromLTRB(180, 20, 260, 127),
+    Rect.fromLTRB(267, 20, 302, 127),
   ];
 
   /// The window's middle, sideways: where critters glance up to.
   static double get windowMiddleX =>
       (windowPanes.first.left + windowPanes.last.right) / 2;
 
-  /// Lit windows in the town through the glass, centered on each. The
-  /// pipeline snaps the town at its own grid offset (`resnap_town`), which
-  /// sets it half a pixel left of the rest of the art.
-  static const townWindows = [
-    Offset(55, 231),
-    Offset(75, 223),
-    Offset(98, 227),
-    Offset(131, 228),
-    Offset(144, 232),
-    Offset(217, 223),
-    Offset(233, 234),
-    Offset(282, 225),
-    Offset(286, 232),
-    Offset(313, 223),
-    Offset(249, 210), // the church steeple's (`STEEPLE`)
-  ];
+  /// Lit windows in the town: none by day.
+  static const townWindows = <Offset>[];
 
-  /// The part of the jar that always stays on screen: every planting spot
-  /// and almost every path. The fit scales this to the screen's width; the
-  /// jar's sides beyond it may run off-screen.
-  static const core = Rect.fromLTRB(28, 0, 324, 528);
+  /// The part of the planter that always stays on screen: its whole
+  /// inside, rim to rim. The fit scales this to the screen's width.
+  static const core = Rect.fromLTRB(8, 0, 344, 643);
 
   /// Where the moss and paths are: the band critters and plants live in.
-  static const groundBand = Rect.fromLTRB(0, 250, 352, 428);
+  static const groundBand = Rect.fromLTRB(0, 170, 352, 572);
 }
 
 /// A row of window panes the clouds drift along, left to right, and the

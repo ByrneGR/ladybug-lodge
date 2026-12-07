@@ -6,6 +6,8 @@ import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/planting_guide.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/moss_bed.dart';
+import 'package:little_critters/world/terrarium_map.dart';
 
 import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock, darkerThanPainted, planted;
@@ -17,19 +19,34 @@ void main() {
   late FakeClock clock;
   late List<Garden> saved;
 
+  // The lodge, its front plot kept for short plants, so some plot is too
+  // low for the mushroom.
+  final lodge = TerrariumMap.lodge;
+  final lowFront = TerrariumMap(
+    nodes: lodge.nodes,
+    edges: lodge.edges,
+    plots: [
+      for (final p in lodge.plots)
+        p.id == 'r6c2'
+            ? Plot(p.id, foot: p.foot, hill: p.hill, maxHeight: 24)
+            : p,
+    ],
+    occluders: lodge.occluders,
+  );
+
   TerrariumGame jar() {
     clock = FakeClock(planted);
     saved = [];
     return TerrariumGame(
+      map: lowFront,
       content: testContent,
       now: clock.call,
       onGardenChanged: saved.add,
     );
   }
 
-  /// The open plot in the center bed's front row, just in front of the
-  /// first mushroom.
-  const inFront = 'bed4';
+  /// The open plot just in front of the first mushroom.
+  const inFront = 'r4c2';
 
   ui.Offset footOf(TerrariumGame game, String plot) =>
       game.map.bed.footOf(plot);
@@ -61,8 +78,8 @@ void main() {
         for (final e in looks.entries)
           if (e.value == PlotLook.open) e.key,
       ], open);
-      // The front plots are too low for it, and say so by a faint rim.
-      expect(looks['front1'], PlotLook.tooTall);
+      // The front plot is too low for it, and says so by a faint rim.
+      expect(looks['r6c2'], PlotLook.tooTall);
       for (final p in game.map.bed.plots) {
         final at = guide.patchAt(p.id);
         expect(at.dx, at.dx.roundToDouble(), reason: 'whole art pixels');
@@ -136,13 +153,13 @@ void main() {
       await game.ready();
       game.startPlanting('mushroom');
       await game.plantingTapAt(footOf(game, inFront));
-      final tap = await game.plantingTapAt(footOf(game, 'bed3'));
+      final tap = await game.plantingTapAt(footOf(game, 'r2c3'));
       expect(tap.kind, PlantingTapKind.picked);
-      expect(game.plantingPick, 'bed3');
+      expect(game.plantingPick, 'r2c3');
       // Away from every plot, the pick stays.
       final missed = await game.plantingTapAt(const ui.Offset(176, 120));
       expect(missed.kind, PlantingTapKind.missed);
-      expect(game.plantingPick, 'bed3');
+      expect(game.plantingPick, 'r2c3');
       expect(game.plants, hasLength(1));
     },
   );
@@ -154,18 +171,18 @@ void main() {
       await game.ready();
       game.startPlanting('mushroom');
       await game.ready();
-      await game.plantingTapAt(footOf(game, 'bed3'));
-      // The plant shown on bed3 stands over back4's patch.
-      final over = footOf(game, 'back4');
-      expect(guideOf(game).ghostRect('bed3').contains(over), isTrue);
+      await game.plantingTapAt(footOf(game, 'r3c3'));
+      // The plant shown on r3c3 stands over r2c3's patch, behind it.
+      final over = footOf(game, 'r2c3');
+      expect(guideOf(game).ghostRect('r3c3').contains(over), isTrue);
       final tap = await game.plantingTapAt(over);
       expect(tap.kind, PlantingTapKind.planted);
-      expect(game.plants.last.plot, 'bed3');
+      expect(game.plants.last.plot, 'r3c3');
     },
   );
 
   testWithGame<TerrariumGame>(
-    'the back row draws behind the front row on the same hill',
+    'a plant further back draws behind one in front',
     jar,
     (game) async {
       await game.ready();
@@ -187,7 +204,7 @@ void main() {
       final taken = await game.plantingTapAt(footOf(game, Garden.startingPlot));
       expect(taken.kind, PlantingTapKind.refused);
       expect(taken.why, 'Something is already here');
-      final low = await game.plantingTapAt(footOf(game, 'front1'));
+      final low = await game.plantingTapAt(footOf(game, 'r6c2'));
       expect(low.why, 'Too tall for here');
       expect(game.plantingPick, isNull);
       expect(game.plants, hasLength(1));

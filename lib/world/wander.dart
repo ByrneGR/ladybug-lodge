@@ -161,7 +161,7 @@ class Wander {
 
   /// How near a plant planted or grown must be for it to notice, how long
   /// it looks, and the chance it then walks over to see it.
-  static const noticeRange = 96.0;
+  static const noticeRange = 120.0;
   static const noticeFor = (1.6, 2.6);
   static const noticeVisitChance = 0.5;
 
@@ -204,7 +204,7 @@ class Wander {
   /// Flying is the grown bug's showpiece, so it's common, but it still
   /// walks plenty (and always walks to see a plant).
   static const flyChance = 0.2;
-  static const flyChancePerPixel = 0.0025;
+  static const flyChancePerPixel = 0.0015;
   static const maxFlyChance = 0.65;
 
   /// The chance it flies to a node rather than walking [routeLength] art

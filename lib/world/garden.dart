@@ -15,7 +15,7 @@ class Garden {
   static const section = 'garden';
 
   /// Where the first mushroom goes: the middle of the center bed.
-  static const startingPlot = 'bed2';
+  static const startingPlot = 'r3c2';
 
   /// A first jar: one mushroom planted [now], its soil dry, so watering it
   /// is the first thing to do; it grows within the hour.

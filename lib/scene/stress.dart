@@ -21,7 +21,7 @@ class StressScene {
   /// run can be repeated.
   factory StressScene.of(
     int critters, {
-    TerrariumMap base = TerrariumMap.sunsetJar,
+    TerrariumMap base = TerrariumMap.lodge,
     int seed = 1,
   }) {
     final random = math.Random(seed);

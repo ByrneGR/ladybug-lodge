@@ -103,7 +103,7 @@ class MossBed {
   /// A good open plot for [plant], or null when there's no room left: the
   /// one nearest the jar's middle ([middle]) and its center bed.
   String? findSpot(Footprint plant, Set<String> taken, {double middle = 176}) =>
-      nearestSpot(plant, Offset(middle, 340), taken);
+      nearestSpot(plant, Offset(middle, 384), taken);
 
   /// The open plot for [plant] nearest [at] (art pixels), for settling a
   /// plant whose plot is taken or gone. Null when there's none.

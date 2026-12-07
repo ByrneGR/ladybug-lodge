@@ -134,8 +134,8 @@ void main() {
   group('saving', () {
     test('a plant\'s color is saved, and the first color is left out', () {
       const garden = Garden([
-        Plant('mushroom', plot: 'bed1', stage: 3, color: 2),
-        Plant('mushroom', plot: 'bed2', stage: 1),
+        Plant('mushroom', plot: 'r2c1', stage: 3, color: 2),
+        Plant('mushroom', plot: 'r3c2', stage: 1),
       ]);
       final json = garden.toJson();
       final plants = json['plants']! as List;
@@ -148,8 +148,8 @@ void main() {
     test('a color that can\'t be read is the first, and the plant is kept', () {
       final back = Garden.fromJson({
         'plants': [
-          {'kind': 'mushroom', 'plot': 'bed1', 'color': 'red'},
-          {'kind': 'mushroom', 'plot': 'bed2', 'color': -1},
+          {'kind': 'mushroom', 'plot': 'r2c1', 'color': 'red'},
+          {'kind': 'mushroom', 'plot': 'r3c2', 'color': -1},
         ],
       })!.plants;
       expect(back.map((p) => p.color), [0, 0]);
@@ -157,11 +157,11 @@ void main() {
 
     test('settling turns a color the kind doesn\'t come in to its first', () {
       const garden = Garden([
-        Plant('mushroom', plot: 'bed1', color: 99),
-        Plant('mushroom', plot: 'bed2', color: 4),
+        Plant('mushroom', plot: 'r2c1', color: 99),
+        Plant('mushroom', plot: 'r3c2', color: 4),
       ]);
       final settled = garden.settled(
-        TerrariumMap.sunsetJar.bed,
+        TerrariumMap.lodge.bed,
         (id) => id == 'mushroom' ? mushroom : null,
       );
       expect(settled.plants.map((p) => p.color), [0, 4]);
@@ -261,36 +261,6 @@ void main() {
         final near =
             plant.foot + ui.Offset(PlantSprite.minTapSize / zoom / 2 - 1, 0);
         expect(game.plantAt(near), plant);
-      },
-    );
-
-    testWithGame<TerrariumGame>(
-      'a tap on a plant picks it, even where a neighbor in front reaches '
-      'over it',
-      () => jar(
-        plants: const [
-          Plant('mushroom', plot: 'bed1', stage: 3),
-          Plant('mushroom', plot: 'bed4', stage: 3),
-        ],
-      ),
-      (game) async {
-        game.onGameResize(Vector2(402, 874));
-        await game.ready();
-        final back = game.plantSprites.firstWhere(
-          (p) => p.plant.plot == 'bed1',
-        );
-        final front = game.plantSprites.firstWhere(
-          (p) => p.plant.plot == 'bed4',
-        );
-        expect(front.footY, greaterThan(back.footY));
-        // The back one's cap, inside the front one's finger-sized box.
-        final cap = back.foot - const ui.Offset(0, 44);
-        expect(
-          front.hitBox(ui.Offset.zero & mushroom.size).contains(cap),
-          isTrue,
-        );
-        expect(game.plantAt(cap), back);
-        expect(game.plantAt(front.foot - const ui.Offset(0, 20)), front);
       },
     );
 

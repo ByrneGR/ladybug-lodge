@@ -18,7 +18,7 @@ import 'package:little_critters/world/wander.dart';
 /// sleepy at night).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.sunsetJar;
+  const map = TerrariumMap.lodge;
   const dt = 1 / 60;
 
   /// A wander that's settled on its node (any opening rest done), resting.
@@ -163,7 +163,7 @@ void main() {
     });
 
     test('not in the air, and not twice at once', () {
-      final w = resting()..flyTo('leftNook');
+      final w = resting()..flyTo('leftBend');
       expect(w.cheer(toward: Facing.left), isFalse);
       final r = resting()..cheer(toward: Facing.right);
       expect(r.cheer(toward: Facing.left), isFalse);
@@ -270,7 +270,7 @@ void main() {
       for (var seed = 0; seed < 4; seed++) {
         final w = Wander(
           map: map,
-          node: 'leftNook',
+          node: 'leftBend',
           random: math.Random(seed),
           windowX: window,
         );

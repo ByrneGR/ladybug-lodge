@@ -27,7 +27,7 @@ void main() {
 
   group('a critter fed nectar', () {
     Wander resting({bool reduceMotion = false}) => Wander(
-      map: TerrariumMap.sunsetJar,
+      map: TerrariumMap.lodge,
       node: 'middleWest',
       random: math.Random(1),
       reduceMotion: reduceMotion,

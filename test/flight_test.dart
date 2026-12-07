@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/terrarium_art.dart';
@@ -12,7 +13,7 @@ import 'package:little_critters/world/wander.dart';
 import 'content_helper.dart';
 
 void main() {
-  const map = TerrariumMap.sunsetJar;
+  const map = TerrariumMap.lodge;
   const dt = 1 / 60;
   final grown = testContent.critter('ladybug').grown;
 
@@ -134,9 +135,8 @@ void main() {
   });
 
   test('it climbs well up toward the window, and cruises a while', () {
-    // About half the open air above the moss: the glass starts at row 0,
-    // the back hills' tops at about row 276.
-    const halfway = 276 / 2;
+    // Up in front of the window's sill, above every prop.
+    final halfway = Flight.cruiseRows.$1;
     for (final (a, b, f) in everyFlight(seeds: 1)) {
       var highest = double.infinity, cruising = 0.0;
       var last = f.at;
@@ -145,16 +145,13 @@ void main() {
         final drawn = f.at - Offset(0, f.lift);
         highest = math.min(highest, drawn.dy);
         if (f.cruising) cruising += dt;
-        // No sudden jumps where it's drawn (under 150 pixels a second).
-        expect(
-          (drawn - last).distance,
-          lessThan(2.5),
-          reason: '${a.id}>${b.id}',
-        );
+        // No sudden jumps where it's drawn (under 180 pixels a second: the
+        // planter is tall, so long flights go fast).
+        expect((drawn - last).distance, lessThan(3), reason: '${a.id}>${b.id}');
         last = drawn;
       }
       expect(highest, lessThan(Flight.cruiseRows.$2 + Flight.wave + 0.5));
-      expect(highest, greaterThan(halfway - Flight.wave - Flight.bob - 8));
+      expect(highest, greaterThan(halfway - Flight.wave - Flight.bob - 1));
       expect(cruising, greaterThan(1.5), reason: '${a.id} to ${b.id}');
       expect(f.duration, greaterThanOrEqualTo(Flight.minCrossing));
     }
@@ -235,7 +232,16 @@ void main() {
             Offset(drawn.dx - half, drawn.dy - 2),
             Offset(drawn.dx + half, drawn.dy - 2),
           ]) {
-            expect(TerrariumArt.glass.contains(corner), isTrue, reason: why);
+            // Over the planter, between its sides; above it, the room's air
+            // up to the ceiling (it cruises in front of the window).
+            final g = TerrariumArt.glass.outerRect;
+            final air = Rect.fromLTRB(
+              g.left,
+              Flight.ceiling,
+              g.right,
+              g.bottom,
+            );
+            expect(air.contains(corner), isTrue, reason: why);
           }
           // Cruising, it's well inside the jar's sides.
           if (f.cruising) {
@@ -381,8 +387,9 @@ void main() {
         expect(last, 0);
       }
     }
-    expect(climbs, greaterThan(5));
-    expect(settles, greaterThan(5));
+    // The planter's floor is flat: only the props by a path's end make it
+    // climb or settle, and few do.
+    expect(climbs + settles, greaterThan(0));
   });
 
   test('its shadow is smaller and fainter the higher it flies', () {
@@ -456,7 +463,7 @@ void main() {
     // middleWest to leftNook: it starts facing right.
     final w = Wander(map: map, node: 'middleWest', random: math.Random(4));
     expect(w.facing, Facing.right);
-    w.flyTo('leftNook');
+    w.flyTo('leftBend');
     final flight = w.flight!;
     expect(w.flying, isTrue);
     expect(w.walking, isFalse);
@@ -483,8 +490,8 @@ void main() {
     expect(top, greaterThan(120));
     expect(w.flying, isFalse);
     expect(w.travelling, isFalse);
-    expect(w.node, 'leftNook');
-    expect(w.at, map.node('leftNook').at);
+    expect(w.node, 'leftBend');
+    expect((w.at - map.node('leftBend').at).distance, lessThan(1e-9));
     expect(w.lift, 0);
     expect(w.pose.airborne, isFalse);
   });

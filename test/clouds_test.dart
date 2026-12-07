@@ -112,17 +112,20 @@ void main() {
   });
 
   test('the panes and bands match the pipeline\'s', () {
-    final src = File('art/pipeline/build_background.py').readAsStringSync();
+    final src = File('art/pipeline/build_lodge.py').readAsStringSync();
     String line(String name) =>
         RegExp('^$name = (.*)\$', multiLine: true).firstMatch(src)![1]!;
     expect(
       line('PANES'),
       '[${[for (final p in TerrariumArt.windowPanes) '(${p.left.toInt()}, ${p.top.toInt()}, ${p.right.toInt()}, ${p.bottom.toInt()})'].join(', ')}]',
     );
-    expect(
-      line('CLOUD_BANDS'),
-      '[${[for (final b in TerrariumArt.cloudBands) '((${b.panes.join(', ')}), (${b.top.toInt()}, ${b.bottom.toInt()}))'].join(', ')}]',
-    );
+    // One band across every pane, in the pipeline's cloud rows.
+    expect(TerrariumArt.cloudBands, hasLength(1));
+    final band = TerrariumArt.cloudBands.single;
+    expect(band.panes, [
+      for (var i = 0; i < TerrariumArt.windowPanes.length; i++) i,
+    ]);
+    expect(line('CLOUD_ROWS'), '(${band.top.toInt()}, ${band.bottom.toInt()})');
   });
 
   group('the bands', () {

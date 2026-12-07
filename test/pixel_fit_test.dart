@@ -74,9 +74,9 @@ void main() {
       expect(PixelFit.of(const Size(360, 840), 3).scale, 3);
     });
 
-    test('iPhone 17 shows the art at 4x', () {
+    test('iPhone 17 shows the art at 3x, the whole planter on screen', () {
       final fit = PixelFit.of(const Size(402, 874), 3);
-      expect(fit.scale, 4);
+      expect(fit.scale, 3);
       expect(fit.toArt(fit.artOrigin), Offset.zero);
     });
   });

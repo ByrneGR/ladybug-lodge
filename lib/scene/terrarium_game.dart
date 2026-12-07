@@ -28,7 +28,6 @@ import 'layers/birds.dart';
 import 'layers/chimney_smoke.dart';
 import 'layers/cloud_layer.dart';
 import 'layers/dust_motes.dart';
-import 'layers/glass_shine.dart';
 import 'layers/haze_shimmer.dart';
 import 'layers/light_beams.dart';
 import 'layers/sun_glow.dart';
@@ -58,7 +57,7 @@ import 'watering.dart';
 /// and the glass.
 class TerrariumGame extends FlameGame {
   TerrariumGame({
-    this.map = TerrariumMap.sunsetJar,
+    this.map = TerrariumMap.lodge,
     TimeOfDay time = TimeOfDay.sunset,
     List<Plant>? plants,
     List<Critter> critters = startingCritters,
@@ -298,7 +297,7 @@ class TerrariumGame extends FlameGame {
         rgba,
         art.width,
         art.height,
-        mossOnly: !o.id.endsWith('Rock'),
+        mossOnly: false,
       );
       final sprite = OccluderSprite(
         o,
@@ -403,13 +402,7 @@ class TerrariumGame extends FlameGame {
     ]);
     if (nursery case final n?) onNurseryChanged?.call(n);
 
-    world.addAll([
-      SunGlow(),
-      _beams = LightBeams(),
-      TownGlow(),
-      DustMotes(),
-      GlassShine(),
-    ]);
+    world.addAll([SunGlow(), _beams = LightBeams(), TownGlow(), DustMotes()]);
     _applyDevTicker();
   }
 

@@ -15,7 +15,7 @@ void main() {
   final shadeSteps = SceneLight.sunset.shadeSteps;
 
   testWithGame<TerrariumGame>(
-    'contact shadows sit where hills, rocks and pebbles meet the ground',
+    'contact shadows sit where the rocks and pebbles meet the moss',
     TerrariumGame.new,
     (game) async {
       await game.ready();
@@ -32,19 +32,18 @@ void main() {
         for (var y = y0; y < y1; y++) ...[at(x, y), at(x + 1, y)],
       ].reduce((a, b) => a > b ? a : b);
 
-      // The ground right under the rocks.
-      expect(most(260, 368, 378), greaterThanOrEqualTo(1.5), reason: 'big');
-      expect(most(54, 324, 332), greaterThanOrEqualTo(1.5), reason: 'left');
-      // The soil under the moss lip, and a gap between the pebbles.
-      expect(most(176, 420, 444), greaterThanOrEqualTo(1.5), reason: 'soil');
-      expect(most(176, 472, 516), greaterThanOrEqualTo(1.5), reason: 'gap');
-      // Open path, the wall behind the hills and the sky: untouched.
-      expect(at(200, 366), lessThan(0.5));
-      expect(at(80, 250), 0);
+      // The moss right at the rocks' feet, the pebble's and the boulder's.
+      expect(most(20, 333, 341), greaterThanOrEqualTo(1.5), reason: 'rockLeft');
+      expect(most(302, 491, 499), greaterThanOrEqualTo(1.5), reason: 'pebble');
+      expect(most(312, 528, 536), greaterThanOrEqualTo(1.5), reason: 'rock');
+      expect(most(18, 522, 530), greaterThanOrEqualTo(1.5), reason: 'boulder');
+      // Open moss, the wall behind the planter and the sky: untouched.
+      expect(at(200, 300), lessThan(0.5));
+      expect(at(176, 150), 0);
       expect(at(80, 40), 0);
 
       // Soft, and only along the seams: never more than a few steps, and
-      // most of the jar not at all.
+      // most of the planter not at all.
       var shaded = 0;
       for (var i = 0; i < px.length; i += 4) {
         expect(px[i + 3], 255, reason: 'opaque (Flutter premultiplies)');

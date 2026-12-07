@@ -81,7 +81,7 @@ void main() {
 
   group('a plant being eaten', () {
     test('only a grown one has bites to take', () {
-      const seedling = Plant('mushroom', plot: 'bed2');
+      const seedling = Plant('mushroom', plot: 'r3c2');
       expect(seedling.bitesLeft(mushroom, planted), 0);
       expect(grown().bitesLeft(mushroom, planted), 4);
       expect(grown().bitesLeft(mushroom, planted, PlantSide.left), 2);
@@ -154,7 +154,7 @@ void main() {
     });
 
     test('watering a growing one is as it was', () {
-      const seedling = Plant('mushroom', plot: 'bed2');
+      const seedling = Plant('mushroom', plot: 'r3c2');
       final p = seedling.watered(mushroom, planted);
       expect(
         p.dryIn(mushroom, planted),
@@ -194,7 +194,7 @@ void main() {
           'plants': [
             {
               'kind': 'mushroom',
-              'plot': 'bed2',
+              'plot': 'r3c2',
               'stage': last,
               'bites': bad,
               'bitesAt': planted.toIso8601String(),
@@ -318,7 +318,7 @@ void main() {
     testWithGame<TerrariumGame>(
       'the debug bite takes from a grown plant, left first, and none from a '
       'growing one',
-      () => jar([const Plant('mushroom', plot: 'bed1'), grown()]),
+      () => jar([const Plant('mushroom', plot: 'r2c1'), grown()]),
       (game) async {
         await game.ready();
         final seedling = game.plantSprites.firstWhere((s) => s.stage == 0);

@@ -41,27 +41,30 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
 
   /// The beams' slant from straight down, toward the right.
   static const angle = 0.42;
-  static const top = -12.0;
-  static const bottom = 444.0;
+
+  /// The rows they run between: in through the window, down across the
+  /// planter to its front board.
+  static const top = 100.0;
+  static const bottom = 572.0;
 
   /// How much of a beam shows over the window's sky panes
   /// (`TerrariumArt.windowPanes`): 0 none, 1 all of it.
   static const skyShare = 0.0;
 
   static const beams = [
-    Beam(x: -68, width: 32, period: 11, phase: 0.0, strength: 0.8),
-    Beam(x: -16, width: 48, period: 14, phase: 2.1),
-    Beam(x: 40, width: 18, period: 9, phase: 4.0, strength: 0.7),
-    Beam(x: 88, width: 40, period: 12.5, phase: 1.1, strength: 0.9),
-    Beam(x: 156, width: 24, period: 10, phase: 3.3, strength: 0.6),
+    Beam(x: -40, width: 32, period: 11, phase: 0.0, strength: 0.8),
+    Beam(x: 12, width: 48, period: 14, phase: 2.1),
+    Beam(x: 64, width: 18, period: 9, phase: 4.0, strength: 0.7),
+    Beam(x: 112, width: 40, period: 12.5, phase: 1.1, strength: 0.9),
+    Beam(x: 172, width: 24, period: 10, phase: 3.3, strength: 0.6),
   ];
 
   /// How bright the beams are, top to bottom (art row, relative brightness).
   static const _fade = [
     (top, 0.0),
-    (50.0, 0.45),
-    (230.0, 1.0),
-    (370.0, 0.75),
+    (170.0, 0.45),
+    (330.0, 1.0),
+    (480.0, 0.75),
     (bottom, 0.0),
   ];
 

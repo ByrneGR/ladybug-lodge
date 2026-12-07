@@ -80,10 +80,10 @@ void main() {
       expect(Lighting.night.birdShare, 0);
     });
 
-    test('flies across the lower panes, above the town', () {
+    test('flies across the window, in the clouds\' band', () {
       final sky = TerrariumArt.birds;
-      expect(sky.area.left, TerrariumArt.windowPanes[2].left);
-      expect(sky.area.right, TerrariumArt.windowPanes[3].right);
+      expect(sky.area.left, TerrariumArt.windowPanes.first.left);
+      expect(sky.area.right, TerrariumArt.windowPanes.last.right);
       final band = TerrariumArt.cloudBands.last;
       expect(sky.area.top, greaterThanOrEqualTo(band.top));
       expect(sky.area.bottom, lessThanOrEqualTo(band.bottom));

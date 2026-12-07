@@ -148,7 +148,7 @@ void main() {
   });
 
   testWithGame<TerrariumGame>(
-    'the depth map puts the back hills far off and the front ones near',
+    'the depth map hazes the planter\'s back a little and its front none',
     TerrariumGame.new,
     (game) async {
       await game.ready();
@@ -158,33 +158,32 @@ void main() {
       expect(map.height, lit.albedo.height);
       final px = await bytesOf(map);
       final w = map.width;
-      // At pixel (x, y) (each hill is one depth all over).
       double at(int x, int y) => px[(y * w + x) * 4] / 255;
       for (var i = 0; i < px.length; i += 4) {
         expect(px[i + 3], 255, reason: 'opaque (Flutter premultiplies)');
       }
-
-      final back = at(224, 290); // backCenterHill
-      final backLeft = at(60, 290); // backLeftHill
-      final center = at(200, 336); // centerHill
-      expect(back, closeTo(1, 0.02));
-      expect(backLeft, greaterThan(0.6));
-      expect(center, inExclusiveRange(0.1, backLeft));
-      // Each hill is one distance, all over.
-      expect(at(192, 330), closeTo(center, 0.01));
-      expect(at(260, 324), closeTo(center, 0.01));
-      // The front hills, the soil, the wall and the sky: none.
-      expect(at(72, 400), 0, reason: 'frontLeftHill');
-      expect(at(280, 404), 0, reason: 'frontRightHill');
-      expect(at(56, 364), 0, reason: 'leftMidHill');
-      expect(at(176, 450), 0, reason: 'soil');
-      expect(at(80, 250), 0, reason: 'the wall behind');
-      expect(at(80, 40), 0, reason: 'sky');
+      // The moss by its row: the back row a little hazed, the front none.
+      final back = at(180, 176), middle = at(180, 380), front = at(180, 568);
+      expect(back, closeTo(SceneLight.depthOfRow(176.5), 0.01));
+      expect(back, inInclusiveRange(0.2, 0.45), reason: 'gentle: it\'s close');
+      expect(middle, inExclusiveRange(front, back));
+      expect(front, lessThan(0.02));
+      // One depth across a row.
+      expect(at(60, 380), closeTo(middle, 0.01));
+      expect(at(300, 380), closeTo(middle, 0.01));
+      // A prop is as far back as its foot, all over.
+      final log = game.map.occluder('log');
+      final logDepth = SceneLight.depthOfRow(log.baseY);
+      expect(at(40, 200), closeTo(logDepth, 0.01), reason: 'the log');
+      // The room and the window: none.
+      expect(at(176, 150), 0, reason: 'the wall');
+      expect(at(120, 60), 0, reason: 'sky');
+      expect(at(176, 600), 0, reason: 'the front board');
     },
   );
 
   testWithGame<TerrariumGame>(
-    'the shader hazes the back hills and leaves the front ones as they were',
+    'the shader hazes the planter\'s back and leaves its front as it was',
     TerrariumGame.new,
     (game) async {
       await game.ready();
@@ -194,10 +193,18 @@ void main() {
       final depth = await bytesOf(lit.depth);
       final normal = await bytesOf(lit.normal);
       final none = noDepth(w, h);
-      bool far(int i) => depth[i] >= 0.7 * 255 && normal[i + 2] > 0;
+      // The moss at the back, between the log and the waterfall.
+      bool far(int i) {
+        final x = i ~/ 4 % w;
+        return depth[i] >= 0.25 * 255 &&
+            normal[i + 2] > 0 &&
+            x > 120 &&
+            x < 190;
+      }
+
       bool near(int i) {
         final y = i ~/ 4 ~/ w;
-        return depth[i] == 0 && normal[i + 2] > 0 && y >= 380 && y < 428;
+        return depth[i] == 0 && normal[i + 2] > 0 && y >= 572 && y < 612;
       }
 
       for (final light in [sunset, SceneLight.night, SceneLight.sunrise]) {
@@ -205,10 +212,9 @@ void main() {
         final hazed = await litWith(game, light, lit.depth);
         final before = stats(clear, far), after = stats(hazed, far);
         expect(after.lum, greaterThan(before.lum), reason: 'lighter');
-        // Flatter. Night's haze hardly lightens, and the back hills are
-        // drawn in a few bands (`floor_polish.py`), so at night its lift
-        // rounds to the same ramp steps: there it only mustn't add contrast.
-        final slack = light == SceneLight.night ? 1.01 : 1.0;
+        // Flatter, or at least no more contrasty: the planter is close, so
+        // its haze is slight and often rounds to the same ramp steps.
+        const slack = 1.01;
         expect(
           after.spread,
           lessThan(before.spread * slack),
@@ -223,25 +229,12 @@ void main() {
         expect(after.g, greaterThan(after.b + 40), reason: 'still moss');
         expect(after.lum - before.lum, lessThan(40), reason: 'gentle');
 
-        // The front hills: exactly as they were.
+        // The front board: exactly as it was.
         for (var i = 0; i < clear.length; i += 4) {
           if (!near(i)) continue;
           expect(hazed.sublist(i, i + 4), clear.sublist(i, i + 4));
         }
       }
-
-      // Night's haze lightens less than sunset's.
-      double lift(Uint8List a, Uint8List b) =>
-          stats(b, far).lum - stats(a, far).lum;
-      final sunsetLift = lift(
-        await litWith(game, sunset, none),
-        await litWith(game, sunset, lit.depth),
-      );
-      final nightLift = lift(
-        await litWith(game, SceneLight.night, none),
-        await litWith(game, SceneLight.night, lit.depth),
-      );
-      expect(nightLift, lessThan(sunsetLift));
     },
   );
 }

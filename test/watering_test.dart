@@ -96,9 +96,9 @@ void main() {
     'waterings close together are a run, each a step up',
     () => jar(
       plants: const [
-        Plant('mushroom', plot: 'bed1'),
-        Plant('mushroom', plot: 'bed2'),
-        Plant('mushroom', plot: 'bed3'),
+        Plant('mushroom', plot: 'r2c1'),
+        Plant('mushroom', plot: 'r3c2'),
+        Plant('mushroom', plot: 'r2c3'),
       ],
     ),
     (game) async {
@@ -246,7 +246,7 @@ void main() {
         planted.add(Duration(minutes: (hours * 60).round()));
 
     test('its slots fill as a watering soaks in', () {
-      final plant = const Plant('mushroom', plot: 'bed2');
+      final plant = const Plant('mushroom', plot: 'r3c2');
       expect(plant.wateringSteps(mushroom, after(0)), (
         done: 0,
         needed: 2,
@@ -263,12 +263,12 @@ void main() {
         needed: 2,
         current: 0.0,
       ));
-      final grown = const Plant('mushroom', plot: 'bed2', stage: 3);
+      final grown = const Plant('mushroom', plot: 'r3c2', stage: 3);
       expect(grown.wateringSteps(mushroom, after(0)), isNull);
     });
 
     test('it says how the soil is, after v1', () {
-      final plant = const Plant('mushroom', plot: 'bed2');
+      final plant = const Plant('mushroom', plot: 'r3c2');
       expect(soilNote(mushroom, plant, after(0)), 'Needs water');
       final wet = plant.watered(mushroom, after(0));
       expect(soilNote(mushroom, wet, after(0.25)), 'Wet · Water again in 45m');

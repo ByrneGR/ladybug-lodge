@@ -96,44 +96,33 @@ void main() {
   });
 
   test('its pattern is its planting\'s, the same every visit', () {
-    final a = SoilDrape.seedOf('bed4');
-    expect(SoilDrape.seedOf('bed4'), a);
-    expect(SoilDrape.seedOf('bed5'), isNot(a));
+    final a = SoilDrape.seedOf('r3c1');
+    expect(SoilDrape.seedOf('r3c1'), a);
+    expect(SoilDrape.seedOf('r3c3'), isNot(a));
     expect(drawn(drape(0.4, seed: a)), drawn(drape(0.4, seed: a)));
     expect(
       drawn(drape(0.4, seed: a)),
-      isNot(drawn(drape(0.4, seed: SoilDrape.seedOf('bed2')))),
+      isNot(drawn(drape(0.4, seed: SoilDrape.seedOf('r3c2')))),
     );
   });
 
   testWithGame<TerrariumGame>(
-    'a patch on a hill lies on its slope; on the open floor it\'s as painted',
+    'on the planter\'s open floor a patch is drawn whole, as painted',
     () => TerrariumGame(
       content: testContent,
       critters: const [],
       plants: const [
         Plant('mushroom', plot: Garden.startingPlot),
-        Plant('mushroom', plot: 'bed4'),
+        Plant('mushroom', plot: 'r3c1'),
       ],
     ),
     (game) async {
       await game.ready();
+      // No hills: nothing to drape over.
       for (final patch in game.soilPatches) {
-        expect(patch.drape, isNotNull);
+        expect(patch.drape, isNull);
       }
-      // The bed's front row is on the hill's face: crumbs fall below it.
-      final front = game.soilPatches.firstWhere(
-        (p) => p.plant.plant.plot == 'bed4',
-      );
-      expect(
-        game.groundFacing(
-          front.x.round() + soil.size.width ~/ 2,
-          front.y.round() + soil.size.height.toInt(),
-        ),
-        greaterThan(SoilDrape.slopeFrom),
-      );
-      expect(front.drape!.drawn.any((p) => p.dy >= h), isTrue);
-      // It draws through its pieces.
+      // It draws.
       game.update(0.1);
       final recorder = ui.PictureRecorder();
       game.render(ui.Canvas(recorder));
