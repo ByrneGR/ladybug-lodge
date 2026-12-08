@@ -63,7 +63,7 @@ class Rake {
 
   /// Where its tines' tips lie across its way, from its head's: they comb
   /// a furrow each. [RakeSprite] draws its tines from them.
-  static const tines = [-9, -4, 0, 4, 9];
+  static const tines = [-13, -9, -4, 0, 4, 9, 13];
 
   /// How long a furrow stays at its deepest before the moss fluffs back
   /// up, and how long until it's gone, in seconds.
@@ -168,10 +168,11 @@ class Rake {
   static const lift = 16.0;
 
   /// How far either side of its own line the head catches debris: the
-  /// head's half-length. More than a plot's litter spreads (one stroke
-  /// along its foot takes it all), so a fingertip a few points off still
-  /// catches it (an art pixel is a point or so on a phone).
-  static const reach = 9.0;
+  /// head's half-length, so it's half a plot wide
+  /// ([MossBed.plotWidth]). More than a plot's litter spreads across (one
+  /// stroke along its foot takes it all), so a fingertip a few points off
+  /// still catches it (an art pixel is a point or so on a phone).
+  static const reach = 13.0;
 
   /// How far in front of the head the debris it carries sits.
   static const front = 2.0;

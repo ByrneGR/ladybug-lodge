@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
@@ -7,6 +8,7 @@ import 'package:little_critters/scene/debris_sprite.dart';
 import 'package:little_critters/scene/rake_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/litter.dart';
+import 'package:little_critters/world/moss_bed.dart';
 import 'package:little_critters/world/rake.dart';
 
 import 'content_helper.dart';
@@ -112,17 +114,25 @@ void main() {
     },
   );
 
-  test('the rake\'s drawing has its tips at its head, its handle past the '
-      'finger', () {
-    final xs = [for (final (x, _) in RakeSprite.right.keys) x];
-    final ys = [for (final (_, y) in RakeSprite.right.keys) y];
-    expect(xs.reduce((a, b) => a < b ? a : b), -1, reason: 'outline');
-    expect(
-      xs.reduce((a, b) => a > b ? a : b),
-      RakeSprite.neck + Rake.lift.toInt() + RakeSprite.past + 1,
-    );
-    expect(ys.reduce((a, b) => a < b ? a : b), -Rake.reach.toInt() - 1);
-    expect(ys.reduce((a, b) => a > b ? a : b), Rake.reach.toInt() + 1);
+  test('the rake\'s drawing has its tips at its head, half a plot wide, '
+      'its handle past the finger', () {
+    final px = RakeSprite.right;
+    final xs = [for (final (x, _) in px.keys) x];
+    final ys = [for (final (_, y) in px.keys) y];
+    // Its tines are outlined only on their shaded side, so its middle tip
+    // is its left edge and its top tip its top.
+    expect(xs.reduce(math.min), 0);
+    expect(px[(0, 0)], Palette.dirt3, reason: 'the middle tip');
+    expect(xs.reduce(math.max), Rake.lift.toInt() + RakeSprite.past + 1);
+    expect(ys.reduce(math.min), -Rake.reach.toInt());
+    expect(ys.reduce(math.max), Rake.reach.toInt() + 1);
+    // A tip for each furrow it combs, the outer ones curving back.
+    for (final s in Rake.tines) {
+      final back = RakeSprite.setback * (s / Rake.reach) * (s / Rake.reach);
+      expect(px[(back.round(), s)], Palette.dirt3, reason: 'tip $s');
+    }
+    // Half a plot wide: two strokes clear one.
+    expect(Rake.reach * 2 + 1, greaterThanOrEqualTo(MossBed.plotWidth / 2));
   });
 
   testWithGame<TerrariumGame>(
@@ -252,26 +262,36 @@ void main() {
   );
 
   test('whichever of its eight ways it pulls, the rake\'s handle runs that '
-      'way from its head, lit along its top', () {
-    final end = RakeSprite.neck + Rake.lift + RakeSprite.past;
+      'way from its head, lit along its top, the moss showing between its '
+      'tines', () {
     for (var d = 0; d < 8; d++) {
       final px = RakeSprite.drawing(d);
-      expect(px[(0, 0)], isNot(Palette.wood0), reason: 'its head, $d');
-      final way = Rake.wayOf(d) * end;
-      final tip = (way.dx.round(), way.dy.round());
-      expect(px[tip], Palette.wood9, reason: 'its handle\'s end, $d');
-      // Lit on top: its shaded row is below (right of it, up or down).
+      expect(px[(0, 0)], Palette.dirt3, reason: 'its middle tip, $d');
+      // Its handle, short of its rounded end: lit on top, its shaded row
+      // below (right of it, up or down).
+      final at = RakeSprite.at(d, Rake.lift + RakeSprite.past - 3.0, 0);
+      expect(px[at], Palette.wood14, reason: 'its handle, $d');
       final below = d == Rake.down || d == Rake.up
-          ? (tip.$1 + 1, tip.$2)
-          : (tip.$1, tip.$2 + 1);
-      expect(px[below], Palette.wood6, reason: 'shaded below, $d');
-      // Every pixel is on the palette and its outline closes it in.
+          ? (at.$1 + 1, at.$2)
+          : (at.$1, at.$2 + 1);
+      expect(px[below], Palette.wood10, reason: 'shaded below, $d');
+      // Under the finger it's handle (or the ferrule's end), not tines.
+      final finger = RakeSprite.at(d, Rake.lift, 0);
+      expect(
+        [Palette.wood14, Palette.bark7, Palette.bark4],
+        contains(px[finger]),
+        reason: 'held, $d',
+      );
+      // Halfway out to the outer tines, the moss shows between them.
+      final gap = RakeSprite.at(d, RakeSprite.neck / 3, -5.0);
+      expect(px.containsKey(gap), isFalse, reason: 'between its tines, $d');
       expect(px.values.every(Palette.all.contains), isTrue);
     }
-    // Pulling left is pulling right mirrored.
-    final right = RakeSprite.drawing(Rake.right);
-    final left = RakeSprite.drawing(Rake.left);
-    expect({for (final (x, y) in right.keys) (-x, y)}, left.keys.toSet());
+    // Straight up or down it's foreshortened: its handle ends nearer.
+    final down = RakeSprite.drawing(Rake.down);
+    final downEnd = down.keys.map((p) => p.$2).reduce(math.max);
+    final rightEnd = RakeSprite.right.keys.map((p) => p.$1).reduce(math.max);
+    expect(downEnd, lessThan(rightEnd));
   });
 
   test('turning round, the rake hops a little and lands', () {
