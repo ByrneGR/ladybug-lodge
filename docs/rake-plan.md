@@ -42,7 +42,7 @@ turns. With Reduce Motion only the furrows show.
    behind as it's pulled; moss flecks; the turn hop; a hard flick launches
    the heap off the side in an arc, with a heavy thump. With Reduce Motion
    only the furrows and shadows: no flecks, hop, drag or launch (it slides).
-5. **Planting with the rake.** The guide shows covered plots with their litter;
+5. **Planting with the rake.** (Done.) The guide shows covered plots with their litter;
    tapping one while planting says "Rake it clear first" and takes the rake out
    on it; once it's clear the rake hands back to planting with the plot picked.
    A clear plot's rim pulses faintly as its time runs low; critters nearby turn

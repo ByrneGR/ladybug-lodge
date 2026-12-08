@@ -35,11 +35,14 @@ void main() {
   TerrariumGame jar() {
     clock = FakeClock(planted);
     saved = [];
+    // No litter: these plots are open without raking (see
+    // `rake_planting_test.dart` for planting on covered ones).
     return TerrariumGame(
       map: lowFront,
       content: testContent,
       now: clock.call,
       onGardenChanged: saved.add,
+      withLitter: false,
     );
   }
 

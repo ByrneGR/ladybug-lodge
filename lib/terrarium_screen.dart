@@ -281,7 +281,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         if (mounted && _raking) setState(() => _hint = rakeHint);
       });
     }
-    if (step.swept > 0 && !game.anyToRake) {
+    // Raking for a planting, it hands back on its own once that's clear.
+    if (step.swept > 0 && !game.anyToRake && game.rakingFor == null) {
       _stopRaking();
       _showNote(allRaked);
     }
@@ -415,7 +416,39 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         _hintReset = Timer(const Duration(seconds: 2), () {
           if (mounted && _planting) setState(() => _hint = _steadyHint);
         });
+      case PlantingTapKind.covered:
+        _rakeFor(tap.plot!, tap.why!);
     }
+  }
+
+  /// A covered plot was tapped while planting: says so ([why]) and takes
+  /// the rake out to clear it; planting comes back once it's clear
+  /// ([_backToPlanting]).
+  void _rakeFor(String plot, String why) {
+    if (!game.rakeFor(plot)) return;
+    _noteReset?.cancel();
+    setState(() {
+      _note = null;
+      _hint = why;
+    });
+    _hintReset = Timer(const Duration(seconds: 2), () {
+      if (mounted && _raking) setState(() => _hint = rakeHint);
+    });
+  }
+
+  /// The plot the rake was out for is clear: planting is back, with it
+  /// picked.
+  void _backToPlanting(String plot) {
+    if (!mounted) return;
+    _hintReset?.cancel();
+    setState(() => _hint = pickedHint);
+  }
+
+  /// The picked plot went back under litter: pick again.
+  void _pickLost() {
+    if (!mounted || !_planting) return;
+    _hintReset?.cancel();
+    setState(() => _hint = plantHint);
   }
 
   @override
@@ -464,6 +497,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   void _configure() {
     game
+      ..onBackToPlanting = _backToPlanting
+      ..onPickLost = _pickLost
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
       // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations

@@ -122,24 +122,37 @@ void main() {
     },
   );
 
-  testWithGame<TerrariumGame>('planting on a plot takes its litter away', jar, (
-    game,
-  ) async {
-    await game.ready();
-    const plot = 'r4c2';
-    final pieces = game.debrisSprites.length;
-    await game.plantOn(testContent.plant('mushroom'), plot);
-    expect(game.litter.on(game.map.bed.plot(plot)), isEmpty);
-    expect(game.debrisSprites, hasLength(pieces - Litter.perPlot));
-    for (var i = 0; i < 60; i++) {
-      game.update(1);
-    }
-    expect(game.litter.on(game.map.bed.plot(plot)), isEmpty);
-    expect(
-      game.world.children.whereType<DebrisSprite>(),
-      hasLength(game.debrisSprites.length),
-    );
-  });
+  testWithGame<TerrariumGame>(
+    'a plot under litter is planted once raked, and stays bare',
+    jar,
+    (game) async {
+      await game.ready();
+      const plot = 'r4c2';
+      final mushroom = testContent.plant('mushroom');
+      final pieces = game.debrisSprites.length;
+      expect(await game.plantOn(mushroom, plot), 'Rake it clear first');
+      expect(
+        game.litter.on(game.map.bed.plot(plot)),
+        hasLength(Litter.perPlot),
+      );
+      // Swept off the side, as a rake would.
+      for (final d in game.litter.on(game.map.bed.plot(plot))) {
+        game.litter.push(d.id, Offset(-100, d.at.dy), game.takenPlots);
+      }
+      game.update(0);
+      expect(game.debrisSprites, hasLength(pieces - Litter.perPlot));
+      expect(await game.plantOn(mushroom, plot), isNull);
+      expect(game.litter.on(game.map.bed.plot(plot)), isEmpty);
+      for (var i = 0; i < 60; i++) {
+        game.update(1);
+      }
+      expect(game.litter.on(game.map.bed.plot(plot)), isEmpty);
+      expect(
+        game.world.children.whereType<DebrisSprite>(),
+        hasLength(game.debrisSprites.length),
+      );
+    },
+  );
 
   testWithGame<TerrariumGame>(
     'a jar without litter has none',

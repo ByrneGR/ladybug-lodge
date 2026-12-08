@@ -390,10 +390,12 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'planting near the ladybug, it turns to look',
+      // No litter, so any plot near it can be planted without raking.
       () => TerrariumGame(
         content: testContent,
         now: FakeClock(planted).call,
         random: math.Random(2),
+        withLitter: false,
       ),
       (game) async {
         await game.ready();

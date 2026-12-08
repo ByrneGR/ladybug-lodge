@@ -111,6 +111,54 @@ class TerrariumGame extends FlameGame {
     if (!isLoaded) return;
     rake.release(launch: false);
     _raking = false;
+    _rakingFor = null;
+  }
+
+  /// The planting the rake was taken out for ([rakeFor]): the kind being
+  /// planted and the covered plot to clear for it; null otherwise.
+  ({PlantType type, String plot})? get rakingFor => _rakingFor;
+  ({PlantType type, String plot})? _rakingFor;
+
+  /// Called when the rake hands back to planting ([rakeFor]), with the
+  /// plot it cleared, now picked.
+  void Function(String plot)? onBackToPlanting;
+
+  /// Called when the plot picked to plant on goes back under litter (its
+  /// clear ran out), so the pick is dropped.
+  void Function()? onPickLost;
+
+  /// Puts planting aside and takes the rake out to clear the covered
+  /// [plot] for it. Once [plot] is clear and the finger is up, the rake is
+  /// put away and planting comes back with [plot] picked
+  /// ([onBackToPlanting]). Whether it did.
+  bool rakeFor(String plot) {
+    final type = planting;
+    if (type == null || !coveredPlots.contains(plot)) return false;
+    stopPlanting();
+    if (!startRaking()) return false;
+    _rakingFor = (type: type, plot: plot);
+    return true;
+  }
+
+  /// Hands back to planting once the plot [rakeFor] was for is clear and
+  /// the rake is still.
+  void _handBack() {
+    final job = _rakingFor;
+    if (job == null || rake.finger != null || rake.sliding) return;
+    if (coveredPlots.contains(job.plot)) return;
+    stopRaking();
+    startPlanting(job.type.id);
+    _guide?.picked = job.plot;
+    onBackToPlanting?.call(job.plot);
+  }
+
+  /// Drops the planting pick if its plot is covered again.
+  void _dropLostPick() {
+    final guide = _guide;
+    final pick = guide?.picked;
+    if (pick == null || !coveredPlots.contains(pick)) return;
+    guide!.picked = null;
+    onPickLost?.call();
   }
 
   /// The finger touches the moss at [screenPoint] with the rake out.
@@ -598,6 +646,8 @@ class TerrariumGame extends FlameGame {
     if (litter.changes != _litterSeen) _syncDebris();
     rake.fluff(_clockSeconds);
     _dragPile(dt);
+    _handBack();
+    _dropLostPick();
   }
 
   /// The debris's shadows on the moss, drawn into the art's contact
@@ -1040,10 +1090,19 @@ class TerrariumGame extends FlameGame {
     if (plot == null) return const PlantingTap.missed();
     if (plot == picked) {
       final why = await plantOn(type, plot);
-      return why == null ? const PlantingTap.planted() : PlantingTap.no(why);
+      if (why == null) return const PlantingTap.planted();
+      return coveredPlots.contains(plot)
+          ? PlantingTap.covered(plot, why)
+          : PlantingTap.no(why);
     }
-    final why = map.bed.whyNot(type, plot, takenPlots);
-    if (why != null) return PlantingTap.no(why);
+    final covered = coveredPlots;
+    final why = map.bed.whyNot(type, plot, takenPlots, covered: covered);
+    if (why != null) {
+      // Too low or taken comes first; covered, it can be raked clear.
+      return map.bed.whyNot(type, plot, takenPlots) == null
+          ? PlantingTap.covered(plot, why)
+          : PlantingTap.no(why);
+    }
     guide.picked = plot;
     return const PlantingTap.picked();
   }
@@ -1055,7 +1114,7 @@ class TerrariumGame extends FlameGame {
   /// a few words for the player on why not ([MossBed.whyNot]).
   Future<String?> plantOn(PlantType type, String plot) async {
     if (!isLoaded) return null;
-    final why = map.bed.whyNot(type, plot, takenPlots);
+    final why = map.bed.whyNot(type, plot, takenPlots, covered: coveredPlots);
     if (why != null) return why;
     stopPlanting();
     litter.planted(plot);
