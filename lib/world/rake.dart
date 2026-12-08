@@ -39,9 +39,12 @@ typedef FurrowPoint = ({Offset head, double at, int direction});
 /// its handle and its head trailing [lift] behind, tines toward the finger.
 /// It pulls one of eight ways at a time ([way]): sideways, up and down or
 /// corner to corner, whichever the finger first goes in a stroke
-/// ([direction], snapped by [diagonalFrom]). It turns round
-/// only once the finger has gone [turnAfter] back the other way, and moving
-/// across its way just carries it (and what it holds) over. Its head
+/// ([direction], snapped by [diagonalFrom]). Mid-stroke it follows the
+/// finger round: once the finger has gone [steerOver] plainly another way
+/// ([steerFrom] off its own, up to a quarter turn), it swings
+/// to that way ([swungAt]), its heap swinging round in front of it. It
+/// turns round only once the finger has gone [turnAfter] back the other
+/// way, to the way the finger is going then. Its head
 /// catches the debris it comes to within [reach] of its own line and
 /// carries it in front, a little heap ([held]); debris pushed over the
 /// moss's edge (a side, the back or the front) is swept off
@@ -155,9 +158,45 @@ class Rake {
     _furrows.removeWhere((f) => now - f.at >= furrowLife);
   }
 
-  /// When it last turned round (the scene's seconds), for its little hop.
+  /// When it last turned round or swung to a new way (the scene's
+  /// seconds), for its little hop.
   double? get turnedAt => _turnedAt;
   double? _turnedAt;
+
+  /// How far the finger must go plainly off its way ([steerFrom]), without
+  /// coming back to it, before it swings to the way the finger's going:
+  /// far enough that a wobble or a step aside doesn't swing it.
+  static const steerOver = 8.0;
+
+  /// How far (degrees) a move must be off its way to count toward
+  /// swinging: more than [diagonalFrom], so a heading near the line
+  /// between two ways doesn't swing it back and forth.
+  static const steerFrom = 32.0;
+
+  /// The finger's moves since it last went its own way, and how far.
+  Offset _off = Offset.zero;
+  double _offRun = 0;
+
+  /// Where the finger has headed since it last went its own way, once it
+  /// has gone [steerOver] plainly off it; null otherwise.
+  Offset? get heading => _offRun >= steerOver ? _off : null;
+
+  void _track(Offset m) {
+    if (m == Offset.zero) return;
+    if (_offWay(m) <= steerFrom) {
+      _off = Offset.zero;
+      _offRun = 0;
+    } else {
+      _off += m;
+      _offRun += m.distance;
+    }
+  }
+
+  /// How far (degrees) [d] is off its way.
+  double _offWay(Offset d) {
+    final cos = (d.dx * _way.dx + d.dy * _way.dy) / d.distance;
+    return math.acos(cos.clamp(-1.0, 1.0)) * 180 / math.pi;
+  }
 
   /// The slowest flick (art pixels a second) that launches what it holds
   /// up into the air and off the edge, rather than sliding it.
@@ -212,7 +251,8 @@ class Rake {
   Offset? _finger;
 
   /// Which of the eight ways it pulls ([right] to [upRight]), set by the
-  /// first move of a stroke ([directionOf]); turning round reverses it.
+  /// first move of a stroke ([directionOf]); it swings to follow the
+  /// finger ([steerFrom]), and turning round reverses it.
   int get direction => _direction;
   int _direction = right;
   bool _facingSet = false;
@@ -269,6 +309,8 @@ class Rake {
     _facingSet = false;
     _back = _sinceTick = _speed = 0;
     _unset = Offset.zero;
+    _off = Offset.zero;
+    _offRun = 0;
     _movedAt = now;
   }
 
@@ -289,6 +331,20 @@ class Rake {
       _facingSet = true;
       // Laid down where the finger first was, pointing its way.
     }
+    _track(to - from);
+    // Heading plainly another way, up to a quarter turn off: it swings
+    // round to it, about the finger, and what it holds with it.
+    if (heading case final h?) {
+      final off = _offWay(h);
+      final swing = directionOf(h);
+      if (off > steerFrom && off <= 90 + steerFrom / 2 && swing != _direction) {
+        _setDirection(swing);
+        _back = 0;
+        _turnedAt = now;
+        _off = Offset.zero;
+        _offRun = 0;
+      }
+    }
     final d = _along(to - from);
     if (dt > 0) {
       final t = math.min(1.0, dt / 0.05);
@@ -298,8 +354,16 @@ class Rake {
       _back += d.abs();
       if (_back >= turnAfter) {
         // Turned round: the head is now on the finger's other side, and
-        // what it held is behind it.
-        _setDirection(_direction + 4);
+        // what it held is behind it. It pulls the way the finger is going
+        // now, or straight back.
+        final h = heading;
+        _setDirection(
+          h != null && _offWay(h) > 90 + steerFrom / 2
+              ? directionOf(h)
+              : _direction + 4,
+        );
+        _off = Offset.zero;
+        _offRun = 0;
         _speed = -_speed;
         _back = 0;
         _held.clear();

@@ -70,18 +70,66 @@ void main() {
     expect(litter.on(plot), hasLength(Litter.perPlot));
   });
 
-  test('what it carries goes up or down with it', () {
+  test('what it carries goes up or down with it, nudged', () {
     final start = Offset(plot.patch.right + 20, row);
     rake.start(start, now);
     pull(start, Offset(plot.patch.left - 4, row));
     expect(rake.held, isNotEmpty);
+    // A slanting pull, still plainly its way: it keeps it.
     pull(
       Offset(plot.patch.left - 4, row),
-      Offset(plot.patch.left - 4, row + 30),
+      Offset(plot.patch.left - 34, row + 12),
     );
+    expect(rake.direction, Rake.left);
     for (final id in rake.held) {
       final d = litter.piece(id)!;
       expect((d.at.dy - rake.head!.dy).abs(), lessThanOrEqualTo(Rake.reach));
+    }
+  });
+
+  test('turned midway, it swings round to follow, its heap with it', () {
+    final start = Offset(plot.patch.right + 20, row - 20);
+    rake.start(start, now);
+    // Corner to corner, then straight down.
+    final corner = Offset(plot.patch.left + 10, row + 10);
+    pull(start, corner);
+    expect(rake.direction, Rake.downLeft);
+    final held = rake.held.length;
+    expect(held, greaterThan(0));
+    final at = now;
+    pull(corner, corner.translate(0, 30));
+    expect(rake.direction, Rake.down);
+    expect(rake.turnedAt, greaterThan(at), reason: 'it hops as it swings');
+    final kept = rake.held.take(held).toList();
+    expect(
+      rake.held.length,
+      greaterThanOrEqualTo(held),
+      reason:
+          'it keeps '
+          'what it held',
+    );
+    // Its heap is in front of its head, along its new way, in its reach.
+    final head = rake.head!;
+    for (final id in rake.held) {
+      final d = litter.piece(id)!;
+      expect(d.at.dy - head.dy, greaterThanOrEqualTo(Rake.front - 1e-6));
+      expect((d.at.dx - head.dx).abs(), lessThanOrEqualTo(Rake.reach));
+    }
+    // And back to the corner.
+    pull(rake.finger!, rake.finger!.translate(-30, 30));
+    expect(rake.direction, Rake.downLeft);
+    expect(rake.held, containsAll(kept));
+  });
+
+  test('a wobble doesn\'t swing it', () {
+    final start = Offset(300, row);
+    rake.start(start, now);
+    var at = start;
+    for (var i = 0; i < 10; i++) {
+      final next = at.translate(-12, i.isEven ? 4 : -4);
+      pull(at, next);
+      at = next;
+      expect(rake.direction, Rake.left, reason: 'step $i');
     }
   });
 
@@ -184,9 +232,9 @@ void main() {
       expect(f[i].head.dx, lessThan(f[i - 1].head.dx), reason: 'leftward');
       expect(f[i].head.dx, f[i].head.dx.roundToDouble());
     }
-    // Moving straight down combs nothing.
+    // A step straight down combs nothing (further, it would swing round).
     final n = f.length;
-    pull(const Offset(200, 600), const Offset(200, 620));
+    pull(const Offset(200, 600), const Offset(200, 600 + Rake.steerOver - 2));
     expect(rake.furrows, hasLength(n));
     expect(Rake.furrowDepth(0), 1);
     expect(Rake.furrowDepth(Rake.furrowHold), 1);
@@ -257,17 +305,20 @@ void main() {
       expect(litter.on(plot), hasLength(Litter.perPlot));
     });
 
-    test('what it carries goes sideways with it', () {
+    test('what it carries goes sideways with it, then swings', () {
       final start = Offset(x, plot.patch.top - 20);
       rake.start(start, now);
       pull(start, Offset(x, plot.patch.bottom + 4 + Rake.lift));
       expect(rake.held, isNotEmpty);
       final at = rake.finger!;
-      pull(at, at.translate(30, 0));
+      // A step aside keeps its way; then plainly sideways, it swings.
+      pull(at, at.translate(Rake.steerOver - 2, 0));
       expect(rake.direction, Rake.down, reason: 'it keeps its way');
+      pull(rake.finger!, rake.finger!.translate(30, 0));
+      expect(rake.direction, Rake.right, reason: 'it swings round');
       for (final id in rake.held) {
         final d = litter.piece(id)!;
-        expect((d.at.dx - rake.head!.dx).abs(), lessThanOrEqualTo(Rake.reach));
+        expect((d.at.dy - rake.head!.dy).abs(), lessThanOrEqualTo(Rake.reach));
       }
     });
 
