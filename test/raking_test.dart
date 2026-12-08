@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/debris_sprite.dart';
 import 'package:little_critters/scene/rake_sprite.dart';
@@ -18,8 +19,11 @@ import 'plants_test.dart' show bytesOf;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  TerrariumGame jar() =>
-      TerrariumGame(content: testContent, now: FakeClock(planted).call);
+  TerrariumGame jar() => TerrariumGame(
+    content: testContent,
+    now: FakeClock(planted).call,
+    litterPlots: Litter.everyPlot(TerrariumMap.lodge.bed),
+  );
 
   ui.Offset screen(TerrariumGame game, ui.Offset art) =>
       game.fit!.artOrigin + art * game.fit!.zoom;
@@ -180,7 +184,7 @@ void main() {
       final row = plot.foot.dy;
       game.startRaking();
       final from = ui.Offset(plot.patch.right + 24, row);
-      final to = ui.Offset(plot.patch.left + 4, row);
+      final to = ui.Offset(plot.patch.left - 20, row);
       game.rakeStart(screen(game, from));
       // Quick: about 400 art pixels a second.
       for (var i = 1; i <= 10; i++) {
@@ -223,7 +227,7 @@ void main() {
       Future<(int, double)> pull() async {
         game.startRaking();
         final from = ui.Offset(plot.patch.right + 30, row);
-        final to = ui.Offset(plot.patch.left + 10, row);
+        final to = ui.Offset(plot.patch.left - 20, row);
         game.rakeStart(screen(game, from));
         var flecks = 0;
         var lag = 0.0;

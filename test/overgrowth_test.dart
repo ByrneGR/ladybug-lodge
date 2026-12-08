@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/debris.dart';
 import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/litter.dart';
 import 'package:little_critters/world/overgrowth.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrarium_map.dart';
@@ -33,26 +34,24 @@ void main() {
     now: planted.add(after),
   );
 
-  test('a plant sheds on its own seeded clock, about every few hours', () {
+  test('a plant sheds overnight on some days, on its own seeded clock', () {
     final p = grown('r3c2');
-    final week = planted.add(const Duration(days: 7));
-    final times = Overgrowth.shedTimes(p, week).toList();
-    expect(times, Overgrowth.shedTimes(p, week).toList(), reason: 'seeded');
-    final every = Overgrowth.shedEvery.inSeconds;
-    var last = planted;
+    final month = planted.add(const Duration(days: 30));
+    final times = Overgrowth.shedTimes(p, month).toList();
+    expect(times, Overgrowth.shedTimes(p, month).toList(), reason: 'seeded');
     for (final t in times) {
-      final gap = t.difference(last).inSeconds;
-      expect(gap, inInclusiveRange(every * 0.5 - 1, every * 1.5 + 1));
-      last = t;
+      expect(t, Litter.dayOf(t), reason: 'at midnight, with the litter');
+      expect(t.isAfter(planted), isTrue);
     }
-    expect(times.length, closeTo(7 * 24 / 3, 14));
+    expect(times.toSet(), hasLength(times.length), reason: 'once a day');
+    expect(times.length, closeTo(30 * Overgrowth.shedChance, 10));
     expect(
-      Overgrowth.shedTimes(grown('r3c3'), week).first,
-      isNot(times.first),
+      Overgrowth.shedTimes(grown('r3c3'), month),
+      isNot(times),
       reason: 'each plant its own clock',
     );
     expect(
-      Overgrowth.shedTimes(const Plant('mushroom', plot: 'r3c2'), week),
+      Overgrowth.shedTimes(const Plant('mushroom', plot: 'r3c2'), month),
       isEmpty,
       reason: 'no planting time, no clock',
     );
@@ -71,7 +70,7 @@ void main() {
     final r = catchUp(
       [grown('r3c2')],
       const {'r3c2': 0},
-      const Duration(days: 3),
+      const Duration(days: 10),
     );
     expect(r.landed, hasLength(Overgrowth.perPlant));
     expect(r.landed.every((p) => p.shedBy == 'r3c2'), isTrue);
@@ -101,7 +100,7 @@ void main() {
 
   test('a plant at its first stage sheds nothing, and its clock runs on', () {
     final young = grown('r3c2', stage: 0);
-    final r = catchUp([young], const {'r3c2': 0}, const Duration(days: 1));
+    final r = catchUp([young], const {'r3c2': 0}, const Duration(days: 7));
     expect(r.landed, isEmpty);
     expect(r.shed['r3c2'], greaterThan(0));
   });
@@ -174,7 +173,7 @@ void main() {
 
     TerrariumGame jar({
       Overgrowth overgrowth = Overgrowth.none,
-      Duration after = const Duration(days: 2),
+      Duration after = const Duration(days: 10),
     }) {
       saved = [];
       return TerrariumGame(
@@ -244,7 +243,7 @@ void main() {
         expect(shedIn(game), isEmpty);
         expect(saved.last.overgrowth.pieces, isEmpty);
         final count = saved.last.overgrowth.shed['r3c2']!;
-        await game.skipAhead(const Duration(hours: 12));
+        await game.skipAhead(const Duration(days: 7));
         final shed = shedIn(game);
         expect(shed, isNotEmpty);
         expect(shed.length, lessThanOrEqualTo(Overgrowth.perPlant));
@@ -272,7 +271,7 @@ void main() {
           game.litter.push(d.id, Offset(-100, d.at.dy), game.takenPlots);
         }
         game.update(0);
-        await game.skipAhead(const Duration(hours: 12));
+        await game.skipAhead(const Duration(days: 7));
         expect(shedIn(game), isNotEmpty);
         expect(
           shedIn(game).every((d) => !game.debrisSprites[d.id]!.dropping),

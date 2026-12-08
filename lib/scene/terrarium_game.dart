@@ -74,6 +74,7 @@ class TerrariumGame extends FlameGame {
     this.withLitter = true,
     Overgrowth overgrowth = Overgrowth.none,
     Map<String, DateTime> cleared = const {},
+    this.litterPlots,
   }) : _givenPlants = plants,
        _givenOvergrowth = overgrowth,
        _givenCleared = cleared,
@@ -85,6 +86,10 @@ class TerrariumGame extends FlameGame {
 
   /// What the plants had shed, as saved ([Overgrowth]).
   final Overgrowth _givenOvergrowth;
+
+  /// The plots that get litter each day ([Litter.plotsFor]); null for a
+  /// few at random ([Litter.daily]).
+  final Set<String> Function(DateTime day)? litterPlots;
 
   /// The plots raked clear, as saved ([Garden.cleared]).
   final Map<String, DateTime> _givenCleared;
@@ -161,8 +166,8 @@ class TerrariumGame extends FlameGame {
   /// in the stress test's jars.
   final bool withLitter;
 
-  /// The debris on the moss and which plots it covers. Set at load: every
-  /// empty plot covered, unless not [withLitter].
+  /// The debris on the moss and which plots it covers. Set at load: a few
+  /// empty plots covered each day, unless not [withLitter].
   late final Litter litter;
 
   /// The rake ([Rake]): it pulls the debris on the moss while it's out
@@ -577,6 +582,7 @@ class TerrariumGame extends FlameGame {
       taken: withLitter ? takenPlots : _allPlots,
       now: () => gardenTime,
       cleared: withLitter ? _givenCleared : const {},
+      plotsFor: litterPlots,
     );
     rake = Rake(
       litter,

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/scene/debris_sprite.dart';
 import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
@@ -19,6 +20,7 @@ void main() {
   TerrariumGame jar({bool withLitter = true}) => TerrariumGame(
     content: testContent,
     now: FakeClock(planted).call,
+    litterPlots: Litter.everyPlot(TerrariumMap.lodge.bed),
     withLitter: withLitter,
   );
 
@@ -132,6 +134,7 @@ void main() {
     () => TerrariumGame(
       content: testContent,
       now: FakeClock(planted).call,
+      litterPlots: Litter.everyPlot(TerrariumMap.lodge.bed),
       cleared: {'r4c2': PlotClearing.nextDay(planted)},
     ),
     (game) async {

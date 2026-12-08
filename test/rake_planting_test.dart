@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/scene/planting_guide.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/litter.dart';
@@ -21,7 +22,11 @@ void main() {
   TerrariumGame jar() {
     handedBack = [];
     picksLost = 0;
-    return TerrariumGame(content: testContent, now: FakeClock(planted).call)
+    return TerrariumGame(
+        content: testContent,
+        now: FakeClock(planted).call,
+        litterPlots: Litter.everyPlot(TerrariumMap.lodge.bed),
+      )
       ..onBackToPlanting = handedBack.add
       ..onPickLost = () => picksLost++;
   }

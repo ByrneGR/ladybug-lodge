@@ -18,9 +18,10 @@ typedef ShedPiece = ({
 
 /// What the jar's plants shed onto the moss as they grow, for the rake: a
 /// plant past its first stage drops a bit of debris (its kind's
-/// [PlantType.sheds]) about every [shedEvery], on a clock of its own seeded
-/// by its plot and planting time ([shedTimes]), so it's the same whenever
-/// it's worked out. Time away is caught up when the jar opens, but never
+/// [PlantType.sheds]) overnight on some days ([shedTimes]: at local
+/// midnight, seeded by its plot, planting time and the day), so it's the
+/// same whenever it's worked out, and once it's raked the moss stays clear
+/// till the next day. Time away is caught up when the jar opens, but never
 /// past [perPlant] pieces a plant or [most] in the jar: a shedding with no
 /// room is skipped, not kept for later, so a long absence never means a
 /// mess. Nothing is harmed by it; it waits to be raked. Saved with the
@@ -32,13 +33,12 @@ class Overgrowth {
   /// None yet.
   static const none = Overgrowth();
 
-  /// About how often a plant sheds: each wait is between half and one and
-  /// a half of it.
-  static const shedEvery = Duration(hours: 3);
+  /// The share of days a plant sheds on.
+  static const shedChance = 0.5;
 
   /// The most pieces one plant's sheddings leave on the moss, and the most
   /// in the jar.
-  static const perPlant = 2, most = 10;
+  static const perPlant = 1, most = 3;
 
   /// How far in front of its foot (rows) and to either side (art pixels) a
   /// plant's shed pieces land, so they show in front of it.
@@ -59,17 +59,19 @@ class Overgrowth {
   bool get isEmpty => shed.isEmpty && pieces.isEmpty;
 
   /// The times [plant] sheds, first to last, from its planting, while
-  /// they're no later than [until]. None for a plant with no planting time.
+  /// they're no later than [until]: overnight, with the day's litter (each
+  /// local midnight after its planting), on [shedChance] of the days, so
+  /// nothing lands later in a day the moss was raked clear. None for a
+  /// plant with no planting time.
   static Iterable<DateTime> shedTimes(Plant plant, DateTime until) sync* {
     final from = plant.plantedAt;
     if (from == null) return;
-    final r = math.Random(_seed(plant));
-    final every = shedEvery.inSeconds;
-    var t = from;
+    var day = Litter.dayOf(from);
     while (true) {
-      t = t.add(Duration(seconds: (every * (0.5 + r.nextDouble())).round()));
-      if (t.isAfter(until)) return;
-      yield t;
+      day = DateTime(day.year, day.month, day.day + 1);
+      if (day.isAfter(until)) return;
+      final r = math.Random(_seed(plant) ^ Litter.seedOf('$day'));
+      if (r.nextDouble() < shedChance) yield day;
     }
   }
 

@@ -77,11 +77,15 @@ class PlotClearing {
   }
 }
 
-/// The debris on the moss, and which plots it covers. Every empty plot lies
-/// under its own little litter ([litterFor]) until it's raked bare; then
-/// it's clear ([clearing]) for the rest of the day, and if nothing is
-/// planted there by the next day its litter comes back as it was. A plot
-/// with a plant on it is never covered. Pass the plots with plants on them
+/// The debris on the moss, and which plots it covers. Each day (local
+/// time) a few of the plots, picked at random ([plotsFor], by default
+/// [daily]: [plotsPerDay] of them), get a little litter of their own
+/// ([litterFor], [perPlot] pieces lying anywhere on the patch), all of it
+/// seeded by the day, so it's the same all day and different the next.
+/// A plot with no litter today isn't covered. One raked bare is clear
+/// ([clearing]) for the rest of the day; at the next midnight yesterday's
+/// litter, raked or not, goes and the new day's is laid. A plot with a
+/// plant on it is never covered. Pass the plots with plants on them
 /// ([taken]) to each change, since planting happens elsewhere. [now] is
 /// its clock (the game's, so the debug clock moves it too), and [cleared]
 /// the clears saved with the garden ([PlotClearing.fromJson]).
@@ -91,7 +95,9 @@ class Litter {
     Set<String> taken = const {},
     this.now = DateTime.now,
     Map<String, DateTime> cleared = const {},
-  }) : clearing = PlotClearing(cleared) {
+    Set<String> Function(DateTime day)? plotsFor,
+  }) : clearing = PlotClearing(cleared),
+       plotsFor = plotsFor ?? ((day) => daily(bed, day)) {
     clearing.update(now());
     _lay(taken);
   }
@@ -99,27 +105,39 @@ class Litter {
   /// The time now, for the clears.
   final DateTime Function() now;
 
+  /// The plots that get litter on [day] (its local midnight).
+  final Set<String> Function(DateTime day) plotsFor;
+
   /// Every kind of debris, by id.
   static const kinds = ['leaf', 'twig', 'frond'];
 
   /// How many looks each kind has ([DebrisKind.looks]).
   static const looks = 2;
 
-  /// How many pieces cover an empty plot.
-  static const perPlot = 4;
+  /// How many pieces lie on a littered plot.
+  static const perPlot = 2;
+
+  /// How many plots get litter a day: between these, at random.
+  static const plotsPerDay = (fewest: 1, most: 3);
 
   /// How far in from its patch's sides a plot's litter lies, in art
   /// pixels, so it reads as on the plot.
   static const inset = 4.0;
+
+  /// How far apart a plot's pieces lie at least, in art pixels.
+  static const apart = 7.0;
 
   final MossBed bed;
   final PlotClearing clearing;
 
   final _pieces = <int, Debris>{};
 
-  /// The plots whose litter is laid and not yet raked bare.
+  /// The plots whose litter is laid today and not yet raked bare.
   final _laid = <String>{};
   var _nextId = 0;
+
+  /// The day (its local midnight) whose litter is laid.
+  DateTime? _day;
 
   /// Counts every change to the pieces (laid, pushed, swept, taken away),
   /// so whatever draws them knows when to look again.
@@ -138,11 +156,13 @@ class Litter {
   ];
 
   /// The plots that must be raked before planting: every one with no plant
-  /// on it ([taken]) that isn't clear, or that has debris on its patch.
+  /// on it ([taken]) whose litter is laid today and not raked off, or that
+  /// has debris on its patch.
   Set<String> covered(Set<String> taken) => {
     for (final p in bed.plots)
       if (!taken.contains(p.id) &&
-          (!clearing.isClear(p.id) || on(p).isNotEmpty))
+          ((_laid.contains(p.id) && !clearing.isClear(p.id)) ||
+              on(p).isNotEmpty))
         p.id,
   };
 
@@ -210,28 +230,45 @@ class Litter {
     _changes++;
   }
 
-  /// Ends the clears whose day is over ([PlotClearing.update]): such a
-  /// plot gets its own litter back as it was, wherever the rake left those
-  /// pieces. Returns those plots.
+  /// Ends the clears whose day is over ([PlotClearing.update]), and at a
+  /// new day takes away yesterday's litter, wherever the rake left it, and
+  /// lays the new day's. Returns the plots whose clears ended.
   List<String> update(Set<String> taken) {
     taken.forEach(clearing.forget);
     final ran = clearing.update(now());
-    for (final id in ran) {
-      _pieces.removeWhere((_, d) => d.plot == id);
-    }
     _lay(taken);
     return ran;
   }
 
-  /// Lays litter on every empty plot that has none and isn't clear.
+  /// The local midnight starting [t]'s day.
+  static DateTime dayOf(DateTime t) {
+    final local = t.toLocal();
+    return DateTime(local.year, local.month, local.day);
+  }
+
+  /// Lays today's litter on each of today's plots ([plotsFor]) that's
+  /// empty, has none and isn't clear; at a new day, first takes away the
+  /// last day's.
   void _lay(Set<String> taken) {
+    final day = dayOf(now());
+    if (day != _day) {
+      if (_day != null) {
+        final before = _pieces.length;
+        _pieces.removeWhere((_, d) => d.plot != null);
+        if (_pieces.length != before) _changes++;
+      }
+      _laid.clear();
+      _day = day;
+    }
+    final today = plotsFor(day);
     for (final p in bed.plots) {
       if (taken.contains(p.id)) {
         clearing.forget(p.id);
         continue;
       }
+      if (!today.contains(p.id)) continue;
       if (clearing.isClear(p.id) || _laid.contains(p.id)) continue;
-      for (final d in litterFor(p, _nextId)) {
+      for (final d in litterFor(p, _nextId, day: day)) {
         _pieces[d.id] = d;
       }
       _nextId += perPlot;
@@ -240,30 +277,58 @@ class Litter {
     }
   }
 
-  /// [plot]'s litter, numbered from [firstId]: [perPlot] pieces spread
-  /// across its patch on whole art pixels, in two staggered rows (back,
-  /// front, back, front, so they hardly overlap), each its own kind and
-  /// look, nudged a little. It's seeded by the plot's id, so a plot's
-  /// litter always looks the same.
-  static List<Debris> litterFor(Plot plot, int firstId) {
-    final r = math.Random(seedOf(plot.id));
-    final patch = plot.patch;
-    final left = patch.left + inset;
-    final step = (patch.width - 2 * inset) / perPlot;
+  /// The plots that get litter on [day]: [plotsPerDay] of [bed]'s, picked
+  /// at random, seeded by the day, so it's the same all day. Picked from
+  /// every plot, planted or not, so planting doesn't move it elsewhere.
+  static Set<String> daily(MossBed bed, DateTime day) {
+    final r = math.Random(_daySeed(day));
+    final (:fewest, :most) = plotsPerDay;
+    final n = fewest + r.nextInt(most - fewest + 1);
+    final ids = [for (final p in bed.plots) p.id]..shuffle(r);
+    return ids.take(n).toSet();
+  }
+
+  /// Every plot, every day: for tests that rake a particular plot.
+  static Set<String> Function(DateTime) everyPlot(MossBed bed) {
+    final all = {for (final p in bed.plots) p.id};
+    return (_) => all;
+  }
+
+  /// [plot]'s litter on [day], numbered from [firstId]: [perPlot] pieces
+  /// lying anywhere on its patch ([inset] in), on whole art pixels and at
+  /// least [apart], each its own kind and look. Seeded by the plot and the
+  /// day, so it's the same all day and lies differently the next.
+  static List<Debris> litterFor(Plot plot, int firstId, {DateTime? day}) {
+    final r = math.Random(seedOf(plot.id) ^ (day == null ? 0 : _daySeed(day)));
+    final patch = plot.patch.deflate(inset);
+    final spots = <Offset>[];
+    for (var i = 0; i < perPlot; i++) {
+      var at = Offset.zero;
+      for (var t = 0; t < 20; t++) {
+        at = Offset(
+          (patch.left + r.nextDouble() * patch.width).roundToDouble(),
+          (plot.foot.dy - 3 + r.nextInt(7)).toDouble(),
+        );
+        if (spots.every((o) => (o - at).distance >= apart)) break;
+      }
+      spots.add(at);
+    }
     return [
       for (var i = 0; i < perPlot; i++)
         Debris(
           id: firstId + i,
           kind: kinds[r.nextInt(kinds.length)],
-          at: Offset(
-            (left + step * (i + 0.5) + r.nextInt(5) - 2).roundToDouble(),
-            (plot.foot.dy + (i.isEven ? -3 : 3) + r.nextInt(3) - 1).toDouble(),
-          ),
+          at: spots[i],
           look: r.nextInt(looks),
           flip: r.nextBool(),
           plot: plot.id,
         ),
     ];
+  }
+
+  static int _daySeed(DateTime day) {
+    final d = dayOf(day);
+    return seedOf('${d.year}-${d.month}-${d.day}');
   }
 
   /// A seed from [id] that's the same on every run (FNV-1a).

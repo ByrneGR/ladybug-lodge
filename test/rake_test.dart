@@ -8,6 +8,7 @@ import 'package:little_critters/world/terrarium_map.dart';
 
 void main() {
   final bed = TerrariumMap.lodge.bed;
+  final every = Litter.everyPlot(bed);
   final plot = bed.plot('r3c2');
   final row = plot.foot.dy;
 
@@ -16,7 +17,7 @@ void main() {
   late double now;
 
   setUp(() {
-    litter = Litter(bed);
+    litter = Litter(bed, plotsFor: every);
     rake = Rake(litter, () => const {});
     now = 0;
   });
@@ -394,7 +395,9 @@ void main() {
     test('it catches what\'s on its line and sweeps it off a corner', () {
       // From the middle of the jar to past its front left corner, through
       // a plot's litter: what it meets on its way goes with it.
-      final p = plot.patch.center;
+      litter = Litter(bed, plotsFor: (_) => {plot.id});
+      rake = Rake(litter, () => const {});
+      final p = litter.on(plot).first.at;
       final to = Offset(
         MossEdges.leftAt(MossEdges.front) - 30,
         MossEdges.front + 30,
@@ -403,7 +406,7 @@ void main() {
       final from = p - way * 30;
       final near = [
         for (final d in litter.on(plot))
-          if (_offLine(d.at, from, way) <= Rake.reach - 1) d.id,
+          if (_offLine(d.at, from, way) <= Rake.reach / 2) d.id,
       ];
       expect(near, isNotEmpty);
       rake.start(from, now);
