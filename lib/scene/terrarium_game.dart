@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../content/content.dart';
@@ -14,6 +15,7 @@ import '../art/terrarium_art.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/litter.dart';
+import '../world/overgrowth.dart';
 import '../world/rake.dart';
 import '../world/garden.dart';
 import '../world/moss_bed.dart';
@@ -68,12 +70,79 @@ class TerrariumGame extends FlameGame {
     this.onGardenChanged,
     this.onNurseryChanged,
     this.withLitter = true,
+    Overgrowth overgrowth = Overgrowth.none,
   }) : _givenPlants = plants,
+       _givenOvergrowth = overgrowth,
        _givenCritters = critters,
        _givenNursery = nursery,
        _givenContent = content;
 
   final ContentRegistry? _givenContent;
+
+  /// What the plants had shed, as saved ([Overgrowth]).
+  final Overgrowth _givenOvergrowth;
+
+  /// How many sheddings each plant has had, by plot ([Overgrowth.shed]).
+  Map<String, int> _shed = const {};
+
+  /// The garden as it is now, to save ([onGardenChanged]): the plants and
+  /// what they've shed.
+  Garden get gardenNow => Garden(
+    plants,
+    overgrowth: withLitter
+        ? Overgrowth(shed: _shed, pieces: litter.shed)
+        : Overgrowth.none,
+  );
+
+  /// Lays what the plants have shed since they were last caught up
+  /// ([Overgrowth.catchUp], at [gardenTime]); each new piece drops in if
+  /// [animate] (and not with Reduce Motion). Whether any landed or a
+  /// count changed, so the garden needs saving.
+  bool _shedCatchUp({required bool animate}) {
+    if (!withLitter) return false;
+    final r = Overgrowth.catchUp(
+      shed: _shed,
+      plants: plants,
+      kindOf: (id) => content.plants.where((t) => t.id == id).firstOrNull,
+      bed: map.bed,
+      lying: litter.pieces.toList(),
+      now: gardenTime,
+      blocked: (p) => map.occluders.any((o) => o.contains(p)),
+    );
+    final changed = !mapEquals(r.shed, _shed) || r.landed.isNotEmpty;
+    _shed = r.shed;
+    final added = [
+      for (final piece in r.landed)
+        if (content.debrisKind(piece.kind) != null) litter.addShed(piece).id,
+    ];
+    if (added.isEmpty) return changed;
+    _syncDebris();
+    if (animate && !reduceMotion) {
+      for (final id in added) {
+        debrisSprites[id]?.dropIn();
+      }
+    }
+    return changed;
+  }
+
+  /// The shed pieces as last saved, to save again once the rake moves them.
+  int? _shedSavedAt;
+
+  /// Saves the garden if the rake has moved or swept what the plants shed,
+  /// once it's still (not on every frame of a pull).
+  void _saveShedIfMoved() {
+    if (!withLitter || rake.finger != null || rake.sliding) return;
+    final changes = litter.changes;
+    if (changes == _shedSavedAt) return;
+    final before = _lastShed;
+    final now = litter.shed;
+    _shedSavedAt = changes;
+    _lastShed = now;
+    if (before == null || listEquals(before, now)) return;
+    onGardenChanged?.call(gardenNow);
+  }
+
+  List<ShedPiece>? _lastShed;
 
   /// Whether the empty plots lie under litter for the rake ([litter]): not
   /// in the stress test's jars.
@@ -498,8 +567,20 @@ class TerrariumGame extends FlameGame {
       }
     }
     _syncDebris();
+    if (withLitter) {
+      for (final piece in _givenOvergrowth.pieces) {
+        if (content.debrisKind(piece.kind) == null) continue;
+        if (!MossEdges.contains(piece.at)) continue;
+        litter.addShed(piece);
+      }
+      _shed = {for (final p in plants) p.plot: ?_givenOvergrowth.shed[p.plot]};
+      _shedCatchUp(animate: false);
+      _syncDebris();
+      _lastShed = litter.shed;
+      _shedSavedAt = litter.changes;
+    }
     dampen(opened);
-    onGardenChanged?.call(Garden(this.plants));
+    onGardenChanged?.call(gardenNow);
 
     if (_givenNursery case final given?) {
       final settled = given.settled(
@@ -648,6 +729,7 @@ class TerrariumGame extends FlameGame {
     _dragPile(dt);
     _handBack();
     _dropLostPick();
+    _saveShedIfMoved();
   }
 
   /// The debris's shadows on the moss, drawn into the art's contact
@@ -885,6 +967,11 @@ class TerrariumGame extends FlameGame {
     if (!isLoaded) return;
     final at = gardenTime;
     dampen(at);
+    if (_shedCatchUp(animate: true)) {
+      _lastShed = litter.shed;
+      _shedSavedAt = litter.changes;
+      onGardenChanged?.call(gardenNow);
+    }
     var grew = false;
     for (var i = 0; i < plantSprites.length; i++) {
       final sprite = plantSprites[i];
@@ -902,7 +989,7 @@ class TerrariumGame extends FlameGame {
         animate: !reduceMotion,
       );
     }
-    if (grew) onGardenChanged?.call(Garden(plants));
+    if (grew) onGardenChanged?.call(gardenNow);
     // After the plants, which grow on this frame.
     await _growCritters(at);
     if (grew) await _redrawGround();
@@ -1145,7 +1232,7 @@ class TerrariumGame extends FlameGame {
         ..plants = plantFeet
         ..notice(foot);
     }
-    onGardenChanged?.call(Garden(plants));
+    onGardenChanged?.call(gardenNow);
     await _redrawGround();
   }
 
@@ -1246,7 +1333,7 @@ class TerrariumGame extends FlameGame {
       now,
       animate: !reduceMotion,
     );
-    onGardenChanged?.call(Garden(plants));
+    onGardenChanged?.call(gardenNow);
   }
 
   /// Debug: a bite out of the first grown plant with one left, from its
@@ -1306,7 +1393,7 @@ class TerrariumGame extends FlameGame {
         c.tap(sprite.foot);
       }
     }
-    onGardenChanged?.call(Garden(plants));
+    onGardenChanged?.call(gardenNow);
     return WateringTap.watered(type.name, number: number, of: of, step: step);
   }
 
@@ -1456,7 +1543,7 @@ class TerrariumGame extends FlameGame {
     final plant = plantAt(f.toArt(screenPoint));
     if (plant == null) return null;
     plant.paintNext(animate: !reduceMotion);
-    onGardenChanged?.call(Garden(plants));
+    onGardenChanged?.call(gardenNow);
     return plant;
   }
 

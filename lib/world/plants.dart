@@ -335,7 +335,15 @@ class PlantType implements Footprint {
     this.colors = const [PlantColor(name: 'Natural')],
     this.wetTime = defaultWetTime,
     this.bites,
+    this.sheds = defaultSheds,
   }) : name = name ?? id;
+
+  /// What a kind sheds when its manifest doesn't say (`sheds`).
+  static const defaultSheds = ['leaf', 'twig'];
+
+  /// The kinds of debris ([Litter.kinds]) it sheds onto the moss as it
+  /// grows (`Overgrowth`), for the rake.
+  final List<String> sheds;
 
   /// How long a watering keeps a kind's soil wet when its manifest doesn't
   /// say (`wetHours`).
@@ -374,6 +382,9 @@ class PlantType implements Footprint {
       bites: map['bites'] == null
           ? null
           : PlantBites.fromJson(json.object('bites').map),
+      sheds: map['sheds'] == null
+          ? defaultSheds
+          : [for (final s in json.list('sheds')) s! as String],
     );
   }
 

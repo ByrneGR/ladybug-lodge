@@ -1,4 +1,5 @@
 import 'moss_bed.dart';
+import 'overgrowth.dart';
 import 'plants.dart';
 
 /// The jar's plants as saved, under the save's [section]: each one's kind,
@@ -7,9 +8,12 @@ import 'plants.dart';
 /// bites out of it (`[left, right]`), when they were set and its wet time
 /// toward growing the next back (whole seconds).
 class Garden {
-  const Garden(this.plants);
+  const Garden(this.plants, {this.overgrowth = Overgrowth.none});
 
   final List<Plant> plants;
+
+  /// What the plants have shed onto the moss, saved under `overgrowth`.
+  final Overgrowth overgrowth;
 
   /// The save's section for it (`SaveStore`).
   static const section = 'garden';
@@ -33,7 +37,7 @@ class Garden {
     if (list is! List) return null;
     final plants = [for (final p in list) ?_plantFrom(p)];
     if (plants.isEmpty && list.isNotEmpty) return null;
-    return Garden(plants);
+    return Garden(plants, overgrowth: Overgrowth.fromJson(json['overgrowth']));
   }
 
   static Plant? _plantFrom(Object? json) {
@@ -86,6 +90,7 @@ class Garden {
   };
 
   Map<String, Object?> toJson() => {
+    if (!overgrowth.isEmpty) 'overgrowth': overgrowth.toJson(),
     'plants': [
       for (final p in plants)
         {
@@ -147,6 +152,6 @@ class Garden {
         ),
       );
     }
-    return Garden(out);
+    return Garden(out, overgrowth: overgrowth);
   }
 }

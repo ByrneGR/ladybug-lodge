@@ -4,8 +4,8 @@ import '../art/terrarium_art.dart';
 import '../content/content.dart';
 
 /// A bit of debris lying on the moss for the rake to sweep off: a dried
-/// leaf, a twig, a bit of dried frond. Litter covering an empty plot ([plot]) or, later,
-/// what an overgrown plant sheds (no [plot]).
+/// leaf, a twig, a bit of dried frond. Litter covering an empty plot
+/// ([plot]), or what a growing plant shed ([shedBy], `Overgrowth`).
 class Debris {
   const Debris({
     required this.id,
@@ -14,6 +14,7 @@ class Debris {
     this.look = 0,
     this.flip = false,
     this.plot,
+    this.shedBy,
   });
 
   /// Unique among the pieces on the moss.
@@ -34,8 +35,18 @@ class Debris {
   /// The plot whose litter it is, or null.
   final String? plot;
 
-  Debris movedTo(Offset at) =>
-      Debris(id: id, kind: kind, at: at, look: look, flip: flip, plot: plot);
+  /// The plot of the plant that shed it, or null.
+  final String? shedBy;
+
+  Debris movedTo(Offset at) => Debris(
+    id: id,
+    kind: kind,
+    at: at,
+    look: look,
+    flip: flip,
+    plot: plot,
+    shedBy: shedBy,
+  );
 
   @override
   String toString() => 'Debris($id, $kind, $at)';

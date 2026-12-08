@@ -10,8 +10,11 @@ follows from the debris being gone.
   of planting, not a chore done ahead. The clock doesn't run while the seed
   tray is open. Clears aren't saved: after a reload every empty plot is
   covered. A plot with a plant on it is never covered.
-- **Overgrowth (later).** Plants shed debris onto the open moss over time,
-  saved, capped, never harmful, waiting to be raked.
+- **Overgrowth.** Plants shed debris onto the open moss over time,
+  saved, capped, never harmful, waiting to be raked: a plant past its first
+  stage drops a piece (its kind's `sheds`) about every 3 hours, in front of
+  it and off every plot, at most 2 a plant and 10 in the jar; a shedding
+  with no room is skipped, not kept.
 
 ## Feel (ideas from v1's rake, not its code)
 
@@ -47,7 +50,7 @@ turns. With Reduce Motion only the furrows show.
    on it; once it's clear the rake hands back to planting with the plot picked.
    A clear plot's rim pulses faintly as its time runs low; critters nearby turn
    to look when one clears.
-6. **Overgrowth.** Plants shed debris on a seeded clock, caught up at load for
+6. **Overgrowth.** (Done.) Plants shed debris on a seeded clock, caught up at load for
    time away and capped, so a long absence never means a mess. Saved under the
    garden.
 

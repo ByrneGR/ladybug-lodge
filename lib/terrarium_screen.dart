@@ -19,6 +19,7 @@ import 'scene/terrarium_game.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/garden.dart';
+import 'world/overgrowth.dart';
 import 'world/nursery.dart';
 import 'world/plants.dart';
 import 'world/rake.dart';
@@ -526,8 +527,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// otherwise), saving them as they change.
   TerrariumGame _jarGame() {
     final store = ref.read(saveStoreProvider);
+    final garden = Garden.fromJson(store.read(Garden.section));
     return TerrariumGame(
-      plants: Garden.fromJson(store.read(Garden.section))?.plants,
+      plants: garden?.plants,
+      overgrowth: garden?.overgrowth ?? Overgrowth.none,
       nursery:
           Nursery.fromJson(store.read(Nursery.section)) ??
           Nursery.starting(DateTime.now()),

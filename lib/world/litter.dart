@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'debris.dart';
 import 'moss_bed.dart';
+import 'overgrowth.dart';
 
 /// Which plots are raked clear just now, and for how long: a clear plot
 /// waits [clearHold] seconds to be planted, then its litter comes back. Not
@@ -132,6 +133,28 @@ class Litter {
       cleared.add(p.id);
     }
     return (swept: swept, cleared: cleared);
+  }
+
+  /// The pieces the plants shed ([Debris.shedBy]), as they lie now.
+  List<ShedPiece> get shed => [
+    for (final d in pieces)
+      if (d.shedBy case final by?)
+        (kind: d.kind, at: d.at, look: d.look, flip: d.flip, shedBy: by),
+  ];
+
+  /// Lays [piece], shed by a plant ([Overgrowth]), on the moss.
+  Debris addShed(ShedPiece piece) {
+    final d = Debris(
+      id: _nextId++,
+      kind: piece.kind,
+      at: piece.at,
+      look: piece.look,
+      flip: piece.flip,
+      shedBy: piece.shedBy,
+    );
+    _pieces[d.id] = d;
+    _changes++;
+    return d;
   }
 
   /// Something was planted on the plot called [id]: any debris on its patch

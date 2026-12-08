@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
@@ -44,8 +45,43 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     _follow();
   }
 
-  /// Where it's drawn: where it lies (or, launched, where it's flying).
-  ui.Offset get at => _flying ?? debris.at + _shift;
+  /// Where it's drawn: where it lies (or, launched, where it's flying, or
+  /// dropping in).
+  ui.Offset get at => _flying ?? debris.at + _shift - ui.Offset(_sway, _drop);
+
+  /// How long a shed piece takes to drop onto the moss ([dropIn]), in
+  /// seconds, from how high (art pixels), swaying how far either way.
+  static const dropTime = 0.6, dropHeight = 10.0, dropSway = 1.5;
+
+  double? _dropping;
+  double _drop = 0, _sway = 0;
+
+  /// Whether it's still dropping onto the moss.
+  bool get dropping => _dropping != null;
+
+  /// A plant just shed it: it drops onto where it lies from [dropHeight]
+  /// above, easing faster as it falls and swaying a little, on whole art
+  /// pixels.
+  void dropIn() {
+    _dropping = 0;
+    _step(0);
+  }
+
+  void _step(double dt) {
+    final t0 = _dropping;
+    if (t0 == null) return;
+    final t = t0 + dt;
+    if (t >= dropTime) {
+      _dropping = null;
+      _drop = _sway = 0;
+    } else {
+      _dropping = t;
+      final k = t / dropTime;
+      _drop = (dropHeight * (1 - k * k)).roundToDouble();
+      _sway = (dropSway * math.sin(k * math.pi * 2)).roundToDouble();
+    }
+    _follow();
+  }
 
   /// Its canvas's top-left in the jar, on whole art pixels.
   ui.Offset get topLeft {
@@ -90,6 +126,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
 
   @override
   void update(double dt) {
+    _step(dt);
     final p = _flying;
     if (p == null) return;
     _flown += dt;
