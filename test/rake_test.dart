@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/world/debris.dart';
 import 'package:little_critters/world/litter.dart';
@@ -50,7 +52,7 @@ void main() {
     final start = Offset(plot.patch.right + 20, row);
     rake.start(start, now);
     final steps = pull(start, Offset(10, row));
-    expect(rake.facing, -1, reason: 'pulling left');
+    expect(rake.direction, Rake.left, reason: 'pulling left');
     expect(rake.head, Offset(10 + Rake.lift, row));
     expect(litter.on(plot), isEmpty);
     expect(steps.expand((s) => s.cleared), contains(plot.id));
@@ -91,10 +93,10 @@ void main() {
     expect(held, greaterThan(0));
     final at = rake.finger!;
     pull(at, at.translate(Rake.turnAfter - 2, 0));
-    expect(rake.facing, -1);
+    expect(rake.direction, Rake.left);
     expect(rake.held, hasLength(held));
     pull(rake.finger!, rake.finger!.translate(4, 0));
-    expect(rake.facing, 1);
+    expect(rake.direction, Rake.right);
     expect(rake.held, isEmpty, reason: 'what it held is behind it now');
   });
 
@@ -212,7 +214,7 @@ void main() {
     expect(rake.turnedAt, isNull);
     pull(const Offset(230, 600), const Offset(210, 600));
     expect(rake.turnedAt, isNotNull);
-    expect(rake.facing, -1);
+    expect(rake.direction, Rake.left);
   });
 
   group('up and down', () {
@@ -221,14 +223,12 @@ void main() {
     test('a first move up or down sets it pulling that way', () {
       rake.start(Offset(x, 560), now);
       pull(Offset(x, 560), Offset(x, 600));
-      expect(rake.vertical, isTrue);
-      expect(rake.facing, 1, reason: 'pulling down');
+      expect(rake.direction, Rake.down);
       expect(rake.way, const Offset(0, 1));
       expect(rake.head, Offset(x, 600 - Rake.lift), reason: 'trails above');
       rake.start(Offset(x, 600), now);
       pull(Offset(x, 600), Offset(x, 560));
-      expect(rake.vertical, isTrue);
-      expect(rake.facing, -1, reason: 'pulling up');
+      expect(rake.direction, Rake.up);
       expect(rake.head, Offset(x, 560 + Rake.lift), reason: 'trails below');
     });
 
@@ -264,7 +264,7 @@ void main() {
       expect(rake.held, isNotEmpty);
       final at = rake.finger!;
       pull(at, at.translate(30, 0));
-      expect(rake.vertical, isTrue, reason: 'it keeps its way');
+      expect(rake.direction, Rake.down, reason: 'it keeps its way');
       for (final id in rake.held) {
         final d = litter.piece(id)!;
         expect((d.at.dx - rake.head!.dx).abs(), lessThanOrEqualTo(Rake.reach));
@@ -294,18 +294,120 @@ void main() {
       pull(const Offset(200, 560), const Offset(200, 620));
       final f = rake.furrows;
       expect(f.length, greaterThan(30));
-      expect(f.every((p) => p.vertical), isTrue);
+      expect(f.every((p) => p.direction == Rake.down), isTrue);
       for (var i = 1; i < f.length; i++) {
         expect(f[i].head.dy, greaterThan(f[i - 1].head.dy));
       }
       expect(
-        Rake.tineAt(const Offset(200, 600), 3, vertical: true),
-        const Offset(203, 600),
+        Rake.tineAt(const Offset(200, 600), 3, direction: Rake.down),
+        const Offset(197, 600),
       );
       expect(
-        Rake.tineAt(const Offset(200, 600), 3, vertical: false),
+        Rake.tineAt(const Offset(200, 600), 3, direction: Rake.right),
         const Offset(200, 603),
       );
     });
   });
+
+  group('corner to corner', () {
+    test('a first move is snapped to the nearest of eight ways', () {
+      expect(Rake.directionOf(const Offset(10, 0)), Rake.right);
+      expect(Rake.directionOf(const Offset(10, 4)), Rake.right, reason: '22°');
+      expect(Rake.directionOf(const Offset(10, 5)), Rake.downRight);
+      expect(Rake.directionOf(const Offset(10, 10)), Rake.downRight);
+      expect(Rake.directionOf(const Offset(4, 10)), Rake.down);
+      expect(Rake.directionOf(const Offset(-10, 10)), Rake.downLeft);
+      expect(Rake.directionOf(const Offset(-10, -1)), Rake.left);
+      expect(Rake.directionOf(const Offset(-10, -10)), Rake.upLeft);
+      expect(Rake.directionOf(const Offset(0, -10)), Rake.up);
+      expect(Rake.directionOf(const Offset(10, -10)), Rake.upRight);
+      for (var d = 0; d < 8; d++) {
+        expect(Rake.wayOf(d).distance, closeTo(1, 1e-9));
+        expect(Rake.directionOf(Rake.wayOf(d)), d);
+        final a = Rake.acrossOf(d), w = Rake.wayOf(d);
+        expect(a.dx * w.dx + a.dy * w.dy, closeTo(0, 1e-9));
+      }
+    });
+
+    test('pulled down and left, its head trails up and right', () {
+      const start = Offset(260, 500);
+      rake.start(start, now);
+      pull(start, const Offset(200, 560));
+      expect(rake.direction, Rake.downLeft);
+      final h = rake.head!;
+      const lean = Rake.lift / math.sqrt2;
+      expect(h.dx, closeTo(200 + lean, 1e-6));
+      expect(h.dy, closeTo(560 - lean, 1e-6));
+    });
+
+    test('it catches what\'s on its line and sweeps it off a corner', () {
+      // From the middle of the jar to past its front left corner, through
+      // a plot's litter: what it meets on its way goes with it.
+      final p = plot.patch.center;
+      final to = Offset(
+        MossEdges.leftAt(MossEdges.front) - 30,
+        MossEdges.front + 30,
+      );
+      final way = (to - p) / (to - p).distance;
+      final from = p - way * 30;
+      final near = [
+        for (final d in litter.on(plot))
+          if (_offLine(d.at, from, way) <= Rake.reach - 1) d.id,
+      ];
+      expect(near, isNotEmpty);
+      rake.start(from, now);
+      pull(from, to);
+      expect(rake.direction, Rake.directionOf(to - from));
+      expect(Rake.isDiagonal(rake.direction), isTrue);
+      for (final id in near) {
+        expect(litter.piece(id), isNull, reason: 'swept off');
+      }
+    });
+
+    test('its furrows run corner to corner, a stair of whole pixels', () {
+      rake.start(const Offset(160, 500), now);
+      pull(const Offset(160, 500), const Offset(220, 560));
+      final f = rake.furrows;
+      expect(f.length, greaterThan(40));
+      expect(f.every((p) => p.direction == Rake.downRight), isTrue);
+      for (var i = 1; i < f.length; i++) {
+        final step = f[i].head - f[i - 1].head;
+        expect(step.dx, inInclusiveRange(0, 1));
+        expect(step.dy, inInclusiveRange(0, 1));
+      }
+      final t = Rake.tineAt(const Offset(200, 600), 9, direction: 1);
+      expect(t, Offset(t.dx.roundToDouble(), t.dy.roundToDouble()));
+      expect((t - const Offset(200, 600)).distance, closeTo(9, 0.75));
+    });
+
+    test('turning round, it pulls the opposite corner', () {
+      rake.start(const Offset(200, 560), now);
+      pull(const Offset(200, 560), const Offset(230, 590));
+      expect(rake.direction, Rake.downRight);
+      pull(const Offset(230, 590), const Offset(215, 575));
+      expect(rake.direction, Rake.upLeft);
+      expect(rake.turnedAt, isNotNull);
+    });
+
+    test('a hard flick launches what it holds off its way', () {
+      final p = plot.patch.center;
+      const way = Offset(-math.sqrt1_2, math.sqrt1_2);
+      final from = p - way * 30;
+      rake.start(from, now);
+      pull(from, p + way * 50, speed: 400);
+      expect(rake.held, isNotEmpty);
+      final r = rake.release();
+      expect(r.launched, isNotEmpty);
+      for (final l in r.launched) {
+        final v = l.velocity / l.velocity.distance;
+        expect((v - way).distance, lessThan(1e-6));
+      }
+    });
+  });
+}
+
+/// How far [p] lies from the line through [from] going [way] (a unit step).
+double _offLine(Offset p, Offset from, Offset way) {
+  final d = p - from;
+  return (d.dx * -way.dy + d.dy * way.dx).abs();
 }

@@ -249,7 +249,13 @@ class TerrariumGame extends FlameGame {
       final d = after - before;
       final went = d.dx * way.dx + d.dy * way.dy;
       if (went > 0 && rake.combs(after)) {
-        rakeFlecks.kick(after, way, went, rake.speed, vertical: rake.vertical);
+        rakeFlecks.kick(
+          after,
+          way,
+          went,
+          rake.speed,
+          direction: rake.direction,
+        );
       }
     }
     return step;

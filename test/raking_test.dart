@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/debris_sprite.dart';
 import 'package:little_critters/scene/rake_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
@@ -250,13 +251,27 @@ void main() {
     },
   );
 
-  test('pulling up or down, the rake\'s drawing is turned to suit', () {
-    // Pulling right its handle runs right of the head, tines up and down.
-    expect(RakeSprite.at(5, 2, facing: 1, vertical: false), (5, 2));
-    expect(RakeSprite.at(5, 2, facing: -1, vertical: false), (-5, 2));
-    // Pulling down the handle runs down, the tines across; up, it's above.
-    expect(RakeSprite.at(5, 2, facing: 1, vertical: true), (2, 5));
-    expect(RakeSprite.at(5, 2, facing: -1, vertical: true), (2, -5));
+  test('whichever of its eight ways it pulls, the rake\'s handle runs that '
+      'way from its head, lit along its top', () {
+    final end = RakeSprite.neck + Rake.lift + RakeSprite.past;
+    for (var d = 0; d < 8; d++) {
+      final px = RakeSprite.drawing(d);
+      expect(px[(0, 0)], isNot(Palette.wood0), reason: 'its head, $d');
+      final way = Rake.wayOf(d) * end;
+      final tip = (way.dx.round(), way.dy.round());
+      expect(px[tip], Palette.wood9, reason: 'its handle\'s end, $d');
+      // Lit on top: its shaded row is below (right of it, up or down).
+      final below = d == Rake.down || d == Rake.up
+          ? (tip.$1 + 1, tip.$2)
+          : (tip.$1, tip.$2 + 1);
+      expect(px[below], Palette.wood6, reason: 'shaded below, $d');
+      // Every pixel is on the palette and its outline closes it in.
+      expect(px.values.every(Palette.all.contains), isTrue);
+    }
+    // Pulling left is pulling right mirrored.
+    final right = RakeSprite.drawing(Rake.right);
+    final left = RakeSprite.drawing(Rake.left);
+    expect({for (final (x, y) in right.keys) (-x, y)}, left.keys.toSet());
   });
 
   test('turning round, the rake hops a little and lands', () {

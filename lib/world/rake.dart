@@ -31,13 +31,15 @@ class RakeRelease {
 }
 
 /// Where the rake's tines combed the moss, when, and which way it was
-/// pulling ([Rake.furrows]): its tines lie across that way.
-typedef FurrowPoint = ({Offset head, double at, bool vertical});
+/// pulling ([Rake.furrows], a [Rake.direction]): its tines lie across that
+/// way.
+typedef FurrowPoint = ({Offset head, double at, int direction});
 
 /// A pull rake on the moss, after v1's: it lies flat, the finger holding
 /// its handle and its head trailing [lift] behind, tines toward the finger.
-/// It pulls one way at a time ([way]): sideways or up and down, whichever
-/// the finger first goes in a stroke ([vertical], [facing]). It turns round
+/// It pulls one of eight ways at a time ([way]): sideways, up and down or
+/// corner to corner, whichever the finger first goes in a stroke
+/// ([direction], snapped by [diagonalFrom]). It turns round
 /// only once the finger has gone [turnAfter] back the other way, and moving
 /// across its way just carries it (and what it holds) over. Its head
 /// catches the debris it comes to within [reach] of its own line and
@@ -89,11 +91,64 @@ class Rake {
   final _furrows = <FurrowPoint>[];
 
   /// Where the tine [across] from the head at [head] lies, pulling
-  /// [vertical]ly or not.
-  static Offset tineAt(Offset head, int across, {required bool vertical}) =>
-      vertical
-      ? head.translate(across.toDouble(), 0)
-      : head.translate(0, across.toDouble());
+  /// [direction]: on a whole art pixel, so a corner-to-corner furrow is a
+  /// clean stair of pixels.
+  static Offset tineAt(Offset head, int across, {required int direction}) {
+    final p = head + acrossOf(direction) * across.toDouble();
+    return Offset(p.dx.roundToDouble(), p.dy.roundToDouble());
+  }
+
+  /// The eight ways it pulls, clockwise from right (y runs down, toward
+  /// the front): [direction] indexes them.
+  static const right = 0,
+      downRight = 1,
+      down = 2,
+      downLeft = 3,
+      left = 4,
+      upLeft = 5,
+      up = 6,
+      upRight = 7;
+
+  /// [direction] as a unit step.
+  static Offset wayOf(int direction) {
+    final a = direction * math.pi / 4;
+    final x = math.cos(a), y = math.sin(a);
+    // Exact on the axes, so a sideways pull stays on its row.
+    return Offset(_clean(x), _clean(y));
+  }
+
+  static double _clean(double v) => v.abs() < 1e-9 ? 0 : v;
+
+  /// Across [direction], a unit step: a quarter turn clockwise from it
+  /// (down, pulling right).
+  static Offset acrossOf(int direction) {
+    final w = wayOf(direction);
+    return Offset(-w.dy, w.dx);
+  }
+
+  /// Whether [direction] is corner to corner.
+  static bool isDiagonal(int direction) => direction.isOdd;
+
+  /// How far off an axis (degrees) the finger's first move must be for a
+  /// corner-to-corner pull: a little over halfway, so a slightly slanted
+  /// sideways or up-and-down stroke stays straight.
+  static const diagonalFrom = 25.0;
+
+  /// The [direction] the finger's move [d] is going, snapped to the eight
+  /// ways: straight within [diagonalFrom] of an axis, otherwise corner to
+  /// corner.
+  static int directionOf(Offset d) {
+    final deg = math.atan2(d.dy, d.dx) * 180 / math.pi;
+    final a = (deg % 360 + 360) % 360;
+    final quarter = (a / 90).floor() % 4;
+    final within = a - quarter * 90;
+    final step = within < diagonalFrom
+        ? 0
+        : within > 90 - diagonalFrom
+        ? 2
+        : 1;
+    return (quarter * 2 + step) % 8;
+  }
 
   /// Forgets furrows that have fluffed back up by [now].
   void fluff(double now) {
@@ -120,6 +175,10 @@ class Rake {
 
   /// How far in front of the head the debris it carries sits.
   static const front = 2.0;
+
+  /// How far the finger goes before the rake takes its way from it: a
+  /// couple of art pixels, enough to tell a corner from a side.
+  static const firstMove = 2.0;
 
   /// How far the finger goes back the other way before the rake turns
   /// round.
@@ -151,28 +210,31 @@ class Rake {
   Offset? get finger => _finger;
   Offset? _finger;
 
-  /// Whether it pulls up and down (its head above or below the finger)
-  /// rather than sideways. Set by the first move of a stroke.
-  bool get vertical => _vertical;
-  bool _vertical = false;
-
-  /// Which way along its axis it pulls: 1 to the right (or down, toward
-  /// the front), -1 to the left (or up, toward the back).
-  double get facing => _facing;
-  double _facing = 1;
+  /// Which of the eight ways it pulls ([right] to [upRight]), set by the
+  /// first move of a stroke ([directionOf]); turning round reverses it.
+  int get direction => _direction;
+  int _direction = right;
   bool _facingSet = false;
 
   /// The way it pulls, a unit step: its head trails the finger the other
   /// way.
-  Offset get way => _vertical ? Offset(0, _facing) : Offset(_facing, 0);
+  Offset get way => _way;
+  Offset _way = wayOf(right);
+  Offset _acrossWay = acrossOf(right);
 
-  /// How far [o] goes along its axis, and across it.
-  double _along(Offset o) => _vertical ? o.dy : o.dx;
-  double _across(Offset o) => _vertical ? o.dx : o.dy;
+  void _setDirection(int direction) {
+    _direction = direction % 8;
+    _way = wayOf(_direction);
+    _acrossWay = acrossOf(_direction);
+  }
 
-  /// [along] its axis and [across] it, as a point.
+  /// How far [o] goes its way, and across it.
+  double _along(Offset o) => o.dx * _way.dx + o.dy * _way.dy;
+  double _across(Offset o) => o.dx * _acrossWay.dx + o.dy * _acrossWay.dy;
+
+  /// [along] its way and [across] it, as a point.
   Offset _point(double along, double across) =>
-      _vertical ? Offset(across, along) : Offset(along, across);
+      _way * along + _acrossWay * across;
 
   /// Where its head is: [lift] behind the finger.
   Offset? get head {
@@ -218,26 +280,25 @@ class Rake {
     final dt = now - (_movedAt ?? now);
     _movedAt = now;
     if (!_facingSet) {
-      // Its way is the first pixel it goes, however slowly: along the
-      // axis it went further on.
+      // Its way is the first couple of pixels it goes, however slowly,
+      // snapped to the nearest of its eight.
       _unset += to - from;
-      if (_unset.distance < 1) return RakeStep.none;
-      _vertical = _unset.dy.abs() > _unset.dx.abs();
-      _facing = _along(_unset).sign;
+      if (_unset.distance < firstMove) return RakeStep.none;
+      _setDirection(directionOf(_unset));
       _facingSet = true;
       // Laid down where the finger first was, pointing its way.
     }
     final d = _along(to - from);
     if (dt > 0) {
       final t = math.min(1.0, dt / 0.05);
-      _speed += (d / dt * _facing - _speed) * t;
+      _speed += (d / dt - _speed) * t;
     }
-    if (d * _facing < 0) {
+    if (d < 0) {
       _back += d.abs();
       if (_back >= turnAfter) {
         // Turned round: the head is now on the finger's other side, and
         // what it held is behind it.
-        _facing = -_facing;
+        _setDirection(_direction + 4);
         _speed = -_speed;
         _back = 0;
         _held.clear();
@@ -245,7 +306,7 @@ class Rake {
         _turnedAt = now;
         return RakeStep.none;
       }
-    } else if (d * _facing > 0) {
+    } else if (d > 0) {
       _back = 0;
     }
     final h0 = head!;
@@ -258,17 +319,17 @@ class Rake {
   /// Combs furrows from [h0] to [h1], a point per art pixel, if it went
   /// its way.
   void _comb(Offset h0, Offset h1, double now) {
-    final ahead = _along(h1 - h0) * _facing;
+    final ahead = _along(h1 - h0);
     if (ahead <= 0) return;
     final steps = ahead.ceil();
     for (var i = 1; i <= steps; i++) {
       final p = Offset.lerp(h0, h1, i / steps)!;
       final head = Offset(p.dx.roundToDouble(), p.dy.roundToDouble());
       if (_furrows.isNotEmpty && _furrows.last.head == head) continue;
-      if (!tines.any((t) => combs(tineAt(head, t, vertical: _vertical)))) {
+      if (!tines.any((t) => combs(tineAt(head, t, direction: _direction)))) {
         continue;
       }
-      _furrows.add((head: head, at: now, vertical: _vertical));
+      _furrows.add((head: head, at: now, direction: _direction));
     }
     if (_furrows.length > maxFurrowPoints) {
       _furrows.removeRange(0, _furrows.length - maxFurrowPoints);
@@ -276,7 +337,7 @@ class Rake {
   }
 
   RakeStep _push(Offset h0, Offset h1) {
-    final ahead = _along(h1 - h0) * _facing;
+    final ahead = _along(h1 - h0);
     final across = _across(h1 - h0);
     final a1 = _along(h1), c1 = _across(h1);
     // Catch what the head comes to on its line.
@@ -284,8 +345,8 @@ class Rake {
       for (final d in litter.pieces) {
         if (_held.contains(d.id) || _slides.containsKey(d.id)) continue;
         if ((_across(d.at) - c1).abs() > reach) continue;
-        final behindOld = (_along(d.at) - _along(h0)) * _facing < -1;
-        final farAhead = (_along(d.at) - a1) * _facing >= front;
+        final behindOld = _along(d.at) - _along(h0) < -1;
+        final farAhead = _along(d.at) - a1 >= front;
         if (!behindOld && !farAhead) _held.add(d.id);
       }
     }
@@ -300,11 +361,11 @@ class Rake {
       }
       // Heaped in front of the head, a pixel or two deep, and carried
       // across with it, never out of its reach.
-      final edge = a1 + _facing * (front + k % 3);
-      final along = (_along(d.at) - edge) * _facing < 0 ? edge : _along(d.at);
+      final edge = a1 + front + k % 3;
+      final along = _along(d.at) < edge ? edge : _along(d.at);
       final over = (_across(d.at) + across).clamp(c1 - reach, c1 + reach);
       final to = _point(along, over);
-      if (to == d.at) continue;
+      if ((to - d.at).distance < 1e-9) continue;
       final r = litter.push(id, to, taken);
       cleared.addAll(r.cleared);
       if (r.swept) {

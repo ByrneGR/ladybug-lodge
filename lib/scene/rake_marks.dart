@@ -112,7 +112,7 @@ class RakeFurrows implements GroundMark {
         Rake.furrowSteps * shade / shades,
       );
       for (final t in Rake.tines) {
-        final p = Rake.tineAt(f.head, t, vertical: f.vertical);
+        final p = Rake.tineAt(f.head, t, direction: f.direction);
         if (!rake.combs(p)) continue;
         canvas.drawRect(ui.Rect.fromLTWH(p.dx, p.dy, 1, 1), paint);
       }
@@ -145,15 +145,15 @@ class RakeFlecks extends Component {
   /// How many are in the air.
   int get count => _flecks.length;
 
-  /// The rake's head went [distance] art pixels its [way] (a unit step;
-  /// [vertical] if up or down) to [head] at [speed]: kicks up flecks off
+  /// The rake's head went [distance] art pixels its [way] (a unit step,
+  /// its [Rake.direction] [direction]) to [head] at [speed]: kicks up flecks off
   /// its tines, back the way it came.
   void kick(
     ui.Offset head,
     ui.Offset way,
     double distance,
     double speed, {
-    bool vertical = false,
+    int direction = Rake.right,
   }) {
     final share = base + fast * (speed.abs() / fullSpeed).clamp(0.0, 1.0);
     var n = distance * share;
@@ -163,7 +163,7 @@ class RakeFlecks extends Component {
       final tine = Rake.tines[_random.nextInt(Rake.tines.length)];
       _flecks.add(
         _Fleck(
-          at: Rake.tineAt(head, tine, vertical: vertical),
+          at: Rake.tineAt(head, tine, direction: direction),
           v:
               -way * (12 + _random.nextDouble() * 40) +
               ui.Offset(0, -(28 + _random.nextDouble() * 46)),
