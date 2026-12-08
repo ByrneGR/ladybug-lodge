@@ -116,7 +116,7 @@ void main() {
     rake.start(start, now);
     pull(start, Offset(110, row), speed: 300);
     expect(rake.held, isNotEmpty);
-    expect(rake.speed, lessThan(-Rake.flickSpeed));
+    expect(rake.speed, greaterThan(Rake.flickSpeed), reason: 'along its way');
     final held = rake.held.length;
     expect(letGo().swept, held);
     expect(litter.on(plot), isEmpty);
@@ -152,10 +152,14 @@ void main() {
     pull(start, Offset(110, row), speed: 400);
     final held = rake.held.length;
     expect(held, greaterThan(0));
-    expect(rake.speed, lessThan(-Rake.launchSpeed));
+    expect(rake.speed, greaterThan(Rake.launchSpeed));
     final r = rake.release();
     expect(r.launched, hasLength(held));
-    expect(r.launched.every((l) => l.speed < 0), isTrue, reason: 'leftward');
+    expect(
+      r.launched.every((l) => l.velocity.dx < 0 && l.velocity.dy == 0),
+      isTrue,
+      reason: 'leftward',
+    );
     expect(rake.sliding, isFalse, reason: 'gone, not sliding');
     expect(litter.on(plot), isEmpty);
   });
@@ -209,5 +213,99 @@ void main() {
     pull(const Offset(230, 600), const Offset(210, 600));
     expect(rake.turnedAt, isNotNull);
     expect(rake.facing, -1);
+  });
+
+  group('up and down', () {
+    final x = plot.foot.dx;
+
+    test('a first move up or down sets it pulling that way', () {
+      rake.start(Offset(x, 560), now);
+      pull(Offset(x, 560), Offset(x, 600));
+      expect(rake.vertical, isTrue);
+      expect(rake.facing, 1, reason: 'pulling down');
+      expect(rake.way, const Offset(0, 1));
+      expect(rake.head, Offset(x, 600 - Rake.lift), reason: 'trails above');
+      rake.start(Offset(x, 600), now);
+      pull(Offset(x, 600), Offset(x, 560));
+      expect(rake.vertical, isTrue);
+      expect(rake.facing, -1, reason: 'pulling up');
+      expect(rake.head, Offset(x, 560 + Rake.lift), reason: 'trails below');
+    });
+
+    test('pulls down a plot sweep its litter off the front', () {
+      // Its litter spreads across the plot: a pull down each part of it.
+      final steps = <RakeStep>[];
+      for (var cx = plot.patch.left + 6; cx < plot.patch.right; cx += 12) {
+        final start = Offset(cx, plot.patch.top - 20);
+        rake.start(start, now);
+        steps.addAll(pull(start, Offset(cx, MossEdges.front + Rake.lift + 4)));
+        rake.release(launch: false);
+      }
+      expect(litter.on(plot), isEmpty);
+      expect(
+        steps.fold(0, (n, s) => n + s.swept),
+        greaterThanOrEqualTo(Litter.perPlot),
+      );
+      expect(steps.expand((s) => s.cleared), contains(plot.id));
+      expect(litter.clearing.isClear(plot.id), isTrue);
+    });
+
+    test('it only catches what\'s in its column', () {
+      final cx = plot.patch.right + Rake.reach + Litter.inset + 6;
+      rake.start(Offset(cx, plot.patch.top - 20), now);
+      pull(Offset(cx, plot.patch.top - 20), Offset(cx, 700));
+      expect(litter.on(plot), hasLength(Litter.perPlot));
+    });
+
+    test('what it carries goes sideways with it', () {
+      final start = Offset(x, plot.patch.top - 20);
+      rake.start(start, now);
+      pull(start, Offset(x, plot.patch.bottom + 4 + Rake.lift));
+      expect(rake.held, isNotEmpty);
+      final at = rake.finger!;
+      pull(at, at.translate(30, 0));
+      expect(rake.vertical, isTrue, reason: 'it keeps its way');
+      for (final id in rake.held) {
+        final d = litter.piece(id)!;
+        expect((d.at.dx - rake.head!.dx).abs(), lessThanOrEqualTo(Rake.reach));
+      }
+    });
+
+    test('a hard flick up launches what it holds up', () {
+      final start = Offset(x, plot.patch.bottom + 20);
+      rake.start(start, now);
+      pull(start, Offset(x, MossEdges.back + 60), speed: 400);
+      expect(rake.held, isNotEmpty);
+      final held = rake.held.length;
+      final r = rake.release();
+      expect(r.launched, hasLength(held));
+      expect(
+        r.launched.every((l) => l.velocity.dy < 0 && l.velocity.dx == 0),
+        isTrue,
+      );
+      expect(held, greaterThan(0));
+      for (final l in r.launched) {
+        expect(litter.piece(l.debris.id), isNull, reason: 'gone at once');
+      }
+    });
+
+    test('its furrows run up and down, combed beside its head', () {
+      rake.start(const Offset(200, 560), now);
+      pull(const Offset(200, 560), const Offset(200, 620));
+      final f = rake.furrows;
+      expect(f.length, greaterThan(30));
+      expect(f.every((p) => p.vertical), isTrue);
+      for (var i = 1; i < f.length; i++) {
+        expect(f[i].head.dy, greaterThan(f[i - 1].head.dy));
+      }
+      expect(
+        Rake.tineAt(const Offset(200, 600), 3, vertical: true),
+        const Offset(203, 600),
+      );
+      expect(
+        Rake.tineAt(const Offset(200, 600), 3, vertical: false),
+        const Offset(200, 603),
+      );
+    });
   });
 }

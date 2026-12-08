@@ -238,7 +238,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   bool get _raking => game.raking;
 
   /// What the hint says while raking.
-  static const rakeHint = 'Pull the litter off the sides';
+  static const rakeHint = 'Pull the litter off the edges';
 
   /// What it says for a moment when a plot is raked clear.
   static const clearedHint = 'Cleared! Plant here soon';

@@ -134,13 +134,11 @@ abstract final class MossEdges {
       p.dx >= leftAt(p.dy) &&
       p.dx <= rightAt(p.dy);
 
-  /// Whether debris pushed to [p] has gone over one of the moss's sides:
-  /// the rake has swept it off.
-  static bool sweptOff(Offset p) => p.dx < leftAt(p.dy) || p.dx > rightAt(p.dy);
-
-  /// Where debris pushed to [p] goes: it can't leave the moss's rows (the
-  /// rake only pulls sideways, and nothing goes over the back wall or the
-  /// front board), so only its row is held; sideways it may go over a side,
-  /// and then it's swept off ([sweptOff]).
-  static Offset pushed(Offset p) => Offset(p.dx, p.dy.clamp(back, front));
+  /// Whether debris pushed to [p] has gone over the moss's edge (a side,
+  /// the back or the front): the rake has swept it off.
+  static bool sweptOff(Offset p) =>
+      p.dy < back ||
+      p.dy > front ||
+      p.dx < leftAt(p.dy) ||
+      p.dx > rightAt(p.dy);
 }

@@ -27,7 +27,8 @@ class RakeSprite extends Component with HasGameReference<TerrariumGame> {
 
   /// Its pixels, pulling right (its head left of the finger), relative to
   /// its head on whole art pixels: each a palette color. Pulling left is
-  /// the same mirrored.
+  /// the same mirrored; pulling down or up, the same turned on its side
+  /// ([at]).
   static final Map<(int, int), ui.Color> right = _draw();
 
   static Map<(int, int), ui.Color> _draw() {
@@ -74,6 +75,17 @@ class RakeSprite extends Component with HasGameReference<TerrariumGame> {
       ? 0
       : (hopHeight * math.sin(math.pi * since / hopTime)).round();
 
+  /// Where the pixel [x], [y] of [right] goes from the head, pulling
+  /// [facing] (1 or -1) along its axis, [vertical]ly or not: mirrored
+  /// pulling left; pulling down, turned so the handle runs down from the
+  /// head and the tines lie across (up, mirrored again).
+  static (int, int) at(
+    int x,
+    int y, {
+    required int facing,
+    required bool vertical,
+  }) => vertical ? (y, facing * x) : (facing * x, y);
+
   @override
   void render(ui.Canvas canvas) {
     final head = game.rake.head;
@@ -83,13 +95,15 @@ class RakeSprite extends Component with HasGameReference<TerrariumGame> {
         ? 0
         : hopAt(game.seconds - turned);
     // The head drags back with the heap it carries ([TerrariumGame.pileLag]).
-    final lag = (game.pileLag * game.rake.facing).round();
-    final hx = head.dx.round() - lag, hy = head.dy.round() - hop;
-    final mirror = game.rake.facing < 0;
+    final way = game.rake.way;
+    final lag = way * game.pileLag;
+    final hx = (head.dx - lag.dx).round(),
+        hy = (head.dy - lag.dy).round() - hop;
+    final vertical = game.rake.vertical, facing = game.rake.facing.toInt();
     for (final MapEntry(key: (x, y), value: color) in right.entries) {
-      final px = hx + (mirror ? -x : x);
+      final (px, py) = at(x, y, facing: facing, vertical: vertical);
       canvas.drawRect(
-        ui.Rect.fromLTWH(px.toDouble(), (hy + y).toDouble(), 1, 1),
+        ui.Rect.fromLTWH((hx + px).toDouble(), (hy + py).toDouble(), 1, 1),
         _paints[color] ??= ui.Paint()..color = color,
       );
     }

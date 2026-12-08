@@ -48,12 +48,21 @@ void main() {
       expect(MossEdges.rightAt(MossEdges.front), 338);
     });
 
-    test('debris over a side is swept off; the rows hold', () {
+    test('debris over any edge is swept off', () {
       expect(MossEdges.sweptOff(const Offset(20, 200)), isTrue);
       expect(MossEdges.sweptOff(const Offset(20, 660)), isFalse);
       expect(MossEdges.sweptOff(const Offset(340, 400)), isTrue);
-      expect(MossEdges.pushed(const Offset(100, 100)), const Offset(100, 180));
-      expect(MossEdges.pushed(const Offset(100, 900)), const Offset(100, 671));
+      expect(
+        MossEdges.sweptOff(const Offset(100, 179)),
+        isTrue,
+        reason: 'back',
+      );
+      expect(
+        MossEdges.sweptOff(const Offset(100, 672)),
+        isTrue,
+        reason: 'front',
+      );
+      expect(MossEdges.sweptOff(const Offset(100, 400)), isFalse);
     });
 
     test('every plot\'s patch lies on the moss', () {

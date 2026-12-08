@@ -18,31 +18,34 @@ class RakeStep {
 }
 
 /// What letting go of the rake did: on a hard flick, the pieces it
-/// launched off the side ([Rake.launchSpeed]), already gone from the moss,
-/// with how fast each left (art pixels a second, sideways), and the plots
-/// that left bare.
+/// launched off the edge ([Rake.launchSpeed]), already gone from the moss,
+/// with how fast each left (art pixels a second, along the rake's [way]),
+/// and the plots that left bare.
 class RakeRelease {
   const RakeRelease({this.launched = const [], this.cleared = const []});
 
-  final List<({Debris debris, double speed})> launched;
+  final List<({Debris debris, Offset velocity})> launched;
   final List<String> cleared;
 
   static const none = RakeRelease();
 }
 
-/// Where the rake's tines combed the moss, and when ([Rake.furrows]).
-typedef FurrowPoint = ({Offset head, double at});
+/// Where the rake's tines combed the moss, when, and which way it was
+/// pulling ([Rake.furrows]): its tines lie across that way.
+typedef FurrowPoint = ({Offset head, double at, bool vertical});
 
 /// A pull rake on the moss, after v1's: it lies flat, the finger holding
 /// its handle and its head trailing [lift] behind, tines toward the finger.
-/// It pulls sideways only ([facing]); it turns round only once the finger
-/// has gone [turnAfter] the other way, and moving up or down just carries
-/// it (and what it holds) to another row. Its head catches the debris it
-/// comes to within [reach] rows of its own and carries it in front, a
-/// little heap ([held]); debris pushed over the moss's side is swept off
+/// It pulls one way at a time ([way]): sideways or up and down, whichever
+/// the finger first goes in a stroke ([vertical], [facing]). It turns round
+/// only once the finger has gone [turnAfter] back the other way, and moving
+/// across its way just carries it (and what it holds) over. Its head
+/// catches the debris it comes to within [reach] of its own line and
+/// carries it in front, a little heap ([held]); debris pushed over the
+/// moss's edge (a side, the back or the front) is swept off
 /// ([Litter.push]). Let go while pulling at least [flickSpeed], what it
 /// holds slides on and slows ([friction]); anything that comes to rest
-/// within [edgeZone] of a side slides off. All in art pixels and seconds.
+/// within [edgeZone] of an edge slides off. All in art pixels and seconds.
 class Rake {
   Rake(this.litter, this.taken, {bool Function(Offset)? combs})
     : combs = combs ?? MossEdges.contains;
@@ -56,8 +59,8 @@ class Rake {
   /// a prop (a rock or the log isn't combed).
   final bool Function(Offset) combs;
 
-  /// The rows of its tines' tips, from its head's: they comb a furrow
-  /// each. [RakeSprite] draws its tines from them.
+  /// Where its tines' tips lie across its way, from its head's: they comb
+  /// a furrow each. [RakeSprite] draws its tines from them.
   static const tines = [-9, -4, 0, 4, 9];
 
   /// How long a furrow stays at its deepest before the moss fluffs back
@@ -79,11 +82,18 @@ class Rake {
     return 1 - t * t;
   }
 
-  /// Where its head combed the moss, a point per art pixel it went, oldest
-  /// first: its [tines] comb a furrow along each, so its furrows run the
-  /// way it pulled. Moving up, down or back combs nothing.
+  /// Where its head combed the moss, a point per art pixel it went its
+  /// way, oldest first: its [tines] comb a furrow along each, across the
+  /// way it pulled ([tineAt]). Moving across or back combs nothing.
   List<FurrowPoint> get furrows => _furrows;
   final _furrows = <FurrowPoint>[];
+
+  /// Where the tine [across] from the head at [head] lies, pulling
+  /// [vertical]ly or not.
+  static Offset tineAt(Offset head, int across, {required bool vertical}) =>
+      vertical
+      ? head.translate(across.toDouble(), 0)
+      : head.translate(0, across.toDouble());
 
   /// Forgets furrows that have fluffed back up by [now].
   void fluff(double now) {
@@ -95,14 +105,14 @@ class Rake {
   double? _turnedAt;
 
   /// The slowest flick (art pixels a second) that launches what it holds
-  /// up into the air and off the side, rather than sliding it.
+  /// up into the air and off the edge, rather than sliding it.
   static const launchSpeed = 260.0;
 
   /// How far behind the finger the head trails: about a fingertip, so the
   /// head and what it holds show beside the finger, not under it.
   static const lift = 16.0;
 
-  /// How many rows above and below its own the head catches debris: the
+  /// How far either side of its own line the head catches debris: the
   /// head's half-length. More than a plot's litter spreads (one stroke
   /// along its foot takes it all), so a fingertip a few points off still
   /// catches it (an art pixel is a point or so on a phone).
@@ -111,7 +121,8 @@ class Rake {
   /// How far in front of the head the debris it carries sits.
   static const front = 2.0;
 
-  /// How far the finger goes the other way before the rake turns round.
+  /// How far the finger goes back the other way before the rake turns
+  /// round.
   static const turnAfter = 6.0;
 
   /// The slowest pull (art pixels a second) that, let go of, flicks what
@@ -121,10 +132,10 @@ class Rake {
   /// How fast flicked debris slows, in art pixels a second each second.
   static const friction = 360.0;
 
-  /// Debris coming to rest this close to the moss's side slides off.
+  /// Debris coming to rest this close to the moss's edge slides off.
   static const edgeZone = 8.0;
 
-  /// How fast debris near a side slides off it.
+  /// How fast debris near an edge slides off it.
   static const slideOff = 60.0;
 
   /// How far the head goes between the finger's ticks while it holds
@@ -140,31 +151,50 @@ class Rake {
   Offset? get finger => _finger;
   Offset? _finger;
 
-  /// Which way it pulls: 1 to the right (its head left of the finger), -1
-  /// to the left. Set by the first sideways move of a stroke.
+  /// Whether it pulls up and down (its head above or below the finger)
+  /// rather than sideways. Set by the first move of a stroke.
+  bool get vertical => _vertical;
+  bool _vertical = false;
+
+  /// Which way along its axis it pulls: 1 to the right (or down, toward
+  /// the front), -1 to the left (or up, toward the back).
   double get facing => _facing;
   double _facing = 1;
   bool _facingSet = false;
 
+  /// The way it pulls, a unit step: its head trails the finger the other
+  /// way.
+  Offset get way => _vertical ? Offset(0, _facing) : Offset(_facing, 0);
+
+  /// How far [o] goes along its axis, and across it.
+  double _along(Offset o) => _vertical ? o.dy : o.dx;
+  double _across(Offset o) => _vertical ? o.dx : o.dy;
+
+  /// [along] its axis and [across] it, as a point.
+  Offset _point(double along, double across) =>
+      _vertical ? Offset(across, along) : Offset(along, across);
+
   /// Where its head is: [lift] behind the finger.
   Offset? get head {
     final f = _finger;
-    return f == null ? null : f - Offset(_facing * lift, 0);
+    return f == null ? null : f - way * lift;
   }
 
   /// The pieces it carries, in the order it caught them.
   List<int> get held => List.unmodifiable(_held);
   final _held = <int>[];
 
-  /// How fast the finger moves sideways, in art pixels a second, smoothed.
+  /// How fast the finger moves along its way, in art pixels a second,
+  /// smoothed (negative going back).
   double get speed => _speed;
   double _speed = 0;
   double? _movedAt;
 
-  double _back = 0, _sinceTick = 0, _unset = 0;
+  double _back = 0, _sinceTick = 0;
+  Offset _unset = Offset.zero;
 
-  /// The pieces sliding on after a flick, and how fast (signed).
-  final _slides = <int, double>{};
+  /// The pieces sliding on after a flick, and how fast.
+  final _slides = <int, Offset>{};
 
   /// Whether anything is still sliding.
   bool get sliding => _slides.isNotEmpty;
@@ -174,7 +204,8 @@ class Rake {
     _finger = at;
     _held.clear();
     _facingSet = false;
-    _back = _sinceTick = _speed = _unset = 0;
+    _back = _sinceTick = _speed = 0;
+    _unset = Offset.zero;
     _movedAt = now;
   }
 
@@ -184,36 +215,37 @@ class Rake {
   RakeStep move(Offset to, double now) {
     final from = _finger;
     if (from == null) return RakeStep.none;
-    final dx = to.dx - from.dx;
     final dt = now - (_movedAt ?? now);
     _movedAt = now;
+    if (!_facingSet) {
+      // Its way is the first pixel it goes, however slowly: along the
+      // axis it went further on.
+      _unset += to - from;
+      if (_unset.distance < 1) return RakeStep.none;
+      _vertical = _unset.dy.abs() > _unset.dx.abs();
+      _facing = _along(_unset).sign;
+      _facingSet = true;
+      // Laid down where the finger first was, pointing its way.
+    }
+    final d = _along(to - from);
     if (dt > 0) {
       final t = math.min(1.0, dt / 0.05);
-      _speed += (dx / dt - _speed) * t;
+      _speed += (d / dt * _facing - _speed) * t;
     }
-    if (!_facingSet) {
-      // Its way is the first pixel it goes sideways, however slowly.
-      _unset += dx;
-      if (_unset.abs() < 1) {
-        _finger = Offset(from.dx, to.dy);
-        return RakeStep.none;
-      }
-      _facing = _unset.sign;
-      _facingSet = true;
-      _finger = from;
-    } else if (_facingSet && dx * _facing < 0) {
-      _back += dx.abs();
+    if (d * _facing < 0) {
+      _back += d.abs();
       if (_back >= turnAfter) {
         // Turned round: the head is now on the finger's other side, and
         // what it held is behind it.
         _facing = -_facing;
+        _speed = -_speed;
         _back = 0;
         _held.clear();
         _finger = to;
         _turnedAt = now;
         return RakeStep.none;
       }
-    } else if (dx * _facing > 0) {
+    } else if (d * _facing > 0) {
       _back = 0;
     }
     final h0 = head!;
@@ -226,15 +258,17 @@ class Rake {
   /// Combs furrows from [h0] to [h1], a point per art pixel, if it went
   /// its way.
   void _comb(Offset h0, Offset h1, double now) {
-    final ahead = (h1.dx - h0.dx) * _facing;
+    final ahead = _along(h1 - h0) * _facing;
     if (ahead <= 0) return;
     final steps = ahead.ceil();
     for (var i = 1; i <= steps; i++) {
       final p = Offset.lerp(h0, h1, i / steps)!;
       final head = Offset(p.dx.roundToDouble(), p.dy.roundToDouble());
       if (_furrows.isNotEmpty && _furrows.last.head == head) continue;
-      if (!combs(head)) continue;
-      _furrows.add((head: head, at: now));
+      if (!tines.any((t) => combs(tineAt(head, t, vertical: _vertical)))) {
+        continue;
+      }
+      _furrows.add((head: head, at: now, vertical: _vertical));
     }
     if (_furrows.length > maxFurrowPoints) {
       _furrows.removeRange(0, _furrows.length - maxFurrowPoints);
@@ -242,15 +276,16 @@ class Rake {
   }
 
   RakeStep _push(Offset h0, Offset h1) {
-    final ahead = (h1.dx - h0.dx) * _facing;
-    final dy = h1.dy - h0.dy;
-    // Catch what the head comes to on its row.
+    final ahead = _along(h1 - h0) * _facing;
+    final across = _across(h1 - h0);
+    final a1 = _along(h1), c1 = _across(h1);
+    // Catch what the head comes to on its line.
     if (ahead > 0) {
       for (final d in litter.pieces) {
         if (_held.contains(d.id) || _slides.containsKey(d.id)) continue;
-        if ((d.at.dy - h1.dy).abs() > reach) continue;
-        final behindOld = (d.at.dx - h0.dx) * _facing < -1;
-        final farAhead = (d.at.dx - h1.dx) * _facing >= front;
+        if ((_across(d.at) - c1).abs() > reach) continue;
+        final behindOld = (_along(d.at) - _along(h0)) * _facing < -1;
+        final farAhead = (_along(d.at) - a1) * _facing >= front;
         if (!behindOld && !farAhead) _held.add(d.id);
       }
     }
@@ -263,12 +298,12 @@ class Rake {
         _held.remove(id);
         continue;
       }
-      // Heaped in front of the head, a pixel or two deep, and carried up
-      // or down with it, never out of its reach.
-      final edge = h1.dx + _facing * (front + k % 3);
-      final x = (d.at.dx - edge) * _facing < 0 ? edge : d.at.dx;
-      final y = (d.at.dy + dy).clamp(h1.dy - reach, h1.dy + reach);
-      final to = Offset(x, y);
+      // Heaped in front of the head, a pixel or two deep, and carried
+      // across with it, never out of its reach.
+      final edge = a1 + _facing * (front + k % 3);
+      final along = (_along(d.at) - edge) * _facing < 0 ? edge : _along(d.at);
+      final over = (_across(d.at) + across).clamp(c1 - reach, c1 + reach);
+      final to = _point(along, over);
       if (to == d.at) continue;
       final r = litter.push(id, to, taken);
       cleared.addAll(r.cleared);
@@ -286,27 +321,26 @@ class Rake {
 
   /// The finger lifts. Pulling at least [flickSpeed], what the rake holds
   /// slides on at the finger's speed; anything it leaves within [edgeZone]
-  /// of a side slides off. At [launchSpeed] or more, if it may [launch]
-  /// (not with Reduce Motion), it's launched off the side instead, gone
+  /// of an edge slides off. At [launchSpeed] or more, if it may [launch]
+  /// (not with Reduce Motion), it's launched off the edge instead, gone
   /// from the moss at once ([RakeRelease]).
   RakeRelease release({bool launch = true}) {
-    final flick = _speed * _facing >= flickSpeed;
-    final launching = launch && _speed * _facing >= launchSpeed;
-    final launched = <({Debris debris, double speed})>[];
+    final flick = _speed >= flickSpeed;
+    final launching = launch && _speed >= launchSpeed;
+    final launched = <({Debris debris, Offset velocity})>[];
     final cleared = <String>[];
     final taken = this.taken();
     for (final id in _held) {
       final d = litter.piece(id);
       if (d == null) continue;
       if (launching) {
-        final far = Offset(_facing * 1e4, d.at.dy);
-        final r = litter.push(id, far, taken);
+        final r = litter.push(id, d.at + way * 1e4, taken);
         cleared.addAll(r.cleared);
-        launched.add((debris: d, speed: _speed));
+        launched.add((debris: d, velocity: way * _speed));
       } else if (flick) {
-        _slides[id] = _speed;
-      } else if (_nearSide(d) case final side?) {
-        _slides[id] = side * slideOff;
+        _slides[id] = way * _speed;
+      } else if (_nearEdge(d) case final off?) {
+        _slides[id] = off * slideOff;
       }
     }
     _held.clear();
@@ -316,11 +350,14 @@ class Rake {
     return RakeRelease(launched: launched, cleared: cleared);
   }
 
-  /// Which side of the moss [d] lies within [edgeZone] of: -1 left, 1
-  /// right, or null.
-  static double? _nearSide(Debris d) {
-    if (d.at.dx - MossEdges.leftAt(d.at.dy) < edgeZone) return -1;
-    if (MossEdges.rightAt(d.at.dy) - d.at.dx < edgeZone) return 1;
+  /// Which way off the moss [d] lies within [edgeZone] of its edge, a unit
+  /// step (left, right, back or front), or null.
+  static Offset? _nearEdge(Debris d) {
+    final p = d.at;
+    if (p.dx - MossEdges.leftAt(p.dy) < edgeZone) return const Offset(-1, 0);
+    if (MossEdges.rightAt(p.dy) - p.dx < edgeZone) return const Offset(1, 0);
+    if (p.dy - MossEdges.back < edgeZone) return const Offset(0, -1);
+    if (MossEdges.front - p.dy < edgeZone) return const Offset(0, 1);
     return null;
   }
 
@@ -333,27 +370,27 @@ class Rake {
     final taken = this.taken();
     for (final id in _slides.keys.toList()) {
       final d = litter.piece(id);
-      var v = _slides[id]!;
+      final v = _slides[id]!;
       if (d == null) {
         _slides.remove(id);
         continue;
       }
-      final r = litter.push(id, d.at.translate(v * dt, 0), taken);
+      final r = litter.push(id, d.at + v * dt, taken);
       cleared.addAll(r.cleared);
       if (r.swept) {
         _slides.remove(id);
         swept++;
         continue;
       }
-      final slowed = v.abs() - friction * dt;
+      final slowed = v.distance - friction * dt;
       if (slowed > 0) {
-        _slides[id] = v.sign * slowed;
+        _slides[id] = v / v.distance * slowed;
         continue;
       }
       _slides.remove(id);
-      // Come to rest by a side: it slides off.
-      final side = _nearSide(litter.piece(id)!);
-      if (side != null) _slides[id] = side * slideOff;
+      // Come to rest by an edge: it slides off.
+      final off = _nearEdge(litter.piece(id)!);
+      if (off != null) _slides[id] = off * slideOff;
     }
     return RakeStep(swept: swept, cleared: cleared);
   }

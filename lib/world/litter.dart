@@ -106,8 +106,8 @@ class Litter {
         p.id,
   };
 
-  /// Moves piece [id] to [to], as the rake pushes it ([MossEdges.pushed]).
-  /// Past one of the moss's sides it's swept off and gone. Returns whether
+  /// Moves piece [id] to [to], as the rake pushes it. Over the moss's edge
+  /// ([MossEdges.sweptOff]) it's swept off and gone. Returns whether
   /// it was, and the plots this left bare, which are now clear.
   ({bool swept, List<String> cleared}) push(
     int id,
@@ -117,7 +117,7 @@ class Litter {
     final piece = _pieces[id];
     if (piece == null) return (swept: false, cleared: const []);
     _changes++;
-    final at = MossEdges.pushed(to);
+    final at = to;
     final swept = MossEdges.sweptOff(at);
     if (swept) {
       _pieces.remove(id);

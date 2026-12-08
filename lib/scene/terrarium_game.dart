@@ -245,27 +245,27 @@ class TerrariumGame extends FlameGame {
     final step = _raked(rake.move(f.toArt(screenPoint), _clockSeconds));
     final after = rake.head;
     if (!reduceMotion && before != null && after != null) {
-      final went = (after.dx - before.dx) * rake.facing;
+      final way = rake.way;
+      final d = after - before;
+      final went = d.dx * way.dx + d.dy * way.dy;
       if (went > 0 && rake.combs(after)) {
-        rakeFlecks.kick(after, rake.facing, went, rake.speed);
+        rakeFlecks.kick(after, way, went, rake.speed, vertical: rake.vertical);
       }
     }
     return step;
   }
 
   /// The finger lifts: a quick pull flicks what the rake holds on, and a
-  /// hard one launches it off the side in an arc (not with Reduce Motion).
+  /// hard one launches it off the edge in an arc (not with Reduce Motion).
   RakeRelease rakeEnd() {
     if (!_raking) return RakeRelease.none;
     final r = rake.release(launch: !reduceMotion);
     final rand = random ?? math.Random();
-    for (final (:debris, :speed) in r.launched) {
+    for (final (:debris, :velocity) in r.launched) {
       final sprite = debrisSprites.remove(debris.id);
       sprite?.launch(
-        ui.Offset(
-          speed * (0.8 + 0.4 * rand.nextDouble()),
-          -(60 + 80 * rand.nextDouble()),
-        ),
+        velocity * (0.8 + 0.4 * rand.nextDouble()) +
+            ui.Offset(0, -(60 + 80 * rand.nextDouble())),
       );
     }
     _raked(RakeStep(cleared: r.cleared));
@@ -759,8 +759,10 @@ class TerrariumGame extends FlameGame {
     final head = rake.head;
     final last = _lastHead;
     _lastHead = head;
+    final way = rake.way;
     if (head != null && last != null && dt > 0) {
-      final v = (head.dx - last.dx) * rake.facing / dt;
+      final d = head - last;
+      final v = (d.dx * way.dx + d.dy * way.dy) / dt;
       _headSpeed += (v - _headSpeed) * math.min(1.0, dt * 12);
     } else {
       _headSpeed = 0;
@@ -774,7 +776,7 @@ class TerrariumGame extends FlameGame {
               (_headSpeed / pileLagSpeed).clamp(0.0, 1.0);
     pileLag += (target - pileLag) * math.min(1.0, dt * 10);
     if (reduceMotion || (pileLag - target).abs() < 0.01) pileLag = target;
-    final shift = ui.Offset(-rake.facing * pileLag, 0);
+    final shift = -way * pileLag;
     for (final MapEntry(key: id, value: sprite) in debrisSprites.entries) {
       sprite.shift = held.contains(id) ? shift : ui.Offset.zero;
     }

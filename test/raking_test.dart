@@ -250,6 +250,15 @@ void main() {
     },
   );
 
+  test('pulling up or down, the rake\'s drawing is turned to suit', () {
+    // Pulling right its handle runs right of the head, tines up and down.
+    expect(RakeSprite.at(5, 2, facing: 1, vertical: false), (5, 2));
+    expect(RakeSprite.at(5, 2, facing: -1, vertical: false), (-5, 2));
+    // Pulling down the handle runs down, the tines across; up, it's above.
+    expect(RakeSprite.at(5, 2, facing: 1, vertical: true), (2, 5));
+    expect(RakeSprite.at(5, 2, facing: -1, vertical: true), (2, -5));
+  });
+
   test('turning round, the rake hops a little and lands', () {
     expect(RakeSprite.hopAt(-0.1), 0);
     expect(RakeSprite.hopAt(RakeSprite.hopTime / 2), RakeSprite.hopHeight);
