@@ -14,6 +14,7 @@ import 'save/save_store.dart';
 import 'scene/offscreen.dart';
 import 'scene/plant_sprite.dart';
 import 'scene/planting_guide.dart';
+import 'scene/sowing_sprite.dart';
 import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
 import 'scene/watering.dart';
@@ -23,6 +24,7 @@ import 'world/overgrowth.dart';
 import 'world/nursery.dart';
 import 'world/plants.dart';
 import 'world/rake.dart';
+import 'world/sowing.dart';
 
 /// The terrarium, full screen.
 class TerrariumScreen extends ConsumerStatefulWidget {
@@ -310,6 +312,67 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     });
   }
 
+  bool get _sowing => game.sowing != null;
+
+  /// What the hint says while sowing, by the step it's on.
+  static const digHint = 'Tap to dig a hole';
+  static const sowHint = 'Tap to drop the seed in';
+  static const patHint = 'Tap to pat it down';
+
+  /// What it says once the seed is patted down and the can comes out.
+  static const wakeHint = 'Water it to wake the seed';
+
+  /// The sowing hint for the step the seed being sown is on.
+  String get _sowHint {
+    final steps = game.sowing?.plant.sowing ?? 0;
+    return switch (Sowing.phaseOf(steps)) {
+      SowPhase.dig => digHint,
+      SowPhase.sow => sowHint,
+      SowPhase.pat || SowPhase.water => patHint,
+    };
+  }
+
+  /// Starts (or picks up) sowing [seed], with its step's hint.
+  void _startSowing(PlantSprite seed) {
+    game.startSowing(seed);
+    _hintReset?.cancel();
+    _noteReset?.cancel();
+    setState(() {
+      _note = null;
+      _hint = _sowHint;
+    });
+  }
+
+  void _stopSowing() {
+    game.stopSowing();
+    _hintReset?.cancel();
+    setState(() => _hint = null);
+  }
+
+  /// A tap on the jar while sowing: the next step, felt in the finger (a
+  /// light tap per scoop and pat, a firmer one as each step finishes).
+  /// Patted down, the watering can comes out to wake the seed.
+  void _sowTap(Offset at) {
+    switch (game.sowTap(at)) {
+      case SowTap.missed:
+        return;
+      case SowTap.dug:
+      case SowTap.patted:
+        HapticFeedback.lightImpact();
+      case SowTap.holeDug:
+        HapticFeedback.mediumImpact();
+      case SowTap.seeded:
+        HapticFeedback.selectionClick();
+      case SowTap.covered:
+        HapticFeedback.mediumImpact();
+        game.startWatering();
+        _hintReset?.cancel();
+        setState(() => _hint = wakeHint);
+        return;
+    }
+    setState(() => _hint = _sowHint);
+  }
+
   void _cancelPlanting() {
     game.stopPlanting();
     _hintReset?.cancel();
@@ -318,7 +381,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// The tool that's out (its button lit), or null.
   JarTool? get _activeTool {
-    if (_trayOpen || _planting) return JarTool.plant;
+    if (_trayOpen || _planting || _sowing) return JarTool.plant;
     if (_watering) return JarTool.water;
     if (_painting) return JarTool.paint;
     if (_feeding) return JarTool.feed;
@@ -341,6 +404,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     final was = _activeTool;
     if (_trayOpen) _closeTray();
     if (_planting) _cancelPlanting();
+    if (_sowing) _stopSowing();
     if (_watering) _stopWatering();
     if (_painting) _stopPainting();
     if (_feeding) _cancelFeeding();
@@ -364,6 +428,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// that's out (or why that won't do), else a moment's note, or null.
   String? get _toolHint {
     if (_planting) return _hint ?? plantHint;
+    if (_sowing) return _hint ?? _sowHint;
     if (_watering) return _hint ?? waterHint;
     if (_painting) return _painted ?? paintHint;
     if (_raking) return _hint ?? rakeHint;
@@ -385,6 +450,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// critter there cheers.
   Future<void> _tap(Offset at) async {
     if (_raking) return;
+    if (_sowing) return _sowTap(at);
     if (_watering) return _waterTap(at);
     if (_feeding) {
       _feedTap(at);
@@ -400,7 +466,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (!_planting) {
       if (game.tapAt(at)) return;
       final plant = game.plantAtScreen(at);
-      if (plant != null) _openCard(plant);
+      if (plant == null) return;
+      // A seed half sown picks up where it was; one patted down wants water.
+      if (plant.plant.isSeed) {
+        if (!plant.plant.sown) return _startSowing(plant);
+        _water();
+        if (_watering) setState(() => _hint = wakeHint);
+        return;
+      }
+      _openCard(plant);
       return;
     }
     final tap = await game.plantTap(at);
@@ -408,7 +482,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _hintReset?.cancel();
     switch (tap.kind) {
       case PlantingTapKind.planted:
-        setState(() => _hint = null);
+        setState(() => _hint = _sowing ? _sowHint : null);
       case PlantingTapKind.picked:
       case PlantingTapKind.missed:
         setState(() => _hint = _steadyHint);

@@ -148,8 +148,15 @@ class PlantSprite extends PositionComponent
     if (animate) _popTime = 0;
   }
 
+  /// A step further along its sowing: it shows [next] (`Plant.sowStep`).
+  /// A seed isn't drawn.
+  void sow(Plant next) {
+    assert(next.plot == _plant.plot && next.type == _plant.type);
+    _plant = next;
+  }
+
   /// Waters it: it shows [watered], the same plant watered just now
-  /// (`Plant.watered`), at the stage it's at.
+  /// (`Plant.watered`), at the stage it's at. A seed sprouts.
   void water(Plant watered) {
     assert(watered.plot == _plant.plot && watered.type == _plant.type);
     _plant = watered.copyWith(stage: math.max(watered.stage, stage));
@@ -228,6 +235,7 @@ class PlantSprite extends PositionComponent
 
   @override
   void render(ui.Canvas canvas) {
+    if (_plant.isSeed) return;
     final k = popFrameNow;
     if (k == null) return slot.render(canvas);
     final r = popRect(
@@ -295,8 +303,13 @@ class SoilPatchSprite extends PositionComponent with DepthSorted {
   @override
   double get footY => plant.footY - PlantSprite.step;
 
+  /// A seed's soil shows from its first scoop (`Plant.sowing`), its hole
+  /// and mound drawn on it (`SowingSprite`).
   @override
-  void render(ui.Canvas canvas) => slot.render(canvas);
+  void render(ui.Canvas canvas) {
+    if (plant.plant.sowing == 0) return;
+    slot.render(canvas);
+  }
 
   @override
   void onRemove() {

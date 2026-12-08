@@ -4,6 +4,7 @@ import 'dart:ui';
 import '../art/palette.dart';
 import '../content/content.dart';
 import 'moss_bed.dart';
+import 'sowing.dart';
 
 export 'moss_bed.dart' show PlantSide;
 
@@ -568,8 +569,27 @@ class Plant {
     this.bites = Bitten.none,
     this.bitesAt,
     this.regrowth = Duration.zero,
+    this.sowing,
   });
   final String type;
+
+  /// How far its sowing has got (`Sowing`: the steps done, 0 to
+  /// `Sowing.total`), or null once it has sprouted. A seed doesn't grow
+  /// and isn't drawn; once patted down ([sown]) it wants water, and its
+  /// first watering sprouts it ([watered]).
+  final int? sowing;
+
+  /// Whether it's still a seed in the ground (not yet sprouted).
+  bool get isSeed => sowing != null;
+
+  /// Whether it's a seed patted down and waiting for water.
+  bool get sown => sowing != null && sowing! >= Sowing.total;
+
+  /// It, a step further along its sowing (a seed not yet patted down).
+  Plant sowStep() {
+    assert(isSeed && !sown);
+    return _with(wateredAt: wateredAt, sowing: sowing! + 1);
+  }
 
   /// Index into [PlantType.colors]: the color the player picked (the
   /// first, as painted, until they do).
@@ -667,6 +687,7 @@ class Plant {
     assert(bitesLeft(type, now, side) > 0);
     final r = _regrown(type, now);
     return _with(
+      sowing: sowing,
       wateredAt: wateredAt,
       bites: r.bitten.plus(side),
       bitesAt: now,
@@ -698,20 +719,23 @@ class Plant {
   /// Whether it can be watered at [now]: its soil is dry, and it isn't
   /// grown yet or has bites to grow back (a whole grown plant needs no
   /// more).
-  bool canWater(PlantType type, DateTime now) =>
-      dryIn(type, now) == null &&
-      (stageAt(type, now) < type.stages.length - 1 ||
-          needsRegrowing(type, now));
+  bool canWater(PlantType type, DateTime now) => isSeed
+      ? sown
+      : dryIn(type, now) == null &&
+            (stageAt(type, now) < type.stages.length - 1 ||
+                needsRegrowing(type, now));
 
   /// Whether it's grown and has bites out of it at [now] to grow back.
   bool needsRegrowing(PlantType type, DateTime now) =>
       type.edibleAt(stageAt(type, now)) && bittenAt(type, now).total > 0;
 
   /// It, watered at [now]: what it grew from its last watering is kept and
-  /// a new step starts; so are the bites it had grown back.
+  /// a new step starts; so are the bites it had grown back. A seed patted
+  /// down sprouts, and this is its first watering.
   Plant watered(PlantType type, DateTime now) {
     final r = _regrown(type, now);
     return _with(
+      sowing: null,
       growth: growthAt(type, now),
       wateredAt: now,
       bites: r.bitten,
@@ -774,6 +798,7 @@ class Plant {
     Duration? growth,
     Bitten? bites,
   }) => _with(
+    sowing: sowing,
     plot: plot,
     stage: stage,
     color: color,
@@ -793,6 +818,7 @@ class Plant {
     Bitten? bites,
     DateTime? bitesAt,
     Duration? regrowth,
+    required int? sowing,
   }) => Plant(
     type,
     plot: plot ?? this.plot,
@@ -804,5 +830,6 @@ class Plant {
     bites: bites ?? this.bites,
     bitesAt: bitesAt ?? (bites == null ? this.bitesAt : null),
     regrowth: regrowth ?? this.regrowth,
+    sowing: sowing,
   );
 }

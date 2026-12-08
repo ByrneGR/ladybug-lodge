@@ -2,12 +2,14 @@ import 'litter.dart';
 import 'moss_bed.dart';
 import 'overgrowth.dart';
 import 'plants.dart';
+import 'sowing.dart';
 
 /// The jar's plants as saved, under the save's [section]: each one's kind,
 /// plot, planting time, the furthest it has grown, its color, its wet
 /// growth (whole seconds), when it was last watered, and, eaten, the
 /// bites out of it (`[left, right]`), when they were set and its wet time
-/// toward growing the next back (whole seconds).
+/// toward growing the next back (whole seconds); a seed not yet sprouted,
+/// its `sowing` steps.
 class Garden {
   const Garden(
     this.plants, {
@@ -89,6 +91,7 @@ class Garden {
       regrowth: bites.total > 0 && regrowth is int && regrowth >= 0
           ? Duration(seconds: regrowth)
           : Duration.zero,
+      sowing: Sowing.read(json['sowing']),
     );
   }
 
@@ -115,6 +118,7 @@ class Garden {
           'stage': p.stage,
           if (p.color != 0) 'color': p.color,
           'growth': p.growth.inSeconds,
+          'sowing': ?p.sowing,
           if (p.wateredAt case final t?)
             'wateredAt': t.toUtc().toIso8601String(),
           if (p.bites.total > 0) ...{

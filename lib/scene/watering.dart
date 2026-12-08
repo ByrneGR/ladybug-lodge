@@ -32,23 +32,27 @@ class WateringTap {
       number = 0,
       of = 0,
       step = 0,
+      sprouted = false,
       dryIn = null;
   const WateringTap.grown(this.name)
     : kind = WateringTapKind.grown,
       number = 0,
       of = 0,
       step = 0,
+      sprouted = false,
       dryIn = null;
   const WateringTap.stillWet(this.name, Duration this.dryIn)
     : kind = WateringTapKind.stillWet,
       number = 0,
       of = 0,
-      step = 0;
+      step = 0,
+      sprouted = false;
   const WateringTap.watered(
     this.name, {
     required this.number,
     required this.of,
     this.step = 0,
+    this.sprouted = false,
   }) : kind = WateringTapKind.watered,
        dryIn = null;
 
@@ -65,13 +69,18 @@ class WateringTap {
   /// Watered: which watering of a run it was ([WateringRun], from 0).
   final int step;
 
+  /// Watered: whether it was a seed, and sprouted.
+  final bool sprouted;
+
   /// Still wet: how long until it's dry.
   final Duration? dryIn;
 
   /// A few words for the player about it, or null for a miss.
   String? get note => switch (kind) {
     WateringTapKind.watered =>
-      of == 0
+      sprouted
+          ? '$name sprouted!'
+          : of == 0
           ? '$name · Growing its bites back'
           : '$name · Watering $number of $of to grow',
     WateringTapKind.stillWet =>
@@ -96,6 +105,7 @@ class WateringTap {
 /// it: "Nibbled · Needs water", or while they grow back, "Wet · Growing
 /// back 2 bites".
 String soilNote(PlantType type, Plant plant, DateTime now) {
+  if (plant.isSeed) return plant.sown ? 'Seed · Needs water' : 'Half sown';
   final steps = plant.wateringSteps(type, now);
   if (steps == null) {
     if (!plant.needsRegrowing(type, now)) return 'All grown';

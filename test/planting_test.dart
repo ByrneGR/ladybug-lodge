@@ -4,9 +4,11 @@ import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/planting_guide.dart';
+import 'package:little_critters/scene/sowing_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/moss_bed.dart';
+import 'package:little_critters/world/sowing.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 
 import 'content_helper.dart';
@@ -98,7 +100,7 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a tap picks a plot and shows it grown there; a second plants it',
+    'a tap picks a plot and shows it grown there; a second sows it there',
     jar,
     (game) async {
       await game.ready();
@@ -126,19 +128,48 @@ void main() {
       expect(sprite.isMounted, isTrue);
       expect(sprite.foot, footOf(game, inFront));
       expect(sprite.slot.cell, 0);
-      expect(sprite.popping, isTrue, reason: 'it pops in');
+      // A seed to sow: the plot is claimed, nothing's sprouted yet.
+      expect(p.sowing, 0);
+      expect(game.sowing, sprite);
+      expect(sprite.popping, isFalse, reason: 'a seed shows no plant');
       expect(game.soilPatches, hasLength(2));
       expect(game.soilPatches.last.isMounted, isTrue);
-      // Saved, with when it was planted.
+      // Saved, with when it was planted and how far it's sown.
       expect(saved.last.plants, hasLength(2));
       expect(saved.last.plants.last.plantedAt, planted);
       expect(saved.last.plants.last.plot, inFront);
-      // Its shadow is on the ground, and the ladybug knows it's there.
-      expect(await darkerThanPainted(game), greaterThan(shadowsBefore));
+      expect(saved.last.plants.last.sowing, 0);
+      // The ladybug knows it's there; a seed casts no shadow.
       expect(game.critterSprites.single.wander.plants, game.plantFeet);
       expect(game.plantFeet, hasLength(2));
-      // It grows like any other.
-      for (var i = 0; i < 2; i++) {
+      expect(await darkerThanPainted(game), shadowsBefore);
+      // Dig, drop the seed in, pat it down: then it waits for water.
+      final taps = [
+        for (var i = 0; i < Sowing.total; i++)
+          game.sowTapAt(footOf(game, inFront)),
+      ];
+      expect(taps, [
+        for (var i = 1; i < Sowing.digs; i++) SowTap.dug,
+        SowTap.holeDug,
+        SowTap.seeded,
+        for (var i = 1; i < Sowing.pats; i++) SowTap.patted,
+        SowTap.covered,
+      ]);
+      expect(game.sowing, isNull, reason: 'sowing stops');
+      expect(sprite.plant.sown, isTrue);
+      expect(saved.last.plants.last.sowing, Sowing.total);
+      expect(game.anyToWater, isTrue);
+      // Watering wakes it: it sprouts, pops up and casts its shadow.
+      final woke = game.wateringTapAt(sprite.foot);
+      expect(woke.sprouted, isTrue);
+      expect(sprite.plant.isSeed, isFalse);
+      expect(sprite.popping, isTrue, reason: 'it pops up');
+      await game.ready();
+      expect(await darkerThanPainted(game), greaterThan(shadowsBefore));
+      expect(saved.last.plants.last.sowing, isNull);
+      clock.wind(const Duration(hours: 1));
+      // It grows like any other (waking it was its first watering).
+      for (var i = 1; i < 2; i++) {
         game.water(sprite);
         clock.wind(const Duration(hours: 1));
       }

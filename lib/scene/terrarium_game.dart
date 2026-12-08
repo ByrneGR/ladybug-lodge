@@ -21,6 +21,7 @@ import '../world/garden.dart';
 import '../world/moss_bed.dart';
 import '../world/nursery.dart';
 import '../world/plants.dart';
+import '../world/sowing.dart';
 import '../world/terrarium_map.dart';
 import 'critter_sprite.dart';
 import 'debris_sprite.dart';
@@ -47,6 +48,7 @@ import 'plant_sprite.dart';
 import 'rake_marks.dart';
 import 'rake_sprite.dart';
 import 'scene_light.dart';
+import 'sowing_sprite.dart';
 import 'sprite_batch.dart';
 import 'water.dart';
 import 'watering.dart';
@@ -465,7 +467,11 @@ class TerrariumGame extends FlameGame {
     _ground = await rgbaOf(ground);
     final occlusion = await footShadowsOver(_ground, _groundWidth, [
       for (var i = 0; i < plants.length; i++)
-        (content.plant(plants[i].type).shadowAt(plants[i].stage), plantFeet[i]),
+        if (!plants[i].isSeed)
+          (
+            content.plant(plants[i].type).shadowAt(plants[i].stage),
+            plantFeet[i],
+          ),
     ]);
     final depth = await images.load(TerrariumArt.depthFile);
     for (final map in [normal, ground, depth]) {
@@ -562,6 +568,10 @@ class TerrariumGame extends FlameGame {
       ..sort((a, b) => plantFeet[a].dy.compareTo(plantFeet[b].dy));
     world.addAll([for (final i in order) soilPatches[i]]);
     world.addAll([for (final i in order) plantSprites[i]]);
+    world.addAll([
+      for (final s in plantSprites)
+        if (s.plant.isSeed) SowingSprite(s),
+    ]);
     litter = Litter(
       map.bed,
       taken: withLitter ? takenPlots : _allPlots,
@@ -969,7 +979,8 @@ class TerrariumGame extends FlameGame {
     final draw = ++_groundDraws;
     final image = await footShadowsOver(_ground, _groundWidth, [
       for (var i = 0; i < plantSprites.length; i++)
-        (plantSprites[i].type.shadowAt(plantSprites[i].stage), plantFeet[i]),
+        if (!plantSprites[i].plant.isSeed)
+          (plantSprites[i].type.shadowAt(plantSprites[i].stage), plantFeet[i]),
     ]);
     if (draw != _groundDraws || !litArt.isMounted) {
       image.dispose();
@@ -1200,8 +1211,11 @@ class TerrariumGame extends FlameGame {
         : map.bed.plotNear(at, reach: plantReach);
     if (plot == null) return const PlantingTap.missed();
     if (plot == picked) {
-      final why = await plantOn(type, plot);
-      if (why == null) return const PlantingTap.planted();
+      final why = await plantOn(type, plot, sow: true);
+      if (why == null) {
+        if (plantOnPlot(plot) case final seed?) startSowing(seed);
+        return const PlantingTap.planted();
+      }
       return coveredPlots.contains(plot)
           ? PlantingTap.covered(plot, why)
           : PlantingTap.no(why);
@@ -1221,16 +1235,24 @@ class TerrariumGame extends FlameGame {
   /// Plants a [type] on the plot called [plot], just now, at its first
   /// stage, and stops planting. It pops in (not with Reduce Motion),
   /// critters near it turn to look (`Wander.notice`), its shadow goes on
-  /// the ground and the garden is saved. Null when it's planted; otherwise
-  /// a few words for the player on why not ([MossBed.whyNot]).
-  Future<String?> plantOn(PlantType type, String plot) async {
+  /// the ground and the garden is saved. With [sow], it's a seed to sow
+  /// instead (`Plant.sowing`, [startSowing]): the plot is claimed, and it
+  /// sprouts at its first watering. Null when it's planted; otherwise a
+  /// few words for the player on why not ([MossBed.whyNot]).
+  Future<String?> plantOn(
+    PlantType type,
+    String plot, {
+    bool sow = false,
+  }) async {
     if (!isLoaded) return null;
     final why = map.bed.whyNot(type, plot, takenPlots, covered: coveredPlots);
     if (why != null) return why;
     stopPlanting();
     litter.planted(plot);
     _syncDebris();
-    await _addPlant(Plant(type.id, plot: plot, plantedAt: gardenTime));
+    await _addPlant(
+      Plant(type.id, plot: plot, plantedAt: gardenTime, sowing: sow ? 0 : null),
+    );
     return null;
   }
 
@@ -1242,7 +1264,7 @@ class TerrariumGame extends FlameGame {
       type: type,
       foot: foot,
       slot: (await _plantBatch(type)).add(),
-    )..popIn(animate: !reduceMotion);
+    )..popIn(animate: !reduceMotion && !plant.isSeed);
     final patch = SoilPatchSprite(
       plant: sprite,
       slot: (await _patchBatch(type)).add(),
@@ -1250,7 +1272,7 @@ class TerrariumGame extends FlameGame {
     plantSprites.add(sprite);
     soilPatches.add(patch);
     plantFeet = [...plantFeet, foot];
-    world.addAll([patch, sprite]);
+    world.addAll([patch, sprite, if (plant.isSeed) SowingSprite(sprite)]);
     for (final c in critterSprites) {
       c.wander
         ..plants = plantFeet
@@ -1263,8 +1285,91 @@ class TerrariumGame extends FlameGame {
   /// Where a plant's top is in the jar, in art pixels: over its foot, at
   /// the top of its stage's painted pixels.
   ui.Offset topOf(PlantSprite plant) {
+    if (plant.plant.isSeed) return plant.foot - const ui.Offset(0, seedTop);
     final top = _stageBounds[plant.type.id]?[plant.stage].top ?? 0;
     return ui.Offset(plant.foot.dx, plant.foot.dy - plant.type.foot.dy + top);
+  }
+
+  /// How far over a seed's foot its watering drop shows, in art pixels.
+  static const seedTop = 8.0;
+
+  /// The seed being sown ([startSowing]), or null.
+  PlantSprite? get sowing => _sowingEffects?.plant;
+
+  /// The trowel and what flies off it while sowing, or null.
+  SowingEffects? get sowingEffects => _sowingEffects;
+  SowingEffects? _sowingEffects;
+
+  /// Starts (or picks up again) sowing [seed], a seed not yet patted down
+  /// (`Plant.sowing`): each tap on its plot is a step ([sowTapAt]).
+  void startSowing(PlantSprite seed) {
+    if (!isLoaded || !seed.plant.isSeed || seed.plant.sown) return;
+    if (sowing == seed) return;
+    stopPlanting();
+    stopSowing();
+    world.add(_sowingEffects = SowingEffects(seed, random: random));
+  }
+
+  /// Stops sowing; the seed stays as far as it got (saved).
+  void stopSowing() {
+    _sowingEffects?.removeFromParent();
+    _sowingEffects = null;
+  }
+
+  /// A tap at [screenPoint] while sowing ([sowTapAt]).
+  SowTap sowTap(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || sowing == null) return SowTap.missed;
+    return sowTapAt(f.toArt(screenPoint));
+  }
+
+  /// A tap at [at] (art pixels) while sowing: on the seed's plot (its patch
+  /// or within [plantReach], or its finger-sized box), the next step: a
+  /// scoop dug, the seed dropped in, the soil patted. Critters near turn to
+  /// look and the garden is saved. The last pat stops sowing ([SowTap.covered]):
+  /// it waits for water.
+  SowTap sowTapAt(ui.Offset at) {
+    final effects = _sowingEffects;
+    if (!isLoaded || effects == null) return SowTap.missed;
+    final seed = effects.plant;
+    final plot = seed.plant.plot;
+    final drawn = ui.Rect.fromCenter(center: seed.foot, width: 1, height: 1);
+    final onIt =
+        map.bed.plotNear(at, reach: plantReach) == plot ||
+        seed.hitBox(drawn, zoom: fit?.zoom ?? 1).contains(at);
+    if (!onIt) return SowTap.missed;
+    final steps = seed.plant.sowing!;
+    final next = seed.plant.sowStep();
+    seed.sow(next);
+    final done = next.sowing!;
+    final SowTap tap;
+    switch (Sowing.phaseOf(steps)) {
+      case SowPhase.dig:
+        final last = Sowing.phaseOf(done) != SowPhase.dig;
+        effects.dig(last: last);
+        tap = last ? SowTap.holeDug : SowTap.dug;
+      case SowPhase.sow:
+        effects
+          ..sow()
+          ..flip();
+        tap = SowTap.seeded;
+      case SowPhase.pat:
+        final last = next.sown;
+        effects.pat(last: last);
+        tap = last ? SowTap.covered : SowTap.patted;
+      case SowPhase.water:
+        return SowTap.missed;
+    }
+    for (final c in critterSprites) {
+      c.wander.notice(seed.foot);
+    }
+    onGardenChanged?.call(gardenNow);
+    if (tap == SowTap.covered) {
+      // Its last crumbs still fly: they go when it's done.
+      effects.finish();
+      _sowingEffects = null;
+    }
+    return tap;
   }
 
   /// The soil patch [plant] stands in.
@@ -1386,7 +1491,12 @@ class TerrariumGame extends FlameGame {
     final type = sprite.type;
     final number = sprite.plant.wateringNumber(type, now);
     final of = type.wateringsAt(sprite.plant.stageAt(type, now));
+    final sprouts = sprite.plant.isSeed;
     sprite.water(sprite.plant.watered(type, now));
+    if (sprouts) {
+      sprite.popIn(animate: !reduceMotion);
+      _redrawGround();
+    }
     _soilOf(sprite)?.wet = true;
     if (_clockSeconds - _lastWatering > WateringRun.gap.inMicroseconds / 1e6) {
       _runWaterings = 0;
@@ -1418,7 +1528,13 @@ class TerrariumGame extends FlameGame {
       }
     }
     onGardenChanged?.call(gardenNow);
-    return WateringTap.watered(type.name, number: number, of: of, step: step);
+    return WateringTap.watered(
+      type.name,
+      number: number,
+      of: of,
+      step: step,
+      sprouted: sprouts,
+    );
   }
 
   /// A critter stage's sheets: every pose facing right, then (a row down)
