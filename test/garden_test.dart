@@ -66,6 +66,23 @@ void main() {
   final mushroom = testContent.plant('mushroom');
 
   group('Garden', () {
+    test('keeps which plots are raked clear, and till when', () {
+      final until = DateTime.utc(2026, 12, 6, 5);
+      final g = Garden(const [], cleared: {'r4c2': until});
+      final back = Garden.fromJson(g.toJson())!;
+      expect(back.cleared, {'r4c2': until});
+      expect(back.settled(TerrariumMap.lodge.bed, kindOf).cleared, {
+        'r4c2': until,
+      });
+      // None is left out; one it can't read is skipped.
+      expect(const Garden([]).toJson().containsKey('cleared'), isFalse);
+      final bad = Garden.fromJson({
+        'plants': const [],
+        'cleared': {'r4c2': 'later'},
+      })!;
+      expect(bad.cleared, isEmpty);
+    });
+
     test('a first jar is one mushroom planted just now, at its start', () {
       final g = Garden.starting(planted);
       final p = g.plants.single;

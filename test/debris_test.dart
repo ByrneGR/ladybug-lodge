@@ -99,7 +99,8 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a raked plot\'s litter comes back after its time, not while choosing',
+    'a raked plot stays clear, saved, the rest of the day; its litter comes '
+    'back at midnight',
     jar,
     (game) async {
       await game.ready();
@@ -108,17 +109,36 @@ void main() {
       sweep(game, plot);
       game.update(0);
       expect(game.debrisSprites, hasLength(pieces - Litter.perPlot));
-      game.seedTrayOpen = true;
-      for (var i = 0; i < 40; i++) {
-        game.update(1);
-      }
+      final midnight = PlotClearing.nextDay(game.gardenTime);
+      expect(game.gardenNow.cleared, {plot: midnight});
+      expect(game.gardenNow.toJson()['cleared'], {
+        plot: midnight.toUtc().toIso8601String(),
+      });
+      await game.skipAhead(
+        midnight.difference(game.gardenTime) - const Duration(seconds: 1),
+      );
+      game.update(1);
       expect(game.litter.clearing.isClear(plot), isTrue);
-      game.seedTrayOpen = false;
-      for (var i = 0; i < PlotClearing.clearHold; i++) {
-        game.update(1);
-      }
+      await game.skipAhead(const Duration(seconds: 1));
+      game.update(1);
       expect(game.litter.clearing.isClear(plot), isFalse);
-      expect(game.debrisSprites, hasLength(pieces));
+      expect(game.gardenNow.cleared, isEmpty);
+      expect(game.debrisSprites.length, greaterThanOrEqualTo(pieces));
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'a plot raked clear and saved is still clear when the jar opens that day',
+    () => TerrariumGame(
+      content: testContent,
+      now: FakeClock(planted).call,
+      cleared: {'r4c2': PlotClearing.nextDay(planted)},
+    ),
+    (game) async {
+      await game.ready();
+      expect(game.litter.clearing.isClear('r4c2'), isTrue);
+      expect(game.coveredPlots, isNot(contains('r4c2')));
+      expect(game.litter.on(game.map.bed.plot('r4c2')), isEmpty);
     },
   );
 

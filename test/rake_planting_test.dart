@@ -160,12 +160,19 @@ void main() {
       final tap = await game.plantingTapAt(game.map.bed.footOf(spot));
       expect(tap.kind, PlantingTapKind.picked);
       expect(guide.runningLow(spot), isFalse);
-      game.update(PlotClearing.clearHold - PlantingGuide.lowTime + 1);
+      // Just before midnight, when its litter comes back.
+      final left = PlotClearing.nextDay(game.gardenTime)
+          .difference(game.gardenTime);
+      await game.skipAhead(
+        left - Duration(seconds: PlantingGuide.lowTime.toInt() - 1),
+      );
+      game.update(0);
       expect(guide.runningLow(spot), isTrue);
       expect(game.plantingPick, spot);
       game.reduceMotion = true;
       expect(guide.lowShare, PlantingGuide.lowDip);
-      game.update(PlantingGuide.lowTime);
+      await game.skipAhead(Duration(seconds: PlantingGuide.lowTime.toInt()));
+      game.update(0);
       expect(game.coveredPlots, contains(spot));
       expect(game.plantingPick, isNull);
       expect(picksLost, 1);

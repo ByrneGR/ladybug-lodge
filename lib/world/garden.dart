@@ -1,3 +1,4 @@
+import 'litter.dart';
 import 'moss_bed.dart';
 import 'overgrowth.dart';
 import 'plants.dart';
@@ -8,12 +9,20 @@ import 'plants.dart';
 /// bites out of it (`[left, right]`), when they were set and its wet time
 /// toward growing the next back (whole seconds).
 class Garden {
-  const Garden(this.plants, {this.overgrowth = Overgrowth.none});
+  const Garden(
+    this.plants, {
+    this.overgrowth = Overgrowth.none,
+    this.cleared = const {},
+  });
 
   final List<Plant> plants;
 
   /// What the plants have shed onto the moss, saved under `overgrowth`.
   final Overgrowth overgrowth;
+
+  /// The plots raked clear, and when each covers over again
+  /// ([PlotClearing]), saved under `cleared`.
+  final Map<String, DateTime> cleared;
 
   /// The save's section for it (`SaveStore`).
   static const section = 'garden';
@@ -37,7 +46,11 @@ class Garden {
     if (list is! List) return null;
     final plants = [for (final p in list) ?_plantFrom(p)];
     if (plants.isEmpty && list.isNotEmpty) return null;
-    return Garden(plants, overgrowth: Overgrowth.fromJson(json['overgrowth']));
+    return Garden(
+      plants,
+      overgrowth: Overgrowth.fromJson(json['overgrowth']),
+      cleared: PlotClearing.fromJson(json['cleared']),
+    );
   }
 
   static Plant? _plantFrom(Object? json) {
@@ -91,6 +104,7 @@ class Garden {
 
   Map<String, Object?> toJson() => {
     if (!overgrowth.isEmpty) 'overgrowth': overgrowth.toJson(),
+    if (cleared.isNotEmpty) 'cleared': PlotClearing(cleared).toJson(),
     'plants': [
       for (final p in plants)
         {
@@ -152,6 +166,6 @@ class Garden {
         ),
       );
     }
-    return Garden(out, overgrowth: overgrowth);
+    return Garden(out, overgrowth: overgrowth, cleared: cleared);
   }
 }

@@ -5,59 +5,99 @@ import 'debris.dart';
 import 'moss_bed.dart';
 import 'overgrowth.dart';
 
-/// Which plots are raked clear just now, and for how long: a clear plot
-/// waits [clearHold] seconds to be planted, then its litter comes back. Not
-/// saved: after a reload every empty plot is covered.
+/// Which plots are raked clear, and until when: a plot raked clear stays
+/// clear the rest of that day, and its litter comes back at the next
+/// midnight (local time, [nextDay]), whether or not anything was planted.
+/// So raking is a once-a-day chore, never a race. Saved with the garden
+/// ([toJson], `Garden.cleared`), so a reload the same day keeps it clear.
 class PlotClearing {
-  /// How long a raked plot stays clear with nothing planted on it.
-  static const clearHold = 30.0;
+  PlotClearing([Map<String, DateTime> until = const {}]) {
+    _until.addAll(until);
+  }
 
-  final _left = <String, double>{};
+  final _until = <String, DateTime>{};
 
-  bool isClear(String id) => _left.containsKey(id);
+  /// The start of the day after [now], local time: when a plot raked
+  /// clear at [now] covers over again.
+  static DateTime nextDay(DateTime now) {
+    final local = now.toLocal();
+    return DateTime(local.year, local.month, local.day + 1);
+  }
 
-  /// The seconds left before the plot called [id] covers over again, or
-  /// null if it isn't clear.
-  double? timeLeft(String id) => _left[id];
+  bool isClear(String id) => _until.containsKey(id);
+
+  /// When the plot called [id] covers over again, or null if it isn't
+  /// clear.
+  DateTime? until(String id) => _until[id];
+
+  /// How long from [now] before the plot called [id] covers over again,
+  /// in seconds, or null if it isn't clear.
+  double? timeLeft(String id, DateTime now) => switch (_until[id]) {
+    final t? => t.difference(now).inMicroseconds / 1e6,
+    null => null,
+  };
 
   /// The plots clear just now.
-  Iterable<String> get plots => _left.keys;
+  Iterable<String> get plots => _until.keys;
 
-  /// The plot called [id] was raked clear: its [clearHold] starts now.
-  void clear(String id) => _left[id] = clearHold;
+  /// The plot called [id] was raked clear at [now]: it stays clear till
+  /// the next day.
+  void clear(String id, DateTime now) => _until[id] = nextDay(now);
 
   /// The plot called [id] needn't be clear any more (it was planted).
-  void forget(String id) => _left.remove(id);
+  void forget(String id) => _until.remove(id);
 
-  /// Counts every clear down by [dt] seconds, unless [paused] (the seed
-  /// tray is open, so the player is still choosing). Returns the plots
-  /// whose time ran out, which are no longer clear.
-  List<String> update(double dt, {bool paused = false}) {
-    if (paused || _left.isEmpty) return const [];
-    final ran = <String>[];
-    for (final id in _left.keys.toList()) {
-      final left = _left[id]! - dt;
-      if (left <= 0) {
-        _left.remove(id);
-        ran.add(id);
-      } else {
-        _left[id] = left;
-      }
-    }
+  /// Every clear whose day is over by [now] ends. Returns those plots,
+  /// which are no longer clear.
+  List<String> update(DateTime now) {
+    if (_until.isEmpty) return const [];
+    final ran = [
+      for (final MapEntry(:key, :value) in _until.entries)
+        if (!now.isBefore(value)) key,
+    ];
+    ran.forEach(_until.remove);
     return ran;
+  }
+
+  /// The clears to save: each plot's id and when it covers over, UTC ISO
+  /// 8601.
+  Map<String, String> toJson() => {
+    for (final MapEntry(:key, :value) in _until.entries)
+      key: value.toUtc().toIso8601String(),
+  };
+
+  /// The clears saved by [toJson]: one it can't read is left out (those
+  /// whose day is over end at the first [update]). Never throws.
+  static Map<String, DateTime> fromJson(Object? json) {
+    if (json is! Map) return const {};
+    return {
+      for (final MapEntry(:key, :value) in json.entries)
+        if (key is String && value is String) key: ?DateTime.tryParse(value),
+    };
   }
 }
 
 /// The debris on the moss, and which plots it covers. Every empty plot lies
 /// under its own little litter ([litterFor]) until it's raked bare; then
-/// it's clear ([clearing]) for [PlotClearing.clearHold], and if nothing is
-/// planted there by then its litter comes back as it was. A plot with a
-/// plant on it is never covered. Pass the plots with plants on them
-/// ([taken]) to each change, since planting happens elsewhere.
+/// it's clear ([clearing]) for the rest of the day, and if nothing is
+/// planted there by the next day its litter comes back as it was. A plot
+/// with a plant on it is never covered. Pass the plots with plants on them
+/// ([taken]) to each change, since planting happens elsewhere. [now] is
+/// its clock (the game's, so the debug clock moves it too), and [cleared]
+/// the clears saved with the garden ([PlotClearing.fromJson]).
 class Litter {
-  Litter(this.bed, {Set<String> taken = const {}}) {
+  Litter(
+    this.bed, {
+    Set<String> taken = const {},
+    this.now = DateTime.now,
+    Map<String, DateTime> cleared = const {},
+  }) : clearing = PlotClearing(cleared) {
+    clearing.update(now());
     _lay(taken);
   }
+
+  /// The time now, for the clears.
+  final DateTime Function() now;
 
   /// Every kind of debris, by id.
   static const kinds = ['leaf', 'twig', 'frond'];
@@ -73,7 +113,7 @@ class Litter {
   static const inset = 4.0;
 
   final MossBed bed;
-  final clearing = PlotClearing();
+  final PlotClearing clearing;
 
   final _pieces = <int, Debris>{};
 
@@ -129,7 +169,7 @@ class Litter {
       if (!_laid.contains(p.id) || taken.contains(p.id)) continue;
       if (on(p).isNotEmpty) continue;
       _laid.remove(p.id);
-      clearing.clear(p.id);
+      clearing.clear(p.id, now());
       cleared.add(p.id);
     }
     return (swept: swept, cleared: cleared);
@@ -170,12 +210,12 @@ class Litter {
     _changes++;
   }
 
-  /// Counts the clears down by [dt] seconds (not while [paused]: the seed
-  /// tray is open). A plot whose time ran out gets its own litter back as
-  /// it was, wherever the rake left those pieces. Returns those plots.
-  List<String> update(double dt, Set<String> taken, {bool paused = false}) {
+  /// Ends the clears whose day is over ([PlotClearing.update]): such a
+  /// plot gets its own litter back as it was, wherever the rake left those
+  /// pieces. Returns those plots.
+  List<String> update(Set<String> taken) {
     taken.forEach(clearing.forget);
-    final ran = clearing.update(dt, paused: paused);
+    final ran = clearing.update(now());
     for (final id in ran) {
       _pieces.removeWhere((_, d) => d.plot == id);
     }

@@ -5,11 +5,10 @@ follows from the debris being gone.
 
 - **Clearing a plot to plant.** Every empty plot lies under a little leaf
   litter. Raking its patch bare clears it: it can be planted. If nothing is
-  planted there within `clearHold` (30 s), its litter creeps back and it must
-  be raked again, so the player can change their mind and clearing is a step
-  of planting, not a chore done ahead. The clock doesn't run while the seed
-  tray is open. Clears aren't saved: after a reload every empty plot is
-  covered. A plot with a plant on it is never covered.
+  planted there that day, its litter comes back at midnight (local time) and
+  it must be raked again: raking is a once-a-day chore, never a race.
+  Clears are saved with the garden, so a reload the same day keeps them. A
+  plot with a plant on it is never covered. (It was 30 seconds at first.)
 - **Overgrowth.** Plants shed debris onto the open moss over time,
   saved, capped, never harmful, waiting to be raked: a plant past its first
   stage drops a piece (its kind's `sheds`) about every 3 hours, in front of

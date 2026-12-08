@@ -241,7 +241,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   static const rakeHint = 'Pull the litter off the edges';
 
   /// What it says for a moment when a plot is raked clear.
-  static const clearedHint = 'Cleared! Plant here soon';
+  static const clearedHint = 'Cleared for today!';
 
   /// What the Rake button says when the moss is bare.
   static const nothingToRake = 'Nothing to rake right now';
@@ -298,14 +298,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _rakeStep(RakeStep(swept: r.launched.length, cleared: r.cleared));
   }
 
-  void _openTray() => setState(() => _trayOpen = game.seedTrayOpen = true);
-  void _closeTray() => setState(() => _trayOpen = game.seedTrayOpen = false);
+  void _openTray() => setState(() => _trayOpen = true);
+  void _closeTray() => setState(() => _trayOpen = false);
 
   /// Picks a [kind] from the tray: the jar shows where it can go.
   void _pick(PlantType kind) {
     game.startPlanting(kind.id);
     setState(() {
-      _trayOpen = game.seedTrayOpen = false;
+      _trayOpen = false;
       _hint = plantHint;
     });
   }
@@ -531,6 +531,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     return TerrariumGame(
       plants: garden?.plants,
       overgrowth: garden?.overgrowth ?? Overgrowth.none,
+      cleared: garden?.cleared ?? const {},
       nursery:
           Nursery.fromJson(store.read(Nursery.section)) ??
           Nursery.starting(DateTime.now()),

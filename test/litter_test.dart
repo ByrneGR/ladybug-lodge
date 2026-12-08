@@ -166,42 +166,72 @@ void main() {
       expect(litter.covered(const {}), isNot(contains(plot.id)));
     });
 
-    test('it stays clear for 30 seconds, then its litter comes back', () {
-      final litter = Litter(bed);
+    test('it stays clear the rest of the day, then its litter comes back '
+        'at midnight', () {
+      var t = DateTime(2026, 12, 7, 15, 30);
+      final litter = Litter(bed, now: () => t);
       final before = [for (final d in litter.on(plot)) (d.kind, d.at)];
       sweep(litter, plot, const {});
-      expect(litter.update(PlotClearing.clearHold - 1, const {}), isEmpty);
+      expect(litter.clearing.until(plot.id), DateTime(2026, 12, 8));
+      t = DateTime(2026, 12, 7, 23, 59, 59);
+      expect(litter.update(const {}), isEmpty);
       expect(litter.covered(const {}), isNot(contains(plot.id)));
-      expect(litter.update(1, const {}), [plot.id]);
+      t = DateTime(2026, 12, 8);
+      expect(litter.update(const {}), [plot.id]);
       expect(litter.covered(const {}), contains(plot.id));
       final after = [for (final d in litter.on(plot)) (d.kind, d.at)];
       expect(after, before);
     });
 
+    test('raked just before midnight, it still covers over at midnight', () {
+      var t = DateTime(2026, 12, 7, 23, 50);
+      final litter = Litter(bed, now: () => t);
+      sweep(litter, plot, const {});
+      expect(litter.clearing.timeLeft(plot.id, t), 600);
+      t = DateTime(2026, 12, 8, 0, 0, 1);
+      expect(litter.update(const {}), [plot.id]);
+    });
+
     test('its own pieces left on the moss go back with it', () {
-      final litter = Litter(bed);
+      var t = DateTime(2026, 12, 7, 9);
+      final litter = Litter(bed, now: () => t);
       for (final d in litter.on(plot)) {
         litter.push(d.id, d.at.translate(0, 20), const {});
       }
-      litter.update(PlotClearing.clearHold, const {});
+      t = DateTime(2026, 12, 8, 9);
+      litter.update(const {});
       expect(litter.pieces, hasLength(map.plots.length * Litter.perPlot));
       expect(litter.on(plot), hasLength(Litter.perPlot));
     });
 
-    test('the clock waits while the seed tray is open', () {
-      final litter = Litter(bed);
+    test('its clear is saved: read back the same day it holds, the next day '
+        'it\'s over', () {
+      var t = DateTime(2026, 12, 7, 15);
+      final litter = Litter(bed, now: () => t);
       sweep(litter, plot, const {});
-      expect(litter.update(600, const {}, paused: true), isEmpty);
-      expect(litter.clearing.timeLeft(plot.id), PlotClearing.clearHold);
-      litter.update(10, const {});
-      expect(litter.clearing.timeLeft(plot.id), PlotClearing.clearHold - 10);
+      final saved = PlotClearing.fromJson(litter.clearing.toJson());
+      expect(saved, {plot.id: DateTime(2026, 12, 8).toUtc()});
+      t = DateTime(2026, 12, 7, 22);
+      final again = Litter(bed, now: () => t, cleared: saved);
+      expect(again.clearing.isClear(plot.id), isTrue);
+      expect(again.on(plot), isEmpty);
+      expect(again.covered(const {}), isNot(contains(plot.id)));
+      t = DateTime(2026, 12, 8, 7);
+      final tomorrow = Litter(bed, now: () => t, cleared: saved);
+      expect(tomorrow.covered(const {}), contains(plot.id));
+      expect(tomorrow.on(plot), hasLength(Litter.perPlot));
+      // A clear it can't read is left out.
+      expect(PlotClearing.fromJson({'r1c1': 'soon', 'r1c2': 3}), isEmpty);
+      expect(PlotClearing.fromJson('nope'), isEmpty);
     });
 
     test('a plot planted in time never covers over', () {
-      final litter = Litter(bed);
+      var t = DateTime(2026, 12, 7, 15);
+      final litter = Litter(bed, now: () => t);
       sweep(litter, plot, const {});
       final taken = {plot.id};
-      expect(litter.update(PlotClearing.clearHold * 4, taken), isEmpty);
+      t = DateTime(2026, 12, 10);
+      expect(litter.update(taken), isEmpty);
       expect(litter.on(plot), isEmpty);
       expect(litter.covered(taken), isNot(contains(plot.id)));
       expect(litter.clearing.isClear(plot.id), isFalse);
@@ -209,7 +239,7 @@ void main() {
 
     test('a plot whose plant goes is covered again', () {
       final litter = Litter(bed, taken: {plot.id});
-      litter.update(0, const {});
+      litter.update(const {});
       expect(litter.on(plot), hasLength(Litter.perPlot));
       expect(litter.covered(const {}), contains(plot.id));
     });

@@ -253,7 +253,9 @@ void main() {
         isTrue,
       );
       game.reduceMotion = true;
-      game.litter.update(1000, game.takenPlots);
+      // The next day, its litter is back.
+      final t = game.gardenTime;
+      await game.skipAhead(PlotClearing.nextDay(t).difference(t));
       game.update(0);
       final (calm, still) = await pull();
       expect(calm, 0);

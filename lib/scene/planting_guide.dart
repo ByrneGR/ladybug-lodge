@@ -124,7 +124,7 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
 
   /// Whether the clear plot called [plot] is running low ([lowTime]).
   bool runningLow(String plot) {
-    final left = game.litter.clearing.timeLeft(plot);
+    final left = game.litter.clearing.timeLeft(plot, game.gardenTime);
     return left != null && left <= lowTime;
   }
 

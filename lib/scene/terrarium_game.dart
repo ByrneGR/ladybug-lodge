@@ -71,8 +71,10 @@ class TerrariumGame extends FlameGame {
     this.onNurseryChanged,
     this.withLitter = true,
     Overgrowth overgrowth = Overgrowth.none,
+    Map<String, DateTime> cleared = const {},
   }) : _givenPlants = plants,
        _givenOvergrowth = overgrowth,
+       _givenCleared = cleared,
        _givenCritters = critters,
        _givenNursery = nursery,
        _givenContent = content;
@@ -82,16 +84,25 @@ class TerrariumGame extends FlameGame {
   /// What the plants had shed, as saved ([Overgrowth]).
   final Overgrowth _givenOvergrowth;
 
+  /// The plots raked clear, as saved ([Garden.cleared]).
+  final Map<String, DateTime> _givenCleared;
+
   /// How many sheddings each plant has had, by plot ([Overgrowth.shed]).
   Map<String, int> _shed = const {};
 
-  /// The garden as it is now, to save ([onGardenChanged]): the plants and
-  /// what they've shed.
+  /// The garden as it is now, to save ([onGardenChanged]): the plants,
+  /// what they've shed and which plots are raked clear.
   Garden get gardenNow => Garden(
     plants,
     overgrowth: withLitter
         ? Overgrowth(shed: _shed, pieces: litter.shed)
         : Overgrowth.none,
+    cleared: withLitter
+        ? {
+            for (final id in litter.clearing.plots)
+              id: litter.clearing.until(id)!,
+          }
+        : const {},
   );
 
   /// Lays what the plants have shed since they were last caught up
@@ -151,10 +162,6 @@ class TerrariumGame extends FlameGame {
   /// The debris on the moss and which plots it covers. Set at load: every
   /// empty plot covered, unless not [withLitter].
   late final Litter litter;
-
-  /// Whether the seed tray is open (the screen sets it): a raked plot's
-  /// clock waits while the player chooses ([Litter.update]).
-  bool seedTrayOpen = false;
 
   /// The rake ([Rake]): it pulls the debris on the moss while it's out
   /// ([raking]) and the finger is down, and what it flicked slides on
@@ -279,9 +286,11 @@ class TerrariumGame extends FlameGame {
   }
 
   /// Shows what [step] moved, and has the critters near a plot it cleared
-  /// turn to look.
+  /// turn to look. A plot cleared is saved, so it stays clear the rest of
+  /// the day.
   RakeStep _raked(RakeStep step) {
     if (litter.changes != _litterSeen) _syncDebris();
+    if (step.cleared.isNotEmpty) onGardenChanged?.call(gardenNow);
     for (final id in step.cleared) {
       final foot = map.bed.footOf(id);
       for (final c in critterSprites) {
@@ -553,7 +562,12 @@ class TerrariumGame extends FlameGame {
       ..sort((a, b) => plantFeet[a].dy.compareTo(plantFeet[b].dy));
     world.addAll([for (final i in order) soilPatches[i]]);
     world.addAll([for (final i in order) plantSprites[i]]);
-    litter = Litter(map.bed, taken: withLitter ? takenPlots : _allPlots);
+    litter = Litter(
+      map.bed,
+      taken: withLitter ? takenPlots : _allPlots,
+      now: () => gardenTime,
+      cleared: withLitter ? _givenCleared : const {},
+    );
     rake = Rake(
       litter,
       () => _litterTaken,
@@ -724,11 +738,13 @@ class TerrariumGame extends FlameGame {
     }
   }
 
-  /// Counts the raked plots' clocks down ([Litter.update]): one whose
-  /// time ran out gets its litter back. Then shows the debris as it lies
-  /// now, if anything moved it.
+  /// Ends the raked plots' clears whose day is over ([Litter.update]):
+  /// each gets its litter back. Then shows the debris as it lies now, if
+  /// anything moved it.
   void _updateLitter(double dt) {
-    litter.update(dt, _litterTaken, paused: seedTrayOpen);
+    if (litter.update(_litterTaken).isNotEmpty) {
+      onGardenChanged?.call(gardenNow);
+    }
     lastSlide = _raked(rake.update(dt));
     if (litter.changes != _litterSeen) _syncDebris();
     rake.fluff(_clockSeconds);
