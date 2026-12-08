@@ -116,6 +116,17 @@ abstract final class TerrariumArt {
   /// in front) may run off a short phone's edges.
   static const core = Rect.fromLTRB(8, 44, 344, 704);
 
+  /// The planter's inside, where the moss grows: its back corners, then
+  /// its front ones (wider, nearer the eye). Debris raked past its sides is
+  /// swept off (`MossEdges`). Keep in step with `INSIDE` in
+  /// `build_lodge.py`.
+  static const mossInside = [
+    Offset(35, 180),
+    Offset(325, 180),
+    Offset(338, 671),
+    Offset(14, 671),
+  ];
+
   /// Where the moss and paths are: the band critters and plants live in.
   static const groundBand = Rect.fromLTRB(0, 170, 352, 672);
 }

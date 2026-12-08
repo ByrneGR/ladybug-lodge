@@ -234,7 +234,35 @@ def feed() -> Icon:
     return icon
 
 
-ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed}
+def rake() -> Icon:
+    """A bamboo fan rake, for leaves: a wooden handle up to a neck, and
+    its tines fanning out from there to a broad top, a binding across
+    them."""
+    icon = Icon()
+    neck, end = (9.5, 12.5), (8.5, 19.5)
+    tips = [(2.0, 6.0), (4.8, 2.8), (9.5, 1.5), (14.2, 2.8), (17.0, 6.0)]
+
+    # The tines, fanning out from the neck.
+    for tip in tips:
+        icon.fill(
+            lambda x, y, q=tip: y < neck[1] and seg_dist(x, y, neck, q) <= 0.5,
+            lambda x, y: "dirt5" if x < 10 else "dirt3",
+        )
+    # The binding across them, a little below their tips.
+    icon.fill(
+        lambda x, y: 6.0 <= y < 7.0 and 4.5 <= x < 14.5,
+        lambda x, y: "dirt2" if x < 10 else "dirt1",
+    )
+    # The handle, from the neck down.
+    icon.fill(
+        lambda x, y: y >= neck[1] - 1 and seg_dist(x, y, neck, end) <= 1.05,
+        lambda x, y: "wood9" if x < 9 else "wood6",
+    )
+    icon.outline()
+    return icon
+
+
+ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed, "rake": rake}
 
 
 def main() -> None:
@@ -246,7 +274,7 @@ def main() -> None:
             preview.mkdir(parents=True, exist_ok=True)
             img.resize((SIZE[0] * 12, SIZE[1] * 12), Image.NEAREST).save(preview / f"icon_{name}_x12.png")
     if preview:
-        sheet = Image.new("RGBA", (SIZE[0] * 4 * 12 + 36, SIZE[1] * 12), (106, 52, 42, 255))
+        sheet = Image.new("RGBA", (SIZE[0] * len(ICONS) * 12 + 12 * (len(ICONS) - 1), SIZE[1] * 12), (106, 52, 42, 255))
         for i, name in enumerate(ICONS):
             big = Image.open(preview / f"icon_{name}_x12.png")
             sheet.paste(big, (i * (SIZE[0] * 12 + 12), 0), big)

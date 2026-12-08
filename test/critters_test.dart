@@ -421,7 +421,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'its shadow darkens the ground under it, on the art\'s own ramps',
-    () => TerrariumGame(random: math.Random(1)),
+    () => TerrariumGame(random: math.Random(1), withLitter: false),
     (game) async {
       await game.ready();
       final bug = game.critterSprites.single;

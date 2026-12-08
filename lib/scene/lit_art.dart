@@ -2,8 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 
-import 'critter_sprite.dart';
 import 'depth.dart';
+import 'ground_mark.dart';
 import 'light_pass.dart';
 import 'occluders.dart';
 import 'offscreen.dart';
@@ -19,10 +19,11 @@ import 'water.dart';
 /// is drawn crisp at art size, so the
 /// light stays on the pixel grid. It's relit ([relight], after
 /// everything has moved each frame) only when the light, the sunbeams or a
-/// critter's shadow change (with Reduce Motion the beams hold still, so a
-/// still jar is lit once). Critters' shadows ([CritterShadow]) are added to
-/// its contact shadows ([shadows]), with the hills in front of each cut out
-/// of it. Without the shader (it failed to load) the art is drawn as
+/// mark on the ground change (with Reduce Motion the beams hold still, so a
+/// still jar is lit once). Marks on the ground ([GroundMark]: critters'
+/// shadows, the debris's shadows, the rake's furrows) are added to its
+/// contact shadows ([shadows]), with the hills in front of each cut out of
+/// it. Without the shader (it failed to load) the art is drawn as
 /// painted.
 class LitArt extends Component {
   LitArt({
@@ -130,16 +131,16 @@ class LitArt extends Component {
   /// See [LightPass.devRelightRate].
   static const devRelightRate = LightPass.devRelightRate;
 
-  /// The critters' shadows as last added, or null to add them again.
-  List<(ui.Offset, double, bool, int)>? _shadowKeys = const [];
+  /// The marks on the ground as last added, or null to add them again.
+  List<Object>? _shadowKeys = const [];
 
-  /// Adds the critters' [casts] to the contact shadows if any moved, takes
-  /// in the [water]'s frame if it changed, then relights if anything
-  /// changed. [occluders] cut each shadow where they're in front of it.
+  /// Adds the [casts] to the contact shadows if any changed, takes in the
+  /// [water]'s frame if it changed, then relights if anything changed.
+  /// [occluders] cut each mark where they're in front of it.
   void relight(
     TerrariumGame game,
     double dt, {
-    List<CritterShadow> casts = const [],
+    List<GroundMark> casts = const [],
     List<OccluderSprite> occluders = const [],
     Water? water,
   }) {
@@ -160,7 +161,7 @@ class LitArt extends Component {
   /// [occlusion] with each shadow added (the darker of the two), less the
   /// occluders sorted in front of it.
   ui.Image _withShadows(
-    List<CritterShadow> casts,
+    List<GroundMark> casts,
     List<OccluderSprite> occluders,
   ) {
     final recorder = ui.PictureRecorder();
@@ -188,10 +189,7 @@ class LitArt extends Component {
     return out;
   }
 
-  static bool _sameKeys(
-    List<(ui.Offset, double, bool, int)> a,
-    List<(ui.Offset, double, bool, int)> b,
-  ) {
+  static bool _sameKeys(List<Object> a, List<Object> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;

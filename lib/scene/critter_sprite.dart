@@ -10,6 +10,7 @@ import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import '../world/wander.dart';
 import 'depth.dart';
+import 'ground_mark.dart';
 import 'plant_sprite.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
@@ -382,7 +383,9 @@ class CritterSprite extends PositionComponent
 /// [highSteps], [minHalfHeight]).
 /// Walking, it shrinks a little as the critter bounces up off its feet
 /// ([CritterSprite.stepping]), as if raised [stepLift].
-class CritterShadow extends PositionComponent with DepthSorted {
+class CritterShadow extends PositionComponent
+    with DepthSorted
+    implements GroundMark {
   CritterShadow({required this.critter});
 
   final CritterSprite critter;
@@ -489,14 +492,17 @@ class CritterShadow extends PositionComponent with DepthSorted {
 
   /// What it looks like now, to tell when it needs redrawing (the walk's
   /// bounce changes it, through [stepping]).
+  @override
   (ui.Offset, double, bool, int) get look => (feet, lift, stepping, priority);
 
   /// The art pixels it covers now.
+  @override
   ui.Rect get area => areaAt(shadow, feet);
 
   /// Draws it, in jar coordinates, as contact-shadow gray (the steps over
   /// the shader's shade steps), an oval of steps * (1 - r²) sampled at
   /// pixel middles (`FootShadow.stepsAt`), opaque where it reaches.
+  @override
   void paint(ui.Canvas canvas) {
     final shadow = this.shadow;
     final s = shadow.steps / SceneLight.day.shadeSteps;

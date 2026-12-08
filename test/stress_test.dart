@@ -94,6 +94,7 @@ void main() {
         map: scene.map,
         plants: scene.plants,
         critters: scene.critters,
+        withLitter: false,
       );
     },
     (game) async {

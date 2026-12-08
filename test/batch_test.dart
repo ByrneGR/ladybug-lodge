@@ -51,6 +51,7 @@ void main() {
         map: scene.map,
         plants: scene.plants,
         critters: scene.critters,
+        withLitter: false,
       );
     },
     (game) async {
@@ -83,6 +84,7 @@ void main() {
       return TerrariumGame(
         map: scene.map,
         critters: scene.critters,
+        withLitter: false,
         plants: const [],
       );
     },

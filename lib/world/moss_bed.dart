@@ -30,6 +30,16 @@ class Plot {
   Offset eatAt(PlantSide side) =>
       foot +
       Offset(side == PlantSide.left ? -MossBed.eatReach : MossBed.eatReach, 2);
+
+  /// Its soil patch: [MossBed.plotWidth] wide and a few rows deep about
+  /// its foot. A finger on it picks the plot ([MossBed.plotNear]); litter
+  /// on it covers the plot (`Litter`).
+  Rect get patch => Rect.fromLTRB(
+    foot.dx - MossBed.plotWidth / 2,
+    foot.dy - 6,
+    foot.dx + MossBed.plotWidth / 2,
+    foot.dy + 8,
+  );
 }
 
 /// The planting rules: the jar has a fixed set of [plots], one plant each,
@@ -57,24 +67,41 @@ class MossBed {
   /// Where a plant's foot goes on the plot called [id].
   Offset footOf(String id) => plot(id).foot;
 
-  /// Whether [plant] fits on the plot called [id], none of [taken].
-  bool canPlace(Footprint plant, String id, Set<String> taken) =>
-      whyNot(plant, id, taken) == null;
+  /// Whether [plant] fits on the plot called [id], none of [taken] and not
+  /// [covered] in litter.
+  bool canPlace(
+    Footprint plant,
+    String id,
+    Set<String> taken, {
+    Set<String> covered = const {},
+  }) => whyNot(plant, id, taken, covered: covered) == null;
 
   /// Why [plant] can't go on the plot called [id], in a few words for the
-  /// player; null when it fits.
-  String? whyNot(Footprint plant, String id, Set<String> taken) {
+  /// player; null when it fits. A plot still [covered] in litter
+  /// (`Litter.covered`) must be raked first; that comes last, since raking
+  /// can fix it and nothing else here can.
+  String? whyNot(
+    Footprint plant,
+    String id,
+    Set<String> taken, {
+    Set<String> covered = const {},
+  }) {
     final p = plotOrNull(id);
     if (p == null) return 'No room to grow here';
     if (taken.contains(id)) return 'Something is already here';
     if (plant.height > p.maxHeight) return 'Too tall for here';
+    if (covered.contains(id)) return 'Rake it clear first';
     return null;
   }
 
   /// Every plot [plant] could go on now, in order.
-  List<String> openSpots(Footprint plant, Set<String> taken) => [
+  List<String> openSpots(
+    Footprint plant,
+    Set<String> taken, {
+    Set<String> covered = const {},
+  }) => [
     for (final p in plots)
-      if (canPlace(plant, p.id, taken)) p.id,
+      if (canPlace(plant, p.id, taken, covered: covered)) p.id,
   ];
 
   /// Plots nothing has taken.
@@ -108,12 +135,7 @@ class MossBed {
     String? best;
     var nearest = double.infinity;
     for (final p in plots) {
-      final patch = Rect.fromLTRB(
-        p.foot.dx - plotWidth / 2,
-        p.foot.dy - 6,
-        p.foot.dx + plotWidth / 2,
-        p.foot.dy + 8,
-      );
+      final patch = p.patch;
       final dx = at.dx < patch.left
           ? patch.left - at.dx
           : (at.dx > patch.right ? at.dx - patch.right : 0.0);

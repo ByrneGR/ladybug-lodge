@@ -1,0 +1,9 @@
+{
+  "id": "frond",
+  "name": "Dried frond",
+  "about": "A bit of a dried fern frond lying on the moss: litter on an empty plot, and what an overgrown fern will shed. Drawn by art/source/draw_debris.py.",
+  "size": [12, 6],
+  "middle": [6, 3],
+  "looks": 2,
+  "outline": "bark3"
+}

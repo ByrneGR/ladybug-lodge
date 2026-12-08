@@ -117,6 +117,13 @@ void main() {
         }
       }
     }
+    // Debris: its looks side by side, then a row of them mirrored.
+    for (final kind in testContent.debris) {
+      final sheet = ui.Size(kind.size.width * kind.looks, kind.size.height * 2);
+      for (final name in [kind.sheet, kind.normal, kind.occlusion, kind.haze]) {
+        want[name] = sheet;
+      }
+    }
     for (final MapEntry(key: name, value: size) in want.entries) {
       expect(await sizeOf(name), size, reason: name);
     }

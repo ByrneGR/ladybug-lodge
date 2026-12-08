@@ -1,0 +1,9 @@
+{
+  "id": "leaf",
+  "name": "Leaf",
+  "about": "A dried leaf lying on the moss: litter on an empty plot, for the rake to sweep off. Drawn by art/source/draw_debris.py; each look is a cell of its sheet, side by side. middle is where it lies (Debris.at) on its canvas.",
+  "size": [14, 7],
+  "middle": [7, 3],
+  "looks": 2,
+  "outline": "bark3"
+}

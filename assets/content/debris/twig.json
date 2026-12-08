@@ -1,0 +1,9 @@
+{
+  "id": "twig",
+  "name": "Twig",
+  "about": "A little twig lying on the moss: litter on an empty plot, for the rake to sweep off. Drawn by art/source/draw_debris.py.",
+  "size": [16, 6],
+  "middle": [8, 3],
+  "looks": 2,
+  "outline": "bark2"
+}

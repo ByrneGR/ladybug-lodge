@@ -21,6 +21,7 @@ import 'settings.dart';
 import 'world/garden.dart';
 import 'world/nursery.dart';
 import 'world/plants.dart';
+import 'world/rake.dart';
 
 /// The terrarium, full screen.
 class TerrariumScreen extends ConsumerStatefulWidget {
@@ -233,14 +234,76 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     });
   }
 
-  void _openTray() => setState(() => _trayOpen = true);
-  void _closeTray() => setState(() => _trayOpen = false);
+  bool get _raking => game.raking;
+
+  /// What the hint says while raking.
+  static const rakeHint = 'Pull the litter off the sides';
+
+  /// What it says for a moment when a plot is raked clear.
+  static const clearedHint = 'Cleared! Plant here soon';
+
+  /// What the Rake button says when the moss is bare.
+  static const nothingToRake = 'Nothing to rake right now';
+
+  /// What it says when the last piece is swept off.
+  static const allRaked = 'All raked';
+
+  /// The Rake button: takes the rake out, if there's anything to rake.
+  void _startRaking() {
+    if (!game.startRaking()) return _showNote(nothingToRake);
+    _noteReset?.cancel();
+    setState(() {
+      _note = null;
+      _hint = rakeHint;
+    });
+  }
+
+  void _stopRaking() {
+    game.stopRaking();
+    _hintReset?.cancel();
+    setState(() => _hint = null);
+  }
+
+  /// A pull of the rake: the finger feels it comb and catch, and a plot
+  /// it clears says so for a moment. Once the moss is bare the rake is put
+  /// away.
+  void _rakeStep(RakeStep step) {
+    if (step.swept > 0) {
+      HapticFeedback.lightImpact();
+    } else if (step.tick) {
+      HapticFeedback.selectionClick();
+    }
+    if (step.cleared.isNotEmpty) {
+      HapticFeedback.mediumImpact();
+      _hintReset?.cancel();
+      setState(() => _hint = clearedHint);
+      _hintReset = Timer(const Duration(seconds: 2), () {
+        if (mounted && _raking) setState(() => _hint = rakeHint);
+      });
+    }
+    if (step.swept > 0 && !game.anyToRake) {
+      _stopRaking();
+      _showNote(allRaked);
+    }
+  }
+
+  /// The finger lifts off the rake: a hard flick that launched the heap
+  /// off the side lands with a thump.
+  void _rakeLifted() {
+    final r = game.rakeEnd();
+    if (r.launched.isEmpty) return;
+    HapticFeedback.heavyImpact();
+    _rakeStep(RakeStep(swept: r.launched.length, cleared: r.cleared));
+  }
+
+  void _openTray() => setState(() => _trayOpen = game.seedTrayOpen = true);
+  void _closeTray() => setState(() => _trayOpen = game.seedTrayOpen = false);
 
   /// Picks a [kind] from the tray: the jar shows where it can go.
   void _pick(PlantType kind) {
     game.startPlanting(kind.id);
     setState(() {
-      _trayOpen = false;
+      _trayOpen = game.seedTrayOpen = false;
       _hint = plantHint;
     });
   }
@@ -257,6 +320,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_watering) return JarTool.water;
     if (_painting) return JarTool.paint;
     if (_feeding) return JarTool.feed;
+    if (_raking) return JarTool.rake;
     return null;
   }
 
@@ -266,6 +330,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     JarTool.plant || JarTool.paint => true,
     JarTool.water => game.isLoaded && game.anyToWater,
     JarTool.feed => game.isLoaded && game.anyoneHasRoom,
+    JarTool.rake => game.anyToRake,
   };
 
   /// A tap on [tool]'s button: puts it away if it's out; otherwise puts
@@ -277,6 +342,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_watering) _stopWatering();
     if (_painting) _stopPainting();
     if (_feeding) _cancelFeeding();
+    if (_raking) _stopRaking();
     if (was == tool) return;
     switch (tool) {
       case JarTool.plant:
@@ -287,6 +353,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         _startPainting();
       case JarTool.feed:
         _startFeeding();
+      case JarTool.rake:
+        _startRaking();
     }
   }
 
@@ -296,6 +364,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_planting) return _hint ?? plantHint;
     if (_watering) return _hint ?? waterHint;
     if (_painting) return _painted ?? paintHint;
+    if (_raking) return _hint ?? rakeHint;
     return _feedHint ?? _note;
   }
 
@@ -313,6 +382,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// there while painting, feeds a bug there while feeding, otherwise a
   /// critter there cheers.
   Future<void> _tap(Offset at) async {
+    if (_raking) return;
     if (_watering) return _waterTap(at);
     if (_feeding) {
       _feedTap(at);
@@ -451,6 +521,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       map: scene.map,
       plants: scene.plants,
       critters: scene.critters,
+      withLitter: false,
     );
   }
 
@@ -486,6 +557,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => _tap(d.localPosition),
+            // While the rake is out, a drag pulls it.
+            onPanStart: _raking ? (d) => game.rakeStart(d.localPosition) : null,
+            onPanUpdate: _raking
+                ? (d) => _rakeStep(game.rakeMove(d.localPosition))
+                : null,
+            onPanEnd: _raking ? (_) => _rakeLifted() : null,
+            onPanCancel: _raking ? _rakeLifted : null,
             child: GameWidget(key: ObjectKey(game), game: game),
           ),
           if (kDebugMode)
@@ -806,6 +884,11 @@ class PixelIcon extends StatelessWidget {
   );
   static const feedTool = (
     asset: 'assets/images/icons/tool_feed.png',
+    width: 20,
+    height: 20,
+  );
+  static const rakeTool = (
+    asset: 'assets/images/icons/tool_rake.png',
     width: 20,
     height: 20,
   );
@@ -1176,7 +1259,8 @@ enum JarTool {
   plant('Plant', PixelIcon.plantTool),
   water('Water', PixelIcon.waterTool),
   paint('Paint', PixelIcon.paintTool),
-  feed('Feed', PixelIcon.feedTool);
+  feed('Feed', PixelIcon.feedTool),
+  rake('Rake', PixelIcon.rakeTool);
 
   const JarTool(this.label, this.icon);
 

@@ -12,12 +12,16 @@ import '../content/content.dart';
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/critters.dart';
+import '../world/debris.dart';
+import '../world/litter.dart';
+import '../world/rake.dart';
 import '../world/garden.dart';
 import '../world/moss_bed.dart';
 import '../world/nursery.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import 'critter_sprite.dart';
+import 'debris_sprite.dart';
 import 'depth.dart';
 import 'hunger_bubble.dart';
 import 'nectar_treat.dart';
@@ -38,6 +42,8 @@ import 'palette_index.dart';
 import 'planting_guide.dart';
 import 'pixel_fit.dart';
 import 'plant_sprite.dart';
+import 'rake_marks.dart';
+import 'rake_sprite.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
 import 'water.dart';
@@ -61,12 +67,109 @@ class TerrariumGame extends FlameGame {
     this.now = DateTime.now,
     this.onGardenChanged,
     this.onNurseryChanged,
+    this.withLitter = true,
   }) : _givenPlants = plants,
        _givenCritters = critters,
        _givenNursery = nursery,
        _givenContent = content;
 
   final ContentRegistry? _givenContent;
+
+  /// Whether the empty plots lie under litter for the rake ([litter]): not
+  /// in the stress test's jars.
+  final bool withLitter;
+
+  /// The debris on the moss and which plots it covers. Set at load: every
+  /// empty plot covered, unless not [withLitter].
+  late final Litter litter;
+
+  /// Whether the seed tray is open (the screen sets it): a raked plot's
+  /// clock waits while the player chooses ([Litter.update]).
+  bool seedTrayOpen = false;
+
+  /// The rake ([Rake]): it pulls the debris on the moss while it's out
+  /// ([raking]) and the finger is down, and what it flicked slides on
+  /// after. Set at load.
+  late final Rake rake;
+
+  /// Whether the rake is out: a drag on the moss rakes ([rakeStart]).
+  bool get raking => _raking;
+  bool _raking = false;
+
+  /// Whether there's any debris on the moss to rake.
+  bool get anyToRake => isLoaded && litter.pieces.isNotEmpty;
+
+  /// Takes the rake out, if there's anything to rake. Whether it did.
+  bool startRaking() {
+    if (!anyToRake) return false;
+    _raking = true;
+    return true;
+  }
+
+  /// Puts the rake away; what it flicked still slides to a stop.
+  void stopRaking() {
+    if (!isLoaded) return;
+    rake.release(launch: false);
+    _raking = false;
+  }
+
+  /// The finger touches the moss at [screenPoint] with the rake out.
+  void rakeStart(ui.Offset screenPoint) {
+    final f = fit;
+    if (!_raking || f == null) return;
+    rake.start(f.toArt(screenPoint), _clockSeconds);
+  }
+
+  /// The finger pulls the rake to [screenPoint]: what it did ([RakeStep]).
+  RakeStep rakeMove(ui.Offset screenPoint) {
+    final f = fit;
+    if (!_raking || f == null) return RakeStep.none;
+    final before = rake.head;
+    final step = _raked(rake.move(f.toArt(screenPoint), _clockSeconds));
+    final after = rake.head;
+    if (!reduceMotion && before != null && after != null) {
+      final went = (after.dx - before.dx) * rake.facing;
+      if (went > 0 && rake.combs(after)) {
+        rakeFlecks.kick(after, rake.facing, went, rake.speed);
+      }
+    }
+    return step;
+  }
+
+  /// The finger lifts: a quick pull flicks what the rake holds on, and a
+  /// hard one launches it off the side in an arc (not with Reduce Motion).
+  RakeRelease rakeEnd() {
+    if (!_raking) return RakeRelease.none;
+    final r = rake.release(launch: !reduceMotion);
+    final rand = random ?? math.Random();
+    for (final (:debris, :speed) in r.launched) {
+      final sprite = debrisSprites.remove(debris.id);
+      sprite?.launch(
+        ui.Offset(
+          speed * (0.8 + 0.4 * rand.nextDouble()),
+          -(60 + 80 * rand.nextDouble()),
+        ),
+      );
+    }
+    _raked(RakeStep(cleared: r.cleared));
+    return r;
+  }
+
+  /// Shows what [step] moved, and has the critters near a plot it cleared
+  /// turn to look.
+  RakeStep _raked(RakeStep step) {
+    if (litter.changes != _litterSeen) _syncDebris();
+    for (final id in step.cleared) {
+      final foot = map.bed.footOf(id);
+      for (final c in critterSprites) {
+        c.wander.notice(foot);
+      }
+    }
+    return step;
+  }
+
+  /// Each piece of debris on the moss's sprite, by its id.
+  final debrisSprites = <int, DebrisSprite>{};
 
   /// Every kind of plant and critter (`assets/content/`): the one given,
   /// or read from the app's assets at load.
@@ -327,6 +430,26 @@ class TerrariumGame extends FlameGame {
       ..sort((a, b) => plantFeet[a].dy.compareTo(plantFeet[b].dy));
     world.addAll([for (final i in order) soilPatches[i]]);
     world.addAll([for (final i in order) plantSprites[i]]);
+    litter = Litter(map.bed, taken: withLitter ? takenPlots : _allPlots);
+    rake = Rake(
+      litter,
+      () => _litterTaken,
+      combs: (p) =>
+          MossEdges.contains(p) && !map.occluders.any((o) => o.contains(p)),
+    );
+    debrisShadows = DebrisShadows(
+      litter,
+      (id) => content.debrisKind(id)?.size.width,
+      shiftOf: (id) => debrisSprites[id]?.shift ?? ui.Offset.zero,
+    );
+    rakeFurrows = RakeFurrows(rake, () => _clockSeconds);
+    world.addAll([RakeSprite(), rakeFlecks = RakeFlecks(random: random)]);
+    if (withLitter) {
+      for (final kind in content.debris) {
+        await _debrisBatch(kind);
+      }
+    }
+    _syncDebris();
     dampen(opened);
     onGardenChanged?.call(Garden(this.plants));
 
@@ -413,6 +536,126 @@ class TerrariumGame extends FlameGame {
     ramps: _spriteRamps,
     program: _program,
   );
+
+  /// A kind of debris's looks, then a row of them mirrored, side by side
+  /// ([DebrisKind.cellOf]).
+  Future<SpriteBatch> _debrisBatch(DebrisKind kind) =>
+      _batch('debris:${kind.id}', () async {
+        final colors = await images.load(kind.sheet);
+        return SpriteSheet(
+          colors: colors,
+          index: await PaletteIndex.of(colors),
+          normal: await images.load(kind.normal),
+          occlusion: await images.load(kind.occlusion),
+          haze: await images.load(kind.haze),
+          cell: kind.size,
+          columns: kind.looks,
+        );
+      });
+
+  /// Every plot: a jar without litter counts them all as planted, so none
+  /// is ever covered.
+  Set<String> get _allPlots => {for (final p in map.plots) p.id};
+
+  /// The plots that must be raked before planting ([Litter.covered]):
+  /// none in a jar without litter.
+  Set<String> get coveredPlots => litter.covered(_litterTaken);
+
+  /// The plots with plants on them, as the litter sees them.
+  Set<String> get _litterTaken => withLitter ? takenPlots : _allPlots;
+
+  /// Gives each piece of debris on the moss a sprite where it lies, and
+  /// takes away those of pieces that are gone. A kind with no manifest
+  /// isn't drawn.
+  void _syncDebris() {
+    _litterSeen = litter.changes;
+    final pieces = {for (final d in litter.pieces) d.id: d};
+    for (final id in debrisSprites.keys.toList()) {
+      final piece = pieces[id];
+      if (piece == null) {
+        debrisSprites.remove(id)!.removeFromParent();
+      } else if (piece.at != debrisSprites[id]!.debris.at) {
+        debrisSprites[id]!.moveTo(piece);
+      }
+    }
+    for (final d in pieces.values) {
+      if (debrisSprites.containsKey(d.id)) continue;
+      final kind = content.debrisKind(d.kind);
+      final batch = kind == null ? null : batches['debris:${kind.id}'];
+      if (kind == null || batch == null) continue;
+      final sprite = DebrisSprite(debris: d, kind: kind, slot: batch.add());
+      debrisSprites[d.id] = sprite;
+      world.add(sprite);
+    }
+  }
+
+  /// Counts the raked plots' clocks down ([Litter.update]): one whose
+  /// time ran out gets its litter back. Then shows the debris as it lies
+  /// now, if anything moved it.
+  void _updateLitter(double dt) {
+    litter.update(dt, _litterTaken, paused: seedTrayOpen);
+    lastSlide = _raked(rake.update(dt));
+    if (litter.changes != _litterSeen) _syncDebris();
+    rake.fluff(_clockSeconds);
+    _dragPile(dt);
+  }
+
+  /// The debris's shadows on the moss, drawn into the art's contact
+  /// shadows ([LitArt.relight]).
+  late final DebrisShadows debrisShadows;
+
+  /// The rake's furrows in the moss, drawn into the contact shadows.
+  late final RakeFurrows rakeFurrows;
+
+  /// The moss the rake's tines kick up.
+  late final RakeFlecks rakeFlecks;
+
+  /// How far (art pixels) the heap the rake carries lags behind its head
+  /// as it pulls ([pileLagMost] at [pileLagSpeed] with a full heap), so it
+  /// feels heavy; it catches up when the rake slows. None with Reduce
+  /// Motion.
+  double pileLag = 0;
+
+  static const pileLagMost = 4.0, pileLagSpeed = 120.0, pileLagFull = 4;
+
+  /// How fast the rake's head moves its way, art pixels a second,
+  /// smoothed over frames (it slows to nothing when the finger stops).
+  double _headSpeed = 0;
+  ui.Offset? _lastHead;
+
+  void _dragPile(double dt) {
+    final head = rake.head;
+    final last = _lastHead;
+    _lastHead = head;
+    if (head != null && last != null && dt > 0) {
+      final v = (head.dx - last.dx) * rake.facing / dt;
+      _headSpeed += (v - _headSpeed) * math.min(1.0, dt * 12);
+    } else {
+      _headSpeed = 0;
+    }
+    final held = rake.held;
+    final target = reduceMotion || head == null
+        ? 0.0
+        : pileLagMost *
+              math.min(held.length, pileLagFull) /
+              pileLagFull *
+              (_headSpeed / pileLagSpeed).clamp(0.0, 1.0);
+    pileLag += (target - pileLag) * math.min(1.0, dt * 10);
+    if (reduceMotion || (pileLag - target).abs() < 0.01) pileLag = target;
+    final shift = ui.Offset(-rake.facing * pileLag, 0);
+    for (final MapEntry(key: id, value: sprite) in debrisSprites.entries) {
+      sprite.shift = held.contains(id) ? shift : ui.Offset.zero;
+    }
+  }
+
+  /// The scene's seconds, for things that change over time.
+  double get seconds => _clockSeconds;
+
+  /// What the rake's flicked debris did this frame, sliding on.
+  RakeStep lastSlide = RakeStep.none;
+
+  /// [Litter.changes] when the debris's sprites were last synced.
+  int _litterSeen = -1;
 
   /// A plant kind's looks (its stages, then grown and bitten:
   /// [PlantType.looks]), side by side, a row for each color it comes in
@@ -815,6 +1058,8 @@ class TerrariumGame extends FlameGame {
     final why = map.bed.whyNot(type, plot, takenPlots);
     if (why != null) return why;
     stopPlanting();
+    litter.planted(plot);
+    _syncDebris();
     await _addPlant(Plant(type.id, plot: plot, plantedAt: gardenTime));
     return null;
   }
@@ -1243,6 +1488,7 @@ class TerrariumGame extends FlameGame {
     _clockSeconds += dt;
     super.update(dt);
     if (_feeding) _updateFeeding();
+    if (isLoaded) _updateLitter(dt);
     // After the plants' own update, so a pop starts on this frame.
     _sinceGrowCheck += dt;
     if (_sinceGrowCheck >= growCheckEvery) {
@@ -1259,7 +1505,11 @@ class TerrariumGame extends FlameGame {
     litArt.relight(
       this,
       dt,
-      casts: critterShadows,
+      casts: [
+        ...critterShadows,
+        if (litter.pieces.isNotEmpty) debrisShadows,
+        if (rake.furrows.isNotEmpty) rakeFurrows,
+      ],
       occluders: occluderSprites,
       water: waterfall,
     );
