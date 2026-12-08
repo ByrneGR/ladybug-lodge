@@ -248,7 +248,6 @@ void main() {
         expect(saved.last.plants.last.sowing, 2);
         game.startSowing(seed);
         expect(game.sowing, seed);
-        expect(game.sowTapAt(footOf(game)), SowTap.dug);
         expect(game.sowTapAt(footOf(game)), SowTap.holeDug);
       },
     );

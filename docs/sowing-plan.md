@@ -12,15 +12,15 @@ the finger does there does that step. Every step is a tap (a drag may come
 later, never required). The tool turns over by itself in the beat between
 steps.
 
-1. **Dig** (`Sowing.digs`, 4 taps). The trowel, point down, drives in and
+1. **Dig** (`Sowing.digs`, 3 taps). The trowel, point down, drives in and
    back; a clump of soil arcs out onto a mound beside the hole, and the
    hole steps a shade deeper each tap. Light haptic per tap; the last one
    rests the trowel with a dust puff and a medium haptic.
 2. **Sow** (1 tap). The seed drops into the hole and bounces once; it sits
    there visible for a beat. Selection click.
-3. **Pat** (`Sowing.pats`, 2 taps). The trowel flips to its flat back; each
+3. **Pat** (`Sowing.pats`, 1 tap). The trowel flips to its flat back; the
    tap pushes the mound into the hole and pats it, squashing a row and a
-   ring of crumbs. The last pat leaves the ordinary soil patch with a seed
+   ring of crumbs. The pat leaves the ordinary soil patch with a seed
    packet on a twig standing in it (so it's plain what's planted where).
    Medium haptic.
 4. **Water.** The can comes out by itself ("Water it to wake the seed"). A
