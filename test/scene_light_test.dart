@@ -275,7 +275,7 @@ void main() {
       expect(hazed, greaterThan(20), reason: 'some lie far back, in haze');
 
       // The sky glows on its own: untouched.
-      final sky = (40 * w + 80) * 4;
+      final sky = (40 * w + 120) * 4;
       expect(out.sublist(sky, sky + 4), art.sublist(sky, sky + 4));
     },
   );

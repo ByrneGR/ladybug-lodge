@@ -51,9 +51,9 @@ void main() {
   test('a pull along a plot\'s foot sweeps its litter off the side', () {
     final start = Offset(plot.patch.right + 20, row);
     rake.start(start, now);
-    final steps = pull(start, Offset(10, row));
+    final steps = pull(start, Offset(4, row));
     expect(rake.direction, Rake.left, reason: 'pulling left');
-    expect(rake.head, Offset(10 + Rake.lift, row));
+    expect(rake.head, Offset(4 + Rake.lift, row));
     expect(litter.on(plot), isEmpty);
     expect(steps.expand((s) => s.cleared), contains(plot.id));
     expect(

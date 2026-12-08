@@ -42,7 +42,7 @@ void main() {
 
   group('the moss\'s edges', () {
     test('narrow toward the back', () {
-      expect(MossEdges.leftAt(MossEdges.back), 35);
+      expect(MossEdges.leftAt(MossEdges.back), 27);
       expect(MossEdges.rightAt(MossEdges.back), 325);
       expect(MossEdges.leftAt(MossEdges.front), 14);
       expect(MossEdges.rightAt(MossEdges.front), 338);

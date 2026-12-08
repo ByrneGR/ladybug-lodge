@@ -66,7 +66,7 @@ abstract final class TerrariumArt {
 
   /// The far birds crossing the lower panes, above the town.
   static const birds = BirdSky(
-    area: Rect.fromLTRB(47, 24, 302, 64),
+    area: Rect.fromLTRB(33, 24, 319, 64),
     every: (20, 60),
     speed: (7, 11),
     climb: 0.04,
@@ -99,10 +99,10 @@ abstract final class TerrariumArt {
   /// The window's four panes (the view), below the transom. Keep in step
   /// with `PANES` in `build_lodge.py`.
   static const windowPanes = [
-    Rect.fromLTRB(47, 20, 87, 127),
-    Rect.fromLTRB(94, 20, 173, 127),
-    Rect.fromLTRB(180, 20, 260, 127),
-    Rect.fromLTRB(267, 20, 302, 127),
+    Rect.fromLTRB(33, 20, 77, 127),
+    Rect.fromLTRB(86, 20, 172, 127),
+    Rect.fromLTRB(180, 20, 266, 127),
+    Rect.fromLTRB(275, 20, 319, 127),
   ];
 
   /// The window's middle, sideways: where critters glance up to.
@@ -121,7 +121,7 @@ abstract final class TerrariumArt {
   /// swept off (`MossEdges`). Keep in step with `INSIDE` in
   /// `build_lodge.py`.
   static const mossInside = [
-    Offset(35, 180),
+    Offset(27, 180),
     Offset(325, 180),
     Offset(338, 671),
     Offset(14, 671),

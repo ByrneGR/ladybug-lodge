@@ -72,17 +72,25 @@ BLUEPRINT_H = H - GROW
 SPRITE_FAMILIES = ("cream", "ink", "blush", "coral", "shell", "chitin", "fern")
 
 # The planter's inside, where the moss grows: its back corners, then its
-# front ones (wider, nearer the eye).
-INSIDE = [(35, 180), (325, 180), (338, 671), (14, 671)]
+# front ones (wider, nearer the eye). Symmetric about the art's middle, so
+# the back rim lines up with the window above it (`WINDOW`).
+INSIDE = [(27, 180), (325, 180), (338, 671), (14, 671)]
 # The planter's inside as the blueprint has it (before `GROW`), where the
 # palette's colors are sampled from it, so they stay as they were.
 BLUEPRINT_INSIDE = [(35, 180), (325, 180), (338, 571), (14, 571)]
 
+# The window: the blueprint's frame (its columns `WINDOW_FROM`, rows down
+# to `WINDOW_ROWS`) is resampled from the blueprint's source to span the
+# planter's back rim, outline to outline (`WINDOW`, from `INSIDE`), so the
+# window and the planter below it line up, the same width and centered.
+WINDOW_FROM, WINDOW_ROWS = (29, 323), 140
+RIM_OUTSIDE = 1 + 7 + 4 + 1  # `RIM_WIDTH`, from the moss's edge out
+WINDOW = (INSIDE[0][0] - RIM_OUTSIDE, INSIDE[1][0] - 1 + RIM_OUTSIDE)
 # The window's panes (the view), behind the frame: keep in step with
 # `TerrariumArt.windowPanes`.
-PANES = [(47, 20, 87, 127), (94, 20, 173, 127), (180, 20, 260, 127), (267, 20, 302, 127)]
+PANES = [(33, 20, 77, 127), (86, 20, 172, 127), (180, 20, 266, 127), (275, 20, 319, 127)]
 # The window's top strip of sky, above the transom (not a cloud band).
-TOP_PANES = [(47, 0, 87, 12), (94, 0, 173, 12), (180, 0, 260, 12), (267, 0, 302, 12)]
+TOP_PANES = [(33, 0, 77, 12), (86, 0, 172, 12), (180, 0, 266, 12), (275, 0, 319, 12)]
 # Rows of the panes the clouds drift in: keep in step with
 # `TerrariumArt.cloudBands`.
 CLOUD_ROWS = (20, 74)
@@ -203,6 +211,7 @@ RIM = {
 FACE_WIDTH = 7
 RIM_TOP = 4
 RIM_WIDTH = 1 + FACE_WIDTH + RIM_TOP + 1
+assert RIM_WIDTH == RIM_OUTSIDE
 
 # The lodge's own palette families, after the sprites'.
 LODGE_FAMILIES = lighting.SCENE_ONLY
@@ -275,6 +284,28 @@ def blueprint() -> np.ndarray:
     rows."""
     im = Image.open(SRC / "planter_blueprint.webp").convert("RGB")
     return np.asarray(im.resize((W, BLUEPRINT_H), Image.BOX)).astype(int)
+
+
+def window_column(x: int) -> int:
+    """The blueprint's column that [x], a column of the resampled window
+    (`WINDOW`), comes from."""
+    (l, r), (nl, nr) = WINDOW_FROM, WINDOW
+    if not nl <= x <= nr:
+        return x
+    return l + int((x - nl + 0.5) * (r - l) / (nr - nl + 1))
+
+
+def fit_window(bp: np.ndarray) -> np.ndarray:
+    """[bp] with its window resampled from the blueprint's source to span
+    `WINDOW` (its rows down to `WINDOW_ROWS`), the planter's back rim."""
+    im = Image.open(SRC / "planter_blueprint.webp").convert("RGB")
+    sx, sy = im.width / W, im.height / BLUEPRINT_H
+    (l, r), (nl, nr) = WINDOW_FROM, WINDOW
+    box = (l * sx, 0, r * sx, WINDOW_ROWS * sy)
+    window = np.asarray(im.resize((nr - nl + 1, WINDOW_ROWS), Image.BOX, box=box)).astype(int)
+    out = bp.copy()
+    out[:WINDOW_ROWS, nl : nr + 1] = window
+    return out
 
 
 def grown(bp: np.ndarray) -> np.ndarray:
@@ -995,7 +1026,9 @@ def draw_floor(art: np.ndarray) -> None:
 def room_around(art: np.ndarray, bare: np.ndarray) -> np.ndarray:
     """The room: [art] in the middle, and round it the wall and floor
     repeated from [bare], the art before its props (so no prop is repeated
-    along the wall)."""
+    along the wall) and with the blueprint's window as drawn (the room's
+    columns follow it there, `window_column`, as the art's window is
+    resampled)."""
     out = np.zeros((ROOM_H, ROOM_W, 4), np.uint8)
     ox, oy = -ROOM_ORIGIN[0], -ROOM_ORIGIN[1]
     ys, xs = np.mgrid[0:ROOM_H, 0:ROOM_W]
@@ -1016,8 +1049,8 @@ def room_around(art: np.ndarray, bare: np.ndarray) -> np.ndarray:
             if ay < 0:
                 sy = SHOJI_ROWS[0] + (ay % (SHOJI_ROWS[1] - SHOJI_ROWS[0]))
             if 0 <= ax < W:
-                sx = ax
-                if ay < 0 and SHOJI[0][1] <= ax < SHOJI[1][0]:
+                sx = window_column(ax)
+                if ay < 0 and SHOJI[0][1] <= sx < SHOJI[1][0]:
                     sy = HEAD_ROW
             elif sy < WALL_BOTTOM:
                 (l, r) = SHOJI[0] if ax < 0 else SHOJI[1]
@@ -1038,7 +1071,7 @@ def room_around(art: np.ndarray, bare: np.ndarray) -> np.ndarray:
 
 def main() -> None:
     bp0 = blueprint()
-    bp = grown(bp0)
+    bp = grown(fit_window(bp0))
     inside_mask = mask_of(INSIDE)
     inside0 = mask_of(BLUEPRINT_INSIDE, BLUEPRINT_H)
     tile = moss_tile()
@@ -1117,6 +1150,7 @@ def main() -> None:
 
     # The room repeats the art's wall and floor, before the props.
     bare = art.copy()
+    bare[:WINDOW_ROWS, :, :3] = lock(bp0[:WINDOW_ROWS], room_pal)
 
     occ = []
     prop_masks = []
