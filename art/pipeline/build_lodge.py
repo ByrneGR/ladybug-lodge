@@ -181,6 +181,11 @@ PROPS = [
 # How many columns of a stand-in prop's crop are the prop: the waterfall's
 # takes in the right rim past its rocks.
 PROP_TRIM = {"waterfall": 130}
+# Stand-ins whose crop takes in the blueprint's wall and rim behind them:
+# their wood is left out (`without_wood`), so the blueprint's rim, a step
+# darker, never covers the one `draw_rims` draws. (The room's palette is
+# still fit from the whole crop.)
+STAND_IN_NO_WOOD = {"waterfall"}
 # The sign's stand-in: its crop takes in the right rim behind it (from
 # column `SIGN_RIM` of the crop on), which its board covers only from
 # `SIGN_EAVE` down to `SIGN_BOARD` (rows of the crop) and only to column
@@ -354,6 +359,20 @@ def props(bp: np.ndarray, moss) -> list[tuple[str, np.ndarray, tuple[int, int], 
 def trim(img: np.ndarray, cols: int | None) -> np.ndarray:
     """[img]'s first [cols] columns (its top-left stays put)."""
     return img if cols is None else img[:, :cols].copy()
+
+
+def without_wood(img: np.ndarray) -> np.ndarray:
+    """[img] with its wood (the blueprint's wall and rim behind a stand-in)
+    left out, and any specks it leaves."""
+    out = img.copy()
+    r, g, b = (img[..., i].astype(int) for i in range(3))
+    keep = (img[..., 3] > 0) & ~((r > g + 25) & (g > b + 10))
+    lab, n = ndimage.label(keep)
+    if n:
+        sizes = ndimage.sum(keep, lab, range(1, n + 1))
+        keep = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s >= 30])
+    out[..., 3] = np.where(keep, 255, 0)
+    return out
 
 
 def sign_piece(img: np.ndarray) -> np.ndarray:
@@ -1108,6 +1127,7 @@ def main() -> None:
     # crop's left kept).
     the_props = [(pid, trim(img, PROP_TRIM.get(pid)), at, st) for pid, img, at, st in the_props]
     the_props = [(pid, sign_piece(img) if pid == "sign" else img, at, st) for pid, img, at, st in the_props]
+    the_props = [(pid, without_wood(img) if pid in STAND_IN_NO_WOOD else img, at, st) for pid, img, at, st in the_props]
     lodge = {
         "turf": turf,
         "dirt": headroom(dirt_ramp),

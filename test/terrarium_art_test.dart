@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/world/critters.dart';
+import 'package:little_critters/world/lodge_map.dart';
 import 'package:little_critters/world/plants.dart';
 
 import 'content_helper.dart';
@@ -137,6 +139,29 @@ void main() {
     for (final name in shipped) {
       if (name.startsWith('icons/') || name.endsWith('ramps.png')) continue;
       expect(want.keys, contains(name), reason: '$name has no size to check');
+    }
+  });
+
+  test('the back rim\'s top runs unbroken behind the waterfall', () async {
+    // The waterfall is the blueprint's stand-in, and its crop took in the
+    // blueprint's own rim behind its rocks, a step darker than the one
+    // `draw_rims` draws, over it (`STAND_IN_NO_WOOD`). Past the log, the
+    // rim's top shows no stretch of darker wood: only a rock's outline.
+    final (image, px) = await pixelsOf('assets/images/${TerrariumArt.artFile}');
+    final w = image.width;
+    final log = lodgeMap.occluders.firstWhere((o) => o.id == 'log');
+    final from = log.outline.map((p) => p.dx).reduce(math.max).ceil() + 1;
+    final inside = TerrariumArt.mossInside;
+    final top = inside.first.dy.round();
+    for (var y = top - 12; y < top - 8; y++) {
+      var run = 0;
+      for (var x = from; x < inside[1].dx; x++) {
+        final i = (y * w + x) * 4;
+        final (r, g, b) = (px[i], px[i + 1], px[i + 2]);
+        final darkWood = r > g + 25 && g > b + 10 && r < 200;
+        run = darkWood ? run + 1 : 0;
+        expect(run, lessThan(4), reason: 'darker wood at ($x, $y)');
+      }
     }
   });
 
