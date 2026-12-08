@@ -1331,13 +1331,17 @@ class TerrariumGame extends FlameGame {
 
   /// A tap at [at] (art pixels) while sowing: on the seed's plot (its patch
   /// or within [plantReach], or its finger-sized box), the next step: a
-  /// scoop dug, the seed dropped in, the soil patted. Critters near turn to
-  /// look and the garden is saved. The last pat stops sowing ([SowTap.covered]):
-  /// it waits for water.
+  /// scoop dug, the seed dropped in, the soil patted. The seed takes the
+  /// step at once (critters near turn to look and the garden is saved);
+  /// the trowel plays it ([SowingEffects.play]) and the ground, the finger
+  /// and the hint follow when it strikes ([onSowStrike]). Once it's patted
+  /// down ([SowTap.covered]) and the trowel has gone, sowing's done
+  /// ([onSowDone]): it waits for water.
   SowTap sowTapAt(ui.Offset at) {
     final effects = _sowingEffects;
     if (!isLoaded || effects == null) return SowTap.missed;
     final seed = effects.plant;
+    if (!seed.plant.isSeed || seed.plant.sown) return SowTap.missed;
     final plot = seed.plant.plot;
     final drawn = ui.Rect.fromCenter(center: seed.foot, width: 1, height: 1);
     final onIt =
@@ -1348,34 +1352,38 @@ class TerrariumGame extends FlameGame {
     final next = seed.plant.sowStep();
     seed.sow(next);
     final done = next.sowing!;
-    final SowTap tap;
-    switch (Sowing.phaseOf(steps)) {
-      case SowPhase.dig:
-        final last = Sowing.phaseOf(done) != SowPhase.dig;
-        effects.dig(last: last);
-        tap = last ? SowTap.holeDug : SowTap.dug;
-      case SowPhase.sow:
-        effects
-          ..sow()
-          ..flip();
-        tap = SowTap.seeded;
-      case SowPhase.pat:
-        final last = next.sown;
-        effects.pat(last: last);
-        tap = last ? SowTap.covered : SowTap.patted;
-      case SowPhase.water:
-        return SowTap.missed;
-    }
+    final tap = switch (Sowing.phaseOf(steps)) {
+      SowPhase.dig =>
+        Sowing.phaseOf(done) == SowPhase.dig ? SowTap.dug : SowTap.holeDug,
+      SowPhase.sow => SowTap.seeded,
+      SowPhase.pat => next.sown ? SowTap.covered : SowTap.patted,
+      SowPhase.water => SowTap.missed,
+    };
     for (final c in critterSprites) {
       c.wander.notice(seed.foot);
     }
     onGardenChanged?.call(gardenNow);
-    if (tap == SowTap.covered) {
-      // Its last crumbs still fly: they go when it's done.
-      effects.finish();
-      _sowingEffects = null;
-    }
+    effects.play(tap, done);
     return tap;
+  }
+
+  /// Called when the trowel strikes a step ([SowingEffects]): the screen's
+  /// haptic and hint.
+  void Function(SowTap tap)? onSowStrike;
+
+  /// Called when sowing's done, the seed patted down and the trowel gone:
+  /// the screen takes the can out.
+  void Function()? onSowDone;
+
+  /// The trowel struck [tap]'s step.
+  void sowStruck(SowTap tap) => onSowStrike?.call(tap);
+
+  /// [effects] is done: the seed's patted down and the trowel's gone. What
+  /// still flies lands first.
+  void sowDone(SowingEffects effects) {
+    if (_sowingEffects != effects) return;
+    _sowingEffects = null;
+    onSowDone?.call();
   }
 
   /// The soil patch [plant] stands in.

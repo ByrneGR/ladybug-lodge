@@ -155,6 +155,11 @@ void main() {
         for (var i = 1; i < Sowing.pats; i++) SowTap.patted,
         SowTap.covered,
       ]);
+      // The trowel rises away first; then sowing stops.
+      expect(game.sowing, sprite, reason: 'the trowel is still going');
+      for (var i = 0; i < 40; i++) {
+        game.update(0.05);
+      }
       expect(game.sowing, isNull, reason: 'sowing stops');
       expect(sprite.plant.sown, isTrue);
       expect(saved.last.plants.last.sowing, Sowing.total);

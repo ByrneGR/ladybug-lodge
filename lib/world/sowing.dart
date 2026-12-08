@@ -20,7 +20,7 @@ enum SowPhase {
 /// it has sprouted.
 abstract final class Sowing {
   /// Taps to dig the hole.
-  static const digs = 3;
+  static const digs = 4;
 
   /// Taps to pat the soil back down over the seed.
   static const pats = 2;

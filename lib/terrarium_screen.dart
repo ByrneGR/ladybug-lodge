@@ -349,28 +349,41 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() => _hint = null);
   }
 
-  /// A tap on the jar while sowing: the next step, felt in the finger (a
-  /// light tap per scoop and pat, a firmer one as each step finishes).
-  /// Patted down, the watering can comes out to wake the seed.
-  void _sowTap(Offset at) {
-    switch (game.sowTap(at)) {
+  /// A tap on the jar while sowing: the trowel plays the next step; the
+  /// finger feels it when it strikes ([_sowStruck]).
+  void _sowTap(Offset at) => game.sowTap(at);
+
+  /// The trowel struck a step: a firm thunk in the finger as each scoop
+  /// bites in and each pat lands (firmer as the hole's dug and as it's
+  /// patted down), a click as the seed drops in, and the next step's hint.
+  void _sowStruck(SowTap tap) {
+    if (!mounted) return;
+    switch (tap) {
       case SowTap.missed:
         return;
       case SowTap.dug:
       case SowTap.patted:
-        HapticFeedback.lightImpact();
-      case SowTap.holeDug:
         HapticFeedback.mediumImpact();
+      case SowTap.holeDug:
+      case SowTap.covered:
+        HapticFeedback.heavyImpact();
       case SowTap.seeded:
         HapticFeedback.selectionClick();
-      case SowTap.covered:
-        HapticFeedback.mediumImpact();
-        game.startWatering();
-        _hintReset?.cancel();
-        setState(() => _hint = wakeHint);
-        return;
     }
-    setState(() => _hint = _sowHint);
+    _hintReset?.cancel();
+    setState(() => _hint = tap == SowTap.covered ? coveredHint : _sowHint);
+  }
+
+  /// What it says as the seed is patted down, while the trowel goes.
+  static const coveredHint = 'All tucked in';
+
+  /// Sowing's done and the trowel's gone: the can comes out to wake the
+  /// seed.
+  void _sowDone() {
+    if (!mounted) return;
+    game.startWatering();
+    _hintReset?.cancel();
+    setState(() => _hint = wakeHint);
   }
 
   void _cancelPlanting() {
@@ -574,6 +587,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     game
       ..onBackToPlanting = _backToPlanting
       ..onPickLost = _pickLost
+      ..onSowStrike = _sowStruck
+      ..onSowDone = _sowDone
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
       // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations

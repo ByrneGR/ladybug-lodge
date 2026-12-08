@@ -150,19 +150,81 @@ void main() {
       return seed;
     }
 
-    testWithGame<TerrariumGame>('the trowel flies soil about as it digs', jar, (
-      game,
-    ) async {
-      final seed = await sowSeed(game);
-      expect(game.world.children.whereType<SowingSprite>(), hasLength(1));
-      final effects = game.sowingEffects!;
-      expect(effects.busy, isFalse);
-      expect(game.sowTapAt(footOf(game)), SowTap.dug);
-      expect(effects.busy, isTrue, reason: 'a scoop is in the air');
-      game.update(1);
-      expect(effects.busy, isFalse, reason: 'and lands');
-      expect(seed.plant.sowing, 1);
-    });
+    /// Steps the jar [seconds] on, a frame at a time.
+    void run(TerrariumGame game, double seconds) {
+      for (var t = 0.0; t < seconds; t += 0.05) {
+        game.update(0.05);
+      }
+    }
+
+    testWithGame<TerrariumGame>(
+      'the trowel comes down, swings high and strikes; then the ground changes',
+      jar,
+      (game) async {
+        final strikes = <SowTap>[];
+        game.onSowStrike = strikes.add;
+        final seed = await sowSeed(game);
+        expect(game.world.children.whereType<SowingSprite>(), hasLength(1));
+        final effects = game.sowingEffects!;
+        expect(effects.busy, isTrue, reason: 'it comes down from above');
+        run(game, SowingEffects.enterTime + 0.05);
+        expect(effects.busy, isFalse);
+        expect(game.sowTapAt(footOf(game)), SowTap.dug);
+        expect(seed.plant.sowing, 1, reason: 'the seed takes the step at once');
+        expect(effects.shown, 0, reason: 'the ground waits for the strike');
+        expect(strikes, isEmpty, reason: 'and so does the finger');
+        run(game, SowingEffects.digStrike + 0.03);
+        expect(effects.shown, 1);
+        expect(strikes, [SowTap.dug]);
+        expect(effects.busy, isTrue, reason: 'a scoop is in the air');
+        run(game, 1);
+        expect(effects.busy, isFalse, reason: 'and lands');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a tap mid-swing finishes it at once, so it never lags the finger',
+      jar,
+      (game) async {
+        final strikes = <SowTap>[];
+        game.onSowStrike = strikes.add;
+        await sowSeed(game);
+        final effects = game.sowingEffects!;
+        game
+          ..sowTapAt(footOf(game))
+          ..sowTapAt(footOf(game));
+        expect(effects.shown, 1, reason: 'the first struck as the second came');
+        expect(strikes, [SowTap.dug]);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'patted down, the trowel rises away and the packet comes in; then the can',
+      jar,
+      (game) async {
+        var done = 0;
+        game.onSowDone = () => done++;
+        final seed = await sowSeed(game);
+        for (var i = 0; i < Sowing.total; i++) {
+          game.sowTapAt(footOf(game));
+          run(game, 0.55);
+        }
+        expect(seed.plant.sown, isTrue);
+        run(game, 1);
+        expect(done, 1);
+        expect(game.sowing, isNull);
+        await game.ready();
+        expect(game.world.children.whereType<SowingEffects>(), isEmpty);
+        // It sprouts: the packet hops off, and the ground's sprite goes.
+        game.water(seed);
+        expect(game.world.children.whereType<SowingSprite>(), hasLength(1));
+        run(game, SowingSprite.packetOut + 0.1);
+        await game.ready();
+        expect(game.world.children.whereType<SowingSprite>(), isEmpty);
+      },
+      // It steps the whole scene through every move: slow on a busy machine.
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
 
     testWithGame<TerrariumGame>('a tap away from the plot does nothing', jar, (
       game,
@@ -186,6 +248,7 @@ void main() {
         expect(saved.last.plants.last.sowing, 2);
         game.startSowing(seed);
         expect(game.sowing, seed);
+        expect(game.sowTapAt(footOf(game)), SowTap.dug);
         expect(game.sowTapAt(footOf(game)), SowTap.holeDug);
       },
     );
@@ -194,11 +257,15 @@ void main() {
       'nothing flies with Reduce Motion, and it still sows',
       () => jar(reduceMotion: true),
       (game) async {
+        final strikes = <SowTap>[];
+        game.onSowStrike = strikes.add;
         final seed = await sowSeed(game);
         for (var i = 0; i < Sowing.total; i++) {
           game.sowTapAt(footOf(game));
           expect(game.sowingEffects?.busy ?? false, isFalse);
+          expect(strikes, hasLength(i + 1), reason: 'it strikes at once');
         }
+        expect(game.sowing, isNull, reason: 'done at once');
         expect(seed.plant.sown, isTrue);
         game.water(seed);
         expect(seed.popping, isFalse);

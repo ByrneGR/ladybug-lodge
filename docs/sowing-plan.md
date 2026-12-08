@@ -12,7 +12,7 @@ the finger does there does that step. Every step is a tap (a drag may come
 later, never required). The tool turns over by itself in the beat between
 steps.
 
-1. **Dig** (`Sowing.digs`, 3 taps). The trowel, point down, drives in and
+1. **Dig** (`Sowing.digs`, 4 taps). The trowel, point down, drives in and
    back; a clump of soil arcs out onto a mound beside the hole, and the
    hole steps a shade deeper each tap. Light haptic per tap; the last one
    rests the trowel with a dust puff and a medium haptic.
@@ -56,3 +56,14 @@ flying clumps, bounce, squash and puffs don't.
 5. Later: per-kind digs and seeds (a bulb's deep hole, the mushroom's
    spores), helper critters (an ant digging, the ladybug peering in), and
    a drag-to-pour can.
+
+## Feel (second pass)
+
+Everything changes when the trowel strikes, not on the tap: the ground,
+the haptic and the hint. Each dig is a wind-up (a dip, a high swing
+overhead, a hang) and a plunge with speed lines; the hole and mound ease
+to their new size as the soil lands. Between steps nothing pops: the
+trowel arcs to rest as the seed floats down, arcs back over the hole
+turning onto its back, and rises away fading at the end; the packet's
+twig grows, the packet drops on and sways, and when the seed sprouts it
+hops off and fades. The can comes out only once the trowel has gone.
