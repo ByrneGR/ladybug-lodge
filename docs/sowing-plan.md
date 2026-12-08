@@ -16,8 +16,9 @@ steps.
    back; a clump of soil arcs out onto a mound beside the hole, and the
    hole steps a shade deeper each tap. Light haptic per tap; the last one
    rests the trowel with a dust puff and a medium haptic.
-2. **Sow** (1 tap). The seed drops into the hole and bounces once; it sits
-   there visible for a beat. Selection click.
+2. **Sow** (1 tap). A little seed bag over the hole tips and shakes, and the
+   one seed tumbles out into the hole and bounces once; the bag floats away
+   and the seed sits there visible for a beat. Selection click.
 3. **Pat** (`Sowing.pats`, 1 tap). The trowel flips to its flat back; the
    tap pushes the mound into the hole and pats it, squashing a row and a
    ring of crumbs. The pat leaves the ordinary soil patch with a seed

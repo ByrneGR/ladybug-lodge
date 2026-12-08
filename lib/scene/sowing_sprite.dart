@@ -387,10 +387,12 @@ enum _MoveKind {
   dig,
 
   /// The hole's dug: lifted out and laid down beside it, turning onto its
-  /// back, while the seed floats down over the hole.
+  /// back, while the seed bag floats down over the hole.
   toRest,
 
-  /// The seed drops into the hole and bounces.
+  /// The seed bag tips over the hole and gives a shake; the seed tumbles
+  /// out of its mouth into the hole and bounces; the bag rights itself and
+  /// floats away.
   sow,
 
   /// Picked up and carried over the hole, on its back, to pat.
@@ -415,6 +417,9 @@ class _Move {
   final int? steps;
   double t = 0;
   bool struck = false;
+
+  /// Whether the seed has left the bag (a [_MoveKind.sow]).
+  bool poured = false;
 }
 
 /// The trowel over the plot being sown, and what flies off it. Each tap is
@@ -423,8 +428,9 @@ class _Move {
 /// haptic and the hint change when it strikes (`TerrariumGame.onSowStrike`),
 /// not on the tap. A dig swings it high overhead and plunges it in;
 /// scoops of soil arc onto the mound, and dust puffs up from the last.
-/// Then it's laid down beside the hole as the seed floats down over it;
-/// the seed drops in and bounces; it's carried over the hole, turning onto
+/// Then it's laid down beside the hole as a seed bag floats down over it;
+/// the bag tips and shakes, and the seed tumbles out into the hole and
+/// bounces, and the bag floats away; it's carried over the hole, turning onto
 /// its back, and each pat slaps down with a ring of crumbs. Patted down, it
 /// rises away and fades, and then sowing's done (`TerrariumGame.onSowDone`).
 /// All on whole coarse pixels over the ground ([Depth.guide]). With Reduce
@@ -450,8 +456,8 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
       digTime = 0.5,
       digStrike = 0.32,
       toRestTime = 0.5,
-      sowTime = 0.36,
-      sowStrike = 0.22,
+      sowTime = 0.95,
+      sowStrike = 0.54,
       toHoleTime = 0.42,
       patTime = 0.42,
       patStrike = 0.25,
@@ -468,9 +474,21 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
       patHover = ui.Offset(0, -5),
       rest = ui.Offset(-18, 3);
 
-  /// Where the seed waits over the hole before it's dropped, in coarse
-  /// pixels from it.
-  static const seedHover = -8.0;
+  /// Where the seed bag hangs over the hole waiting to be poured (its
+  /// middle, in coarse pixels from the hole), upright, and where its mouth
+  /// is when it's tipped right over ([bagTip], radians, mouth down toward
+  /// the hole).
+  static const bagHover = ui.Offset(9, -19),
+      bagMouth = ui.Offset(0, -10),
+      bagTip = -135 * math.pi / 180;
+
+  /// Seconds into pouring: the bag's tipped over by [tipped], the seed
+  /// slips out at [pourAt] (and lands at [sowStrike]), and it shakes
+  /// until [shook], then rights itself and floats away.
+  static const tipped = 0.3, pourAt = 0.34, shook = 0.46;
+
+  /// How far the bag's mouth is from its middle, in coarse pixels.
+  static const mouthReach = 6.0;
 
   bool _done = false;
 
@@ -585,6 +603,25 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
     if (move.tap case final tap?) game.sowStruck(tap);
   }
 
+  /// The seed slips out of the bag's mouth, with a little dust.
+  void _pour(_Move move) {
+    move.poured = true;
+    const c = TerrariumArt.coarse * 1.0;
+    final mouth = _hole + bagMouth * c;
+    for (var i = 0; i < 3; i++) {
+      _bits.add(
+        _Bit(
+          from: mouth + ui.Offset(_spread(1) * c, 0),
+          to: mouth + ui.Offset(_spread(2) * c, (3 + i * 2) * c),
+          color: Palette.cream1,
+          time: 0.35,
+          fades: true,
+          delay: 0.04 * i,
+        ),
+      );
+    }
+  }
+
   /// Sowing's done: it goes once what's still flying lands.
   void _finish() {
     if (_done) return;
@@ -673,6 +710,7 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
     if (_moves.isNotEmpty) {
       final m = _moves.first..t += dt;
       final at = m.strikeAt;
+      if (m.kind == _MoveKind.sow && !m.poured && m.t >= pourAt) _pour(m);
       if (at != null && !m.struck && m.t >= at) _strike(m);
       if (m.t >= m.time) {
         _moves.removeAt(0);
@@ -798,6 +836,7 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
     if (trowel != null) {
       _renderTrowel(canvas, hole + trowel.at * c, trowel);
     }
+    if (bag case final bag?) _renderBag(canvas, hole, bag);
     _renderSeed(canvas, hole);
     final paint = ui.Paint()..isAntiAlias = false;
     for (final b in _bits) {
@@ -816,38 +855,188 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
     }
   }
 
-  /// The seed while it's in the air: floating down to wait over the hole as
-  /// the trowel's laid down, bobbing there, then dropping in and bouncing.
-  void _renderSeed(ui.Canvas canvas, ui.Offset hole) {
+  /// The seed bag now: its middle (coarse pixels from the hole), how far
+  /// it's tipped (radians; negative tips its mouth left, toward the hole)
+  /// and how opaque, or null when it isn't shown. It floats down as the
+  /// trowel's laid down, bobs over the hole, then tips, shakes the seed
+  /// out, rights itself and floats away.
+  ({ui.Offset at, double angle, double alpha})? get bag {
     final m = _moves.isEmpty ? null : _moves.first;
     final bob = _still ? 0.0 : (math.sin(_time * 3) > 0 ? -1.0 : 0.0);
-    double? y;
-    var alpha = 1.0;
-    if (m?.kind == _MoveKind.toRest) {
-      final k = ((m!.t / m.time - 0.3) / 0.7).clamp(0.0, 1.0);
-      if (k <= 0) return;
-      y = seedHover - 16 * (1 - _out(k));
-      alpha = (k * 2).clamp(0.0, 1.0);
-    } else if (m?.kind == _MoveKind.sow && !m!.struck) {
-      final k = m.t / sowStrike;
-      y = seedHover * (1 - _in(k));
-    } else if (m?.kind == _MoveKind.sow) {
-      final k = (m!.t - sowStrike) / (m.time - sowStrike);
+    // Its middle when tipped right over, so its mouth is over the hole.
+    final tippedAt =
+        bagMouth -
+        ui.Offset(
+          mouthReach * math.sin(bagTip),
+          -mouthReach * math.cos(bagTip),
+        );
+    switch (m?.kind) {
+      case _MoveKind.toRest:
+        final k = ((m!.t / m.time - 0.3) / 0.7).clamp(0.0, 1.0);
+        if (k <= 0) return null;
+        return (
+          at: bagHover + ui.Offset(0, -16 * (1 - _out(k))),
+          angle: 0,
+          alpha: (k * 2).clamp(0.0, 1.0),
+        );
+      case _MoveKind.sow:
+        final t = m!.t;
+        if (t < tipped) {
+          final k = _out(t / tipped);
+          return (
+            at: ui.Offset.lerp(bagHover, tippedAt, k)!,
+            angle: bagTip * k,
+            alpha: 1,
+          );
+        }
+        if (t < shook) {
+          // A little shake, back and forth, to get the seed out.
+          final k = (t - tipped) / (shook - tipped);
+          final wag = math.sin(k * math.pi * 3) * (1 - k) * 0.25;
+          return (at: tippedAt, angle: bagTip + wag, alpha: 1);
+        }
+        final k = ((t - shook) / (m.time - shook)).clamp(0.0, 1.0);
+        return (
+          at: tippedAt + ui.Offset(3 * _out(k), -14 * _in(k)),
+          angle: bagTip * (1 - _out(k)),
+          alpha: 1 - _in(k),
+        );
+      case null when Sowing.phaseOf(shown) == SowPhase.sow:
+        return (at: bagHover + ui.Offset(0, bob), angle: 0, alpha: 1);
+      default:
+        return null;
+    }
+  }
+
+  /// The seed while it's in the air: tumbling out of the bag's mouth into
+  /// the hole, then one little bounce there.
+  void _renderSeed(ui.Canvas canvas, ui.Offset hole) {
+    final m = _moves.isEmpty ? null : _moves.first;
+    if (m?.kind != _MoveKind.sow || m!.t < pourAt) return;
+    double x = 0, y;
+    if (!m.struck) {
+      final k = (m.t - pourAt) / (sowStrike - pourAt);
+      x = bagMouth.dx * (1 - k);
+      y = (bagMouth.dy + 1) * (1 - _in(k));
+    } else {
       // One little bounce in the hole: the ground shows it once it's still.
+      final k = (m.t - sowStrike) / bounceTime;
       if (k >= 1) return;
       y = -1.6 * math.sin(math.pi * k);
-    } else if (Sowing.phaseOf(shown) == SowPhase.sow && m == null) {
-      y = seedHover + bob;
     }
-    if (y == null) return;
-    if (alpha < 1) {
+    SowingSprite.renderSeed(canvas, hole, x.roundToDouble(), y.roundToDouble());
+  }
+
+  /// How long the seed bounces in the hole.
+  static const bounceTime = 0.16;
+
+  /// The seed bag, [bag], over the hole at [hole]: drawn tipped by turning
+  /// its pixels (each pixel takes the bag's pixel under it), outlined after,
+  /// so it stays crisp at any angle.
+  void _renderBag(
+    ui.Canvas canvas,
+    ui.Offset hole,
+    ({ui.Offset at, double angle, double alpha}) bag,
+  ) {
+    const c = TerrariumArt.coarse * 1.0;
+    final at =
+        hole +
+        ui.Offset(bag.at.dx.roundToDouble(), bag.at.dy.roundToDouble()) * c;
+    final shape = bagPixels(bag.angle);
+    final layered = bag.alpha < 1;
+    if (layered) {
       canvas.saveLayer(
         null,
-        ui.Paint()..color = ui.Color.fromRGBO(0, 0, 0, alpha),
+        ui.Paint()..color = ui.Color.fromRGBO(0, 0, 0, bag.alpha),
       );
     }
-    SowingSprite.renderSeed(canvas, hole, 0, y.roundToDouble());
-    if (alpha < 1) canvas.restore();
+    for (final (x, y) in _outlineOf(shape)) {
+      _pixel(canvas, at, x, y, Palette.ink0);
+    }
+    for (final MapEntry(key: (x, y), value: color) in shape.entries) {
+      _pixel(canvas, at, x, y, color);
+    }
+    if (layered) canvas.restore();
+  }
+
+  static Set<(int, int)> _outlineOf(Map<(int, int), ui.Color> shape) => {
+    for (final (x, y) in shape.keys)
+      for (final (dx, dy) in const [(1, 0), (-1, 0), (0, 1), (0, -1)])
+        if (!shape.containsKey((x + dx, y + dy))) (x + dx, y + dy),
+  };
+
+  /// The seed bag's pixels tipped [angle] radians about its middle (in
+  /// coarse pixels from it), cached by the nearest few degrees.
+  static Map<(int, int), ui.Color> bagPixels(double angle) {
+    final key = (angle * 180 / math.pi / 5).round();
+    return _bagCache.putIfAbsent(key, () {
+      final a = key * 5 * math.pi / 180;
+      final cos = math.cos(a), sin = math.sin(a);
+      final pixels = <(int, int), ui.Color>{};
+      for (var y = -9; y <= 9; y++) {
+        for (var x = -9; x <= 9; x++) {
+          // Four by four samples across the pixel: it's the bag's if half
+          // of them land on it, in the color most of those do, so the
+          // turned bag keeps a clean edge with no stray pixels.
+          final votes = <ui.Color, int>{};
+          var hits = 0;
+          for (var sy = 0; sy < 4; sy++) {
+            for (var sx = 0; sx < 4; sx++) {
+              final px = x - 0.375 + sx * 0.25, py = y - 0.375 + sy * 0.25;
+              final color = _bagAt(
+                (px * cos + py * sin).round(),
+                (-px * sin + py * cos).round(),
+              );
+              if (color == null) continue;
+              hits++;
+              votes[color] = (votes[color] ?? 0) + 1;
+            }
+          }
+          if (hits < 8) continue;
+          pixels[(x, y)] = votes.entries
+              .reduce((a, b) => b.value > a.value ? b : a)
+              .key;
+        }
+      }
+      // Tidy its edge: a lone nub off it goes, a notch in it fills.
+      int around((int, int) p) => [
+        for (final (dx, dy) in const [(1, 0), (-1, 0), (0, 1), (0, -1)])
+          if (pixels.containsKey((p.$1 + dx, p.$2 + dy))) 1,
+      ].length;
+      pixels.removeWhere((p, _) => around(p) <= 1);
+      for (var y = -9; y <= 9; y++) {
+        for (var x = -9; x <= 9; x++) {
+          if (pixels.containsKey((x, y)) || around((x, y)) < 3) continue;
+          pixels[(x, y)] = Palette.cream1;
+        }
+      }
+      return pixels;
+    });
+  }
+
+  static final _bagCache = <int, Map<(int, int), ui.Color>>{};
+
+  /// The upright seed bag's pixel at ([u], [v]) from its middle, or null:
+  /// a little paper sack like the packet (pale, lit on its left, with the
+  /// plant's rosy band and a seed on it), crimped under its open mouth.
+  static ui.Color? _bagAt(int u, int v) {
+    final half = switch (v) {
+      -6 => 3,
+      -5 => 2,
+      -4 || 4 => 3,
+      >= -3 && <= 3 => 4,
+      _ => -1,
+    };
+    if (u.abs() > half) return null;
+    // Its open mouth, a folded lip round the dark inside, then the crimp.
+    if (v == -6) return u.abs() <= 2 ? Palette.bark1 : Palette.cream2;
+    if (v == -5) return u < 0 ? Palette.cream2 : Palette.cream1;
+    // A seed on the band.
+    if ((u == 0 || u == 1) && v == 0) return Palette.bark4;
+    if (v == -1 || v == 0) return Palette.rose5;
+    if (v == 4 || u >= 3) return Palette.cream1;
+    if (u <= -3) return Palette.cream3;
+    return Palette.cream2;
   }
 
   /// The trowel, [pose] (point down with its tip at [tip], or on its back

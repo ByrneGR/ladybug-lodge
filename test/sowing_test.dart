@@ -183,6 +183,46 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
+      'the seed bag tips over the hole and pours the seed in',
+      jar,
+      (game) async {
+        final strikes = <SowTap>[];
+        game.onSowStrike = strikes.add;
+        await sowSeed(game);
+        final effects = game.sowingEffects!;
+        for (var i = 0; i < Sowing.digs; i++) {
+          game.sowTapAt(footOf(game));
+        }
+        run(game, 2);
+        expect(effects.bag?.angle, 0, reason: 'it waits upright over the hole');
+        expect(game.sowTapAt(footOf(game)), SowTap.seeded);
+        run(game, SowingEffects.tipped + 0.05);
+        expect(effects.bag!.angle, lessThan(-2), reason: 'tipped right over');
+        expect(effects.shown, Sowing.digs, reason: 'the seed is still falling');
+        run(game, SowingEffects.sowStrike - SowingEffects.tipped);
+        expect(effects.shown, Sowing.digs + 1);
+        expect(strikes.last, SowTap.seeded);
+        run(game, SowingEffects.sowTime);
+        expect(effects.bag, isNull, reason: 'it floated away');
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test('the turned seed bag stays a clean shape at every angle', () {
+      for (var deg = 0; deg >= -180; deg -= 5) {
+        final pixels = SowingEffects.bagPixels(deg * 3.14159265 / 180);
+        expect(pixels.length, greaterThan(40), reason: '$deg°');
+        for (final (x, y) in pixels.keys) {
+          final around = [
+            for (final (dx, dy) in const [(1, 0), (-1, 0), (0, 1), (0, -1)])
+              if (pixels.containsKey((x + dx, y + dy))) 1,
+          ].length;
+          expect(around, greaterThan(1), reason: '$deg°: a stray at $x, $y');
+        }
+      }
+    });
+
+    testWithGame<TerrariumGame>(
       'a tap mid-swing finishes it at once, so it never lags the finger',
       jar,
       (game) async {
