@@ -60,7 +60,7 @@ class Lighting {
     glow: Palette.cream3,
     glowStrength: 0.06,
     beam: Color(0xFFFFF1D2),
-    beamStrength: 0.3,
+    beamStrength: 0.5,
     dust: Color(0xFFFFF6E2),
     dustStrength: 0.8,
     shade: Color(0xFF2A1E14),

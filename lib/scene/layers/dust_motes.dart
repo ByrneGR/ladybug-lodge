@@ -78,7 +78,7 @@ class DustMotes extends Component with HasGameReference<TerrariumGame> {
 
   /// [m]'s brightness right now, 0 to 1.
   double brightnessOf(DustMote m) {
-    final lit = game.beams.intensityAt(m.position);
+    final lit = game.beams.shaftAt(m.position);
     final twinkle = 0.8 + 0.2 * math.sin(_t * 1.7 + m.phase * 3);
     return (game.lighting.dustStrength * (m.base + lit * 1.6) * twinkle).clamp(
       0.0,

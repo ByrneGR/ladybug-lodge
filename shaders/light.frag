@@ -1,8 +1,9 @@
 #version 460 core
 
 // Lights pixel art with a normal map: a warm sun, the sky as ambient, a rim
-// along edges turned up toward the bright window, and the sunbeams
-// (`LightBeams`) as slanted bands of light that drift and pulse. Drawn one fragment per art pixel (the
+// along edges turned up toward the bright window, and the sun through the
+// window's panes (`LightBeams`): a pool of light on the floor per pane, the
+// mullions' shadows between them, dimming as clouds pass. Drawn one fragment per art pixel (the
 // image is lit at its own size, then scaled up crisp), so the light stays on
 // the pixel grid.
 //
@@ -55,9 +56,9 @@ uniform vec4 uAmbient;    // color; w the rim's power
 uniform vec4 uRim;        // color times strength; w the least light
 uniform vec4 uLightShape; // the most light, ramp steps per unit of light (zw unused)
 uniform vec4 uRampShape;  // ramp steps each way, how much the light tints, the palette's size, shade steps
-uniform vec4 uBeam;       // the beams' color times strength; w the row their x is measured on
-uniform vec4 uBeamFrom;   // unit vector toward where the beams come from; w how many beams
-uniform vec4 uBeamAcross; // unit vector across the beams (xy)
+uniform vec4 uBeam;       // the window light's color times strength; w the floor's row under the window
+uniform vec4 uBeamFrom;   // unit vector toward where the light comes from; w how many panes
+uniform vec4 uBeamShape;  // how far right it lands per row past uBeam.w (x), the pools' soft edge (y), ramp steps up in a pool's full light (z); w unused
 // The haze: its tint where it's full (xyz), and how much haze the furthest
 // ground gets (w).
 uniform vec4 uHazeTint;
@@ -70,10 +71,10 @@ uniform vec4 uHazeShape;
 uniform vec4 uBatch;
 // The sheet's size (xy; zw unused). Every image's pixels are the jar's.
 uniform vec4 uSheet;
-// Each beam: x where its middle crosses uBeam.w, half its width, how
-// bright it is now (0..1), unused.
+// Each pane: its middle across the window, half its width, how bright its
+// light is now (0..1), unused.
 uniform vec4 uBeams[8];
-// How bright the beams are along their length: (row, brightness) stops,
+// How bright the pools are from back to front: (row, brightness) stops,
 // two to a vec4, five in all.
 uniform vec4 uBeamFade[3];
 // Each slot of a batch: its sheet cell, its top-left in the jar (yz), its
@@ -88,19 +89,22 @@ uniform sampler2D uDepth;     // gray: how far back, 0 front .. 1 back
 
 out vec4 fragColor;
 
-// One stretch of the beams' fade: its share of y if y is in (ya, yb].
+// One stretch of the pools' fade: its share of y if y is in (ya, yb].
 float fadeSegment(float y, vec2 a, vec2 b) {
   return (y > a.x && y <= b.x) ? mix(a.y, b.y, (y - a.x) / (b.x - a.x)) : 0.0;
 }
 
-// How much beam light falls on p: 0 to 1 (`LightBeams.intensityAt`).
+// How much of the window's light falls on p: 0 to 1
+// (`LightBeams.intensityAt`). Each pane's pool: where p's light came in
+// across the window, inside the pane, with a soft edge.
 float beamAt(vec2 p) {
+  float x = p.x - uBeamShape.x * (p.y - uBeam.w);
   float sum = 0.0;
   for (int i = 0; i < 8; i++) {
     if (float(i) >= uBeamFrom.w) break;
     vec4 b = uBeams[i];
-    float across = abs(dot(p - vec2(b.x, uBeam.w), uBeamAcross.xy));
-    if (across < b.y) sum += b.z * (1.0 - across / b.y);
+    float inside = b.y - abs(x - b.x);
+    sum += b.z * clamp(inside / uBeamShape.y + 0.5, 0.0, 1.0);
   }
   // SkSL only indexes arrays with constants or loop counters.
   vec4 f0 = uBeamFade[0];
@@ -172,7 +176,8 @@ void main() {
   float edge = pow(clamp(1.0 - n.z, 0.0, 1.0), uAmbient.w);
   light += uRim.rgb * edge * max(-n.y, 0.0);
 
-  light += uBeam.rgb * beamAt(p) * max(dot(n, uBeamFrom.xyz), 0.0);
+  float pool = beamAt(p) * max(dot(n, uBeamFrom.xyz), 0.0);
+  light += uBeam.rgb * pool;
 
   light = clamp(light / uSun.w, uRim.w, uLightShape.x);
   float bright = dot(light, vec3(0.2126, 0.7152, 0.0722));
@@ -180,7 +185,10 @@ void main() {
   tint = mix(tint, uHazeTint.xyz, haze);
   float lum = dot(painted, vec3(0.2126, 0.7152, 0.0722));
   float hazeSteps = haze * (uHazeShape.x + uHazeShape.y * (uHazeShape.z - lum));
-  float steps = ((bright - 1.0) * uLightShape.y * response - shade) *
+  // The window's pools step everything they fall on up the same, past the
+  // light's range and whatever the surface's response: sunlight on the
+  // floor is a big change, not shading.
+  float steps = ((bright - 1.0) * uLightShape.y * response + pool * uBeamShape.z - shade) *
                     (1.0 - haze * uHazeShape.w) + hazeSteps;
 
   float shift = clamp(floor(steps + 0.5), -uRampShape.x, uRampShape.x);

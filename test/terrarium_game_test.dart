@@ -145,19 +145,24 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'dust is brighter in a beam than out of it',
+    'dust is brighter in a shaft than in a mullion\'s shadow',
     TerrariumGame.new,
     (game) async {
       await game.ready();
-      final beam = LightBeams.beams[1];
-      final inside =
-          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 280;
-      final outside = inside + const ui.Offset(80, 0);
-      expect(
-        game.beams.intensityAt(inside),
-        greaterThan(game.beams.intensityAt(outside)),
-      );
-      expect(game.beams.intensityAt(const ui.Offset(-100, 200)), 0);
+      // Just below the window, under the second pane's middle and under
+      // the mullion beside it (the shafts slant right as they fall).
+      const row = 200.0;
+      final slant =
+          LightBeams.shiftAt(LightBeams.farRow) /
+          (LightBeams.farRow - LightBeams.windowTop) *
+          (row - LightBeams.windowTop);
+      final pane = TerrariumArt.windowPanes[1];
+      final mullion = (pane.right + TerrariumArt.windowPanes[2].left) / 2;
+      final inside = ui.Offset(pane.center.dx + slant, row);
+      final outside = ui.Offset(mullion + slant, row);
+      expect(game.beams.shaftAt(inside), greaterThan(0.3));
+      expect(game.beams.shaftAt(outside), 0);
+      expect(game.beams.shaftAt(const ui.Offset(-100, 200)), 0);
     },
   );
 
@@ -166,17 +171,19 @@ void main() {
     TerrariumGame.new,
     (game) async {
       await game.ready();
-      final beam = LightBeams.beams[1];
-      // Down a beam, across the planter below the window.
-      final belowWindow =
-          ui.Offset(beam.x, LightBeams.top) + LightBeams.direction * 240;
+      // Under the second pane, between the window and its pool.
+      final belowWindow = ui.Offset(
+        TerrariumArt.windowPanes[1].center.dx + 10,
+        LightBeams.wallRow,
+      );
       expect(
         TerrariumArt.windowPanes.any((p) => p.contains(belowWindow)),
         isFalse,
       );
       expect(TerrariumArt.glass.contains(belowWindow), isTrue);
-      expect(game.beams.intensityAt(belowWindow), greaterThan(0));
+      expect(game.beams.shaftAt(belowWindow), greaterThan(0));
       for (final pane in TerrariumArt.windowPanes) {
+        expect(game.beams.shaftAt(pane.center), 0);
         expect(game.beams.intensityAt(pane.center), 0);
       }
 

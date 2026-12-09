@@ -22,6 +22,7 @@ class SceneLight {
     required this.beamColor,
     required this.beamStrength,
     this.beamZ = 1.2,
+    this.poolSteps = 2,
     this.lightMin = 0.55,
     this.lightMax = 1.35,
     this.rampSpan = 5,
@@ -135,6 +136,7 @@ class SceneLight {
     beamColor: beamColor,
     beamStrength: beamStrength,
     beamZ: beamZ,
+    poolSteps: poolSteps,
     lightMin: lightMin,
     lightMax: lightMax,
     rampSpan: rampSpan,
@@ -165,6 +167,17 @@ class SceneLight {
   /// lights flat ground more evenly).
   final double beamZ;
 
+  /// How many ramp steps up a surface facing the window's light goes in a
+  /// pool's full light, past the light's range ([lightMax]) and whatever
+  /// its response: sun on the floor is a big change, not shading.
+  final double poolSteps;
+
+  /// How much a surface facing [n] faces the window's light (0..1).
+  double facingBeams((double, double, double) n) {
+    final from = beamFrom;
+    return math.max(0.0, n.$1 * from.$1 + n.$2 * from.$2 + n.$3 * from.$3);
+  }
+
   /// Unit vector toward where the beams come from.
   (double, double, double) get beamFrom {
     final d = LightBeams.direction;
@@ -189,7 +202,7 @@ class SceneLight {
     rimStrength: 0.35,
     rimPower: 1.6,
     beamColor: (1, 0.94, 0.80),
-    beamStrength: 0.45,
+    beamStrength: 0.8,
     // Clear midday air: a touch bluer and paler far back.
     hazeColor: (0.9, 0.96, 1.15),
     hazeStrength: 1,
@@ -229,12 +242,7 @@ class SceneLight {
     g += rimColor.$2 * rim;
     b += rimColor.$3 * rim;
 
-    final from = beamFrom;
-    final facing = math.max(
-      0.0,
-      n.$1 * from.$1 + n.$2 * from.$2 + n.$3 * from.$3,
-    );
-    final k = beamStrength * beam * facing;
+    final k = beamStrength * beam * facingBeams(n);
     return (r + beamColor.$1 * k, g + beamColor.$2 * k, b + beamColor.$3 * k);
   }
 
@@ -269,8 +277,9 @@ class SceneLight {
   }) {
     final light = _lum(relativeAt(p, n, beam: beam));
     final haze = depth * hazeStrength;
+    final pool = beam * facingBeams(n) * poolSteps;
     final steps =
-        ((light - 1) * rampSpan * response - shade * shadeSteps) *
+        ((light - 1) * rampSpan * response + pool - shade * shadeSteps) *
             (1 - haze * hazeSoften) +
         hazeStepsAt(depth, painted);
     final shift = (steps + 0.5).floor();
@@ -332,7 +341,6 @@ class SceneLight {
     }
 
     final shown = beams.take(maxBeams).toList();
-    final across = LightBeams.across;
     // uFrame
     put(size.width);
     put(size.height);
@@ -362,14 +370,14 @@ class SceneLight {
     put(shadeSteps);
     // uBeam
     put3(beamColor, beamStrength);
-    put(LightBeams.top);
+    put(LightBeams.wallRow);
     // uBeamFrom
     put3(beamFrom);
     put(shown.length.toDouble());
-    // uBeamAcross
-    put(across.dx);
-    put(across.dy);
-    put(0);
+    // uBeamShape
+    put(LightBeams.skew);
+    put(LightBeams.soft);
+    put(poolSteps);
     put(0);
     // uHazeTint (the tint, then the strength) and uHazeShape (lift,
     // flatten, pivot, soften).
@@ -430,8 +438,9 @@ class SceneLight {
   static const maxBeams = 8;
 }
 
-/// A sunbeam as the light shader sees it: where its middle crosses
-/// `LightBeams.top`, half its width and how bright it is now (0..1).
+/// The sun through one window pane as the light shader sees it: the pane's
+/// middle across the window, half its width and how bright its light is
+/// now (0..1).
 class BeamLight {
   const BeamLight(this.x, this.halfWidth, this.brightness);
   final double x;

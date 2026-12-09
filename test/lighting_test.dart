@@ -4,9 +4,9 @@ import 'package:little_critters/scene/lighting.dart';
 void main() {
   test('the lodge is lit for the painting\'s midday', () {
     const day = Lighting.day;
-    // Light shade and gentle beams: bright day, not golden hour.
+    // Light shade and soft shafts: bright day, not golden hour.
     expect(day.shadeStrength, lessThan(0.3));
-    expect(day.beamStrength, lessThan(0.4));
+    expect(day.beamStrength, lessThan(0.6));
     // A high sun, near white, and a bright, nearly neutral sky light.
     final sun = day.scene;
     expect(sun.sunPos.$3, greaterThan(180));

@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
+import 'package:little_critters/art/terrarium_art.dart';
+import 'package:little_critters/scene/layers/light_beams.dart';
 import 'package:little_critters/scene/scene_light.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 
@@ -279,6 +281,42 @@ void main() {
       expect(out.sublist(sky, sky + 4), art.sublist(sky, sky + 4));
     },
   );
+
+  test('the window\'s light lands as a pool per pane, mullions between', () {
+    final lights = [
+      for (final b in LightBeams.beams) BeamLight(b.x, b.halfWidth, 1),
+    ];
+    final row = (LightBeams.nearRow + LightBeams.farRow) / 2;
+    final shift = LightBeams.shiftAt(row);
+    final panes = TerrariumArt.windowPanes;
+    for (final pane in panes) {
+      expect(
+        LightBeams.poolAt(ui.Offset(pane.center.dx + shift, row), lights),
+        greaterThan(0.9),
+      );
+    }
+    // A mullion's shadow between two pools, and none before or past them.
+    final mullion = (panes[1].right + panes[2].left) / 2;
+    expect(
+      LightBeams.poolAt(ui.Offset(mullion + shift, row), lights),
+      lessThan(0.5),
+    );
+    final x = panes[1].center.dx;
+    expect(LightBeams.poolAt(ui.Offset(x, LightBeams.wallRow), lights), 0);
+    expect(LightBeams.poolAt(ui.Offset(x, LightBeams.farRow + 20), lights), 0);
+    // Light through a pane's top lands further forward than its bottom.
+    expect(LightBeams.farRow, greaterThan(LightBeams.nearRow));
+    expect(LightBeams.nearRow, greaterThan(LightBeams.wallRow));
+  });
+
+  test('moss in a pool steps up past the light\'s range', () {
+    const p = ui.Offset(176, 340);
+    const flat = (0.0, 0.0, 1.0);
+    final shade = day.rampShiftAt(p, flat, response: 0.5);
+    final lit = day.rampShiftAt(p, flat, response: 0.5, beam: 1);
+    expect(lit - shade, greaterThanOrEqualTo(1));
+    expect(lit, greaterThanOrEqualTo(1), reason: 'sun on the floor shows');
+  });
 
   test('a surface in a sunbeam, facing it, is lit brighter', () {
     const p = ui.Offset(120, 300);
