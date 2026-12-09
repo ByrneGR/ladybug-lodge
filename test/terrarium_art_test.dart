@@ -171,6 +171,71 @@ void main() {
     image.dispose();
   });
 
+  test('the moss is shaded: broad patches, darker at the walls', () async {
+    // `shade_moss` steps the greens along their ramp, so the field isn't
+    // one flat color: blocks of it differ by several steps, and the moss
+    // along the walls is darker than the middle's.
+    final (image, px) = await pixelsOf('assets/images/${TerrariumArt.artFile}');
+    final w = image.width;
+    final ramp = Palette.ramps['turf']!;
+    final step = {
+      for (var i = 0; i < ramp.length; i++) ramp[i].toARGB32() & 0xFFFFFF: i,
+    };
+    int? at(int x, int y) {
+      final i = (y * w + x) * 4;
+      return step[px[i] << 16 | px[i + 1] << 8 | px[i + 2]];
+    }
+
+    final props = [for (final o in lodgeMap.occluders) o.bounds.inflate(16)];
+    final [backLeft, backRight, frontRight, frontLeft] =
+        TerrariumArt.mossInside;
+    var edge = 0.0, edges = 0, middle = 0.0, middles = 0;
+    for (var y = backLeft.dy.round() + 20; y < frontLeft.dy - 20; y++) {
+      final t = (y - backLeft.dy) / (frontLeft.dy - backLeft.dy);
+      final left = (backLeft.dx + (frontLeft.dx - backLeft.dx) * t).ceil();
+      final right = (backRight.dx + (frontRight.dx - backRight.dx) * t).floor();
+      for (final x in [
+        for (var x = left; x < left + 4; x++) x,
+        for (var x = right - 4; x < right; x++) x,
+      ]) {
+        final s = at(x, y);
+        if (s == null ||
+            props.any((r) => r.contains(ui.Offset(x + .5, y + .5)))) {
+          continue;
+        }
+        edge += s;
+        edges++;
+      }
+      final third = (right - left) ~/ 3;
+      for (var x = left + third; x < right - third; x++) {
+        final s = at(x, y);
+        if (s == null) continue;
+        middle += s;
+        middles++;
+      }
+    }
+    expect(middle / middles - edge / edges, greaterThan(2.8));
+
+    // Patches: 24-pixel blocks of the middle differ by several steps (the painting alone, about two).
+    final means = <double>[];
+    for (var y0 = 300; y0 < 600; y0 += 24) {
+      for (var x0 = 110; x0 < 240; x0 += 24) {
+        var sum = 0, n = 0;
+        for (var y = y0; y < y0 + 24; y++) {
+          for (var x = x0; x < x0 + 24; x++) {
+            final s = at(x, y);
+            if (s == null) continue;
+            sum += s;
+            n++;
+          }
+        }
+        if (n > 0) means.add(sum / n);
+      }
+    }
+    expect(means.reduce(math.max) - means.reduce(math.min), greaterThan(3.5));
+    image.dispose();
+  });
+
   test('the back rim\'s top runs unbroken behind the waterfall', () async {
     // The waterfall is the blueprint's stand-in, and its crop took in the
     // blueprint's own rim behind its rocks, a step darker than the one

@@ -6,7 +6,10 @@ grain (`art/source/lodge/`, see its README), on the game's one pixel grid
 - The moss field is one painting of the planter's moss, flat and even, a
   clean slate for planting (`moss_floor.webp`): its floor (`FLOOR_CORNERS`)
   is fitted into the planter's inside (`INSIDE`) and locked to its own
-  greens (`FLOOR_COLORS`).
+  greens (`FLOOR_COLORS`). Over it, `shade_moss` steps the greens into
+  broad soft patches and darker moss along the walls and round the props,
+  so the field isn't one flat color; nothing is drawn on it, so a raked
+  speck is never confused with one.
 - The critters' walk routes are data (`TRAILS`); they're not drawn.
 - The props (`PROPS`: the log, rocks, waterfall and sign) are sprites,
   placed by their top-left; each becomes an occluder, so critters walk
@@ -107,6 +110,21 @@ FLOOR_SPAN = (0.02, 0.98)
 # How finely the warp samples the painting (per art pixel, each way), then
 # averages down.
 FLOOR_SUPERSAMPLE = 4
+# The moss's shades over the painting, in steps along the turf's ramp
+# (`shade_moss`): broad soft patches a step or two lighter or darker (two
+# sizes of smooth noise, `MOSS_PATCH_SIZES` wide in art pixels with their
+# weights, times `MOSS_PATCH_STRENGTH`, at most `MOSS_PATCH_MAX` steps),
+# and moss a few steps darker where it meets the planter's walls and,
+# less, round the props, fading over `falloff` pixels (`MOSS_EDGE`:
+# steps, falloff, and how far from a prop it reaches). `MOSS_DITHER`
+# breaks every boundary between steps into pixels. Seeded, so the art
+# rebuilds the same.
+MOSS_PATCH_SIZES = ((60, 0.8), (22, 0.35))
+MOSS_PATCH_STRENGTH = 1.35
+MOSS_PATCH_MAX = 2
+MOSS_EDGE = {"wall": (3, 5.0, None), "prop": (2, 3.5, 14)}
+MOSS_DITHER = 0.45
+MOSS_SEED = 7
 
 # The walk routes: polylines in art pixels, where critters walk (not
 # drawn: the moss is a clean slate). A point given a name is a walk node
@@ -626,6 +644,45 @@ def moss_field(inside_mask: np.ndarray, floor: np.ndarray, turf: list) -> np.nda
     pal = np.array(turf, float)
     d = ((floor[..., None, :] - pal[None, None]) ** 2).sum(-1)
     return np.where(inside_mask[..., None], pal[d.argmin(-1)].astype(int), 0)
+
+
+def smooth_noise(shape: tuple[int, int], size: int, seed: int) -> np.ndarray:
+    """Smooth noise about [size] pixels across, scaled to a std of 1."""
+    h, w = shape
+    r = np.random.default_rng(seed).standard_normal((h // size + 3, w // size + 3))
+    big = ndimage.zoom(r, size, order=3)[:h, :w]
+    big = ndimage.gaussian_filter(big, size / 3)
+    return big / big.std()
+
+
+def shade_moss(art: np.ndarray, inside_mask: np.ndarray, prop_masks: list, turf: list) -> None:
+    """Steps the moss's pixels along the turf's ramp: broad patches, and
+    darker where it meets the walls and props (see `MOSS_PATCH_SIZES` and
+    `MOSS_EDGE`). Only pixels that are already turf change, so the rims and
+    props (and their moss) stay as drawn, and every pixel stays a turf color."""
+    ramp = np.array(turf)
+    idx = np.full(art.shape[:2], -1)
+    for i, c in enumerate(ramp):
+        idx[(art[..., :3] == c).all(-1) & inside_mask] = i
+    props = np.zeros_like(inside_mask)
+    for m in prop_masks:
+        props |= m
+    moss = (idx >= 0) & ~props
+    rng = np.random.default_rng(MOSS_SEED)
+    field = sum(wt * smooth_noise(idx.shape, size, MOSS_SEED + k + 1)
+                for k, (size, wt) in enumerate(MOSS_PATCH_SIZES))
+    dither = rng.uniform(-MOSS_DITHER, MOSS_DITHER, idx.shape)
+    patch = np.clip(np.round(field * MOSS_PATCH_STRENGTH + dither), -MOSS_PATCH_MAX, MOSS_PATCH_MAX)
+    steps, fall, _ = MOSS_EDGE["wall"]
+    # From where the moss shows (the rims are drawn over the inside's edge).
+    d = ndimage.distance_transform_edt((idx >= 0) | props)
+    edge = -steps * np.exp(-np.maximum(d - 1, 0) / fall)
+    steps, fall, reach = MOSS_EDGE["prop"]
+    d = ndimage.distance_transform_edt(~props)
+    edge -= steps * np.exp(-np.maximum(d - 1, 0) / fall) * (d < reach)
+    edge = np.round(edge + rng.uniform(-MOSS_DITHER, MOSS_DITHER, idx.shape))
+    new = np.clip(idx + patch + edge, 0, len(ramp) - 1).astype(int)
+    art[moss, :3] = ramp[new[moss]]
 
 
 def outline_of(alpha: np.ndarray, at: tuple[int, int], step: int = 3) -> list[tuple[float, float]]:
@@ -1163,6 +1220,7 @@ def main() -> None:
         base = float(y0 + h - 1)
         occ.append((pid, poly, base))
         prop_masks.append(m)
+    shade_moss(art, inside_mask, prop_masks, turf)
 
     # Clouds off the sky.
     art_rgb, clouds, sky = split_clouds(art, set())
