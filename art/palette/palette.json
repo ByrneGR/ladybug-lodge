@@ -299,39 +299,47 @@
     },
     {
       "name": "turf0",
-      "hex": "#395d19"
+      "hex": "#526713"
     },
     {
       "name": "turf1",
-      "hex": "#46711f"
+      "hex": "#586e15"
     },
     {
       "name": "turf2",
-      "hex": "#58811d"
+      "hex": "#627a15"
     },
     {
       "name": "turf3",
-      "hex": "#658c1b"
+      "hex": "#677f16"
     },
     {
       "name": "turf4",
-      "hex": "#719618"
+      "hex": "#6c8517"
     },
     {
       "name": "turf5",
-      "hex": "#86a615"
+      "hex": "#718a19"
     },
     {
       "name": "turf6",
-      "hex": "#98b217"
+      "hex": "#778f1b"
     },
     {
       "name": "turf7",
-      "hex": "#bdde1d"
+      "hex": "#7c951d"
     },
     {
       "name": "turf8",
-      "hex": "#cce745"
+      "hex": "#839c21"
+    },
+    {
+      "name": "turf9",
+      "hex": "#89a222"
+    },
+    {
+      "name": "turf10",
+      "hex": "#90a924"
     },
     {
       "name": "dirt0",

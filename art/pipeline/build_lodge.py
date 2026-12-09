@@ -3,11 +3,11 @@ in a Japanese room, its window above, from pieces made at the ladybug's
 grain (`art/source/lodge/`, see its README), on the game's one pixel grid
 (352 across).
 
-- The moss field is the moss tile (`moss_tile.png`) laid across the
-  planter's inside, with broad soft patches of light and shade stepped one
-  color up or down its ramp (`PATCHES`), so the repeat doesn't show and the
-  field has sunlit and shaded ground.
-- The paths are drawn from data (`TRAILS`, the dirt the critters walk).
+- The moss field is one painting of the planter's moss, flat and even, a
+  clean slate for planting (`moss_floor.webp`): its floor (`FLOOR_CORNERS`)
+  is fitted into the planter's inside (`INSIDE`) and locked to its own
+  greens (`FLOOR_COLORS`).
+- The critters' walk routes are data (`TRAILS`); they're not drawn.
 - The props (`PROPS`: the log, rocks, waterfall and sign) are sprites,
   placed by their top-left; each becomes an occluder, so critters walk
   behind it.
@@ -95,14 +95,22 @@ TOP_PANES = [(33, 0, 77, 12), (86, 0, 172, 12), (180, 0, 266, 12), (275, 0, 319,
 # `TerrariumArt.cloudBands`.
 CLOUD_ROWS = (20, 74)
 
-# Broad light and shade over the moss: how big the patches are (a blur, in
-# pixels) and the share of the field stepped lighter and darker.
-PATCHES = {"size": 22.0, "light": 0.2, "shade": 0.22, "seed": 3}
+# The moss floor's painting: its floor's corners in it (back left, back
+# right, front right, front left, like `INSIDE`), fitted onto `INSIDE`
+# with a perspective warp, and how many greens it's locked to.
+FLOOR_SOURCE = "moss_floor.webp"
+FLOOR_CORNERS = [(80, 458), (866, 458), (935, 1525), (5, 1525)]
+FLOOR_COLORS = 8
+# How much of the painting's brightness the greens span (the darkest and
+# lightest specks past these shares are left out).
+FLOOR_SPAN = (0.02, 0.98)
+# How finely the warp samples the painting (per art pixel, each way), then
+# averages down.
+FLOOR_SUPERSAMPLE = 4
 
-# The dirt paths: polylines in art pixels (where they're drawn, and where
-# critters walk along them), and their half width. A point given a name is
-# a walk node (a rest stop); the points between are the edge's bends.
-TRAIL_HALF = 5.0
+# The walk routes: polylines in art pixels, where critters walk (not
+# drawn: the moss is a clean slate). A point given a name is a walk node
+# (a rest stop); the points between are the edge's bends.
 TRAILS = {
     "logTrail": [
         ((126, 228), "logMouth"), (134, 222), (128, 230), (110, 238), ((90, 246), "logBend"),
@@ -320,12 +328,49 @@ def grown(bp: np.ndarray) -> np.ndarray:
     return np.concatenate([bp[:GROW_AT], bp[GROW_AT - GROW : GROW_AT], bp[GROW_AT:]])
 
 
-def moss_tile() -> np.ndarray:
-    return np.asarray(Image.open(SRC / "moss_tile.png").convert("RGB")).astype(int)
+def perspective(dst, src) -> tuple:
+    """PIL's perspective coefficients that take each point of [dst] (the
+    output's) to the matching one of [src] (the input's)."""
+    a, b = [], []
+    for (x, y), (u, v) in zip(dst, src):
+        a += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
+        b += [u, v]
+    return tuple(np.linalg.solve(np.array(a, float), np.array(b, float)))
+
+
+def moss_floor() -> np.ndarray:
+    """The moss painting's floor fitted onto the planter's inside, at art
+    pixels (RGB, the whole art's size; only `INSIDE` is meant)."""
+    im = Image.open(SRC / FLOOR_SOURCE).convert("RGB")
+    s = FLOOR_SUPERSAMPLE
+    c = perspective([(x * s, y * s) for x, y in INSIDE], FLOOR_CORNERS)
+    big = im.transform((W * s, H * s), Image.PERSPECTIVE, c, Image.BICUBIC)
+    return np.asarray(big.resize((W, H), Image.BOX)).astype(float)
+
+
+def floor_ramp(floor: np.ndarray, inside_mask: np.ndarray, up: int = 2, down: int = 1) -> list[tuple[int, int, int]]:
+    """The moss's greens, darkest first: `FLOOR_COLORS` of them at even
+    steps of brightness across the painting's (`FLOOR_SPAN`), each the
+    average color of its step's pixels, then [down] darker and [up]
+    lighter at the same step, carried on along the ramp's own line. Even
+    steps matter: light moves a pixel along its ramp a step at a time, so
+    an uneven one (bunched greens, then a jump) lights into blotches."""
+    px = floor[inside_mask]
+    lum = px @ np.array([0.2126, 0.7152, 0.0722])
+    lo, hi = np.quantile(lum, FLOOR_SPAN)
+    edges = np.linspace(lo, hi, FLOOR_COLORS + 1)
+    which = np.clip(np.searchsorted(edges, lum) - 1, 0, FLOOR_COLORS - 1)
+    ramp = np.array([px[which == k].mean(0) for k in range(FLOOR_COLORS)])
+    step = (ramp[-1] - ramp[0]) / (FLOOR_COLORS - 1)
+    below = [ramp[0] - step * (k + 1) for k in range(down)][::-1]
+    above = [ramp[-1] + step * (k + 1) for k in range(up)]
+    out = [tuple(int(round(v)) for v in np.clip(c, 0, 255)) for c in [*below, *ramp, *above]]
+    assert len(set(out)) == len(out), "two greens the same"
+    return out
 
 
 def recolor_moss(sprite: np.ndarray, moss: list[tuple[int, int, int]]) -> np.ndarray:
-    """A prop's moss (its yellow-greens) in the moss tile's greens, matched
+    """A prop's moss (its yellow-greens) in the moss's greens, matched
     by brightness, so the props' moss is the field's."""
     out = sprite.copy()
     rgb = sprite[..., :3].astype(float)
@@ -575,77 +620,12 @@ def family(name: str) -> str:
 # --- the art -------------------------------------------------------------------
 
 
-def moss_field(inside_mask: np.ndarray, tile: np.ndarray, turf: list) -> np.ndarray:
-    """The moss tile across the field, each pixel stepped a color lighter or
-    darker on the turf ramp where a broad patch of light or shade lies."""
-    th, tw = tile.shape[:2]
-    ys, xs = np.mgrid[0:H, 0:W]
-    field = tile[ys % th, xs % tw]
-    index = {c: i for i, c in enumerate(turf)}
-    idx = np.zeros((H, W), int)
-    for y in range(H):
-        for x in range(W):
-            idx[y, x] = index.get(tuple(int(v) for v in field[y, x]), 0)
-    rng = np.random.default_rng(PATCHES["seed"])
-    noise = ndimage.gaussian_filter(rng.standard_normal((H, W)), PATCHES["size"], mode="wrap")
-    noise /= noise.std()
-    lo, hi = np.quantile(noise, [PATCHES["shade"], 1 - PATCHES["light"]])
-    step = np.where(noise > hi, 1, np.where(noise < lo, -1, 0))
-    # Only where it keeps a clump's shape: the light tops step up, the
-    # hollows down, so the clumps still read.
-    idx = np.clip(idx + step, 0, len(turf) - 1)
-    pal = np.array(turf)
-    return np.where(inside_mask[..., None], pal[idx], 0)
-
-
-def trail_mask() -> tuple[np.ndarray, np.ndarray]:
-    """The dirt, and how far in from its edge each dirt pixel is."""
-    ys, xs = np.mgrid[0:H, 0:W] + 0.5
-    dist = np.full((H, W), np.inf)
-    for stops in TRAILS.values():
-        pts = [s[0] if isinstance(s[0], tuple) else s for s in stops]
-        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-            vx, vy = bx - ax, by - ay
-            t = np.clip(((xs - ax) * vx + (ys - ay) * vy) / (vx * vx + vy * vy), 0, 1)
-            d = np.hypot(xs - (ax + t * vx), ys - (ay + t * vy))
-            dist = np.minimum(dist, d)
-    # A ragged edge: the moss's clumps push in and out a pixel or two.
-    rng = np.random.default_rng(11)
-    wobble = ndimage.gaussian_filter(rng.standard_normal((H, W)), 1.6) * 3.2
-    edge = TRAIL_HALF + wobble
-    dirt = dist < edge
-    dirt = ndimage.binary_opening(dirt, iterations=1)
-    depth_in = ndimage.distance_transform_edt(dirt)
-    return dirt, depth_in
-
-
-def draw_dirt(art: np.ndarray, dirt: np.ndarray, depth_in: np.ndarray, dirt_ramp: list, peb: list) -> np.ndarray:
-    """The paths: packed earth, darker just under the moss that overhangs
-    their back edge, with a few pale pebbles."""
-    rng = np.random.default_rng(5)
-    out = art.copy()
-    base = np.array(dirt_ramp)
-    # Shaded under the moss above: dirt whose pixel above is moss.
-    moss_above = np.zeros_like(dirt)
-    moss_above[1:] = ~dirt[:-1]
-    moss_above2 = np.zeros_like(dirt)
-    moss_above2[2:] = ~dirt[:-2]
-    speck = rng.random((H, W))
-    k = np.full((H, W), 2)
-    k = np.where(speck < 0.08, 3, k)
-    k = np.where(speck > 0.94, 1, k)
-    k = np.where(moss_above2, 1, k)
-    k = np.where(moss_above, 0, k)
-    out[dirt] = base[k][dirt]
-    # Pebbles: two-pixel pale stones with a dark pixel under them.
-    for _ in range(140):
-        y, x = rng.integers(0, H - 2), rng.integers(0, W - 2)
-        if dirt[y, x] and dirt[y, x + 1] and dirt[y + 1, x] and depth_in[y, x] >= 2:
-            out[y, x] = peb[1]
-            out[y, x + 1] = peb[0] if rng.random() < 0.5 else peb[1]
-            out[y + 1, x] = base[0]
-            out[y + 1, x + 1] = base[0]
-    return out
+def moss_field(inside_mask: np.ndarray, floor: np.ndarray, turf: list) -> np.ndarray:
+    """The moss painting's floor, each pixel the nearest of the turf's
+    greens."""
+    pal = np.array(turf, float)
+    d = ((floor[..., None, :] - pal[None, None]) ** 2).sum(-1)
+    return np.where(inside_mask[..., None], pal[d.argmin(-1)].astype(int), 0)
 
 
 def outline_of(alpha: np.ndarray, at: tuple[int, int], step: int = 3) -> list[tuple[float, float]]:
@@ -815,8 +795,8 @@ def write_map(nodes, edges, occ) -> None:
         "import 'moss_bed.dart';",
         "import 'terrarium_map.dart';",
         "",
-        "/// The Ladybug Lodge's layout: walk paths along the dirt and across",
-        "/// the moss, each plot's eat spots, the plots, and the props (the log,",
+        "/// The Ladybug Lodge's layout: walk routes across the moss (not drawn),",
+        "/// each plot's eat spots, the plots, and the props (the log,",
         "/// rocks, waterfall and sign) as occluders, so critters walk behind",
         "/// them. A flat floor.",
         "const lodgeMap = TerrariumMap(",
@@ -847,8 +827,10 @@ def write_map(nodes, edges, occ) -> None:
 # How far the floor tips up toward the back (0 faces the viewer, 1 faces up).
 FLOOR_TILT = 0.55
 # How much the art's own light and dark bumps each surface.
-DETAIL = {"turf": 1.3, "dirt": 0.5, "prop": 0.6, "room": 0.3}
-RESPONSE = {"turf": 1.0, "dirt": 1.0, "prop": 1.0, "room": 0.45}
+# The moss is lit gently: its painting has its own soft light and shade,
+# and bumps read off its colors would speckle it.
+DETAIL = {"turf": 0.15, "prop": 0.6, "room": 0.3}
+RESPONSE = {"turf": 0.5, "prop": 1.0, "room": 0.45}
 PROP_REACH, PROP_HEIGHT = 9.0, 9.0
 # Depth for the haze: the rows at which the floor is at the front (none)
 # and at the back (full). Keep in step with `SceneLight.depthFront` and
@@ -856,13 +838,12 @@ PROP_REACH, PROP_HEIGHT = 9.0, 9.0
 # gets only a little haze.
 from lighting import DEPTH_BACK, DEPTH_FRONT  # noqa: E402
 # Contact shadows (light-ramp steps): the planter's walls on the moss
-# along them, each prop on the ground round its foot, and the moss's lip
-# over the dirt's back edge.
+# along them, and each prop on the ground round its foot.
 WALL_REACH, WALL_STEPS = (7.0, 0.0, 7.0), 1.6
 PROP_AO_REACH, PROP_AO_STEPS = (5.0, 4.0, 7.0), 1.8
 
 
-def light_maps(art: np.ndarray, kinds: np.ndarray, prop_masks, inside_mask, dirt, occ):
+def light_maps(art: np.ndarray, kinds: np.ndarray, prop_masks, inside_mask, occ):
     rgb = art[..., :3].astype(float)
     lum = (0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]) / 255
     height = np.zeros((H, W))
@@ -874,7 +855,7 @@ def light_maps(art: np.ndarray, kinds: np.ndarray, prop_masks, inside_mask, dirt
     gy, gx = np.gradient(height)
     n = np.dstack([-gx, -gy, np.ones_like(height)])
     n /= np.linalg.norm(n, axis=2, keepdims=True)
-    tilt = np.where((kinds == "turf") | (kinds == "dirt"), FLOOR_TILT, 0.0)
+    tilt = np.where(kinds == "turf", FLOOR_TILT, 0.0)
     a = tilt * np.pi / 2 * 0.6
     ny = n[..., 1] * np.cos(a) - n[..., 2] * np.sin(a)
     nz = n[..., 1] * np.sin(a) + n[..., 2] * np.cos(a)
@@ -903,9 +884,6 @@ def light_maps(art: np.ndarray, kinds: np.ndarray, prop_masks, inside_mask, dirt
     walls[INSIDE[2][1] :] = False  # the front board is below the moss, not over it
     out = shade(floor, walls, WALL_REACH, WALL_STEPS)
     out = np.maximum(out, shade(floor, any_prop, PROP_AO_REACH, PROP_AO_STEPS))
-    lip = np.zeros_like(dirt)
-    lip[1:] = dirt[1:] & ~dirt[:-1]
-    out = np.maximum(out, np.where(lip, 0.8, 0))
     shade_steps = np.clip(out, 0, lighting.SHADE_MAX)
 
     # Depth: the floor by its row, each prop by its foot's.
@@ -1093,22 +1071,23 @@ def main() -> None:
     bp = grown(fit_window(bp0))
     inside_mask = mask_of(INSIDE)
     inside0 = mask_of(BLUEPRINT_INSIDE, BLUEPRINT_H)
-    tile = moss_tile()
+    floor = moss_floor()
 
     # Palette: the sprite families as they were, then the lodge's.
     # (Leaving out the lodge's own, from the last run.)
     old = old_palette()
     keep = [(n, c) for n, c in old if family(n) not in LODGE_FAMILIES]
     old_families = list(dict.fromkeys(family(n) for n, _ in keep))
-    tile_colors = sorted({tuple(int(v) for v in c) for c in tile.reshape(-1, 3)}, key=luminance)
-    turf = headroom(tile_colors, up=2, down=1)
-    the_props = props(bp, tile_colors)
+    turf = floor_ramp(floor, inside_mask, up=2, down=1)
+    moss_colors = turf[1:-2]
+    the_props = props(bp, moss_colors)
     rock_px = np.concatenate([p[1][p[1][..., 3] > 0][:, :3] for p in the_props if p[0].startswith(("rock", "pebble", "boulder"))])
     bark_px = np.concatenate([p[1][p[1][..., 3] > 0][:, :3] for p in the_props if p[0] == "log"])
     is_turf = lambda px: np.array([tuple(int(v) for v in c) in set(turf) for c in px])  # noqa: E731
     rock = ramp_of(rock_px[~is_turf(rock_px)], 10)
     bark = ramp_of(bark_px[~is_turf(bark_px)], 14)
-    # Dirt: the blueprint's paths' colors (light browns).
+    # Dirt: the blueprint's paths' colors (light browns), for the rake and
+    # the soil sprites.
     # (Sampled from the blueprint as drawn, before `GROW`.)
     r, g, b = bp0[..., 0], bp0[..., 1], bp0[..., 2]
     path_px = bp0[(r > g + 15) & (g > b + 15) & (r > 150) & inside0]
@@ -1152,21 +1131,17 @@ def main() -> None:
     write_palette(named, families)
     fam = {c: family(n) for n, c in named}
 
-    # The art: the stand-in room, the moss field, the dirt, then the props
-    # back to front.
+    # The art: the stand-in room, the moss field, then the props back to
+    # front.
     room_pal = np.array(room)
     art = np.zeros((H, W, 4), np.uint8)
     art[..., :3] = lock(bp, room_pal)
     art[..., 3] = 255
-    art[..., :3] = np.where(inside_mask[..., None], moss_field(inside_mask, tile, turf), art[..., :3])
-    dirt, depth_in = trail_mask()
-    dirt &= inside_mask
-    art[..., :3] = draw_dirt(art[..., :3], dirt, depth_in, dirt_ramp, pebbles)
+    art[..., :3] = np.where(inside_mask[..., None], moss_field(inside_mask, floor, turf), art[..., :3])
     draw_rims(art, room_pal)
     draw_floor(art)
     kinds = np.full((H, W), "room", object)
     kinds[inside_mask] = "turf"
-    kinds[dirt] = "dirt"
 
     # The room repeats the art's wall and floor, before the props.
     bare = art.copy()
@@ -1199,7 +1174,7 @@ def main() -> None:
 
     room_img = room_around(art, bare)
 
-    n, response, shade, far = light_maps(art, kinds, prop_masks, inside_mask, dirt, occ)
+    n, response, shade, far = light_maps(art, kinds, prop_masks, inside_mask, occ)
     IMAGES.mkdir(parents=True, exist_ok=True)
     Image.fromarray(art).save(IMAGES / "terrarium.png", optimize=True)
     Image.fromarray(room_img).save(IMAGES / "room.png", optimize=True)

@@ -6,8 +6,8 @@ import 'dart:ui';
 import 'moss_bed.dart';
 import 'terrarium_map.dart';
 
-/// The Ladybug Lodge's layout: walk paths along the dirt and across
-/// the moss, each plot's eat spots, the plots, and the props (the log,
+/// The Ladybug Lodge's layout: walk routes across the moss (not drawn),
+/// each plot's eat spots, the plots, and the props (the log,
 /// rocks, waterfall and sign) as occluders, so critters walk behind
 /// them. A flat floor.
 const lodgeMap = TerrariumMap(

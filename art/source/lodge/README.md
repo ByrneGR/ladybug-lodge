@@ -10,8 +10,8 @@ Attach two references to every request: the blueprint (for the look) and a ladyb
 
 | File | What | Size in game pixels | Status |
 |---|---|---|---|
-| `moss.webp` | Seamless moss tile | 128 × 128 | **Have it** (`moss_tile.png`); a bigger one would hide the repeat |
-| `moss_big.png` | The same moss, a bigger tile with more variety | 256 × 256 | Wanted |
+| `moss_floor.webp` | The planter's moss, flat and even, a clean slate for planting: an edit of a concept of the whole room with every prop taken out and the moss's mounds smoothed away (its floor is warped into the planter) | the concept's size, 940 × 1672 | **Have it** (`build_lodge.py`'s `FLOOR_CORNERS`) |
+| `moss.webp` | Seamless moss tile | 128 × 128 | Not used now (`moss_tile.png`); the floor is `moss_floor.webp` |
 | `log.png` | The big hollow log a ladybug can walk into | about 130 × 80, opening about 70 tall | Wanted (`log.webp` is a stand-in) |
 | `rocks.webp` | Five small rocks and a boulder | 9 to 37 wide | **Have it** (`rocks_snapped.png`) |
 | `boulders.png` | Two big mossy boulders | about 50 × 50 and 40 × 30 | Wanted |
@@ -23,7 +23,6 @@ Attach two references to every request: the blueprint (for the look) and a ladyb
 | `clouds.png` | Separate clouds | 20 to 60 wide each | Wanted |
 | `planter.png` | The planter box's wooden parts: corner, side rim, front board | pieces, see the prompt | Wanted |
 | `tatami.png` | Tatami floor, seamless | 64 × 64 | Drawn from data for now (`build_lodge.py`'s `tatami`); a painted tile could replace it |
-| `path.png` | Dirt path with pebbles, seamless | 64 × 64 | Nice to have |
 
 ## How to ask for the size
 
@@ -33,7 +32,7 @@ Generators don't hit exact sizes, so ask for the size as pixel art scaled up: "p
 - **Sized like the table:** a log that comes back 200 pixels wide is too detailed, and one 40 wide too coarse; it can't be scaled to fit without losing the look.
 - **Flat background, no shadow on it:** the game draws shadows.
 
-The paths are drawn from data (they follow where critters walk), so they need no image. A close-up of the blueprint's dirt and pebbles (`path.png`, 64 × 64, tileable) would help match it.
+There are no paths: the critters' walk routes are data, not drawn, so the moss stays a clean slate for planting.
 
 ## Prompts
 
@@ -41,7 +40,6 @@ Attach the blueprint and a ladybug frame to each, and the moss or rock sheet alr
 
 > Upscaled 8× with nearest-neighbor so every pixel is a crisp square. Same pixel size and style as the attached ladybug. Light from the upper left, bright daytime like the attached painting. Front three-quarter view, like the painting. On a plain flat magenta (#FF00FF) background, with no shadow on the ground. Strict pixel art, no anti-aliasing, no gradients, no blur.
 
-**moss_big** (attach `moss.webp`): Same moss as the attached tile, same pixel size and same clump size, but a larger seamless tileable area: 256 × 256 pixels (upscaled 4× instead of 8×). More variety: some clumps bigger than others, a few sunlit patches where the yellow-green tops catch the light, and a few deeper, darker hollows between clumps, like the painting. Same 5 or 6 greens, calm, mid value. Wraps seamlessly on all four sides. No paths, rocks, flowers or outlines. (No magenta background: it fills the image.)
 
 **log** (attach `log.webp`): A big hollow fallen log, like the painting's: one single round tree trunk lying on its side, its cut open end facing the viewer and a little to the right. The open end is a wide round opening that fills most of the end, with a thin rim of pale wood showing growth rings around it. Inside is a dark, roomy hollow with the inner wall in shadow. The bark is one continuous piece with grooves along the trunk, in muted warm browns (not orange). No bricks, planks, blocks or stonework. A few soft patches of green moss on top. About 130 pixels wide and 80 tall, the opening about 70 tall, big enough for the ladybug to walk inside; its bottom sits flat on the ground. A dark selective outline in deep brown (not black), 2 or 3 flat tones per surface plus one highlight.
 
@@ -63,4 +61,3 @@ Attach the blueprint and a ladybug frame to each, and the moss or rock sheet alr
 
 **tatami**: A seamless tileable tatami floor tile, 64 × 64 pixels, pale straw with fine woven lines and a dark green cloth border along one edge, like the painting's floor. Calm, low contrast. (Fills the image.)
 
-**path**: A seamless tileable patch of the painting's dirt path, 64 × 64 pixels: warm light brown packed earth with a few small pale pebbles. Calm, low contrast. (Fills the image.)

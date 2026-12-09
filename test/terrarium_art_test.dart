@@ -142,6 +142,35 @@ void main() {
     }
   });
 
+  test('the planter\'s moss is a clean slate: no paths, only moss', () async {
+    // The floor is one flat painting of moss (`moss_floor.webp`), so there
+    // is somewhere plain to plant. Every pixel of the planter's inside
+    // that isn't a prop is one of the moss's greens: no dirt paths, no
+    // stray colors from the painting.
+    final (image, px) = await pixelsOf('assets/images/${TerrariumArt.artFile}');
+    final w = image.width;
+    final moss = {
+      for (final c in Palette.ramps['turf']!) c.toARGB32() & 0xFFFFFF,
+    };
+    final props = [for (final o in lodgeMap.occluders) o.bounds.inflate(2)];
+    final [backLeft, backRight, frontRight, frontLeft] =
+        TerrariumArt.mossInside;
+    // Two pixels in from the walls, where their seam is.
+    for (var y = backLeft.dy.round() + 2; y < frontLeft.dy - 2; y++) {
+      final t = (y - backLeft.dy) / (frontLeft.dy - backLeft.dy);
+      final left = backLeft.dx + (frontLeft.dx - backLeft.dx) * t + 2;
+      final right = backRight.dx + (frontRight.dx - backRight.dx) * t - 2;
+      for (var x = left.ceil(); x < right; x++) {
+        final p = ui.Offset(x + 0.5, y + 0.5);
+        if (props.any((r) => r.contains(p))) continue;
+        final i = (y * w + x) * 4;
+        final c = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
+        expect(moss, contains(c), reason: 'not moss at ($x, $y)');
+      }
+    }
+    image.dispose();
+  });
+
   test('the back rim\'s top runs unbroken behind the waterfall', () async {
     // The waterfall is the blueprint's stand-in, and its crop took in the
     // blueprint's own rim behind its rocks, a step darker than the one

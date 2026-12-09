@@ -127,7 +127,7 @@ abstract final class TerrariumArt {
     Offset(14, 671),
   ];
 
-  /// Where the moss and paths are: the band critters and plants live in.
+  /// Where the moss is: the band critters and plants live in.
   static const groundBand = Rect.fromLTRB(0, 170, 352, 672);
 }
 

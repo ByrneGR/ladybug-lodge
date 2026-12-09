@@ -138,7 +138,7 @@ class RakeFlecks extends Component {
   /// How fast they fall, in art pixels a second each second.
   static const gravity = 260.0;
 
-  static const colors = [Palette.turf6, Palette.turf7, Palette.turf8];
+  static const colors = [Palette.turf8, Palette.turf9, Palette.turf10];
 
   final _flecks = <_Fleck>[];
 

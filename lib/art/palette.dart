@@ -83,15 +83,17 @@ abstract final class Palette {
   static const fern4 = Color(0xFF9CC31B);
   static const fern5 = Color(0xFFCCDD1D);
   static const fern6 = Color(0xFFF3F455);
-  static const turf0 = Color(0xFF395D19);
-  static const turf1 = Color(0xFF46711F);
-  static const turf2 = Color(0xFF58811D);
-  static const turf3 = Color(0xFF658C1B);
-  static const turf4 = Color(0xFF719618);
-  static const turf5 = Color(0xFF86A615);
-  static const turf6 = Color(0xFF98B217);
-  static const turf7 = Color(0xFFBDDE1D);
-  static const turf8 = Color(0xFFCCE745);
+  static const turf0 = Color(0xFF526713);
+  static const turf1 = Color(0xFF586E15);
+  static const turf2 = Color(0xFF627A15);
+  static const turf3 = Color(0xFF677F16);
+  static const turf4 = Color(0xFF6C8517);
+  static const turf5 = Color(0xFF718A19);
+  static const turf6 = Color(0xFF778F1B);
+  static const turf7 = Color(0xFF7C951D);
+  static const turf8 = Color(0xFF839C21);
+  static const turf9 = Color(0xFF89A222);
+  static const turf10 = Color(0xFF90A924);
   static const dirt0 = Color(0xFF865F32);
   static const dirt1 = Color(0xFFA4743D);
   static const dirt2 = Color(0xFFB88B4A);
@@ -274,6 +276,8 @@ abstract final class Palette {
     turf6,
     turf7,
     turf8,
+    turf9,
+    turf10,
     dirt0,
     dirt1,
     dirt2,
@@ -427,7 +431,19 @@ abstract final class Palette {
     'shell': [shell0, shell1, shell2, shell3, shell4],
     'chitin': [chitin0, chitin1, chitin2, chitin3],
     'fern': [fern0, fern1, fern2, fern3, fern4, fern5, fern6],
-    'turf': [turf0, turf1, turf2, turf3, turf4, turf5, turf6, turf7, turf8],
+    'turf': [
+      turf0,
+      turf1,
+      turf2,
+      turf3,
+      turf4,
+      turf5,
+      turf6,
+      turf7,
+      turf8,
+      turf9,
+      turf10,
+    ],
     'dirt': [dirt0, dirt1, dirt2, dirt3, dirt4, dirt5, dirt6],
     'pebble': [pebble0, pebble1, pebble2],
     'rock': [
