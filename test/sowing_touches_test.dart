@@ -1,0 +1,203 @@
+import 'dart:ui' as ui;
+
+import 'package:flame_test/flame_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/plant_sprite.dart';
+import 'package:little_critters/scene/soil_surprise.dart';
+import 'package:little_critters/scene/sowing_sprite.dart';
+import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/world/sowing.dart';
+import 'package:little_critters/world/terrarium_map.dart';
+
+import 'content_helper.dart';
+import 'garden_test.dart' show FakeClock, planted;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  group('a surprise in the soil', () {
+    test('a worm pokes up, looks both ways, blinks and ducks back', () {
+      final worm = SoilSurprise(SoilSurpriseKind.worm);
+      expect(worm.rowsShown, 0);
+      final rows = <int>[], leans = <int>{};
+      var blinked = false;
+      for (; !worm.done; worm.t += 0.02) {
+        rows.add(worm.rowsShown);
+        leans.add(worm.lean);
+        if (worm.rowsShown == SoilSurprise.wormRows && worm.blinking) {
+          blinked = true;
+        }
+      }
+      expect(rows, contains(SoilSurprise.wormRows), reason: 'all the way up');
+      expect(leans, containsAll([-1, 1]), reason: 'it looks both ways');
+      expect(blinked, isTrue);
+      expect(rows.last, lessThanOrEqualTo(1), reason: 'and ducks back');
+    });
+
+    test('a worm half out ducks from where it is when the trowel comes', () {
+      final worm = SoilSurprise(SoilSurpriseKind.worm)
+        ..t = SoilSurprise.worm.out / 2;
+      final before = worm.rowsShown;
+      worm.duck();
+      expect(worm.rowsShown, lessThanOrEqualTo(before));
+      var last = worm.rowsShown;
+      for (; !worm.done; worm.t += 0.02) {
+        expect(worm.rowsShown, lessThanOrEqualTo(last), reason: 'only down');
+        last = worm.rowsShown;
+      }
+    });
+
+    test('a pebble arcs out, lands with a hop, glints and fades', () {
+      final pebble = SoilSurprise(SoilSurpriseKind.pebble);
+      expect(pebble.pebbleAt, ui.Offset.zero, reason: 'out of the hole');
+      pebble.t = SoilSurprise.pebble.fly / 2;
+      expect(pebble.pebbleAt.dy, lessThan(SoilSurprise.pebbleTo.dy - 3));
+      pebble.t = SoilSurprise.pebble.fly + 0.5;
+      expect(pebble.pebbleAt, SoilSurprise.pebbleTo, reason: 'lies there');
+      final glints = {
+        for (var t = 0.0; t < 1; t += 0.05)
+          (pebble..t = SoilSurprise.pebble.fly + t).glinting,
+      };
+      expect(glints, {true, false}, reason: 'it twinkles');
+      pebble.t = 0.5;
+      expect(pebble.pebbleAlpha, 1);
+      pebble.t = pebble.life - 0.05;
+      expect(pebble.pebbleAlpha, lessThan(0.5), reason: 'fading');
+    });
+
+    test('rare: about one dig in twelve, at most one a sowing', () {
+      expect(SoilSurprise.chance, inInclusiveRange(0.04, 0.12));
+    });
+  });
+
+  group('sowing touches in the jar', () {
+    late FakeClock clock;
+
+    TerrariumGame jar({bool reduceMotion = false}) {
+      clock = FakeClock(planted);
+      return TerrariumGame(
+        map: TerrariumMap.lodge,
+        content: testContent,
+        now: clock.call,
+        onGardenChanged: (_) {},
+        withLitter: false,
+      )..reduceMotion = reduceMotion;
+    }
+
+    const plot = 'r4c2';
+    ui.Offset footOf(TerrariumGame game) => game.map.bed.footOf(plot);
+
+    Future<PlantSprite> sowSeed(TerrariumGame game) async {
+      await game.ready();
+      expect(
+        await game.plantOn(testContent.plant('mushroom'), plot, sow: true),
+        isNull,
+      );
+      await game.ready();
+      final seed = game.plantOnPlot(plot)!;
+      game.startSowing(seed);
+      await game.ready();
+      return seed;
+    }
+
+    void run(TerrariumGame game, double seconds) {
+      for (var t = 0.0; t < seconds; t += 0.02) {
+        game.update(0.02);
+      }
+    }
+
+    testWithGame<TerrariumGame>(
+      'the last scoop bites in with a beat of hitstop and a thump',
+      jar,
+      (game) async {
+        await sowSeed(game);
+        final effects = game.sowingEffects!;
+        run(game, SowingEffects.enterTime + 0.05);
+        game.sowTapAt(footOf(game));
+        run(game, SowingEffects.digStrike + 0.03);
+        expect(effects.holding, 0, reason: 'a plain dig');
+        expect(game.thumpOffset, 0);
+        run(game, 0.5);
+        game.sowTapAt(footOf(game));
+        run(game, 0.5);
+        game.sowTapAt(footOf(game));
+        var held = false, thumped = <int>{};
+        for (var t = 0.0; t < 0.6; t += 0.01) {
+          game.update(0.01);
+          if (effects.holding > 0) held = true;
+          thumped.add(game.thumpOffset);
+        }
+        expect(held, isTrue, reason: 'the last scoop holds a beat');
+        expect(thumped, containsAll([2, -1, 1, 0]));
+        expect(game.thumpOffset, 0, reason: 'the view comes back to rest');
+        expect(game.camera.viewfinder.position.y, game.fit!.cameraTopLeft.dy);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'no hitstop or thump with Reduce Motion',
+      () => jar(reduceMotion: true),
+      (game) async {
+        await sowSeed(game);
+        final effects = game.sowingEffects!;
+        for (var i = 0; i < Sowing.digs; i++) {
+          game.sowTapAt(footOf(game));
+          expect(effects.holding, 0);
+          expect(game.thumpOffset, 0);
+        }
+        game.thump();
+        expect(game.thumpOffset, 0);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a dig turns up a worm, once a sowing, with a tap in the finger',
+      jar,
+      (game) async {
+        final surprises = <SoilSurpriseKind>[];
+        game.onSowSurprise = surprises.add;
+        await sowSeed(game);
+        final effects = game.sowingEffects!
+          ..nextSurprise = SoilSurpriseKind.worm;
+        run(game, SowingEffects.enterTime + 0.05);
+        game.sowTapAt(footOf(game));
+        run(game, SowingEffects.digStrike + 0.05);
+        expect(surprises, [SoilSurpriseKind.worm]);
+        expect(effects.surprise?.kind, SoilSurpriseKind.worm);
+        run(game, 0.3);
+        expect(effects.surprise!.rowsShown, SoilSurprise.wormRows);
+        // The trowel's coming: it ducks.
+        effects.nextSurprise = SoilSurpriseKind.pebble;
+        game.sowTapAt(footOf(game));
+        run(game, SoilSurprise.worm.duck + 0.05);
+        expect(effects.surprise, isNull, reason: 'gone back down');
+        run(game, 0.5);
+        expect(surprises, hasLength(1), reason: 'one a sowing');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'the nearest bug comes to watch, and cheers as the seed is tucked in',
+      jar,
+      (game) async {
+        final seed = await sowSeed(game);
+        final bug = game.critterSprites.first;
+        expect(bug.wander.visiting, seed.foot, reason: 'it comes to watch');
+        run(game, 4);
+        var cheered = false;
+        for (var i = 0; i < Sowing.total; i++) {
+          game.sowTapAt(footOf(game));
+          for (var t = 0.0; t < 0.6; t += 0.02) {
+            game.update(0.02);
+            if (bug.wander.cheering != null) {
+              expect(i, Sowing.total - 1, reason: 'only as it is tucked in');
+              cheered = true;
+            }
+          }
+        }
+        expect(seed.plant.sown, isTrue);
+        expect(cheered, isTrue, reason: 'it cheers as it is tucked in');
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+  });
+}

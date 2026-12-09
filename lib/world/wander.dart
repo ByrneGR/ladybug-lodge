@@ -859,7 +859,8 @@ class Wander {
   /// Goes to see [plant] (where it stands): walks to the path node nearest
   /// it, then stands there looking at it ([visitFor], curious). Returns
   /// whether it could.
-  bool visit(Offset plant) {
+  bool visit(Offset plant, {(double, double)? stay}) {
+    _visitStay = stay;
     final node = _nearestFreeNode(plant);
     _untilVisit = _between(visitEvery);
     _endGlance();
@@ -877,9 +878,26 @@ class Wander {
     return true;
   }
 
+  /// How long it stays looking on the visit it's on, if not [visitFor].
+  (double, double)? _visitStay;
+
+  /// Comes to watch a seed being sown at [at] (`TerrariumGame.startSowing`):
+  /// a [visit] that stays [watchFor], long enough to see it dug, sown and
+  /// patted down (a cheer when it's tucked in ends it). Returns whether it
+  /// could.
+  bool watch(Offset at) {
+    if (flying || _flutter != null || _cheer != null) return false;
+    _noticeLeft = 0;
+    _noticeVisit = false;
+    return visit(at, stay: watchFor);
+  }
+
+  /// Seconds it watches a seed being sown, at least and at most.
+  static const watchFor = (9.0, 12.0);
+
   /// Stands looking at [plant], turning to it first.
   void _lookAt(Offset plant) {
-    _visitLeft = _between(visitFor);
+    _visitLeft = _between(_visitStay ?? visitFor);
     _restLeft = _between(restFor);
     final want = plant.dx < _at.dx ? Facing.left : Facing.right;
     if ((plant.dx - _at.dx).abs() >= 2 && want != _facing) _turn(want);

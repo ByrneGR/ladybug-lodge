@@ -23,6 +23,7 @@ import '../world/nursery.dart';
 import '../world/plants.dart';
 import '../world/sowing.dart';
 import '../world/terrarium_map.dart';
+import '../world/wander.dart';
 import 'critter_sprite.dart';
 import 'debris_sprite.dart';
 import 'depth.dart';
@@ -49,6 +50,7 @@ import 'rake_marks.dart';
 import 'rake_sprite.dart';
 import 'scene_light.dart';
 import 'sowing_sprite.dart';
+import 'soil_surprise.dart';
 import 'sprout_burst.dart';
 import 'sprite_batch.dart';
 import 'water.dart';
@@ -1315,6 +1317,31 @@ class TerrariumGame extends FlameGame {
     stopPlanting();
     stopSowing();
     world.add(_sowingEffects = SowingEffects(seed, random: random));
+    _comeToWatch(seed);
+  }
+
+  /// The nearest critter on the ground walks over to watch [seed] being
+  /// sown ([Wander.watch]).
+  void _comeToWatch(PlantSprite seed) {
+    final near = [...critterSprites]
+      ..sort(
+        (a, b) =>
+            (a.at - seed.foot).distance.compareTo((b.at - seed.foot).distance),
+      );
+    for (final c in near) {
+      if (c.wander.watch(seed.foot)) return;
+    }
+  }
+
+  /// The critters near [seed] cheer as it's tucked in: whoever came to
+  /// watch, and anyone else within [Wander.noticeRange].
+  void _cheerFor(PlantSprite seed) {
+    for (final c in critterSprites) {
+      final watching = c.wander.visiting == seed.foot;
+      if (watching || (c.at - seed.foot).distance <= Wander.noticeRange) {
+        c.tap(seed.foot);
+      }
+    }
   }
 
   /// Stops sowing; the seed stays as far as it got (saved).
@@ -1393,7 +1420,27 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The trowel struck [tap]'s step.
-  void sowStruck(SowTap tap) => onSowStrike?.call(tap);
+  void sowStruck(SowTap tap) {
+    if (tap == SowTap.covered) {
+      if (_sowingEffects?.plant case final seed?) _cheerFor(seed);
+    }
+    onSowStrike?.call(tap);
+  }
+
+  /// Called when a scoop turns up a surprise ([SoilSurprise]): the
+  /// screen's haptic.
+  void Function(SoilSurpriseKind kind)? onSowSurprise;
+
+  /// A scoop turned up [kind]: critters near turn to look.
+  void sowSurprised(SoilSurpriseKind kind) {
+    final seed = _sowingEffects?.plant;
+    if (seed != null) {
+      for (final c in critterSprites) {
+        c.wander.notice(seed.foot);
+      }
+    }
+    onSowSurprise?.call(kind);
+  }
 
   /// [effects] is done: the seed's patted down and the trowel's gone. What
   /// still flies lands first.
@@ -1765,10 +1812,56 @@ class TerrariumGame extends FlameGame {
     if (!hasLayout) return;
     final f = fit = PixelFit.of(ui.Size(size.x, size.y), devicePixelRatio);
     camera.viewfinder.zoom = f.zoom;
+    _placeView();
+  }
+
+  /// Puts the view where the fit has it, jolted down by the thump now
+  /// ([thumpOffset], whole physical pixels).
+  void _placeView() {
+    final f = fit;
+    if (f == null) return;
     camera.viewfinder.position = Vector2(
       f.cameraTopLeft.dx,
-      f.cameraTopLeft.dy,
+      f.cameraTopLeft.dy - thumpOffset / f.scale,
     );
+  }
+
+  /// A thump: the whole view jolts down [pixels] physical pixels and
+  /// bounces back to rest over a few frames ([thumps], each held
+  /// [thumpFrame] seconds), as when the trowel bites in for the last
+  /// scoop. Not with Reduce Motion.
+  void thump({int pixels = 2}) {
+    if (reduceMotion || !thumps.containsKey(pixels)) return;
+    _thump = pixels;
+    _thumpTime = 0;
+    _placeView();
+  }
+
+  /// A thump's frames, by how hard it is: how far down the view is, in
+  /// physical pixels, each frame (back to rest after the last).
+  static const thumps = {
+    1: [1, 0, -1],
+    2: [2, -1, 1],
+    3: [3, -2, 1],
+  };
+  static const thumpFrame = 0.035;
+
+  int? _thump;
+  double _thumpTime = 0;
+
+  /// How far down the view is jolted now, in physical pixels.
+  int get thumpOffset {
+    final frames = thumps[_thump];
+    if (frames == null) return 0;
+    final i = (_thumpTime / thumpFrame).floor();
+    return i < frames.length ? frames[i] : 0;
+  }
+
+  void _updateThump(double dt) {
+    if (_thump == null) return;
+    _thumpTime += dt;
+    if (_thumpTime >= thumps[_thump]!.length * thumpFrame) _thump = null;
+    _placeView();
   }
 
   /// Whether the game is stepped by the [devSimulator] ticker.
@@ -1809,6 +1902,7 @@ class TerrariumGame extends FlameGame {
   @override
   void update(double dt) {
     _clockSeconds += dt;
+    _updateThump(dt);
     super.update(dt);
     if (_feeding) _updateFeeding();
     if (isLoaded) _updateLitter(dt);

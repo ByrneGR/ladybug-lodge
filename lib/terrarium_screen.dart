@@ -14,6 +14,7 @@ import 'save/save_store.dart';
 import 'scene/offscreen.dart';
 import 'scene/plant_sprite.dart';
 import 'scene/planting_guide.dart';
+import 'scene/soil_surprise.dart';
 import 'scene/sowing_sprite.dart';
 import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
@@ -374,6 +375,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() => _hint = tap == SowTap.covered ? coveredHint : _sowHint);
   }
 
+  /// A scoop turned up a surprise (a worm, a pebble): a light tap in the
+  /// finger.
+  void _sowSurprised(SoilSurpriseKind kind) => HapticFeedback.lightImpact();
+
   /// What it says as the seed is patted down, while the trowel goes.
   static const coveredHint = 'All tucked in';
 
@@ -590,6 +595,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onSowStrike = _sowStruck
       ..onSowDone = _sowDone
       ..onSprout = HapticFeedback.mediumImpact
+      ..onSowSurprise = _sowSurprised
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
       // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations

@@ -8,6 +8,7 @@ import '../art/terrarium_art.dart';
 import '../world/sowing.dart';
 import 'depth.dart';
 import 'plant_sprite.dart';
+import 'soil_surprise.dart';
 import 'terrarium_game.dart';
 
 /// What a tap while sowing did (`TerrariumGame.sowTapAt`).
@@ -540,11 +541,37 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
     );
   }
 
+  /// What the soil has turned up this sowing, if anything (at most one).
+  SoilSurprise? get surprise => _surprise;
+  SoilSurprise? _surprise;
+  bool _surprised = false;
+
+  /// The surprise the next dig turns up, if set (tests, and to see one);
+  /// otherwise a dig turns one up now and then ([SoilSurprise.chance]).
+  SoilSurpriseKind? nextSurprise;
+
+  /// Maybe turns up a surprise with this scoop.
+  void _maybeSurprise() {
+    if (_surprised || _still) return;
+    var kind = nextSurprise;
+    if (kind == null && _random.nextDouble() < SoilSurprise.chance) {
+      kind = SoilSurpriseKind
+          .values[_random.nextInt(SoilSurpriseKind.values.length)];
+    }
+    if (kind == null) return;
+    nextSurprise = null;
+    _surprised = true;
+    _surprise = SoilSurprise(kind);
+    game.sowSurprised(kind);
+  }
+
   /// Plays a tap's step, [tap], which took the seed to [steps]: a dig, the
   /// seed, a pat, and after the hole's dug, the seed and the last pat, the
   /// move that carries on to the next part.
   void play(SowTap tap, int steps) {
     _finishMoves();
+    // The trowel's coming: a worm ducks back down.
+    _surprise?.duck();
     if (_still) {
       shown = steps;
       game.sowStruck(tap);
@@ -606,15 +633,32 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
     _moves.clear();
   }
 
+  /// How long everything holds still when the last scoop bites in, and
+  /// when the last pat lands: a beat of hitstop, so it lands with weight
+  /// (the view thumps with it, `TerrariumGame.thump`).
+  static const hitstop = (dug: 0.09, covered: 0.06);
+
+  /// Seconds of hitstop left.
+  double get holding => _hold;
+  double _hold = 0;
+
   /// [move] strikes: the ground shows its step, soil flies, and the finger
-  /// feels it.
+  /// feels it. The last scoop and the last pat hold a beat and thump.
   void _strike(_Move move) {
     move.struck = true;
     shown = move.steps ?? shown;
+    if (!_still && move.tap == SowTap.holeDug) {
+      _hold = hitstop.dug;
+      game.thump(pixels: 2);
+    } else if (!_still && move.tap == SowTap.covered) {
+      _hold = hitstop.covered;
+      game.thump(pixels: 1);
+    }
     if (!_still) {
       switch (move.kind) {
         case _MoveKind.dig:
           _scoop(last: move.tap == SowTap.holeDug);
+          _maybeSurprise();
         case _MoveKind.pat:
           _crumbs(last: move.tap == SowTap.covered);
         case _MoveKind.sow:
@@ -725,7 +769,16 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
   void update(double dt) {
     // Done and nothing left in the air: it goes.
     if (_done && _bits.isEmpty) return removeFromParent();
+    // Hitstop: everything holds still a beat.
+    if (_hold > 0) {
+      _hold = math.max(0, _hold - dt);
+      return;
+    }
     _time += dt;
+    if (_surprise case final s?) {
+      s.t += dt;
+      if (s.done) _surprise = null;
+    }
     for (final b in _bits) {
       b.t += dt;
     }
@@ -855,6 +908,7 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
   void render(ui.Canvas canvas) {
     final hole = _hole;
     const c = TerrariumArt.coarse * 1.0;
+    _surprise?.render(canvas, hole);
     final trowel = _trowel;
     if (trowel != null) {
       _renderTrowel(canvas, hole + trowel.at * c, trowel);
