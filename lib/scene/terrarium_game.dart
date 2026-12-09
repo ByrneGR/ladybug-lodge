@@ -1330,7 +1330,8 @@ class TerrariumGame extends FlameGame {
   }
 
   /// A tap at [at] (art pixels) while sowing: on the seed's plot (its patch
-  /// or within [plantReach], or its finger-sized box), the next step: a
+  /// or within [plantReach], or its finger-sized box), or on the seed bag
+  /// once the hole's dug ([SowingEffects.bagBox]), the next step: a
   /// scoop dug, the seed dropped in, the soil patted. The seed takes the
   /// step at once (critters near turn to look and the garden is saved);
   /// the trowel plays it ([SowingEffects.play]) and the ground, the finger
@@ -1347,7 +1348,11 @@ class TerrariumGame extends FlameGame {
     final onIt =
         map.bed.plotNear(at, reach: plantReach) == plot ||
         seed.hitBox(drawn, zoom: fit?.zoom ?? 1).contains(at);
-    if (!onIt) return SowTap.missed;
+    // Waiting for the seed, a tap on the seed bag pours it in too.
+    final onBag =
+        Sowing.phaseOf(seed.plant.sowing!) == SowPhase.sow &&
+        effects.bagBox(zoom: fit?.zoom ?? 1).contains(at);
+    if (!onIt && !onBag) return SowTap.missed;
     final steps = seed.plant.sowing!;
     final next = seed.plant.sowStep();
     seed.sow(next);

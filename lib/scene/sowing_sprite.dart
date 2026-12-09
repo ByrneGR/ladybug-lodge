@@ -490,6 +490,29 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
   /// How far the bag's mouth is from its middle, in coarse pixels.
   static const mouthReach = 6.0;
 
+  /// Where a tap takes the seed bag, in art pixels: the bag waiting over
+  /// the hole, outline and all, but at least `PlantSprite.minTapSize`
+  /// logical pixels each way at [zoom] logical pixels an art pixel. A tap
+  /// on it pours the seed in, like one on the hole.
+  ui.Rect bagBox({double zoom = 1}) {
+    const c = TerrariumArt.coarse * 1.0;
+    // The upright bag's pixels run 4 either side and 6 up, 4 down of its
+    // middle; one more each way for its outline.
+    final middle = _hole + bagHover * c;
+    final drawn = ui.Rect.fromLTRB(
+      middle.dx - 5 * c,
+      middle.dy - 7 * c,
+      middle.dx + 6 * c,
+      middle.dy + 6 * c,
+    );
+    final least = PlantSprite.minTapSize / zoom;
+    return ui.Rect.fromCenter(
+      center: drawn.center,
+      width: math.max(drawn.width, least),
+      height: math.max(drawn.height, least),
+    );
+  }
+
   bool _done = false;
 
   /// Whether anything is still moving.

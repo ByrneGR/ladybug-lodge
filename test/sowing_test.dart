@@ -208,6 +208,29 @@ void main() {
       timeout: const Timeout(Duration(minutes: 2)),
     );
 
+    testWithGame<TerrariumGame>(
+      'a tap on the seed bag pours the seed in, like one on the hole',
+      jar,
+      (game) async {
+        final seed = await sowSeed(game);
+        final effects = game.sowingEffects!;
+        final bag = effects.bagBox(zoom: game.fit?.zoom ?? 1);
+        expect(
+          game.sowTapAt(bag.center),
+          SowTap.missed,
+          reason: 'no bag yet while digging',
+        );
+        for (var i = 0; i < Sowing.digs; i++) {
+          game.sowTapAt(footOf(game));
+        }
+        run(game, 2);
+        expect(effects.bag, isNotNull);
+        expect(game.sowTapAt(bag.center), SowTap.seeded);
+        expect(seed.plant.sowing, Sowing.digs + 1);
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
     test('the turned seed bag stays a clean shape at every angle', () {
       for (var deg = 0; deg >= -180; deg -= 5) {
         final pixels = SowingEffects.bagPixels(deg * 3.14159265 / 180);
