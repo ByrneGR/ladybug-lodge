@@ -4,6 +4,7 @@ import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/sowing_sprite.dart';
+import 'package:little_critters/scene/sprout_burst.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/plants.dart';
@@ -289,6 +290,47 @@ void main() {
       timeout: const Timeout(Duration(minutes: 2)),
     );
 
+    Future<PlantSprite> sownSeed(TerrariumGame game) async {
+      final seed = await sowSeed(game);
+      for (var i = 0; i < Sowing.total; i++) {
+        game.sowTapAt(footOf(game));
+        run(game, 0.55);
+      }
+      run(game, 1);
+      await game.ready();
+      return seed;
+    }
+
+    testWithGame<TerrariumGame>(
+      'watered, the soil swells and cracks, then the sprout bursts up',
+      jar,
+      (game) async {
+        var bursts = 0;
+        game.onSprout = () => bursts++;
+        final seed = await sownSeed(game);
+        game.water(seed);
+        await game.ready();
+        final burst = game.world.children.whereType<SproutBurst>().single;
+        expect(seed.plant.isSeed, isFalse, reason: 'it has sprouted');
+        expect(seed.sprouting, isTrue);
+        expect(seed.hiddenSprouting, isTrue, reason: 'still under the soil');
+        run(game, Sprouting.burstAt - 0.1);
+        expect(seed.hiddenSprouting, isTrue);
+        expect(bursts, 0);
+        run(game, 0.15);
+        expect(burst.burst, isTrue);
+        expect(bursts, 1, reason: 'the finger feels it burst, once');
+        expect(seed.hiddenSprouting, isFalse, reason: 'up it comes');
+        run(game, Sprouting.end);
+        await game.ready();
+        expect(seed.sprouting, isFalse, reason: 'it has risen');
+        expect(game.world.children.whereType<SproutBurst>(), isEmpty);
+        expect(bursts, 1);
+      },
+      // It steps the whole scene through every move: slow on a busy machine.
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
     testWithGame<TerrariumGame>('a tap away from the plot does nothing', jar, (
       game,
     ) async {
@@ -330,7 +372,10 @@ void main() {
         expect(game.sowing, isNull, reason: 'done at once');
         expect(seed.plant.sown, isTrue);
         game.water(seed);
+        await game.ready();
         expect(seed.popping, isFalse);
+        expect(seed.sprouting, isFalse, reason: 'it just shows');
+        expect(game.world.children.whereType<SproutBurst>(), isEmpty);
         expect(seed.plant.isSeed, isFalse);
       },
     );

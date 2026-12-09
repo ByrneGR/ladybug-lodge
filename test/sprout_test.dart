@@ -1,0 +1,75 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/sprout_burst.dart';
+
+void main() {
+  group('a seed sprouting', () {
+    test('the soil soaks, swells, shakes and cracks, then it bursts', () {
+      expect(Sprouting.swellAt(0), 0, reason: 'the water lands first');
+      expect(Sprouting.swellAt(Sprouting.soak), 0);
+      expect(Sprouting.swellAt(Sprouting.burstAt), 1);
+      var last = 0.0;
+      for (var t = 0.0; t <= Sprouting.burstAt; t += 0.02) {
+        final s = Sprouting.swellAt(t);
+        expect(s, greaterThanOrEqualTo(last), reason: 'it only swells');
+        last = s;
+      }
+      expect(Sprouting.shakeAt(Sprouting.soak + 0.05), 0, reason: 'still');
+      final shakes = {
+        for (var t = Sprouting.soak; t < Sprouting.burstAt; t += 0.01)
+          Sprouting.shakeAt(t),
+      };
+      expect(shakes, containsAll([-1, 1]), reason: 'side to side');
+      expect(
+        Sprouting.crackedAt(Sprouting.burstAt - Sprouting.crack - 0.01),
+        isFalse,
+      );
+      expect(Sprouting.crackedAt(Sprouting.burstAt - 0.01), isTrue);
+      expect(Sprouting.peeksAt(Sprouting.burstAt - 0.01), isTrue);
+      expect(Sprouting.crackedAt(Sprouting.burstAt), isFalse, reason: 'burst');
+    });
+
+    test('hidden under the soil, then it rises squat to tall and settles', () {
+      expect(Sprouting.hiddenAt(0), isTrue);
+      expect(Sprouting.hiddenAt(Sprouting.burstAt), isFalse);
+      expect(Sprouting.riseAt(Sprouting.burstAt - 0.01), isNull);
+      final first = Sprouting.riseAt(Sprouting.burstAt)!;
+      expect(first.$2, lessThan(0.5), reason: 'just poking out');
+      final heights = [for (final (_, h) in Sprouting.rise) h];
+      expect(
+        heights.reduce((a, b) => a > b ? a : b),
+        greaterThan(1),
+        reason: 'it overshoots, stretching up',
+      );
+      expect(Sprouting.rise.last.$1, closeTo(1, 0.05), reason: 'settled');
+      expect(Sprouting.rise.last.$2, closeTo(1, 0.05));
+      expect(Sprouting.riseAt(Sprouting.risen), isNull);
+      expect(Sprouting.end, greaterThan(Sprouting.risen));
+    });
+
+    test('crumbs fly off to both sides and land, then go', () {
+      final crumbs = SproutBurst.crumbs;
+      expect(crumbs.where((c) => c.to.dx < 0), isNotEmpty);
+      expect(crumbs.where((c) => c.to.dx > 0), isNotEmpty);
+      for (final c in crumbs) {
+        expect(c.at(0), Offset.zero, reason: 'from the hole');
+        final mid = c.at(c.time / 2)!;
+        expect(mid.dy, lessThan(c.to.dy), reason: 'up in an arc');
+        expect(c.at(c.time), c.to, reason: 'lands');
+        expect(c.at(c.time + SproutCrumb.lies), isNull, reason: 'and goes');
+        expect(c.time + SproutCrumb.lies, lessThanOrEqualTo(Sprouting.after));
+      }
+    });
+
+    test('sparkles twinkle, a cross then a pixel, within the burst', () {
+      for (final s in SproutBurst.sparkles) {
+        expect(s.sizeAt(s.delay), 2);
+        expect(s.sizeAt(s.delay + SproutSparkle.life * 0.8), 1);
+        expect(s.sizeAt(s.delay + SproutSparkle.life), 0);
+        expect(
+          s.delay + SproutSparkle.life,
+          lessThanOrEqualTo(Sprouting.after),
+        );
+      }
+    });
+  });
+}

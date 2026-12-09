@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/sprout_burst.dart';
 import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/planting_guide.dart';
 import 'package:little_critters/scene/sowing_sprite.dart';
@@ -168,7 +169,11 @@ void main() {
       final woke = game.wateringTapAt(sprite.foot);
       expect(woke.sprouted, isTrue);
       expect(sprite.plant.isSeed, isFalse);
-      expect(sprite.popping, isTrue, reason: 'it pops up');
+      expect(sprite.sprouting, isTrue, reason: 'it bursts up');
+      // Its shadow falls as it bursts up out of the soil.
+      for (var t = 0.0; t <= Sprouting.burstAt; t += 0.05) {
+        game.update(0.05);
+      }
       await game.ready();
       expect(await darkerThanPainted(game), greaterThan(shadowsBefore));
       expect(saved.last.plants.last.sowing, isNull);

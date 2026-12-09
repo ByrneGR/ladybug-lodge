@@ -589,6 +589,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onPickLost = _pickLost
       ..onSowStrike = _sowStruck
       ..onSowDone = _sowDone
+      ..onSprout = HapticFeedback.mediumImpact
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
       // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations

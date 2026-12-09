@@ -8,6 +8,7 @@ import '../world/plants.dart';
 import 'depth.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
+import 'sprout_burst.dart';
 import 'terrarium_game.dart';
 
 /// A plant standing on its plot of the moss bed, its foot on [foot]
@@ -148,6 +149,25 @@ class PlantSprite extends PositionComponent
     if (animate) _popTime = 0;
   }
 
+  /// Sprouts from its seed, just watered, if [animate] (not with Reduce
+  /// Motion): hidden under the soil while it swells and cracks, then
+  /// bursting up, short and squat to tall, and settling ([Sprouting]).
+  void sprout({bool animate = true}) {
+    _sproutTime = animate ? 0 : null;
+  }
+
+  double? _sproutTime;
+
+  /// Whether it's sprouting, from the watering that sprouted it till it
+  /// has risen.
+  bool get sprouting => _sproutTime != null;
+
+  /// Whether it's still under the soil, sprouting.
+  bool get hiddenSprouting {
+    final t = _sproutTime;
+    return t != null && Sprouting.hiddenAt(t);
+  }
+
   /// A step further along its sowing: it shows [next] (`Plant.sowStep`).
   /// A seed isn't drawn.
   void sow(Plant next) {
@@ -227,6 +247,11 @@ class PlantSprite extends PositionComponent
 
   @override
   void update(double dt) {
+    final s = _sproutTime;
+    if (s != null) {
+      final next = s + dt;
+      _sproutTime = next >= Sprouting.risen || game.reduceMotion ? null : next;
+    }
     final t = _popTime;
     if (t == null) return;
     final next = t + dt;
@@ -235,8 +260,9 @@ class PlantSprite extends PositionComponent
 
   @override
   void render(ui.Canvas canvas) {
-    if (_plant.isSeed) return;
-    final k = popFrameNow;
+    if (_plant.isSeed || hiddenSprouting) return;
+    final s = _sproutTime;
+    final k = (s == null ? null : Sprouting.riseAt(s)) ?? popFrameNow;
     if (k == null) return slot.render(canvas);
     final r = popRect(
       size: type.size,

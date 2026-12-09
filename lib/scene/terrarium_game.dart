@@ -49,6 +49,7 @@ import 'rake_marks.dart';
 import 'rake_sprite.dart';
 import 'scene_light.dart';
 import 'sowing_sprite.dart';
+import 'sprout_burst.dart';
 import 'sprite_batch.dart';
 import 'water.dart';
 import 'watering.dart';
@@ -1380,6 +1381,17 @@ class TerrariumGame extends FlameGame {
   /// the screen takes the can out.
   void Function()? onSowDone;
 
+  /// Called when a watered seed's sprout bursts up out of the soil
+  /// ([SproutBurst]): the screen's haptic.
+  void Function()? onSprout;
+
+  /// [sprite]'s sprout burst up out of the soil ([SproutBurst]): its
+  /// shadow falls on the ground, and the screen's told.
+  void sproutBurst(PlantSprite sprite) {
+    onSprout?.call();
+    _redrawGround();
+  }
+
   /// The trowel struck [tap]'s step.
   void sowStruck(SowTap tap) => onSowStrike?.call(tap);
 
@@ -1513,8 +1525,14 @@ class TerrariumGame extends FlameGame {
     final sprouts = sprite.plant.isSeed;
     sprite.water(sprite.plant.watered(type, now));
     if (sprouts) {
-      sprite.popIn(animate: !reduceMotion);
-      _redrawGround();
+      sprite.sprout(animate: !reduceMotion);
+      // Its shadow falls on the ground as it bursts up (at once with
+      // Reduce Motion).
+      if (reduceMotion) {
+        _redrawGround();
+      } else {
+        world.add(SproutBurst(sprite, top: topOf(sprite)));
+      }
     }
     _soilOf(sprite)?.wet = true;
     if (_clockSeconds - _lastWatering > WateringRun.gap.inMicroseconds / 1e6) {
