@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +40,39 @@ void main() {
       }
       // The last stage has none.
       expect(m.lookOf(m.stages.length - 1, Bitten.none, 3), 3);
+    });
+
+    test('the fern is drawn in frames, a little more of it each', () async {
+      final f = testContent.plant('fern');
+      expect(f.growFrames, 8);
+      expect(f.looks, hasLength(f.lookCount));
+      Future<int> leafy(String sprite) async {
+        final bytes = File('assets/images/$sprite').readAsBytesSync();
+        final frame = await (await ui.instantiateImageCodec(bytes))
+            .getNextFrame();
+        final data = (await frame.image.toByteData())!;
+        var n = 0;
+        for (var i = 3; i < data.lengthInBytes; i += 4) {
+          if (data.getUint8(i) > 0) n++;
+        }
+        return n;
+      }
+
+      for (var stage = 0; stage < f.stages.length - 1; stage++) {
+        var last = await leafy(f.stages[stage].sprite);
+        for (var frame = 1; frame < f.growFrames; frame++) {
+          final look = f.looks[f.lookOf(stage, Bitten.none, frame)];
+          expect(File('assets/images/${look.normal}').existsSync(), isTrue);
+          final now = await leafy(look.sprite);
+          expect(now, greaterThan(last), reason: look.sprite);
+          last = now;
+        }
+        expect(
+          await leafy(f.stages[stage + 1].sprite),
+          greaterThan(last),
+          reason: '${f.stages[stage].sprite}: the next stage',
+        );
+      }
     });
 
     test('a position is a stage and how far to the next', () {

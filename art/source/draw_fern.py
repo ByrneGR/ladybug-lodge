@@ -33,6 +33,16 @@ fronds last so they win; the painted outlines alone don't split them, as
 their greens touch); anything in none is the base. Where a cut leaves a kept
 pixel at the new edge, it becomes outline, so the fronds left stay outlined.
 
+Between stages it's drawn `growFrames` frames a stage (the manifest's;
+`fern_<stage>_g<k>.png`, k of growFrames of the way), so it's seen
+growing: the curl lifts on a stem and opens into the fiddlehead
+(`rising`); the stem grows taller and bows into the crook as its leaflets
+open from the bottom up and a small curl pushes out of the soil beside it
+(`crook(t)`); then the clump and first fronds (`unfurling`, the crook
+behind them till they've covered it) and the rest of the fronds
+(`filling`, the low ones first) grow out from the foot along the plant's
+own pixels (`spreading`, `along`), their growing tips outlined.
+
 Only the fern family (`fern0` the outline, darkest, to `fern6`), and bark
 and dirt for the dried fronds, as `art/pipeline/build_plants.py` reads
 them. Writes `art/source/fern_<stage>.png`; `--big` also writes them 6x
@@ -42,6 +52,7 @@ fern.
 
 from __future__ import annotations
 
+import heapq
 import json
 import sys
 from pathlib import Path
@@ -50,7 +61,11 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "art/pipeline"))
+from content import grow_frames  # noqa: E402
+
 SOURCE = ROOT / "art/source"
+MANIFEST = json.loads((ROOT / "assets/content/plants/fern.json").read_text())
 PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
 
 FERN = [f"fern{i}" for i in range(7)]  # the outline, then darkest to palest
@@ -150,11 +165,15 @@ def owners(img: np.ndarray) -> np.ndarray:
 
 
 def without(img: np.ndarray, names: set[str]) -> np.ndarray:
-    """[img] with the fronds [names] gone, the new edges outlined, and any
+    """[img] with the fronds [names] gone ([cut])."""
+    return cut(img, np.isin(owners(img), list(names)))
+
+
+def cut(img: np.ndarray, gone: np.ndarray) -> np.ndarray:
+    """[img] with the pixels [gone] cleared, the new edges outlined, and any
     outline left by the cut touching nothing green cleared (only near the
     cut: the base's own shade is dark too)."""
     img = img.copy()
-    gone = np.isin(owners(img), list(names))
     img[gone] = 0
     h, w = img.shape[:2]
     edge = [
@@ -257,7 +276,23 @@ class Sprite:
 def line(a: tuple[float, float], b: tuple[float, float]) -> list[tuple[int, int]]:
     """Whole pixels from [a] up to [b], one a row."""
     rows = int(round(a[1] - b[1]))
-    return [(int(round(a[0] + (b[0] - a[0]) * i / rows)), int(round(a[1] - i))) for i in range(rows + 1)]
+    return [(int(round(a[0] + (b[0] - a[0]) * i / max(1, rows))), int(round(a[1] - i))) for i in range(rows + 1)]
+
+
+def ease(t: float) -> float:
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
+
+
+def emerging(s: Sprite, rows: list[str], x0: int, share: float) -> None:
+    """[rows] (a curl) pushed up out of the soil, [share] of it showing."""
+    n = int(round(len(rows) * ease(share)))
+    if n:
+        s.stamp(rows[:n], x0, FOOT[1] - n)
 
 
 def curl() -> np.ndarray:
@@ -266,9 +301,25 @@ def curl() -> np.ndarray:
     return s.px
 
 
-def fiddlehead() -> np.ndarray:
+def rising(t: float) -> np.ndarray:
+    """Between the curl and the fiddlehead, [t] of the way: the curl lifts
+    on a growing stem, then opens out into the fiddlehead's head as the
+    stem stands up to its height."""
     s = Sprite()
-    top = FOOT[1] - 24
+    if t < 0.5:
+        lift = int(round(lerp(0, 7, ease(t / 0.5))))
+        y0 = FOOT[1] - len(SMALL) - lift
+        if lift:
+            s.stem(line((FOOT[0], FOOT[1] - 1), (FOOT[0], y0 + len(SMALL))))
+            s.outline()
+        s.stamp(SMALL, FOOT[0] - 5, y0)
+        return s.px
+    return fiddlehead(int(round(lerp(17, 24, ease((t - 0.5) / 0.5)))))
+
+
+def fiddlehead(height: int = 24) -> np.ndarray:
+    s = Sprite()
+    top = FOOT[1] - height
     hx = FOOT[0] - 3
     s.stem(line((FOOT[0] - 1, FOOT[1] - 1), (hx + HEAD_STEM[0], top + len(HEAD))))
     s.outline()
@@ -276,20 +327,31 @@ def fiddlehead() -> np.ndarray:
     return s.px
 
 
-def crook() -> np.ndarray:
+def crook(t: float = 1.0) -> np.ndarray:
+    """The crook, or [t] of the way to it from the fiddlehead: its stem
+    grows taller and bows over, leaflets open up it from the bottom, and a
+    small curl pushes up out of the soil beside it."""
     s = Sprite()
-    top = FOOT[1] - 38
-    hx = FOOT[0] + 3
+    grow = ease(t)
+    top = FOOT[1] - int(round(lerp(24, 38, grow)))
+    hx = FOOT[0] + int(round(lerp(-3, 3, grow)))
     neck = (hx + HEAD_STEM[0], top + len(HEAD))
-    pts = (
+    bowed = (
         line((FOOT[0] - 1, FOOT[1] - 1), (FOOT[0] - 2, top + 26))
         + line((FOOT[0] - 2, top + 25), (FOOT[0] + 1, top + 16))[1:]
         + line((FOOT[0] + 1, top + 15), neck)[1:]
     )
+    straight = dict((y, x) for x, y in line((FOOT[0] - 1, FOOT[1] - 1), neck))
+    pts = [(int(round(lerp(straight[y], x, grow))), y) for x, y in bowed]
     s.stem(pts)
-    for i, (x, y) in enumerate([p for p in pts if top + 13 <= p[1] <= top + 31][::3]):
+    leafy = [p for p in pts if top + 13 <= p[1] <= top + 31][::3]
+    leaves = ease((t - 0.3) / 0.7) * (len(leafy) + 3)
+    for i, (x, y) in enumerate(leafy):
+        if i >= leaves:  # the leaflets open from the bottom up
+            break
         side = 1 if i % 2 else -1
-        folded, big = y < top + 18, y > top + 25
+        folded = y < top + 18 or i + 1.5 > leaves
+        big = y > top + 25 and i + 3 <= leaves
         # (dx out from the stem, dy, shade) for a leaflet on the right.
         shape = [(1, 0, 4), (1, -1, 5)] if folded else [(1, 0, 4), (2, 0, 3), (1, -1, 5), (2, -1, 5), (3, -1, 4)]
         if big:
@@ -297,11 +359,88 @@ def crook() -> np.ndarray:
         for dx, dy, k in shape:
             s.fill(x + 1 + dx if side > 0 else x - dx, y + dy, k)
     beside = FOOT[0] - 13
-    s.stamp([row.replace("0", ".") for row in SMALL], beside, FOOT[1] - len(SMALL))
+    side_curl = (t - 0.5) / 0.5
+    emerging(s, [row.replace("0", ".") for row in SMALL], beside, side_curl)
     s.outline()
     s.stamp(HEAD, hx, top)
-    s.stamp(SMALL, beside, FOOT[1] - len(SMALL))
+    emerging(s, SMALL, beside, side_curl)
     return s.px
+
+
+def along(img: np.ndarray) -> np.ndarray:
+    """How far each opaque pixel of [img] is from the foot through the
+    plant's own pixels (a stem's, then a frond's, length), inf where clear
+    or cut off from it."""
+    solid = img[..., 3] > 0
+    dist = np.full((H, W), np.inf)
+    queue: list[tuple[float, int, int]] = []
+    for y in range(FOOT[1] - 3, H):
+        for x in range(FOOT[0] - 4, FOOT[0] + 5):
+            if solid[y, x]:
+                dist[y, x] = 0
+                queue.append((0.0, x, y))
+    heapq.heapify(queue)
+    while queue:
+        d, x, y = heapq.heappop(queue)
+        if d > dist[y, x]:
+            continue
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            nx, ny = x + dx, y + dy
+            step = 1.414 if dx and dy else 1.0
+            if 0 <= nx < W and 0 <= ny < H and solid[ny, nx] and dist[ny, nx] > d + step:
+                dist[ny, nx] = d + step
+                heapq.heappush(queue, (d + step, nx, ny))
+    return dist
+
+
+def spreading(img: np.ndarray, new: np.ndarray, share: dict[str, float]) -> np.ndarray:
+    """[img] with only part of its pixels [new] grown, out from the foot
+    along the plant ([along]): each owner's (frond's, or the base's) up to
+    [share] of the way from the nearest of them to the furthest (by owner,
+    0 for none), so
+    an owner whose share is never under the one it grows from stays joined
+    to it; its growing tip outlined."""
+    own = owners(img)
+    dist = along(img)
+    reached = dist[new & np.isfinite(dist)]
+    near, far = reached.min(), reached.max()
+    gone = np.zeros((H, W), bool)
+    for name in set(own[new]):
+        reach = near - 1 + (far - near + 1) * ease(share.get(name, 0.0))
+        gone |= new & (own == name) & (dist > reach)
+    return cut(img, gone)
+
+
+def unfurling(crooked: np.ndarray, fronds: np.ndarray, t: float) -> np.ndarray:
+    """Between the crook and its first fronds, [t] of the way: the clump
+    grows out from the soil round the crook, its fronds reaching out with
+    it and its curl rising last, the crook behind them till they've
+    mostly covered it."""
+    clump = (t - 0.05) / 0.8
+    reach = (t - 0.2) / 0.8
+    grown = spreading(
+        fronds,
+        fronds[..., 3] > 0,
+        {"base": clump, "curl": (t - 0.45) / 0.55} | {f: reach for f in ("front_left", "front_right", "mid_left")},
+    )
+    out = grown.copy()
+    if t < 0.75:
+        behind = (crooked[..., 3] > 0) & (grown[..., 3] == 0)
+        out[behind] = crooked[behind]
+    return out
+
+
+NEW_FRONDS = {"back_left", "back_right", "mid_right", "low_left", "low_right"}
+
+
+def filling(grown: np.ndarray, t: float) -> np.ndarray:
+    """Between the first fronds and the grown fern, [t] of the way: the
+    rest of its fronds reach out from its middle, the back ones first."""
+    own = owners(grown)
+    new = np.isin(own, list(NEW_FRONDS))
+    order = {"low_left": -0.15, "low_right": -0.1, "mid_right": 0.0, "back_left": 0.1, "back_right": 0.15}
+    share = {f: (t - start) / (1 - start) for f, start in order.items()}
+    return spreading(grown, new, share)
 
 
 # --- overgrown -----------------------------------------------------------------
@@ -340,17 +479,33 @@ def overgrown(grown: np.ndarray) -> np.ndarray:
     return out
 
 
+# Each stage but the last part way to the next, `growFrames` a stage
+# (`<stage>_g<k>`, k of growFrames of the way), so it's seen growing.
+FRAMES = grow_frames(MANIFEST)
+
+
 def main() -> None:
     big = Path(sys.argv[sys.argv.index("--big") + 1]) if "--big" in sys.argv else None
     grown = snap()
+    crooked = crook()
+    fronds = place(without(grown, NEW_FRONDS))
     stages = {
         "curl": curl(),
         "fiddlehead": fiddlehead(),
-        "crook": crook(),
-        "fronds": place(without(grown, {"back_left", "back_right", "mid_right", "low_left", "low_right"})),
+        "crook": crooked,
+        "fronds": fronds,
         "grown": place(grown),
         "overgrown": overgrown(grown),
     }
+    between = {
+        "curl": rising,
+        "fiddlehead": crook,
+        "crook": lambda t: unfurling(crooked, fronds, t),
+        "fronds": lambda t: filling(place(grown), t),
+    }
+    for name, draw in between.items():
+        for k in range(1, FRAMES):
+            stages[f"{name}_g{k}"] = draw(k / FRAMES)
     for name, px in stages.items():
         im = Image.fromarray(px)
         im.save(SOURCE / f"fern_{name}.png")
