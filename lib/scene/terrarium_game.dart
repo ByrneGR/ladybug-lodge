@@ -1391,7 +1391,9 @@ class TerrariumGame extends FlameGame {
   /// A tap at [at] (art pixels) while sowing: on the seed's plot (its patch
   /// or within [plantReach], or its finger-sized box), or on the seed bag
   /// once the hole's dug ([SowingEffects.bagBox]), the next step: a
-  /// scoop dug, the seed dropped in, the soil patted. The seed takes the
+  /// scoop dug, the seed dropped in. The soil isn't patted by a tap: once
+  /// the seed's in, the trowel pats it down by itself ([sowAutoPat]), and
+  /// a tap then does nothing. The seed takes the
   /// step at once (critters near turn to look and the garden is saved);
   /// the trowel plays it ([SowingEffects.play]) and the ground, the finger
   /// and the hint follow when it strikes ([onSowStrike]). Once it's patted
@@ -1412,6 +1414,26 @@ class TerrariumGame extends FlameGame {
         Sowing.phaseOf(seed.plant.sowing!) == SowPhase.sow &&
         effects.bagBox(zoom: fit?.zoom ?? 1).contains(at);
     if (!onIt && !onBag) return SowTap.missed;
+    // The pat plays by itself: watch it.
+    if (Sowing.phaseOf(seed.plant.sowing!) == SowPhase.pat) {
+      return SowTap.missed;
+    }
+    return _sowStep(effects, seed);
+  }
+
+  /// The trowel's over the hole with the seed in ([effects]): it pats the
+  /// soil down by itself, a big wind-up and slam, as if tapped.
+  void sowAutoPat(SowingEffects effects) {
+    if (effects != _sowingEffects) return;
+    final seed = effects.plant;
+    if (!seed.plant.isSeed || seed.plant.sown) return;
+    if (Sowing.phaseOf(seed.plant.sowing!) != SowPhase.pat) return;
+    _sowStep(effects, seed);
+  }
+
+  /// [seed] takes its next step of sowing: critters near turn to look, the
+  /// garden is saved, and the trowel ([effects]) plays it.
+  SowTap _sowStep(SowingEffects effects, PlantSprite seed) {
     final steps = seed.plant.sowing!;
     final next = seed.plant.sowStep();
     seed.sow(next);

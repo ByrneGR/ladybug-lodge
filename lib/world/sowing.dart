@@ -28,6 +28,10 @@ abstract final class Sowing {
   /// Every step from bare moss to patted down.
   static const total = digs + 1 + pats;
 
+  /// The taps it takes: each dig and the seed. The pats play by
+  /// themselves once the seed is in (`TerrariumGame.sowAutoPat`).
+  static const taps = digs + 1;
+
   /// The phase [steps] done is in.
   static SowPhase phaseOf(int steps) {
     if (steps < digs) return SowPhase.dig;

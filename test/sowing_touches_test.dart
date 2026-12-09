@@ -176,6 +176,69 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
+      'once the seed is in, the trowel pats it down by itself with a slam',
+      jar,
+      (game) async {
+        final strikes = <SowTap>[];
+        game.onSowStrike = strikes.add;
+        final seed = await sowSeed(game);
+        final effects = game.sowingEffects!;
+        for (var i = 0; i < Sowing.taps; i++) {
+          game.sowTapAt(footOf(game));
+          run(game, 0.55);
+        }
+        expect(seed.plant.sown, isFalse, reason: 'the trowel comes over');
+        expect(
+          game.sowTapAt(footOf(game)),
+          SowTap.missed,
+          reason: 'a tap does nothing now: watch',
+        );
+        var held = false;
+        final thumped = <int>{};
+        final heights = <double>[];
+        for (var t = 0.0; t < 2.5; t += 0.01) {
+          game.update(0.01);
+          if (effects.holding > 0 && seed.plant.sown) held = true;
+          thumped.add(game.thumpOffset);
+        }
+        for (var t = 0.0; t < SowingEffects.patTime; t += 0.01) {
+          heights.add(SowingEffects.slamAt(t).dy);
+        }
+        expect(seed.plant.sown, isTrue, reason: 'patted down, no tap');
+        expect(strikes.last, SowTap.covered);
+        expect(held, isTrue, reason: 'a beat of hitstop as it slams');
+        expect(thumped, contains(3), reason: 'a big thump');
+        expect(
+          heights.reduce((a, b) => a < b ? a : b),
+          lessThanOrEqualTo(-SowingEffects.patSwing),
+          reason: 'a big wind-up',
+        );
+        final shivers = {
+          for (var t = 0.4; t < SowingEffects.patStrike - 0.07; t += 0.01)
+            SowingEffects.slamAt(t).dx,
+        };
+        expect(shivers, containsAll([-1.0, 1.0]), reason: 'it trembles');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a seed picked up with the seed in is patted down by itself',
+      jar,
+      (game) async {
+        final seed = await sowSeed(game);
+        for (var i = 0; i < Sowing.taps; i++) {
+          game.sowTapAt(footOf(game));
+        }
+        game.stopSowing();
+        expect(seed.plant.sowing, Sowing.taps);
+        game.startSowing(seed);
+        await game.ready();
+        run(game, 2.5);
+        expect(seed.plant.sown, isTrue);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
       'the nearest bug comes to watch, and cheers as the seed is tucked in',
       jar,
       (game) async {
@@ -184,14 +247,21 @@ void main() {
         expect(bug.wander.visiting, seed.foot, reason: 'it comes to watch');
         run(game, 4);
         var cheered = false;
-        for (var i = 0; i < Sowing.total; i++) {
+        for (var i = 0; i < Sowing.taps; i++) {
           game.sowTapAt(footOf(game));
           for (var t = 0.0; t < 0.6; t += 0.02) {
             game.update(0.02);
             if (bug.wander.cheering != null) {
-              expect(i, Sowing.total - 1, reason: 'only as it is tucked in');
+              expect(seed.plant.sown, isTrue, reason: 'only once tucked in');
               cheered = true;
             }
+          }
+        }
+        for (var t = 0.0; t < 3; t += 0.02) {
+          game.update(0.02);
+          if (bug.wander.cheering != null) {
+            expect(seed.plant.sown, isTrue, reason: 'only once tucked in');
+            cheered = true;
           }
         }
         expect(seed.plant.sown, isTrue);

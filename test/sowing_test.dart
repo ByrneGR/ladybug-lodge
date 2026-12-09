@@ -269,10 +269,11 @@ void main() {
         var done = 0;
         game.onSowDone = () => done++;
         final seed = await sowSeed(game);
-        for (var i = 0; i < Sowing.total; i++) {
+        for (var i = 0; i < Sowing.taps; i++) {
           game.sowTapAt(footOf(game));
           run(game, 0.55);
         }
+        run(game, 2.5);
         expect(seed.plant.sown, isTrue);
         run(game, 1);
         expect(done, 1);
@@ -292,11 +293,11 @@ void main() {
 
     Future<PlantSprite> sownSeed(TerrariumGame game) async {
       final seed = await sowSeed(game);
-      for (var i = 0; i < Sowing.total; i++) {
+      for (var i = 0; i < Sowing.taps; i++) {
         game.sowTapAt(footOf(game));
         run(game, 0.55);
       }
-      run(game, 1);
+      run(game, 3.5);
       await game.ready();
       return seed;
     }
@@ -364,11 +365,16 @@ void main() {
         final strikes = <SowTap>[];
         game.onSowStrike = strikes.add;
         final seed = await sowSeed(game);
-        for (var i = 0; i < Sowing.total; i++) {
+        for (var i = 0; i < Sowing.taps; i++) {
           game.sowTapAt(footOf(game));
           expect(game.sowingEffects?.busy ?? false, isFalse);
-          expect(strikes, hasLength(i + 1), reason: 'it strikes at once');
+          expect(
+            strikes.length,
+            greaterThanOrEqualTo(i + 1),
+            reason: 'at once',
+          );
         }
+        expect(strikes.last, SowTap.covered, reason: 'patted down at once');
         expect(game.sowing, isNull, reason: 'done at once');
         expect(seed.plant.sown, isTrue);
         game.water(seed);

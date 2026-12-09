@@ -460,13 +460,13 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
       sowTime = 0.95,
       sowStrike = 0.54,
       toHoleTime = 0.42,
-      patTime = 0.42,
-      patStrike = 0.25,
+      patTime = 1.05,
+      patStrike = 0.74,
       leaveTime = 0.4;
 
   /// How high the trowel swings over the hole, in coarse pixels: a dig,
   /// and a pat.
-  static const digSwing = 20.0, patSwing = 13.0;
+  static const digSwing = 20.0, patSwing = 28.0;
 
   /// Where the trowel hovers, in coarse pixels from the hole: point down
   /// to dig (its tip), on its back to pat (its blade's underside), and
@@ -523,8 +523,14 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
 
   @override
   void onMount() {
-    if (!_still && Sowing.phaseOf(shown) == SowPhase.dig) {
+    final phase = Sowing.phaseOf(shown);
+    if (!_still && phase == SowPhase.dig) {
       _moves.add(_Move(_MoveKind.enter, enterTime));
+    }
+    // Picked up with the seed in: the trowel comes over and pats it down.
+    if (phase == SowPhase.pat) {
+      if (_still) return game.sowAutoPat(this);
+      _moves.add(_Move(_MoveKind.toHole, toHoleTime));
     }
   }
 
@@ -576,6 +582,7 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
       shown = steps;
       game.sowStruck(tap);
       if (tap == SowTap.covered) _finish();
+      if (tap == SowTap.seeded) game.sowAutoPat(this);
       return;
     }
     switch (tap) {
@@ -636,7 +643,7 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
   /// How long everything holds still when the last scoop bites in, and
   /// when the last pat lands: a beat of hitstop, so it lands with weight
   /// (the view thumps with it, `TerrariumGame.thump`).
-  static const hitstop = (dug: 0.09, covered: 0.06);
+  static const hitstop = (dug: 0.09, covered: 0.14);
 
   /// Seconds of hitstop left.
   double get holding => _hold;
@@ -652,7 +659,7 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
       game.thump(pixels: 2);
     } else if (!_still && move.tap == SowTap.covered) {
       _hold = hitstop.covered;
-      game.thump(pixels: 1);
+      game.thump(pixels: 3);
     }
     if (!_still) {
       switch (move.kind) {
@@ -722,20 +729,38 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
   /// too.
   void _crumbs({required bool last}) {
     const c = TerrariumArt.coarse * 1.0;
-    for (var i = 0; i < 8; i++) {
-      final a = math.pi * (i / 7);
-      final out = ui.Offset(math.cos(a) * 11, math.sin(a) * 4) * c;
+    final n = last ? 14 : 8;
+    final reach = last ? 16.0 : 11.0;
+    for (var i = 0; i < n; i++) {
+      final a = math.pi * (i / (n - 1));
+      final out = ui.Offset(math.cos(a) * reach, math.sin(a) * 5) * c;
       _bits.add(
         _Bit(
           from: _hole,
           to: _hole + out,
           color: i.isEven ? Palette.wood12 : Palette.wood7,
-          time: 0.24,
-          arc: 4,
+          time: last ? 0.4 : 0.24,
+          arc: last ? 9 : 4,
         ),
       );
     }
-    if (last) _puff(_hole, Palette.cream0, delay: 0.05);
+    if (!last) return;
+    // A ring of dust rolls out along the ground both ways, and a puff
+    // goes up.
+    for (var i = 0; i < 6; i++) {
+      final side = i.isEven ? 1.0 : -1.0;
+      _bits.add(
+        _Bit(
+          from: _hole + ui.Offset(side * 4, 1) * c,
+          to: _hole + ui.Offset(side * (13 + i), 1 + (i ~/ 2) * 0.5) * c,
+          color: Palette.cream0,
+          time: 0.5,
+          fades: true,
+          delay: 0.02 * i,
+        ),
+      );
+    }
+    _puff(_hole, Palette.cream0, delay: 0.05, count: 9, reach: 11);
   }
 
   void _puff(
@@ -791,6 +816,8 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
       if (m.t >= m.time) {
         _moves.removeAt(0);
         if (m.kind == _MoveKind.leave) _finish();
+        // Over the hole with the seed in: it pats it down by itself.
+        if (m.kind == _MoveKind.toHole) game.sowAutoPat(this);
       }
     }
   }
@@ -844,11 +871,11 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
         );
       case _MoveKind.pat:
         return (
-          at: patHover + ui.Offset(0, _swing(t, patSwing, patStrike, 5)),
+          at: patHover + slamAt(t),
           down: false,
           alpha: 1,
           width: 1,
-          streak: t > patStrike - 0.05 && t < patStrike ? 1 : 0,
+          streak: t > patStrike - slamPlunge && t < patStrike ? 1 : 0,
         );
       case _MoveKind.toRest:
         final k = _out(t / m.time);
@@ -884,6 +911,38 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
           streak: 0,
         );
     }
+  }
+
+  /// Seconds of the pat's wind-up, hang and plunge.
+  static const slamRise = 0.32, slamPlunge = 0.06, slamStuck = 0.1;
+
+  /// Where the trowel is [t] seconds into the pat, from where it hovers
+  /// (coarse pixels; up is negative): a little settle, a big slow wind-up
+  /// to [patSwing], a hang there trembling side to side, quicker and
+  /// quicker (and creeping up a pixel), then a plunge through its hover
+  /// into the soil at [patStrike], stuck a beat, and back up.
+  static ui.Offset slamAt(double t) {
+    const settle = 0.08;
+    final hangFrom = settle + slamRise, hangTo = patStrike - slamPlunge;
+    const into = 6.0;
+    if (t < settle) return ui.Offset(0, 1.2 * math.sin(math.pi * t / settle));
+    if (t < hangFrom) {
+      return ui.Offset(0, -patSwing * _out((t - settle) / slamRise));
+    }
+    if (t < hangTo) {
+      final k = (t - hangFrom) / (hangTo - hangFrom);
+      final shiver = k < 0.25
+          ? 0.0
+          : (math.sin(26 * k * k * math.pi) >= 0 ? 1.0 : -1.0);
+      return ui.Offset(shiver, -patSwing - (k > 0.5 ? 1 : 0));
+    }
+    if (t < patStrike) {
+      final k = (t - hangTo) / slamPlunge;
+      return ui.Offset(0, -patSwing - 1 + (patSwing + 1 + into) * _in(k));
+    }
+    if (t < patStrike + slamStuck) return const ui.Offset(0, into);
+    final back = (t - patStrike - slamStuck) / 0.18;
+    return ui.Offset(0, into * (1 - _out(back)));
   }
 
   /// How far the trowel is from where it hovers [t] seconds into a swing

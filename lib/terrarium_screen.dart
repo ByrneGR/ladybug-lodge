@@ -318,7 +318,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What the hint says while sowing, by the step it's on.
   static const digHint = 'Tap to dig a hole';
   static const sowHint = 'Tap to drop the seed in';
-  static const patHint = 'Tap to pat it down';
+  static const patHint = 'Tucking it in…';
 
   /// What it says once the seed is patted down and the can comes out.
   static const wakeHint = 'Water it to wake the seed';

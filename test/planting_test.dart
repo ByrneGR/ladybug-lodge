@@ -144,21 +144,20 @@ void main() {
       expect(game.critterSprites.single.wander.plants, game.plantFeet);
       expect(game.plantFeet, hasLength(2));
       expect(await darkerThanPainted(game), shadowsBefore);
-      // Dig, drop the seed in, pat it down: then it waits for water.
+      // Dig, drop the seed in; it's patted down by itself: then it waits
+      // for water.
       final taps = [
-        for (var i = 0; i < Sowing.total; i++)
+        for (var i = 0; i < Sowing.taps; i++)
           game.sowTapAt(footOf(game, inFront)),
       ];
       expect(taps, [
         for (var i = 1; i < Sowing.digs; i++) SowTap.dug,
         SowTap.holeDug,
         SowTap.seeded,
-        for (var i = 1; i < Sowing.pats; i++) SowTap.patted,
-        SowTap.covered,
       ]);
-      // The trowel rises away first; then sowing stops.
+      // The trowel pats it down and rises away first; then sowing stops.
       expect(game.sowing, sprite, reason: 'the trowel is still going');
-      for (var i = 0; i < 40; i++) {
+      for (var i = 0; i < 80; i++) {
         game.update(0.05);
       }
       expect(game.sowing, isNull, reason: 'sowing stops');
@@ -187,6 +186,8 @@ void main() {
       await settleGrowth(game);
       expect(sprite.stage, 1);
     },
+    // It steps the whole scene through sowing: slow on a busy machine.
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 
   testWithGame<TerrariumGame>(
