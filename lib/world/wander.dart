@@ -857,11 +857,18 @@ class Wander {
   }
 
   /// Goes to see [plant] (where it stands): walks to the path node nearest
-  /// it, then stands there looking at it ([visitFor], curious). Returns
-  /// whether it could.
-  bool visit(Offset plant, {(double, double)? stay}) {
+  /// it (or the first free one of [prefer]), then stands there looking at
+  /// it ([visitFor], curious). Returns whether it could.
+  bool visit(
+    Offset plant, {
+    (double, double)? stay,
+    List<String> prefer = const [],
+  }) {
     _visitStay = stay;
-    final node = _nearestFreeNode(plant);
+    final taken = claimed..remove(_node);
+    final node =
+        prefer.where((id) => !taken.contains(id)).firstOrNull ??
+        _nearestFreeNode(plant);
     _untilVisit = _between(visitEvery);
     _endGlance();
     _visit = plant;
@@ -883,13 +890,14 @@ class Wander {
 
   /// Comes to watch a seed being sown at [at] (`TerrariumGame.startSowing`):
   /// a [visit] that stays [watchFor], long enough to see it dug, sown and
-  /// patted down (a cheer when it's tucked in ends it). Returns whether it
-  /// could.
-  bool watch(Offset at) {
+  /// patted down (a cheer when it's tucked in ends it), standing on the
+  /// first free node of [from] (beside the hole, clear of the trowel's
+  /// swing) if it can. Returns whether it could.
+  bool watch(Offset at, {List<String> from = const []}) {
     if (flying || _flutter != null || _cheer != null) return false;
     _noticeLeft = 0;
     _noticeVisit = false;
-    return visit(at, stay: watchFor);
+    return visit(at, stay: watchFor, prefer: from);
   }
 
   /// Seconds it watches a seed being sown, at least and at most.

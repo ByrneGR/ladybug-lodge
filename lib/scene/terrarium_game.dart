@@ -1352,17 +1352,27 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The nearest critter on the ground walks over to watch [seed] being
-  /// sown ([Wander.watch]).
+  /// sown ([Wander.watch]), from beside the hole ([watchSpots]), so the
+  /// trowel's swing never hides its face.
   void _comeToWatch(PlantSprite seed) {
     final near = [...critterSprites]
       ..sort(
         (a, b) =>
             (a.at - seed.foot).distance.compareTo((b.at - seed.foot).distance),
       );
+    final spots = watchSpots(seed.plant.plot);
     for (final c in near) {
-      if (c.wander.watch(seed.foot)) return;
+      if (c.wander.watch(seed.foot, from: spots)) return;
     }
   }
+
+  /// Where a critter watches [plot] being sown from, best first: beside
+  /// its hole, on its left (the trowel pats with its handle reaching off
+  /// to the right, and the seed bag hangs on the right), then its right.
+  List<String> watchSpots(String plot) => [
+    for (final side in [PlantSide.left, PlantSide.right])
+      ?map.spotNode(plot, side)?.id,
+  ];
 
   /// The critters near [seed] cheer as it's tucked in: whoever came to
   /// watch, and anyone else within [Wander.noticeRange].

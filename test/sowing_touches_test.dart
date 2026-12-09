@@ -239,6 +239,31 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
+      'it watches from beside the hole, clear of the trowel swinging over it',
+      jar,
+      (game) async {
+        final seed = await sowSeed(game);
+        final bug = game.critterSprites.first;
+        final spots = game.watchSpots(seed.plant.plot);
+        expect(spots, isNotEmpty, reason: 'every plot has a spot beside it');
+        final goal = bug.wander.goal ?? bug.wander.node;
+        expect(goal, spots.first, reason: 'its left side first');
+        final at = game.map.node(goal).at;
+        expect(
+          at.dx,
+          lessThan(seed.foot.dx),
+          reason: 'clear of the trowel handle and the seed bag, on the right',
+        );
+        expect(
+          (at.dx - seed.foot.dx).abs(),
+          greaterThan(26),
+          reason: 'beside the hole (its body and the trowel apart)',
+        );
+        expect((at.dy - seed.foot.dy).abs(), lessThan(16), reason: 'level');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
       'the nearest bug comes to watch, and cheers as the seed is tucked in',
       jar,
       (game) async {
