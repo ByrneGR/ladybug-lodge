@@ -6,7 +6,8 @@ import 'sowing.dart';
 
 /// The jar's plants as saved, under the save's [section]: each one's kind,
 /// plot, planting time, the furthest it has grown, its color, its wet
-/// growth (whole seconds), when it was last watered, and, eaten, the
+/// growth (whole seconds), how much of it the player has seen it grow
+/// (`seen`, whole seconds), when it was last watered, and, eaten, the
 /// bites out of it (`[left, right]`), when they were set and its wet time
 /// toward growing the next back (whole seconds); a seed not yet sprouted,
 /// its `sowing` steps.
@@ -77,7 +78,7 @@ class Garden {
       ),
       _ => Bitten.none,
     };
-    final regrowth = json['regrowth'];
+    final regrowth = json['regrowth'], seen = json['seen'];
     return Plant(
       kind,
       plot: plot,
@@ -92,6 +93,8 @@ class Garden {
           ? Duration(seconds: regrowth)
           : Duration.zero,
       sowing: Sowing.read(json['sowing']),
+      // Growth it can't read as seen is from the start of its stage.
+      seen: seen is int && seen >= 0 ? Duration(seconds: seen) : null,
     );
   }
 
@@ -118,6 +121,7 @@ class Garden {
           'stage': p.stage,
           if (p.color != 0) 'color': p.color,
           'growth': p.growth.inSeconds,
+          if (p.seen case final s?) 'seen': s.inSeconds,
           'sowing': ?p.sowing,
           if (p.wateredAt case final t?)
             'wateredAt': t.toUtc().toIso8601String(),

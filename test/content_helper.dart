@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:little_critters/content/content.dart';
+import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/plants.dart';
 
@@ -40,4 +41,15 @@ String _twoStages(String manifest) {
     grown,
   ];
   return jsonEncode(json);
+}
+
+/// Steps [game] on until every plant is drawn as grown as it is
+/// ([TerrariumGame.revealing]: a watering's growth, or what it grew while
+/// the jar was closed, glides on over a few seconds), then waits for the
+/// ground's shadows.
+Future<void> settleGrowth(TerrariumGame game) async {
+  for (var i = 0; i < 200 && game.revealing; i++) {
+    game.update(0.25);
+  }
+  await game.growing;
 }

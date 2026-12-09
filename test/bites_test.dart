@@ -46,7 +46,13 @@ void main() {
     test('its sheet holds its stages, then every bitten look in order', () {
       final looks = mushroom.looks;
       expect(looks, hasLength(mushroom.lookCount));
-      expect(mushroom.lookCount, mushroom.stages.length + 8);
+      expect(
+        mushroom.lookCount,
+        mushroom.stages.length +
+            8 +
+            (mushroom.stages.length - 1) * (mushroom.growFrames - 1),
+        reason: 'then its frames between stages',
+      );
       expect(looks.take(mushroom.stages.length), mushroom.stages);
       for (final b in mushroom.bites!.looks) {
         final look = looks[mushroom.lookOf(last, b)];

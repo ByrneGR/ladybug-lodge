@@ -26,11 +26,18 @@ def bitten_looks(plant: dict) -> list[tuple[int, int]]:
     return [(l, r) for l in range(per + 1) for r in range(per + 1) if (l, r) != (0, 0)]
 
 
+def grow_frames(plant: dict) -> int:
+    """How many frames each stage but the last is drawn in as it grows
+    toward the next (`growFrames`; 1, just the stage, if none)."""
+    return max(1, int(plant.get("growFrames", 1)))
+
+
 def plant_looks() -> list[dict]:
     """Every plant's every look: each stage (its `name`, `source` and
     `tones`), then its last stage bitten (`bitten_looks`), named and
     sourced `<last>_bitten_<left>_<right>`, with the last stage's tones and
-    its `bitten` pair. Each also carries its kind's `shape` (how
+    its `bitten` pair, then each stage but the last part way grown toward
+    the next (`grow_frames`), `<stage>_g<k>` with the stage's tones. Each also carries its kind's `shape` (how
     `build_plants.py` reads its parts: "toadstool", the default, or
     "foliage") and `foot`."""
     out = []
@@ -47,6 +54,15 @@ def plant_looks() -> list[dict]:
                 "bitten": (l, r),
                 **kind,
             })
+        for stage in m["stages"][:-1]:
+            stem = stage["source"].rsplit(".", 1)[0]
+            for k in range(1, grow_frames(m)):
+                out.append({
+                    "name": f"{stage['name']}_g{k}",
+                    "source": f"{stem}_g{k}.png",
+                    "tones": stage.get("tones", {}),
+                    **kind,
+                })
     return out
 
 

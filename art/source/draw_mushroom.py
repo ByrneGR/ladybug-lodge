@@ -26,7 +26,10 @@ the dome's round top does too. Written as `mushroom_grown_bitten_<left>_<right>.
 Only rose (cap, `rose2` the outline) and cream (spots, gills, stem,
 flesh), as `art/pipeline/build_plants.py` reads them. The painted shading
 is gentle: the light shader adds the rest. Writes
-`art/source/mushroom_<stage>.png` and the bitten looks; `--big` also
+`art/source/mushroom_<stage>.png`, the bitten looks and the frames in
+between stages (`<stage>_g<k>`: [between] eases each stage's shape
+into the next, `growFrames` frames a stage, so it grows a little at a
+time); `--big` also
 writes them 12x an art pixel for a look. Rerun it, then
 `art/pipeline/build_plants.py`, after changing the mushroom.
 """
@@ -42,7 +45,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "art/pipeline"))
-from content import bitten_looks  # noqa: E402
+from content import bitten_looks, grow_frames  # noqa: E402
 
 PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
 MANIFEST = json.loads((ROOT / "assets/content/plants/mushroom.json").read_text())
@@ -166,52 +169,166 @@ class Canvas:
         return im
 
 
-def nub() -> Canvas:
+# Each stage's shape, in coarse pixels: its stem (top row, and its width
+# from each row down: [Canvas.stem]), its cap ([Canvas.cap]), and, grown,
+# its gills and skirt. [shape] draws one; [between] eases one into the next.
+NUB = {
+    "stem": (30, {30: 4}),
+    "cap": dict(top=26, base=30, half=3.6, rim=0.6, shoulder=1.8, spots=[(11.6, 27.6, 0.9)]),
+}
+BUTTON = {
+    "stem": (28, {28: 6, 30.5: 7, 31: 8}),
+    "cap": dict(top=21, base=28, half=5.6, rim=0.8, shoulder=2.0, spots=[(10.6, 23.6, 1.3), (14.8, 24.2, 1.0), (12.4, 26.4, 0.8)]),
+}
+# Closed: taller than wide, its rim tucked against the stem.
+PIN = {
+    "stem": (22, {22: 6, 29.5: 7, 30.5: 8}),
+    "cap": dict(top=10, base=22, half=6.6, rim=0.6, shoulder=SHOULDER, spots=[(9.6, 13.4, 1.6), (14.6, 12.6, 1.3), (12.4, 17.0, 1.3), (16.6, 17.6, 1.0), (8.4, 18.4, 0.9)]),
+}
+# Open: the cap wide over a band of gills, a skirt round the stem.
+GROWN = {
+    "stem": (18, {18: 8, 29: 8.5, 30: 9, 30.5: 10}),
+    # The skirt: a frill round the stem, rows below the stem's top, half its
+    # width (from the middle) and how far it's out (0 none, 1 full).
+    "skirt": dict(rows=(3, 6), half=6, out=1.0),
+    # The gills: the cap's underside, the rim bowing down over them; rows
+    # below the cap's base, columns from the middle, and how far out.
+    "gills": dict(rows=(1, 4), left=-8, right=7, out=1.0),
+    "cap": dict(top=2, base=14, half=12.4, rim=1.2, shoulder=SHOULDER, spots=[(8.0, 6.2, 2.2), (15.4, 5.0, 1.8), (12.2, 10.4, 2.0), (19.8, 9.4, 1.7), (4.4, 11.6, 1.4), (21.6, 13.4, 1.1), (16.8, 13.6, 1.2)]),
+}
+SHAPES = [NUB, BUTTON, PIN, GROWN]
+
+
+def width_at(stem: tuple[float, dict[float, float]], y: float) -> float:
+    """A stem's width at coarse row [y]: the last of its widths at or above it."""
+    _, widths = stem
+    keys = sorted(widths)
+    w = widths[keys[0]]
+    for k in keys:
+        if k <= y + 1e-9:
+            w = widths[k]
+    return w
+
+
+def shape(s: dict) -> Canvas:
+    """Draws a stage's shape ([SHAPES]), or one in between ([between])."""
     c = Canvas()
-    c.stem(30, 31, {30: 4})
-    c.cap(top=26, base=30, half=3.6, rim=0.6, spots=[(11.6, 27.6, 0.9)], shoulder=1.8)
+    top, widths = s["stem"]
+    c.stem(top, 31, widths)
+    if (skirt := s.get("skirt")) and skirt["out"] > 0:
+        a, b = skirt["rows"]
+        rows = range(round((top + a) * D), round((top + b) * D))
+        half = skirt["half"] * D
+        for i, y in enumerate(rows):
+            for x in range(round(CX - half), round(CX + half)):
+                u = (x + 0.5 - CX) / half
+                c.put(x, y, STEM[0] if y >= rows[-1] - (D - 1) else lit(u * 0.9, -0.5 + 0.9 * i / max(1, len(rows) - D), STEM))
+    cap = s["cap"]
+    if (gills := s.get("gills")) and gills["out"] > 0:
+        a, b = gills["rows"]
+        base = round(cap["base"])
+        c.gills(base + a, base + b - 1, round(13 + gills["left"]), round(13 + gills["right"]))
+    c.cap(**cap)
     c.outline()
     return c
+
+
+def ease(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
+
+
+def spots_between(a: dict, b: dict, cap: dict, t: float) -> list[tuple[float, float, float]]:
+    """The cap's spots part way from [a]'s cap to [b]'s, on the cap
+    in between ([cap]): each of [b]'s spots comes from the nearest of [a]'s
+    (each of [a]'s used once), gliding across the cap as it grows, and the
+    rest swell up from nothing, as [a]'s with nowhere to go shrink away. A
+    spot is placed by where it is on its cap (across it and down it), so it
+    rides the cap as it swells."""
+
+    def norm(capd, spot):
+        x, y, r = spot
+        return ((x - 13) / capd["half"], (y - capd["top"]) / (capd["base"] - capd["top"]), r / capd["half"])
+
+    def place(u, v, r):
+        return (13 + u * cap["half"], cap["top"] + v * (cap["base"] - cap["top"]), r * cap["half"])
+
+    from_ = [norm(a, p) for p in a["spots"]]
+    to = [norm(b, p) for p in b["spots"]]
+    free = list(range(len(from_)))
+    out = []
+    for u, v, r in to:
+        if free:
+            j = min(free, key=lambda j: (from_[j][0] - u) ** 2 + (from_[j][1] - v) ** 2)
+            free.remove(j)
+            fu, fv, fr = from_[j]
+            out.append(place(lerp(fu, u, t), lerp(fv, v, t), lerp(fr, r, t)))
+        else:
+            out.append(place(u, v, r * ease(t * 1.6 - 0.6)))
+    for j in free:
+        fu, fv, fr = from_[j]
+        out.append(place(fu, fv, fr * (1 - ease(t * 1.6))))
+    return [p for p in out if p[2] > 0.6]
+
+
+def between(a: dict, b: dict, t: float) -> dict:
+    """The shape [t] of the way (0 to 1) from stage shape [a] to [b]: the
+    stem rises and thickens, the cap swells (its numbers eased between), its
+    spots ride it ([spots_between]), and, opening, the gills show under its
+    rim, then the skirt."""
+    k = ease(t)
+    (ta, wa), (tb, wb) = a["stem"], b["stem"]
+    top = lerp(ta, tb, k)
+    # Its width row by row, each read at the same share of the way down its
+    # stem in both.
+    rows = [r / D for r in range(round(top * D), 32 * D)]
+
+    def share(y):
+        return 0.0 if top >= 31 else (y - top) / (31 - top)
+
+    widths = {y: round(lerp(width_at(a["stem"], ta + share(y) * (31 - ta)), width_at(b["stem"], tb + share(y) * (31 - tb)), k) * D) / D for y in rows}
+    ca, cb = a["cap"], b["cap"]
+    cap = {key: lerp(ca[key], cb[key], k) for key in ("top", "base", "half", "rim", "shoulder")}
+    cap["spots"] = spots_between(ca, cb, cap, k)
+    out = {"stem": (top, widths), "cap": cap}
+    if "skirt" in b and "skirt" not in a:
+        # It peels out from the stem: from the stem's own width to full.
+        g = ease((k - 0.55) / 0.45)
+        stem_half = width_at(b["stem"], tb + b["skirt"]["rows"][0]) / 2
+        if g > 0.2:
+            out["skirt"] = {**b["skirt"], "half": lerp(stem_half + 0.5, b["skirt"]["half"], g), "out": g}
+    if "gills" in b and "gills" not in a:
+        # They show under the rim as it lifts, widening out from the stem.
+        g = ease((k - 0.3) / 0.6)
+        lo, hi = b["gills"]["rows"]
+        rows = round((hi - lo) * g)
+        stem_half = width_at(out["stem"], top) / 2
+        reach = min(1.0, cap["half"] / cb["half"])
+        left = lerp(-stem_half - 1, b["gills"]["left"] * reach, g)
+        right = lerp(stem_half, b["gills"]["right"] * reach, g)
+        if rows > 0:
+            out["gills"] = {**b["gills"], "rows": (lo, lo + rows), "left": left, "right": right, "out": g}
+    return out
+
+
+def nub() -> Canvas:
+    return shape(NUB)
 
 
 def button() -> Canvas:
-    c = Canvas()
-    c.stem(28, 31, {28: 6, 30.5: 7, 31: 8})
-    c.cap(top=21, base=28, half=5.6, rim=0.8, spots=[(10.6, 23.6, 1.3), (14.8, 24.2, 1.0), (12.4, 26.4, 0.8)], shoulder=2.0)
-    c.outline()
-    return c
+    return shape(BUTTON)
 
 
 def pin() -> Canvas:
-    c = Canvas()
-    c.stem(22, 31, {22: 6, 29.5: 7, 30.5: 8})
-    # Closed: taller than wide, its rim tucked against the stem.
-    c.cap(top=10, base=22, half=6.6, rim=0.6, spots=[(9.6, 13.4, 1.6), (14.6, 12.6, 1.3), (12.4, 17.0, 1.3), (16.6, 17.6, 1.0), (8.4, 18.4, 0.9)])
-    c.outline()
-    return c
+    return shape(PIN)
 
 
 def grown() -> Canvas:
-    c = Canvas()
-    c.stem(18, 31, {18: 8, 29: 8.5, 30: 9, 30.5: 10})
-    # The skirt: a frill round the stem, a little below the gills, turning
-    # from up to down its rows, its lower edge in shade.
-    rows = range(21 * D, 24 * D)
-    for i, y in enumerate(rows):
-        for x in range(7 * D, 19 * D):
-            u = (x + 0.5 - CX) / (6 * D)
-            c.put(x, y, STEM[0] if y >= rows[-1] - (D - 1) else lit(u * 0.9, -0.5 + 0.9 * i / (len(rows) - D), STEM))
-    # The gills: the cap's underside, the rim bowing down over them.
-    c.gills(15, 17, 5, 20)
-    c.cap(
-        top=2,
-        base=14,
-        half=12.4,
-        rim=1.2,
-        spots=[(8.0, 6.2, 2.2), (15.4, 5.0, 1.8), (12.2, 10.4, 2.0), (19.8, 9.4, 1.7), (4.4, 11.6, 1.4), (21.6, 13.4, 1.1), (16.8, 13.6, 1.2)],
-    )
-    c.outline()
-    return c
+    return shape(GROWN)
 
 
 def near(p: tuple[int, int], cells) -> bool:
@@ -261,6 +378,14 @@ def bitten(left: int, right: int) -> Canvas:
 
 
 STAGES = {"nub": nub, "button": button, "pin": pin, "grown": grown}
+# Each stage but the last part way to the next, `growFrames` a stage
+# (`<stage>_g<k>`, k of growFrames of the way), so it's seen growing.
+FRAMES = grow_frames(MANIFEST)
+STAGES |= {
+    f"{name}_g{k}": (lambda i=i, k=k: shape(between(SHAPES[i], SHAPES[i + 1], k / FRAMES)))
+    for i, name in enumerate(["nub", "button", "pin"])
+    for k in range(1, FRAMES)
+}
 STAGES |= {f"grown_bitten_{l}_{r}": (lambda l=l, r=r: bitten(l, r)) for l, r in bitten_looks(MANIFEST)}
 
 

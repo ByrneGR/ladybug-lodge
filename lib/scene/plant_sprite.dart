@@ -28,10 +28,20 @@ import 'terrarium_game.dart';
 /// ([PlantType.cellOf]); painted ([paintNext]), it shows its stage in the
 /// next color and pops.
 ///
-/// When it grows while the jar is open ([growTo]), its slot shows the new
-/// stage's cell and it pops: a few frames of squash and stretch about its
-/// foot ([pop]), to whole physical pixels, still crisp. With Reduce Motion
-/// it just changes.
+/// It's drawn grown to [shown], in stages (`PlantType.positionOf`), which
+/// glides up toward how far it has really grown ([growToward]), a frame at
+/// a time ([framesPerSecond], or faster to catch up within [glideTime]),
+/// so the player sees it grow, after v1's mycena: each stage is drawn in
+/// its kind's `growFrames`, from the stage to nearly the next. It starts
+/// where the player last saw it (`Plant.seen`), so growth done while the
+/// jar was closed plays when it opens, after a beat ([revealDelay]). As it
+/// reaches a stage ([growTo]) its slot shows the new stage's cell and it
+/// pops: a few frames of squash and stretch about its foot ([pop]), to
+/// whole physical pixels, still crisp; the scene follows
+/// (`TerrariumGame.plantGrew`). Watered, it's drawn growing at once to
+/// where that watering will grow it (`Plant.wateredPosition`), short of the
+/// next stage, after [soakDelay] (and after a seed's sprout). With Reduce Motion it's shown as grown at
+/// once, without the pop.
 ///
 /// Grown, it shows the bites out of it ([bitten]): its kind's bitten look
 /// ([PlantType.lookOf]). Bitten ([eat]) or growing one back ([showBites]),
@@ -50,8 +60,83 @@ class PlantSprite extends PositionComponent
        // ignore: prefer_initializing_formals
        _foot = foot {
     size = Vector2(type.size.width, type.size.height);
+    _shown = _goal = plant.seenPosition(type);
     _show();
     _place();
+  }
+
+  /// How far grown it's drawn, in stages (`PlantType.positionOf`): from
+  /// its [stage] to just short of the next.
+  double get shown => _shown;
+  late double _shown;
+
+  /// How far grown it really is, which [shown] glides up to.
+  double get goal => _goal;
+  late double _goal;
+
+  /// How long it waits before it starts to glide ([growToward]'s delay).
+  double _wait = 0;
+
+  /// Whether it's still to be drawn grown to its [goal].
+  bool get gliding => _shown < _goal;
+
+  /// How many of its frames it grows through a second, at least.
+  static const framesPerSecond = 6.0;
+
+  /// The longest a glide takes: further behind, it grows faster.
+  static const glideTime = 4.0;
+
+  /// How long after the jar opens the growth done while it was closed
+  /// starts to play, so the player sees it as they left it first.
+  static const revealDelay = 1.0;
+
+  /// How much later each plant's starts than the one to its left.
+  static const revealStagger = 0.6;
+
+  /// How long after a watering (or a seed's sprouting) it starts to grow
+  /// through that watering's frames.
+  static const soakDelay = 0.5;
+
+  /// Glides on to [goal] (how far it has really grown, in stages; never
+  /// back), starting after [delay] seconds if it isn't gliding yet.
+  void growToward(double goal, {double delay = 0}) {
+    final last = (type.stages.length - 1).toDouble();
+    final to = math.min(goal, last);
+    if (to <= _goal) return;
+    if (!gliding) _wait = delay;
+    _goal = to;
+  }
+
+  /// Moves [shown] on by [dt] seconds toward [goal]: at most one stage at
+  /// a time, so each one it reaches pops.
+  void _glide(double dt) {
+    if (_wait > 0) {
+      _wait -= dt;
+      if (_wait > 0) return;
+      // What's left of the frame after the wait.
+      dt = -_wait;
+      _wait = 0;
+    }
+    final pace = math.max(
+      framesPerSecond / type.growFrames,
+      (_goal - _shown) / glideTime,
+    );
+    final reduce = game.reduceMotion;
+    var next = reduce ? _goal : math.min(_goal, _shown + pace * dt);
+    if (next >= stage + 1) {
+      next = math.min(next, stage + 1.0);
+      _shown = next;
+      growTo(stage + 1, animate: !reduce);
+      game.plantGrew(this);
+    } else {
+      final before = type.frameAt(_shown);
+      _shown = next;
+      if (type.frameAt(_shown) != before) _show();
+    }
+    if (!gliding) {
+      _plant = _plant.copyWith(seen: type.growthOf(_shown));
+      game.plantShowed(this);
+    }
   }
 
   /// The bites out of it it shows (`Plant.bittenAt` as the jar last
@@ -59,7 +144,15 @@ class PlantSprite extends PositionComponent
   Bitten get bitten => _bitten;
   Bitten _bitten;
 
-  void _show() => slot.cell = type.cellOf(stage, color, _bitten);
+  void _show() {
+    final f = type.frameAt(_shown);
+    slot.cell = type.cellOf(
+      stage,
+      color,
+      _bitten,
+      f.stage == stage ? f.frame : 0,
+    );
+  }
 
   /// Shows [now] (the bites out of it, as `Plant.bittenAt` says), popping
   /// if [animate] and it changed. Returns whether it changed.
@@ -187,7 +280,9 @@ class PlantSprite extends PositionComponent
   /// Returns whether it grew.
   bool growTo(int next, {bool animate = true}) {
     if (next <= stage) return false;
-    _plant = _plant.copyWith(stage: next);
+    _plant = _plant.copyWith(stage: next, seen: type.growthTo(next));
+    _shown = math.max(_shown, next.toDouble());
+    _goal = math.max(_goal, _shown);
     _show();
     _popTime = animate ? 0 : null;
     return true;
@@ -247,6 +342,7 @@ class PlantSprite extends PositionComponent
 
   @override
   void update(double dt) {
+    if (gliding && !_plant.isSeed && !sprouting) _glide(dt);
     final s = _sproutTime;
     if (s != null) {
       final next = s + dt;

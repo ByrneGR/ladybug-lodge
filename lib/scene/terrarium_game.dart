@@ -460,10 +460,9 @@ class TerrariumGame extends FlameGame {
     content = _givenContent ?? await ContentRegistry.load(rootBundle);
     final opened = gardenTime;
     final garden = _settle(opened);
-    final plants = [
-      for (final p in garden.plants)
-        p.copyWith(stage: p.stageAt(content.plant(p.type), opened)),
-    ];
+    // Each at the stage the player last saw: what it grew since plays once
+    // the jar is open ([_reveal]).
+    final plants = garden.plants;
     plantFeet = [for (final p in plants) map.bed.footOf(p.plot)];
     final art = await images.load(TerrariumArt.artFile);
     final normal = await images.load(TerrariumArt.normalFile);
@@ -619,6 +618,7 @@ class TerrariumGame extends FlameGame {
       _shedSavedAt = litter.changes;
     }
     dampen(opened);
+    _reveal(opened);
     onGardenChanged?.call(gardenNow);
 
     if (_givenNursery case final given?) {
@@ -1016,28 +1016,59 @@ class TerrariumGame extends FlameGame {
       _shedSavedAt = litter.changes;
       onGardenChanged?.call(gardenNow);
     }
-    var grew = false;
-    for (var i = 0; i < plantSprites.length; i++) {
-      final sprite = plantSprites[i];
-      final next = sprite.plant.stageAt(sprite.type, at);
-      if (sprite.growTo(next, animate: !reduceMotion)) {
-        soilPatches[i].follow();
-        grew = true;
-        // Critters close by turn to look.
-        for (final c in critterSprites) {
-          c.wander.notice(plantFeet[i]);
-        }
-      }
+    for (final sprite in plantSprites) {
+      if (sprite.plant.isSeed) continue;
+      sprite.growToward(sprite.plant.positionAt(sprite.type, at));
       sprite.showBites(
         sprite.plant.bittenAt(sprite.type, at),
         animate: !reduceMotion,
       );
     }
-    if (grew) onGardenChanged?.call(gardenNow);
-    // After the plants, which grow on this frame.
     await _growCritters(at);
-    if (grew) await _redrawGround();
   }
+
+  /// Plays the growth each plant did while the jar was closed, from where
+  /// the player last saw it (`Plant.seen`) to [at]: after a beat
+  /// ([PlantSprite.revealDelay]), one after another from left to right
+  /// ([PlantSprite.revealStagger]), each gliding through its frames and
+  /// popping at each stage it reaches. With Reduce Motion, at once.
+  void _reveal(DateTime at) {
+    final behind = [
+      for (final s in plantSprites)
+        if (!s.plant.isSeed && s.plant.positionAt(s.type, at) > s.shown) s,
+    ]..sort((a, b) => a.foot.dx.compareTo(b.foot.dx));
+    for (final (i, s) in behind.indexed) {
+      s.growToward(
+        s.plant.positionAt(s.type, at),
+        delay: reduceMotion
+            ? 0
+            : PlantSprite.revealDelay + i * PlantSprite.revealStagger,
+      );
+    }
+  }
+
+  /// Whether any plant is still to be drawn as grown as it is
+  /// ([PlantSprite.gliding]).
+  bool get revealing => plantSprites.any((s) => s.gliding);
+
+  /// [sprite] has just been drawn reaching a new stage
+  /// ([PlantSprite.growTo]): its soil patch shows that stage, critters
+  /// close by turn to look (`Wander.notice`), the garden is saved and the
+  /// ground's shadows are redrawn ([growing]).
+  void plantGrew(PlantSprite sprite) {
+    final i = plantSprites.indexOf(sprite);
+    if (i < 0) return;
+    soilPatches[i].follow();
+    for (final c in critterSprites) {
+      c.wander.notice(plantFeet[i]);
+    }
+    onGardenChanged?.call(gardenNow);
+    growing = growing.then((_) => _redrawGround());
+  }
+
+  /// [sprite] has been drawn as grown as it is: the garden is saved, so
+  /// the next opening plays only what it grows after this.
+  void plantShowed(PlantSprite sprite) => onGardenChanged?.call(gardenNow);
 
   /// Brings each nursling up to [at] ([Nursling.checked]); one fed long
   /// enough grows into its next stage ([CritterSprite.growTo]) once it's
@@ -1560,7 +1591,8 @@ class TerrariumGame extends FlameGame {
   }
 
   /// Waters [sprite]'s plant just now (it must be dry): its soil is wet
-  /// and it grows a step over the next while. Water splashes on its soil
+  /// and it grows a step over the next while, which it's drawn growing at
+  /// once (`Plant.wateredPosition`). Water splashes on its soil
   /// (bigger each watering of a run), critters near it turn to look, a run
   /// [WateringRun.cheerAt] long has the nearest cheer, and the garden is
   /// saved.
@@ -1571,6 +1603,12 @@ class TerrariumGame extends FlameGame {
     final of = type.wateringsAt(sprite.plant.stageAt(type, now));
     final sprouts = sprite.plant.isSeed;
     sprite.water(sprite.plant.watered(type, now));
+    // It's drawn growing at once to where this watering will grow it, once
+    // the water has soaked in (and a seed has sprouted).
+    sprite.growToward(
+      sprite.plant.wateredPosition(type),
+      delay: reduceMotion ? 0 : PlantSprite.soakDelay,
+    );
     if (sprouts) {
       sprite.sprout(animate: !reduceMotion);
       // Its shadow falls on the ground as it bursts up (at once with

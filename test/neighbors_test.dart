@@ -446,6 +446,10 @@ void main() {
         expect((plant - bug.at).distance, lessThan(Wander.noticeRange));
         expect(bug.noticing, isNull);
         await game.skipAhead(const Duration(hours: 1));
+        // It's drawn growing up to it, then reaching the button.
+        for (var i = 0; i < 40 && game.plantSprites.single.stage == 0; i++) {
+          game.update(0.1);
+        }
         expect(game.plantSprites.single.stage, greaterThan(0));
         expect(bug.noticing, plant);
       },

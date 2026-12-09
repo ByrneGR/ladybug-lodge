@@ -42,6 +42,7 @@ Future<void> soak(TerrariumGame game, FakeClock clock) async {
   }
   clock.wind(longest);
   await game.grow();
+  await settleGrowth(game);
 }
 
 /// How many pixels of the art's contact shadows are darker than painted.
@@ -388,11 +389,11 @@ void main() {
         game.water(sprite);
         clock.wind(const Duration(hours: 1));
         // Not every frame...
-        game.update(1);
+        game.update(0.05);
         expect(sprite.stage, 0);
-        // ...but within a few seconds.
-        for (var i = 0; i < 4; i++) {
-          game.update(1);
+        // ...but within a few seconds (a check, then drawn reaching it).
+        for (var t = 0.0; t < 6 && sprite.stage == 0; t += 0.05) {
+          game.update(0.05);
         }
         expect(sprite.stage, 1);
         expect(sprite.slot.cell, 1, reason: 'shows the button');
@@ -498,9 +499,11 @@ void main() {
         final sprite = game.plantSprites.single;
         game.water(sprite);
         await game.skipAhead(const Duration(hours: 1));
+        await settleGrowth(game);
         expect(sprite.stage, 0);
         game.water(sprite);
         await game.skipAhead(const Duration(hours: 1));
+        await settleGrowth(game);
         expect(sprite.stage, 1);
         expect(game.skipped, const Duration(hours: 2));
         expect(game.gardenTime, planted.add(const Duration(hours: 2)));
@@ -508,7 +511,7 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a garden watered last visit opens grown, with no pop',
+      'a garden watered last visit opens as it was left, then grows',
       () => jar(
         plants: [
           Plant(
@@ -524,10 +527,13 @@ void main() {
       (game) async {
         await game.ready();
         final sprite = game.plantSprites.single;
+        expect(sprite.stage, 2, reason: 'as the player last saw it');
+        expect(sprite.slot.cell, 2);
+        expect(saved.single.plants.single.stage, 2);
+        await settleGrowth(game);
         expect(sprite.stage, 3);
         expect(sprite.slot.cell, 3);
-        expect(sprite.popping, isFalse);
-        expect(saved.single.plants.single.stage, 3);
+        expect(saved.last.plants.single.stage, 3);
       },
     );
 

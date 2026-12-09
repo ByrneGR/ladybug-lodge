@@ -184,6 +184,7 @@ void main() {
         clock.wind(const Duration(hours: 1));
       }
       await game.grow();
+      await settleGrowth(game);
       expect(sprite.stage, 1);
     },
   );

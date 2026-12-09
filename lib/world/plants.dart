@@ -337,7 +337,14 @@ class PlantType implements Footprint {
     this.wetTime = defaultWetTime,
     this.bites,
     this.sheds = defaultSheds,
+    this.growFrames = 1,
   }) : name = name ?? id;
+
+  /// How many frames each stage but the last is drawn in as it grows
+  /// toward the next (the manifest's `growFrames`): the stage itself, then
+  /// `<stage>_g1` to `_g<growFrames - 1>`, that share of the way to the
+  /// next. 1 for a kind drawn only at its stages.
+  final int growFrames;
 
   /// What a kind sheds when its manifest doesn't say (`sheds`).
   static const defaultSheds = ['leaf', 'twig'];
@@ -386,6 +393,7 @@ class PlantType implements Footprint {
       sheds: map['sheds'] == null
           ? defaultSheds
           : [for (final s in json.list('sheds')) s! as String],
+      growFrames: math.max(1, (map['growFrames'] as num?)?.round() ?? 1),
     );
   }
 
@@ -397,8 +405,9 @@ class PlantType implements Footprint {
   bool edibleAt(int stage) => bites != null && stage >= stages.length - 1;
 
   /// Every look its sheet holds, in order: its [stages], then its last
-  /// stage bitten ([PlantBites.looks]), each `<last>_bitten_<left>_<right>`
-  /// (`content.plant_looks`).
+  /// stage bitten ([PlantBites.looks]), each `<last>_bitten_<left>_<right>`,
+  /// then each stage but the last part way grown ([growFrames]), each
+  /// `<stage>_g<frame>` (`content.plant_looks`).
   List<PlantStage> get looks {
     final last = stages.last;
     final file = last.sprite;
@@ -410,18 +419,75 @@ class PlantType implements Footprint {
           '${name}_bitten_${b.left}_${b.right}',
           shadow: last.shadow,
         ),
+      for (final stage in stages.take(stages.length - 1))
+        for (var frame = 1; frame < growFrames; frame++)
+          PlantStage.named(
+            '${_nameOf(stage)}_g$frame',
+            shadow: stage.shadow,
+            growTime: stage.growTime,
+          ),
     ];
   }
 
+  static String _nameOf(PlantStage stage) {
+    final file = stage.sprite;
+    return file.substring(file.lastIndexOf('/') + 1).split('.').first;
+  }
+
+  int get _bittenCount => bites?.looks.length ?? 0;
+
   /// How many looks its sheet holds a color ([looks]).
-  int get lookCount => stages.length + (bites?.looks.length ?? 0);
+  int get lookCount =>
+      stages.length + _bittenCount + (stages.length - 1) * (growFrames - 1);
 
   /// Which look a plant at [stage] with [bitten] shows: its stage, or
-  /// grown with bites out of it, its bitten look.
-  int lookOf(int stage, [Bitten bitten = Bitten.none]) {
+  /// grown with bites out of it, its bitten look; [frame] of its
+  /// [growFrames] on toward the next stage, that frame.
+  int lookOf(int stage, [Bitten bitten = Bitten.none, int frame = 0]) {
     final b = bites;
-    if (b == null || bitten.total == 0 || !edibleAt(stage)) return stage;
-    return stages.length + b.lookOf(bitten);
+    if (b != null && bitten.total > 0 && edibleAt(stage)) {
+      return stages.length + b.lookOf(bitten);
+    }
+    if (frame <= 0 || frame >= growFrames || stage >= stages.length - 1) {
+      return stage;
+    }
+    return stages.length + _bittenCount + stage * (growFrames - 1) + frame - 1;
+  }
+
+  /// How far grown [growth] of wet growth is, in stages: its stage, plus
+  /// the share of the way it is to the next (0 to 1). The last stage at
+  /// most.
+  double positionOf(Duration growth) {
+    final stage = stageAt(growth);
+    if (stage >= stages.length - 1) return (stages.length - 1).toDouble();
+    final start = growthTo(stage), time = stages[stage].growTime!;
+    return stage + (growth - start).inMicroseconds / time.inMicroseconds;
+  }
+
+  /// The wet growth it takes to be grown to [position] ([positionOf]).
+  Duration growthOf(double position) {
+    final last = stages.length - 1;
+    if (position >= last) return growthTo(last);
+    if (position <= 0) return Duration.zero;
+    final stage = position.floor();
+    final time = stages[stage].growTime ?? Duration.zero;
+    return growthTo(stage) +
+        Duration(
+          microseconds: ((position - stage) * time.inMicroseconds).round(),
+        );
+  }
+
+  /// The stage and frame ([growFrames]) a plant grown to [position]
+  /// ([positionOf]) shows.
+  ({int stage, int frame}) frameAt(double position) {
+    final last = stages.length - 1;
+    if (position >= last) return (stage: last, frame: 0);
+    final stage = math.max(0, position.floor());
+    final frame = ((position - stage) * growFrames).floor().clamp(
+      0,
+      growFrames - 1,
+    );
+    return (stage: stage, frame: frame);
   }
 
   final String id;
@@ -538,10 +604,14 @@ class PlantType implements Footprint {
   /// color a kind no longer comes in).
   int colorIndex(int color) => color >= 0 && color < colors.length ? color : 0;
 
-  /// Its batch's cell for [stage] in [color], [bitten] if grown: a row of
-  /// [looks] per color.
-  int cellOf(int stage, int color, [Bitten bitten = Bitten.none]) =>
-      colorIndex(color) * lookCount + lookOf(stage, bitten);
+  /// Its batch's cell for [stage] in [color], [bitten] if grown, [frame]
+  /// of its way to the next stage ([lookOf]): a row of [looks] per color.
+  int cellOf(
+    int stage,
+    int color, [
+    Bitten bitten = Bitten.none,
+    int frame = 0,
+  ]) => colorIndex(color) * lookCount + lookOf(stage, bitten, frame);
 }
 
 /// A plant in the jar: which kind (a [PlantType]'s id), on which plot of
@@ -570,8 +640,14 @@ class Plant {
     this.bitesAt,
     this.regrowth = Duration.zero,
     this.sowing,
+    this.seen,
   });
   final String type;
+
+  /// How much of its wet growth the player has seen it grow, or null for
+  /// the start of its [stage]. Growth it did while the jar was closed is
+  /// played when it next opens (`PlantSprite.growToward`), from here.
+  final Duration? seen;
 
   /// How far its sowing has got (`Sowing`: the steps done, 0 to
   /// `Sowing.total`), or null once it has sprouted. A seed doesn't grow
@@ -791,13 +867,45 @@ class Plant {
     return math.max(stage.clamp(0, last), type.stageAt(growthAt(type, now)));
   }
 
+  /// How far grown the player has seen it, in stages
+  /// ([PlantType.positionOf]): at least the start of its [stage], and
+  /// before the next.
+  double seenPosition(PlantType type) {
+    final last = type.stages.length - 1;
+    final at = stage.clamp(0, last);
+    final seen = this.seen;
+    if (seen == null || at == last) return at.toDouble();
+    final p = type.positionOf(seen);
+    return p < at ? at.toDouble() : math.min(p, at + 1 - 1e-9);
+  }
+
+  /// How far grown it is at [now], in stages ([PlantType.positionOf] of
+  /// [growthAt]), never less than its [stage].
+  double positionAt(PlantType type, DateTime now) => math.max(
+    stage.clamp(0, type.stages.length - 1).toDouble(),
+    type.positionOf(growthAt(type, now)),
+  );
+
+  /// How far grown it's drawn just after a watering ([watered]), in
+  /// stages: where that watering's growth ends ([PlantType.stepEnd]), so
+  /// the player sees it grow at once, as in v1; but short of its next
+  /// stage, which it's drawn reaching (with its pop) only once it has.
+  double wateredPosition(PlantType type) {
+    final stage = type.stageAt(growth);
+    final end = type.positionOf(type.stepEnd(growth));
+    if (stage >= type.stages.length - 1) return end;
+    return math.min(end, stage + 1 - 1e-6);
+  }
+
   Plant copyWith({
     String? plot,
     int? stage,
     int? color,
     Duration? growth,
     Bitten? bites,
+    Duration? seen,
   }) => _with(
+    seen: seen,
     sowing: sowing,
     plot: plot,
     stage: stage,
@@ -819,6 +927,7 @@ class Plant {
     DateTime? bitesAt,
     Duration? regrowth,
     required int? sowing,
+    Duration? seen,
   }) => Plant(
     type,
     plot: plot ?? this.plot,
@@ -831,5 +940,6 @@ class Plant {
     bitesAt: bitesAt ?? (bites == null ? this.bitesAt : null),
     regrowth: regrowth ?? this.regrowth,
     sowing: sowing,
+    seen: seen ?? this.seen,
   );
 }
