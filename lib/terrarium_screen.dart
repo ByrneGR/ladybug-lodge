@@ -1517,11 +1517,31 @@ class _ToolButton extends StatelessWidget {
                   ),
                 ),
               ),
+              // The x takes its own taps: its middle is outside the
+              // round button's ink, so it would miss it. Its target is the
+              // button's corner (a Stack only hit-tests inside its size),
+              // with the x drawn a little past it.
               if (lit)
-                const Positioned(
-                  right: -3,
-                  top: -3,
-                  child: IgnorePointer(child: _PutAwayMark()),
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  width: _PutAwayMark.target,
+                  height: _PutAwayMark.target,
+                  child: GestureDetector(
+                    key: const ValueKey('putAway'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onTap();
+                    },
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: Transform.translate(
+                        offset: const Offset(3, -3),
+                        child: const _PutAwayMark(),
+                      ),
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -1531,9 +1551,13 @@ class _ToolButton extends StatelessWidget {
   }
 }
 
-/// The little x on a lit tool's button: tap it again to put the tool away.
+/// The little x on a lit tool's button: tap it (or the button) to put the
+/// tool away.
 class _PutAwayMark extends StatelessWidget {
   const _PutAwayMark();
+
+  /// The size of its tap target in the button's corner, in logical pixels.
+  static const target = 30.0;
 
   @override
   Widget build(BuildContext context) => Container(

@@ -1,3 +1,4 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/main.dart';
@@ -92,6 +93,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Tap a plant to change its color'), findsNothing);
     _expectLit(tester, JarTool.paint, false);
+  });
+
+  testWidgets('a tap on the x of the tool that is out puts it away', (
+    tester,
+  ) async {
+    await _openJar(tester);
+    await tester.tap(find.byTooltip('Paint'));
+    await tester.pump(const Duration(milliseconds: 300));
+    _expectLit(tester, JarTool.paint, true);
+    // Its middle, which is outside the round button.
+    await tester.tapAt(tester.getCenter(find.byIcon(Icons.close)));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Tap a plant to change its color'), findsNothing);
+    _expectLit(tester, JarTool.paint, false);
+    expect(find.byIcon(Icons.close), findsNothing);
   });
 
   testWidgets('another tool swaps for the one that is out', (tester) async {
