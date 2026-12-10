@@ -34,7 +34,7 @@ double _scale(WidgetTester tester) => tester
     .entry(0, 0);
 
 void main() {
-  testWidgets('pops in small and clear, holds, then fades away', (
+  testWidgets('pops in small and faint, holds, then fades away', (
     tester,
   ) async {
     await _show(tester);
@@ -42,14 +42,18 @@ void main() {
     expect(_scale(tester), closeTo(ColorToast.startScale, 1e-6));
 
     await tester.pump(ColorToast.popIn);
-    expect(_opacity(tester), 1);
+    expect(_opacity(tester), closeTo(ColorToast.peak, 1e-6));
     expect(_scale(tester), closeTo(1, 1e-6));
 
     await tester.pump(ColorToast.hold);
-    expect(_opacity(tester), 1, reason: 'still holding');
+    expect(
+      _opacity(tester),
+      closeTo(ColorToast.peak, 1e-6),
+      reason: 'still holding',
+    );
 
     await tester.pump(ColorToast.fadeOut ~/ 2);
-    expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
+    expect(_opacity(tester), allOf(greaterThan(0), lessThan(ColorToast.peak)));
 
     await tester.pump(ColorToast.fadeOut ~/ 2);
     expect(_opacity(tester), 0);

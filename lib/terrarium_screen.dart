@@ -32,6 +32,14 @@ import 'world/sowing.dart';
 class TerrariumScreen extends ConsumerStatefulWidget {
   const TerrariumScreen({super.key});
 
+  /// What the hint says while painting, until a plant is tapped.
+  static const paintHint = 'Tap a plant to change its color';
+
+  /// The hint while painting: [paintHint] until a plant has been painted,
+  /// then none (its color shows at the top instead).
+  static String? paintingHint({required bool painted}) =>
+      painted ? null : paintHint;
+
   @override
   ConsumerState<TerrariumScreen> createState() => _TerrariumScreenState();
 }
@@ -150,9 +158,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// How many colors have been shown, so each tap pops a fresh toast.
   int _paintedCount = 0;
-
-  /// What the hint says while painting, before a plant is tapped.
-  static const paintHint = 'Tap a plant to change its color';
 
   void _startPainting() => setState(() {
     _painting = true;
@@ -452,7 +457,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_planting) return _hint ?? plantHint;
     if (_sowing) return _hint ?? _sowHint;
     if (_watering) return _hint ?? waterHint;
-    if (_painting) return paintHint;
+    if (_painting) {
+      return TerrariumScreen.paintingHint(painted: _painted != null);
+    }
     if (_raking) return _hint ?? rakeHint;
     return _feedHint ?? _note;
   }

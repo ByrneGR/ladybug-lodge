@@ -21,6 +21,10 @@ class ColorToast extends StatefulWidget {
   /// The whole showing, pop to gone.
   static Duration get total => popIn + hold + fadeOut;
 
+  /// How strong it is at its fullest: faint, so it doesn't pull the eye
+  /// from the plant.
+  static const peak = 0.6;
+
   /// How small it starts as it pops in.
   static const startScale = 0.6;
 
@@ -46,14 +50,17 @@ class _ColorToastState extends State<ColorToast>
     TweenSequenceItem(
       tween: Tween(
         begin: 0.0,
-        end: 1.0,
+        end: ColorToast.peak,
       ).chain(CurveTween(curve: Curves.easeOut)),
       weight: _inEnd,
     ),
-    TweenSequenceItem(tween: ConstantTween(1.0), weight: _outStart - _inEnd),
+    TweenSequenceItem(
+      tween: ConstantTween(ColorToast.peak),
+      weight: _outStart - _inEnd,
+    ),
     TweenSequenceItem(
       tween: Tween(
-        begin: 1.0,
+        begin: ColorToast.peak,
         end: 0.0,
       ).chain(CurveTween(curve: Curves.easeInOut)),
       weight: 1 - _outStart,

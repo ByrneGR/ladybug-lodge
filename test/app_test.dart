@@ -95,6 +95,14 @@ void main() {
     _expectLit(tester, JarTool.paint, false);
   });
 
+  test('the paint hint shows until a plant is painted, then goes', () {
+    expect(
+      TerrariumScreen.paintingHint(painted: false),
+      TerrariumScreen.paintHint,
+    );
+    expect(TerrariumScreen.paintingHint(painted: true), isNull);
+  });
+
   testWidgets('a tap on the x of the tool that is out puts it away', (
     tester,
   ) async {
