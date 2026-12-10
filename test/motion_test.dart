@@ -62,6 +62,8 @@ void main() {
               f.climbTime +
               f.duration +
               f.settleTime +
+              Flight.foldTime +
+              Flight.dropTime +
               Flight.landingTime,
           1e-9,
         ),
@@ -91,7 +93,7 @@ void main() {
     });
   });
 
-  test('it opens up slowly before it lifts, and tucks away slowly', () {
+  test('it opens up slowly before it lifts, and lands like a hero', () {
     const from = Offset(158, 362), to = Offset(304, 354);
     final f = Flight(
       from: from,
@@ -113,7 +115,9 @@ void main() {
     record();
     while (!f.done) {
       final before = f.pose;
-      if (!before.airborne && !CritterPose.flyReach.contains(before)) {
+      if (!before.airborne &&
+          !CritterPose.flyReach.contains(before) &&
+          !f.dropping) {
         // On the ground for every takeoff and landing beat.
         expect(f.lift, 0);
         expect(f.at == from || f.at == to, isTrue);
@@ -121,9 +125,16 @@ void main() {
       f.update(dt);
       record();
     }
-    // Every liftoff frame, in order, each held as long as it says; the last
-    // landing one runs until the flight's done.
-    final n = Flight.takeOff.length, m = Flight.landing.length;
+    // Every liftoff frame, in order, each held as long as it says; then
+    // the fold, the drop (one frame) and the landing, whose last frame runs
+    // until the flight's done.
+    final n = Flight.takeOff.length;
+    final landing = [
+      ...Flight.fold.take(Flight.fold.length - 1),
+      (CritterPose.stretch, Flight.fold.last.$2 + Flight.dropTime),
+      ...Flight.landing,
+    ];
+    final m = landing.length;
     final start = runs.take(n).toList();
     final end = runs.skip(runs.length - m).toList();
     for (var i = 0; i < n; i++) {
@@ -131,28 +142,40 @@ void main() {
       expect(start[i].$2, closeTo(Flight.takeOff[i].$2, 2 * dt));
     }
     for (var i = 0; i < m; i++) {
-      expect(end[i].$1, Flight.landing[i].$1);
+      expect(end[i].$1, landing[i].$1);
       if (i < m - 1) {
-        expect(end[i].$2, closeTo(Flight.landing[i].$2, 2 * dt));
+        expect(end[i].$2, closeTo(landing[i].$2, 2 * dt));
       }
     }
-    // It opens up, crouches to push off; it touches down squashed, then
-    // folds away.
+    // It opens up, crouches to push off; coming in, it snaps its wings
+    // shut, drops, lands squashed in a crouch and winks.
     expect(start.map((r) => r.$1), [
       ...CritterPose.liftoff,
       CritterPose.pushOff,
     ]);
     expect(end.map((r) => r.$1), [
-      CritterPose.touchdown,
       ...CritterPose.liftoff.reversed,
+      CritterPose.stretch,
+      CritterPose.crouch,
+      CritterPose.squash,
+      CritterPose.crouch,
+      CritterPose.wink,
     ]);
     // Each long enough to see (and to show steadily at 60 Hz), and about
     // as long in all as the two frames it had.
-    for (final (_, held) in [...Flight.takeOff, ...Flight.landing]) {
+    for (final (_, held) in [
+      ...Flight.takeOff,
+      ...Flight.fold,
+      ...Flight.landing,
+    ]) {
       expect(held, greaterThanOrEqualTo(IdleAnimation.minHold));
     }
     expect(Flight.takeOffTime, closeTo(0.64, 1e-9));
-    expect(Flight.landingTime, closeTo(0.6, 1e-9));
+    // The wings snap shut quicker than they opened.
+    expect(
+      Flight.fold.take(4).fold(0.0, (t, h) => t + h.$2),
+      lessThan(Flight.takeOffTime / 2),
+    );
   });
 
   test('walking, it bounces up a coarse pixel and sinks a touch', () {

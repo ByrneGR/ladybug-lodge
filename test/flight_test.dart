@@ -68,7 +68,7 @@ void main() {
     }
   });
 
-  test('it opens up, flies up and over, and folds away on landing', () {
+  test('it opens up, flies up and over, and lands like a hero', () {
     const from = Offset(158, 362), to = Offset(304, 354);
     final f = Flight(
       from: from,
@@ -97,13 +97,21 @@ void main() {
       if (f.airborne) {
         expect(CritterPose.inFlight, contains(f.pose));
         if (f.pose.wings != lastWings) beats++;
+      } else if (f.dropping) {
+        // Folding its wings a little way up, then dropping.
+        expect(f.at, to);
+        expect(
+          f.lift,
+          inInclusiveRange(0, Flight.dropHeight + Flight.foldPop + 1e-9),
+        );
+        expect([...CritterPose.liftoff, CritterPose.stretch], contains(f.pose));
       } else {
         // On the ground, its height is the ground's.
         expect(f.lift, 0);
         expect([
           ...CritterPose.liftoff,
           CritterPose.pushOff,
-          CritterPose.touchdown,
+          for (final (pose, _) in Flight.landing) pose,
         ], contains(f.pose));
       }
       lastWings = f.pose.wings;
@@ -111,16 +119,21 @@ void main() {
     expect(f.at, to);
     expect(f.lift, 0);
     // Opening up and crouching to push off, the wing beat (its feet
-    // reaching down, just off the ground), then touching down squashed
-    // and folding away backwards.
+    // reaching down, just off the ground), then snapping its wings shut a
+    // little way up, dropping with its legs stretched down, and landing
+    // squashed in a crouch, then winking.
     expect(poses.take(6), [
       ...CritterPose.liftoff,
       CritterPose.pushOff,
       CritterPose.flyReach0,
     ]);
-    expect(poses.skip(poses.length - 5), [
-      CritterPose.touchdown,
+    expect(poses.skip(poses.length - 9), [
       ...CritterPose.liftoff.reversed,
+      CritterPose.stretch,
+      CritterPose.crouch,
+      CritterPose.squash,
+      CritterPose.crouch,
+      CritterPose.wink,
     ]);
     // Up at its cruising row, give or take its drift and flutter.
     expect(
@@ -380,6 +393,11 @@ void main() {
         expect(last, greaterThan(10), reason: why);
         while (!f.done) {
           f.update(dt);
+          // Its wings shut, it pops up a touch before it drops.
+          if (f.dropping && f.lift > Flight.dropHeight) {
+            last = f.lift;
+            continue;
+          }
           expect((f.at - b.at).distance, lessThan(1e-9), reason: why);
           expect(f.lift, lessThanOrEqualTo(last), reason: why);
           last = f.lift;
@@ -547,5 +565,45 @@ void main() {
       }
     }
     expect(trips, greaterThan(10));
+  });
+
+  test('it slows to a hang, snaps its wings shut and drops', () {
+    for (final (a, b, f) in everyFlight(seeds: 1)) {
+      final why = '${a.id} to ${b.id}';
+      while (!f.dropping) {
+        f.update(dt);
+      }
+      // It came in slowly to hang just off the ground, feet reaching.
+      expect(f.lift, closeTo(Flight.dropHeight, 0.5), reason: why);
+      var last = f.lift, fell = 0.0, fastest = 0.0;
+      var easing = false;
+      // Hanging, it pops up a touch as its wings shut.
+      while (f.dropping && f.pose != CritterPose.stretch) {
+        f.update(dt);
+        expect(f.lift, greaterThanOrEqualTo(Flight.dropHeight), reason: why);
+      }
+      // Then it drops onto its spot, faster and faster, then easing off.
+      while (true) {
+        f.update(dt);
+        if (!f.dropping) break;
+        expect((f.at - b.at).distance, lessThan(1e-9), reason: why);
+        final step = last - f.lift;
+        if (f.lift < Flight.dropHeight) {
+          if (step < fell - 1e-9) easing = true;
+          // Once it eases off, it only slows.
+          if (easing) {
+            expect(step, lessThanOrEqualTo(fell + 1e-9), reason: why);
+          }
+          fastest = math.max(fastest, step);
+          fell = step;
+        }
+        last = f.lift;
+      }
+      // It touched down softly, well under its fastest.
+      expect(easing, isTrue, reason: why);
+      expect(fell, lessThan(fastest * 0.85), reason: why);
+      expect(f.lift, 0, reason: why);
+      expect(f.pose, CritterPose.crouch, reason: why);
+    }
   });
 }

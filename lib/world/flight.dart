@@ -9,9 +9,11 @@ import 'wander.dart';
 /// One flight from one spot on the ground to another, the grown bug's
 /// showpiece: it opens its shell and unfolds its wings
 /// ([CritterPose.liftoff], each held long enough to see: [takeOff]), rises well up into the jar toward the window, takes a
-/// sightseeing tour across it, comes down and folds its wings away again
-/// (the liftoff frames backwards: [landing]). It
-/// stays on its spot through those beats.
+/// sightseeing tour across it and comes down, and lands like a hero: a
+/// little way up it hangs a moment and snaps its wings shut ([fold]), drops
+/// the last bit ([dropHeight], falling faster as it goes: [dropTime]), and
+/// lands squashed in a crouch, rises out of it and winks ([landing]). It
+/// stays on its spot through its takeoff and landing beats.
 ///
 /// Where it is has two parts: [at], the point on the ground under it (what
 /// it sorts, hazes and casts its shadow by, like a critter walking), and
@@ -131,9 +133,7 @@ class Flight {
   /// lifts off: its wings sliding out from under its shell (held longest,
   /// so it's seen getting ready), then its shell parting a pixel at a time
   /// as they rise ([CritterPose.liftoff]), then a crouch to push off
-  /// ([CritterPose.pushOff]) and up. Then landing, the other way: it
-  /// touches down squashed onto its feet ([CritterPose.touchdown]), rises
-  /// out of it, and its wings come down and tuck away as its shell closes.
+  /// ([CritterPose.pushOff]) and up.
   static const takeOff = <HeldPose>[
     (CritterPose.liftoff0, 0.2),
     (CritterPose.liftoff1, 0.14),
@@ -141,17 +141,50 @@ class Flight {
     (CritterPose.liftoff3, 0.08),
     (CritterPose.pushOff, 0.1),
   ];
-  static const landing = <HeldPose>[
-    (CritterPose.touchdown, 0.12),
-    (CritterPose.liftoff3, 0.08),
-    (CritterPose.liftoff2, 0.12),
-    (CritterPose.liftoff1, 0.14),
-    (CritterPose.liftoff0, 0.14),
+
+  /// Coming in to land, [dropHeight] up, it hangs there and snaps its wings
+  /// shut, quicker than it opened them (its shell closing over them), then
+  /// stretches its legs down for the ground: a beat with its wings shut
+  /// before it falls. Its body pops up a touch as they shut ([foldPop]).
+  static const fold = <HeldPose>[
+    (CritterPose.liftoff3, 0.06),
+    (CritterPose.liftoff2, 0.05),
+    (CritterPose.liftoff1, 0.05),
+    (CritterPose.liftoff0, 0.05),
+    (CritterPose.stretch, 0.12),
   ];
 
-  /// Seconds opening up before lifting off, and folding away after landing.
+  /// Landing from the drop: sinking into a crouch, then squashed, held
+  /// (the hero's pose), rising out of it, and a wink.
+  static const landing = <HeldPose>[
+    (CritterPose.crouch, 0.08),
+    (CritterPose.squash, 0.26),
+    (CritterPose.crouch, 0.14),
+    (CritterPose.wink, 0.5),
+  ];
+
+  /// Seconds opening up before lifting off, hanging to fold its wings
+  /// before dropping, and landing.
   static final takeOffTime = IdleAnimation.timeOf(takeOff);
+  static final foldTime = IdleAnimation.timeOf(fold);
   static final landingTime = IdleAnimation.timeOf(landing);
+
+  /// How far up it hangs to fold its wings, in art pixels (its feet
+  /// reaching for the ground below: under [reachLift]), and how far it pops
+  /// up as they shut.
+  static const dropHeight = 12.0;
+  static const foldPop = 1.5;
+
+  /// Seconds falling from [dropHeight] to the ground (its legs stretched
+  /// down, [CritterPose.stretch]): faster and faster, then easing off the
+  /// last bit so it touches down softly, at half the pace a plain fall
+  /// would ([dropAt]).
+  static const dropTime = 0.34;
+
+  /// How far it's dropped, 0 to 1, [s] of the way through [dropTime]:
+  /// speeding up from the hang, fastest two thirds of the way, then easing
+  /// onto its feet.
+  static double dropAt(double s) => s * s * (2 - s);
 
   /// About how often it dawdles crossing, in seconds, and how much: its
   /// pace dips to (1 - [dawdle]) of what it was, then rises as far above.
@@ -414,7 +447,8 @@ class Flight {
   double get airTime => climbTime + duration + settleTime;
 
   /// Seconds from setting off to having landed.
-  double get totalTime => takeOffTime + airTime + landingTime;
+  double get totalTime =>
+      takeOffTime + airTime + foldTime + dropTime + landingTime;
 
   bool get done => _t >= totalTime;
 
@@ -424,8 +458,28 @@ class Flight {
   /// settles).
   double get _crossing => (_air - climbTime).clamp(0.0, duration);
 
-  /// In the air (not opening up or folding away on the ground).
+  /// In the air on its wings (not opening up on the ground, folding them
+  /// to drop, or landing).
   bool get airborne => _air > 0 && _air < airTime;
+
+  /// Seconds since it came in to hang [dropHeight] up, before it folds its
+  /// wings (negative till then).
+  double get _down => _air - airTime;
+
+  /// Hanging to fold its wings, then dropping: in the air, wings shut.
+  bool get dropping => _down >= 0 && _down < foldTime + dropTime;
+
+  /// Whether it's on its way down to hang [dropHeight] up, 0 to 1: it
+  /// turns on in the middle of the crossing, high up, where the cushion
+  /// it adds is far under a pixel.
+  double get _late =>
+      _smooth((((_air - climbTime) / duration - 0.4) / 0.2).clamp(0.0, 1.0));
+
+  /// [height] on its wings, cushioned to come in to a hang [dropHeight]
+  /// up: never lower, about the same high up, and only ever coming down
+  /// as [height] comes down, slower and slower as it nears the hang.
+  static double _cushioned(double height) =>
+      height + dropHeight * math.exp(-height / dropHeight);
 
   /// Up at its cruising height: crossing, risen and not yet coming down.
   bool get cruising =>
@@ -503,8 +557,12 @@ class Flight {
   /// The frame it shows now.
   CritterPose get pose {
     if (_t < takeOffTime) return IdleAnimation.frameAt(takeOff, _t);
-    final landed = _air - airTime;
-    if (landed >= 0) return IdleAnimation.frameAt(landing, landed);
+    final down = _down;
+    if (down >= 0) {
+      if (down < foldTime) return IdleAnimation.frameAt(fold, down);
+      if (down < foldTime + dropTime) return CritterPose.stretch;
+      return IdleAnimation.frameAt(landing, down - foldTime - dropTime);
+    }
     final feet = reaching
         ? CritterPose.flyReach
         : kicking
@@ -536,7 +594,7 @@ class Flight {
   /// [weave], none on the ground.
   double get drift {
     if (!airborne) return 0;
-    final up = (lift / weaveLift).clamp(0.0, 1.0);
+    final up = (_wingLift / weaveLift).clamp(0.0, 1.0);
     return weave * up * math.sin(2 * math.pi * weaveRate * _air + _weavePhase);
   }
 
@@ -599,9 +657,27 @@ class Flight {
 
   /// How high it is over [at], in art pixels: 0 on the ground, climbing
   /// to [climb], up to its cruising row with a flutter, and settling from
-  /// [settle].
+  /// [settle] to hang [dropHeight] up; then a pop as its wings shut, and
+  /// the drop.
   double get lift {
+    if (dropping) {
+      final down = _down;
+      if (down < foldTime) {
+        // Up and back, coming to a stop: the hang before it falls.
+        final pop = math.sin(math.pi * down / foldTime);
+        return dropHeight + foldPop * pop * pop;
+      }
+      return dropHeight * (1 - dropAt((down - foldTime) / dropTime));
+    }
     if (!airborne) return 0;
+    final late = _late, wing = _wingLift;
+    return late == 1
+        ? _cushioned(wing)
+        : wing + (_cushioned(wing) - wing) * late;
+  }
+
+  /// [lift] on its wings, as if it came all the way down on them.
+  double get _wingLift {
     final air = _air;
     if (air < climbTime) return climb * _smooth(air / climbTime);
     final settling = air - climbTime - duration;
