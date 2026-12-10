@@ -8,6 +8,7 @@ import '../art/terrarium_art.dart';
 import '../world/sowing.dart';
 import 'depth.dart';
 import 'plant_sprite.dart';
+import 'seed_glow.dart';
 import 'soil_surprise.dart';
 import 'terrarium_game.dart';
 
@@ -117,6 +118,10 @@ class SowingSprite extends PositionComponent
   double _depth = 0, _mound = 0;
   double? _packet, _gone;
 
+  /// Seconds the seed has waited for its water, its packet in ([SeedGlow]).
+  double? get waiting => _waiting;
+  double? _waiting;
+
   /// The steps it shows: the trowel's struck steps while it's being sown,
   /// else the plant's.
   int? get shown {
@@ -150,6 +155,10 @@ class SowingSprite extends PositionComponent
     }
     if (Sowing.phaseOf(steps) == SowPhase.water) {
       _packet = still ? packetIn : math.min(packetIn, (_packet ?? 0) + dt);
+      if (_packet! >= packetIn) {
+        // With Reduce Motion it glows steadily, at its pool's brightest.
+        _waiting = still ? SeedGlow.every / 2 : (_waiting ?? 0) + dt;
+      }
     }
   }
 
@@ -169,6 +178,7 @@ class SowingSprite extends PositionComponent
     }
     final steps = shown;
     if (steps == null) return;
+    if (_waiting case final w?) _glow(canvas, hole, w);
     if (_packet case final t?) return _renderPacketIn(canvas, hole, t);
     // The soil turned over where it'll go back in, once patting starts.
     if (Sowing.phaseOf(steps) == SowPhase.pat) _turned(canvas, hole);
@@ -176,6 +186,20 @@ class SowingSprite extends PositionComponent
     if (_mound > 0.04) _mound_(canvas, hole + moundFrom, _mound);
     if (Sowing.seedShows(steps)) {
       renderSeed(canvas, ui.Offset.zero, hole.dx, hole.dy);
+    }
+  }
+
+  /// The glow over a seed waiting for its water, [w] seconds on
+  /// ([SeedGlow]): its pool breathing and, but with Reduce Motion, a ring
+  /// rippling out now and then.
+  void _glow(ui.Canvas canvas, ui.Offset hole, double w) {
+    final center =
+        (hole + const ui.Offset(0.5, 0.5)) * TerrariumArt.coarse.toDouble();
+    final color = waterGlowColor(game.lighting.glow);
+    drawGlowPool(canvas, center, SeedGlow.poolReach, SeedGlow.poolAt(w), color);
+    if (game.reduceMotion) return;
+    if (SeedGlow.ringAt(w) case (final r, final a)) {
+      drawGlowRing(canvas, center, r, a, color);
     }
   }
 

@@ -7,6 +7,7 @@ import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import 'depth.dart';
 import 'plant_sprite.dart';
+import 'seed_glow.dart';
 import 'terrarium_game.dart';
 
 /// The timing of a seed sprouting at its first watering, in seconds from
@@ -88,7 +89,7 @@ abstract final class Sprouting {
 
   /// How wide the glow's ring spreads, in art pixels from the hole, start
   /// to end (it lies flat on the ground: [glowFlat] as tall as wide).
-  static const glowStart = 2.0, glowReach = 18.0, glowFlat = 0.4;
+  static const glowStart = 2.0, glowReach = 18.0;
 
   /// How bright the ring is at its brightest, screened over the soil: a
   /// soft gleam, not a flash.
@@ -318,30 +319,9 @@ class SproutBurst extends PositionComponent
     if (a <= 0) return;
     final center =
         (hole + const ui.Offset(0.5, 0.5)) * TerrariumArt.coarse.toDouble();
-    final color = ui.Color.lerp(game.lighting.glow, Palette.cream3, 0.5)!;
-    ui.Rect oval(double r) => ui.Rect.fromCenter(
-      center: center,
-      width: 2 * r,
-      height: 2 * r * Sprouting.glowFlat,
-    );
-    if (pool) {
-      canvas.drawOval(
-        oval(radius * 0.7),
-        ui.Paint()
-          ..blendMode = ui.BlendMode.screen
-          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 3)
-          ..color = color.withValues(alpha: a * 0.45),
-      );
-    }
-    canvas.drawOval(
-      oval(radius),
-      ui.Paint()
-        ..blendMode = ui.BlendMode.screen
-        ..style = ui.PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 1.2)
-        ..color = color.withValues(alpha: a),
-    );
+    final color = waterGlowColor(game.lighting.glow);
+    if (pool) drawGlowPool(canvas, center, radius * 0.7, a * 0.45, color);
+    drawGlowRing(canvas, center, radius, a, color);
   }
 
   /// The hump of patted soil swelling over the seed, shaken, cracked.
