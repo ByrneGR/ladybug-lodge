@@ -336,9 +336,12 @@ def crook(t: float = 1.0) -> np.ndarray:
     top = FOOT[1] - int(round(lerp(24, 38, grow)))
     hx = FOOT[0] + int(round(lerp(-3, 3, grow)))
     neck = (hx + HEAD_STEM[0], top + len(HEAD))
+    # Barely begun, the bow's lowest bend would be under the foot: it's
+    # held at the foot, so the stem never goes below it.
+    low = min(top + 26, FOOT[1] - 1)
     bowed = (
-        line((FOOT[0] - 1, FOOT[1] - 1), (FOOT[0] - 2, top + 26))
-        + line((FOOT[0] - 2, top + 25), (FOOT[0] + 1, top + 16))[1:]
+        line((FOOT[0] - 1, FOOT[1] - 1), (FOOT[0] - 2, low))
+        + line((FOOT[0] - 2, min(top + 25, low)), (FOOT[0] + 1, top + 16))[1:]
         + line((FOOT[0] + 1, top + 15), neck)[1:]
     )
     straight = dict((y, x) for x, y in line((FOOT[0] - 1, FOOT[1] - 1), neck))

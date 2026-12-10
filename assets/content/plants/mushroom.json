@@ -4,7 +4,7 @@
   "sheds": ["leaf", "twig"],
   "about": "A rosy toadstool, from a nub in the soil to a cap as tall as the ladybug. Each color past the first swaps the cap's palette colors (`tones`, as the sprites are written) when the game loads it. Each stage's growHours is how long its soil has to be wet to reach the next; wetHours is about how long a watering keeps it wet. growFrames is how many frames each stage is drawn in as it grows toward the next: the stage itself, then <stage>_g1 to _g<growFrames - 1>, a share of the way to the next.",
   "wetHours": 4,
-  "growFrames": 8,
+  "growFrames": 16,
   "size": [52, 64],
   "foot": [26, 64],
   "stages": [

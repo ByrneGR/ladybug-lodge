@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/sprout_burst.dart';
 
 void main() {
@@ -69,6 +70,39 @@ void main() {
           s.delay + SproutSparkle.life,
           lessThanOrEqualTo(Sprouting.after),
         );
+      }
+    });
+  });
+
+  group('the squash and stretch', () {
+    test('eases smoothly through its shapes and back to its own size', () {
+      const step = PlantSprite.popFrame;
+      final keys = PlantSprite.pop;
+      for (var i = 0; i < keys.length; i++) {
+        final (w, h) = PlantSprite.squashAt(keys, i * step, step);
+        expect(w, closeTo(keys[i].$1, 1e-9), reason: 'on its shape');
+        expect(h, closeTo(keys[i].$2, 1e-9));
+      }
+      final end = PlantSprite.squashAt(keys, keys.length * step, step);
+      expect(end.$1, closeTo(1, 1e-9), reason: 'back to its own size');
+      expect(end.$2, closeTo(1, 1e-9));
+      // No jumps: each sixtieth of a second moves it a fraction of the gap
+      // between two shapes (a step used to jump the whole gap, up to 0.5).
+      var last = PlantSprite.squashAt(keys, 0, step);
+      for (var t = 0.0; t <= keys.length * step; t += 1 / 60) {
+        final k = PlantSprite.squashAt(keys, t, step);
+        expect((k.$1 - last.$1).abs(), lessThan(0.1));
+        expect((k.$2 - last.$2).abs(), lessThan(0.1));
+        last = k;
+      }
+    });
+
+    test('the sprout rises smoothly too', () {
+      var last = Sprouting.riseAt(Sprouting.burstAt)!;
+      for (var t = Sprouting.burstAt; t < Sprouting.risen; t += 1 / 60) {
+        final k = Sprouting.riseAt(t)!;
+        expect((k.$2 - last.$2).abs(), lessThan(0.12));
+        last = k;
       }
     });
   });

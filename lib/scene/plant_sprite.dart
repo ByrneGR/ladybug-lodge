@@ -84,7 +84,7 @@ class PlantSprite extends PositionComponent
   static const framesPerSecond = 6.0;
 
   /// The longest a glide takes: further behind, it grows faster.
-  static const glideTime = 4.0;
+  static const glideTime = 7.0;
 
   /// How long after the jar opens the growth done while it was closed
   /// starts to play, so the player sees it as they left it first.
@@ -218,11 +218,12 @@ class PlantSprite extends PositionComponent
   /// is its haze map times this.
   double get hazeDepth => SceneLight.depthOfRow(groundRow);
 
-  /// The pop when it grows: each frame's width and height as shares of its
-  /// canvas, about its foot (wide and low, then tall and thin, settling),
-  /// each held [popFrame] seconds.
+  /// The pop when it grows: its width and height as shares of its canvas,
+  /// about its foot (wide and low, then tall and thin, settling), each
+  /// [popFrame] seconds apart; it eases smoothly from one to the next and
+  /// back to its own size ([squashAt]).
   static const pop = [(1.2, 0.8), (0.86, 1.16), (1.06, 0.95), (0.98, 1.02)];
-  static const popFrame = 0.07;
+  static const popFrame = 0.12;
 
   double? _popTime;
 
@@ -233,7 +234,26 @@ class PlantSprite extends PositionComponent
   (double, double)? get popFrameNow {
     final t = _popTime;
     if (t == null) return null;
-    return pop[(t / popFrame).floor().clamp(0, pop.length - 1)];
+    return squashAt(pop, t, popFrame);
+  }
+
+  /// Where a squash and stretch through [keys] (widths and heights as
+  /// shares of the canvas, [step] seconds apart) is [t] seconds in: eased
+  /// in and out from each to the next, and from the last back to its own
+  /// size (1, 1), so it moves smoothly however long each is held. Drawn to
+  /// whole physical pixels ([popRect]), it stays crisp.
+  static (double, double) squashAt(
+    List<(double, double)> keys,
+    double t,
+    double step,
+  ) {
+    final at = (t / step).clamp(0.0, keys.length.toDouble());
+    final i = at.floor().clamp(0, keys.length - 1);
+    final (ax, ay) = keys[i];
+    final (bx, by) = i + 1 < keys.length ? keys[i + 1] : (1.0, 1.0);
+    final f = at - i;
+    final e = f * f * (3 - 2 * f);
+    return (ax + (bx - ax) * e, ay + (by - ay) * e);
   }
 
   /// Pops into the jar, just planted, if [animate] (not with Reduce

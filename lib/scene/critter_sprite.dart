@@ -347,7 +347,7 @@ class CritterSprite extends PositionComponent
       _renderGlow(canvas);
       return slot.render(canvas);
     }
-    final k = pop[(t / popFrame).floor().clamp(0, pop.length - 1)];
+    final k = PlantSprite.squashAt(pop, t, popFrame);
     final foot = stage.footFacing(facing);
     final r = PlantSprite.popRect(
       size: stage.size,

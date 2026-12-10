@@ -20,7 +20,7 @@ void main() {
   group('growth frames', () {
     test('the mushroom is drawn in frames between its stages', () {
       final m = mushroom;
-      expect(m.growFrames, 8);
+      expect(m.growFrames, 16);
       final looks = m.looks;
       expect(looks, hasLength(m.lookCount));
       // Stages and bitten looks keep their cells.
@@ -44,7 +44,7 @@ void main() {
 
     test('the fern is drawn in frames, a little more of it each', () async {
       final f = testContent.plant('fern');
-      expect(f.growFrames, 8);
+      expect(f.growFrames, 16);
       expect(f.looks, hasLength(f.lookCount));
       Future<int> leafy(String sprite) async {
         final bytes = File('assets/images/$sprite').readAsBytesSync();
@@ -58,18 +58,28 @@ void main() {
         return n;
       }
 
+      // It never shrinks (but for a pixel or two where its stem starts to
+      // bow), and nearly every frame grows: a frame where it eases in or
+      // out may hold still, with no smaller step to take.
       for (var stage = 0; stage < f.stages.length - 1; stage++) {
         var last = await leafy(f.stages[stage].sprite);
+        var grew = 0;
         for (var frame = 1; frame < f.growFrames; frame++) {
           final look = f.looks[f.lookOf(stage, Bitten.none, frame)];
           expect(File('assets/images/${look.normal}').existsSync(), isTrue);
           final now = await leafy(look.sprite);
-          expect(now, greaterThan(last), reason: look.sprite);
+          expect(now, greaterThanOrEqualTo(last - 2), reason: look.sprite);
+          if (now > last) grew++;
           last = now;
         }
         expect(
+          grew,
+          greaterThanOrEqualTo(f.growFrames - 4),
+          reason: '${f.stages[stage].sprite}: most frames grow',
+        );
+        expect(
           await leafy(f.stages[stage + 1].sprite),
-          greaterThan(last),
+          greaterThanOrEqualTo(last),
           reason: '${f.stages[stage].sprite}: the next stage',
         );
       }
@@ -84,8 +94,8 @@ void main() {
       for (final p in [0.0, 0.5, 1.25, 2.9]) {
         expect(m.positionOf(m.growthOf(p)), closeTo(p, 1e-6));
       }
-      expect(m.frameAt(0.5), (stage: 0, frame: 4));
-      expect(m.frameAt(1.99), (stage: 1, frame: 7));
+      expect(m.frameAt(0.5), (stage: 0, frame: 8));
+      expect(m.frameAt(1.99), (stage: 1, frame: 15));
       expect(m.frameAt(3), (stage: 3, frame: 0));
     });
 
@@ -106,7 +116,7 @@ void main() {
         growth: const Duration(hours: 1),
       ).watered(m, planted);
       expect(last.wateredPosition(m), lessThan(1));
-      expect(m.frameAt(last.wateredPosition(m)), (stage: 0, frame: 7));
+      expect(m.frameAt(last.wateredPosition(m)), (stage: 0, frame: 15));
     });
 
     test('what the player has seen is saved, and a bad one is none', () {
@@ -170,13 +180,13 @@ void main() {
         game.update(PlantSprite.revealDelay * 0.8);
         expect(sprite.shown, 0);
         // Then it grows through its frames...
-        game.update(PlantSprite.revealDelay * 0.2 + 0.3);
+        game.update(PlantSprite.revealDelay * 0.2 + 0.6);
         expect(sprite.shown, greaterThan(0));
         expect(sprite.stage, 0);
         expect(sprite.slot.cell, isNot(0), reason: 'a frame on');
         // ...and pops as it reaches the button.
         var popped = false;
-        for (var i = 0; i < 40 && sprite.stage == 0; i++) {
+        for (var i = 0; i < 400 && sprite.stage == 0; i++) {
           game.update(0.05);
         }
         popped = sprite.popping;
@@ -254,7 +264,7 @@ void main() {
         expect(sprite.stage, 0);
         expect(
           sprite.slot.cell,
-          mushroom.cellOf(0, 0, Bitten.none, 4),
+          mushroom.cellOf(0, 0, Bitten.none, 8),
           reason: 'halfway to the button',
         );
         // No further till it has really grown that far.
@@ -284,7 +294,7 @@ void main() {
         game.water(sprite);
         await settleGrowth(game);
         expect(sprite.stage, 0);
-        expect(mushroom.frameAt(sprite.shown), (stage: 0, frame: 7));
+        expect(mushroom.frameAt(sprite.shown), (stage: 0, frame: 15));
         clock.wind(const Duration(hours: 1));
         await game.grow();
         await settleGrowth(game);

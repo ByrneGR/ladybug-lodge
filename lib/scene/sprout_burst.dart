@@ -17,19 +17,20 @@ import 'terrarium_game.dart';
 /// both sides and sparkles twinkle round its top ([SproutBurst]).
 abstract final class Sprouting {
   /// Seconds for the water to land and soak in before the soil stirs.
-  static const soak = 0.4;
+  static const soak = 0.6;
 
   /// Seconds the soil swells (the crack is its last [crack]).
-  static const swell = 0.6;
+  static const swell = 1.1;
 
   /// Seconds the hump is cracked open before it bursts.
-  static const crack = 0.2;
+  static const crack = 0.35;
 
   /// When the sprout bursts up.
   static const burstAt = soak + swell;
 
-  /// The sprout's rise once it bursts: each frame's width and height as
-  /// shares of its canvas, about its foot, each held [riseFrame] seconds.
+  /// The sprout's rise once it bursts: its width and height as shares of
+  /// its canvas, about its foot, [riseFrame] seconds apart, eased smoothly
+  /// from one to the next (`PlantSprite.squashAt`).
   static const rise = [
     (0.6, 0.3),
     (0.85, 0.8),
@@ -38,13 +39,13 @@ abstract final class Sprouting {
     (0.96, 1.06),
     (1.02, 0.98),
   ];
-  static const riseFrame = 0.06;
+  static const riseFrame = 0.11;
 
   /// When the rise is over and the plant stands as it is.
   static const risen = burstAt + riseFrame * 6;
 
   /// How long the burst's crumbs and sparkles last after [burstAt].
-  static const after = 1.1;
+  static const after = 1.8;
 
   /// When it's all over.
   static const end = burstAt + after;
@@ -75,7 +76,7 @@ abstract final class Sprouting {
   /// drawn) and once it's risen (it's drawn as it is).
   static (double, double)? riseAt(double t) {
     if (t < burstAt || t >= risen) return null;
-    return rise[((t - burstAt) / riseFrame).floor().clamp(0, rise.length - 1)];
+    return PlantSprite.squashAt(rise, t - burstAt, riseFrame);
   }
 
   /// Whether the sprout is hidden at [t], still under the soil.
@@ -115,7 +116,7 @@ class SproutCrumb {
   final ui.Color color;
 
   /// Seconds it lies where it lands before it's gone.
-  static const lies = 0.35;
+  static const lies = 0.6;
 
   /// Where it is [t] seconds after the burst, from the hole, or null once
   /// it's gone.
@@ -136,7 +137,7 @@ class SproutSparkle {
   final double delay;
 
   /// How long one lasts.
-  static const life = 0.5;
+  static const life = 0.8;
 
   /// Its size [t] seconds after the burst: 2 a cross, 1 a pixel, 0 none.
   int sizeAt(double t) {
@@ -198,7 +199,7 @@ class SproutBurst extends PositionComponent
           1 + 2 * _jitter(i, 2),
         ),
         arc: 3 + 5 * _jitter(i, 3),
-        time: 0.3 + 0.2 * _jitter(i, 4),
+        time: 0.45 + 0.3 * _jitter(i, 4),
         color: const [
           Palette.wood9,
           Palette.wood7,
@@ -216,7 +217,7 @@ class SproutBurst extends PositionComponent
           ((i.isEven ? 1 : -1) * (2 + 5 * _jitter(i, 5))).roundToDouble(),
           (-1 + 5 * _jitter(i, 6)).roundToDouble(),
         ),
-        delay: 0.05 * i + 0.08 * _jitter(i, 7),
+        delay: 0.1 * i + 0.12 * _jitter(i, 7),
       ),
   ];
 
