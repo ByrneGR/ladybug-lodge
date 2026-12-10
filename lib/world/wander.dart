@@ -595,6 +595,8 @@ class Wander {
       _facing = _other(_facing);
       if (swivel) _swivelLeft = glanceSwivel;
     }
+    // Without the swivel back, nor the rest of the one into the glance.
+    if (!swivel) _swivelLeft = 0;
     _glanceTurned = false;
   }
 
