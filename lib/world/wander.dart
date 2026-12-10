@@ -524,7 +524,12 @@ class Wander {
   /// Resting or paused: its idle loop, and now and then a glance, the
   /// other way or (resting) up at the window.
   void _still(double dt) {
-    if (reduceMotion) return;
+    if (reduceMotion) {
+      // A glance under way when Reduce Motion came on ends at once (it
+      // would never count down), facing back without the swivel.
+      _endGlance(swivel: false);
+      return;
+    }
     idle.update(dt, smiles: !_glancing);
     if (_glancing) {
       _glanceLeft -= dt;
@@ -580,7 +585,7 @@ class Wander {
   }
 
   /// Looks back the way it was facing, if it's glancing.
-  void _endGlance() {
+  void _endGlance({bool swivel = true}) {
     if (!_glancing) return;
     _glancing = false;
     _glanceUp = false;
@@ -588,7 +593,7 @@ class Wander {
     _glanceLeft = 0;
     if (_glanceTurned) {
       _facing = _other(_facing);
-      _swivelLeft = glanceSwivel;
+      if (swivel) _swivelLeft = glanceSwivel;
     }
     _glanceTurned = false;
   }

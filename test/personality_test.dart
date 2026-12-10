@@ -305,6 +305,26 @@ void main() {
       expect(glances, greaterThan(8));
     });
 
+    test('a glance under way when Reduce Motion comes on ends at once', () {
+      final w = Wander(
+        map: map,
+        node: 'leftBend',
+        random: math.Random(0),
+        windowX: TerrariumArt.windowMiddleX,
+      );
+      Facing? before;
+      for (var t = 0.0; !w.lookingAtWindow; t += 1 / 30) {
+        expect(t, lessThan(200), reason: 'it glances up in time');
+        before = w.facing;
+        w.update(1 / 30);
+      }
+      w.reduceMotion = true;
+      w.update(1 / 30);
+      expect(w.glancing, isFalse);
+      expect(w.facing, before, reason: 'it faces back the way it was');
+      if (!w.travelling) expect(w.pose, CritterPose.rest);
+    });
+
     test('never two habits at once', () {
       for (var seed = 0; seed < 4; seed++) {
         final w = Wander(
