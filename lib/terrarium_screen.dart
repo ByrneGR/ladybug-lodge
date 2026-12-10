@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'art/palette.dart';
+import 'color_toast.dart';
 import 'dev_simulator.dart';
 import 'frame_stats.dart';
 import 'save/save_store.dart';
@@ -143,9 +144,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// color.
   bool _painting = false;
 
-  /// While painting, the plant tapped last and its color, or null before
-  /// one is.
+  /// While painting, the plant tapped last and its color, shown at the
+  /// top for a moment ([ColorToast]), or null before one is.
   String? _painted;
+
+  /// How many colors have been shown, so each tap pops a fresh toast.
+  int _paintedCount = 0;
 
   /// What the hint says while painting, before a plant is tapped.
   static const paintHint = 'Tap a plant to change its color';
@@ -448,7 +452,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_planting) return _hint ?? plantHint;
     if (_sowing) return _hint ?? _sowHint;
     if (_watering) return _hint ?? waterHint;
-    if (_painting) return _painted ?? paintHint;
+    if (_painting) return paintHint;
     if (_raking) return _hint ?? rakeHint;
     return _feedHint ?? _note;
   }
@@ -477,7 +481,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_painting) {
       final plant = game.paintTap(at);
       if (plant != null) {
-        setState(() => _painted = '${plant.type.name}: ${plant.colorName}');
+        setState(() {
+          _painted = '${plant.type.name}: ${plant.colorName}';
+          _paintedCount++;
+        });
       }
       return;
     }
@@ -726,6 +733,19 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               right: kDebugMode ? 136 : 94,
               child: _BiteDebug(onTap: _biteOne),
             ),
+          if (_painting)
+            if (_painted case final text?)
+              Positioned(
+                left: 16,
+                right: 16,
+                // Below the debug buttons, where there are any.
+                top:
+                    MediaQuery.paddingOf(context).top +
+                    (kReleaseMode ? 12 : 52),
+                child: Center(
+                  child: ColorToast(key: ValueKey(_paintedCount), text: text),
+                ),
+              ),
           if (_stress == null && !_trayOpen && _cardPlot == null)
             Positioned(
               left: 16,
