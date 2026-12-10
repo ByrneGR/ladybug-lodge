@@ -17,7 +17,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   /// The plot these tests plant on: empty, so under litter at first.
-  const spot = 'r4c2';
+  const spot = 'r4c1';
 
   late List<String> handedBack;
   late int picksLost;

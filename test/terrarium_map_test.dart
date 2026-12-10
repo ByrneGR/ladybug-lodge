@@ -320,8 +320,15 @@ void main() {
     final route = map.route('leftBend', 'middleWest')!;
     expect(route.first, 'leftBend');
     expect(route.last, 'middleWest');
-    // Down the left path, the way it winds.
-    expect(route, ['leftBend', 'r3c1Left', 'leftLow', 'middleWest']);
+    // Down the left path by the wall, then in between the left column's
+    // plots.
+    expect(route, [
+      'leftBend',
+      'r3c1Left',
+      'leftLow',
+      'r4c1Left',
+      'middleWest',
+    ]);
     // And on round its bend in the moss the planter grew.
     expect(map.route('westLow', 'frontLeft'), [
       'westLow',

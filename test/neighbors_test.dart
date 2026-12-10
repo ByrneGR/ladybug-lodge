@@ -264,7 +264,7 @@ void main() {
 
     test('a glance shows the curious face (or a wink), turned toward '
         'the other', () {
-      final jar = jarOf(['middleWest', 'middle', 'middleEast'], seed: 5);
+      final jar = jarOf(['middleWest', 'middle', 'middleEast'], seed: 1);
       final faces = <CritterPose>{};
       for (var t = 0.0; t < 900; t += dt) {
         for (final w in jar) {

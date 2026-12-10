@@ -361,7 +361,8 @@ void main() {
       final route = map.route('middleWest', 'back')!;
       expect(route, [
         'middleWest',
-        'r3c1Right',
+        'r4c1Right',
+        'r4c2Left',
         'r3c2Left',
         'r2c2Left',
         'r1c2Left',
