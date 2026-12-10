@@ -19,10 +19,12 @@ import 'plants_test.dart' show bytesOf;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // Seeded, so the rake spills ([Rake.spillAfter]) the same each run.
   TerrariumGame jar() => TerrariumGame(
     content: testContent,
     now: FakeClock(planted).call,
     litterPlots: Litter.everyPlot(TerrariumMap.lodge.bed),
+    random: math.Random(2),
   );
 
   ui.Offset screen(TerrariumGame game, ui.Offset art) =>

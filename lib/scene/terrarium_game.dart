@@ -303,6 +303,11 @@ class TerrariumGame extends FlameGame {
   /// the day.
   RakeStep _raked(RakeStep step) {
     if (litter.changes != _litterSeen) _syncDebris();
+    if (!reduceMotion) {
+      for (final id in step.spilled) {
+        debrisSprites[id]?.tumble();
+      }
+    }
     if (step.cleared.isNotEmpty) onGardenChanged?.call(gardenNow);
     for (final id in step.cleared) {
       final foot = map.bed.footOf(id);
@@ -615,6 +620,9 @@ class TerrariumGame extends FlameGame {
     rake = Rake(
       litter,
       () => _litterTaken,
+      // Its own, so its spills don't shift the critters' choices; seeded
+      // when they are.
+      random: random == null ? null : math.Random(1),
       combs: (p) =>
           MossEdges.contains(p) && !map.occluders.any((o) => o.contains(p)),
     );

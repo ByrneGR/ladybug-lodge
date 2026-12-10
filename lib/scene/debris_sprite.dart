@@ -53,8 +53,14 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   /// seconds, from how high (art pixels), swaying how far either way.
   static const dropTime = 0.6, dropHeight = 10.0, dropSway = 1.5;
 
+  /// How long a piece spilling back over the rake's tines takes to hop
+  /// over them ([tumble]), and how high it hops.
+  static const tumbleTime = 0.28, tumbleHeight = 3.0;
+
   double? _dropping;
   double _drop = 0, _sway = 0;
+  double _dropTime = dropTime;
+  bool _hop = false;
 
   /// Whether it's still dropping onto the moss.
   bool get dropping => _dropping != null;
@@ -64,6 +70,18 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   /// pixels.
   void dropIn() {
     _dropping = 0;
+    _dropTime = dropTime;
+    _hop = false;
+    _step(0);
+  }
+
+  /// It spilled back over the rake's tines to where it lies: it hops up
+  /// [tumbleHeight] and down in a half sine over [tumbleTime], on whole
+  /// art pixels, without swaying.
+  void tumble() {
+    _dropping = 0;
+    _dropTime = tumbleTime;
+    _hop = true;
     _step(0);
   }
 
@@ -71,14 +89,19 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     final t0 = _dropping;
     if (t0 == null) return;
     final t = t0 + dt;
-    if (t >= dropTime) {
+    if (t >= _dropTime) {
       _dropping = null;
       _drop = _sway = 0;
     } else {
       _dropping = t;
-      final k = t / dropTime;
-      _drop = (dropHeight * (1 - k * k)).roundToDouble();
-      _sway = (dropSway * math.sin(k * math.pi * 2)).roundToDouble();
+      final k = t / _dropTime;
+      if (_hop) {
+        _drop = (tumbleHeight * math.sin(k * math.pi)).roundToDouble();
+        _sway = 0;
+      } else {
+        _drop = (dropHeight * (1 - k * k)).roundToDouble();
+        _sway = (dropSway * math.sin(k * math.pi * 2)).roundToDouble();
+      }
     }
     _follow();
   }
