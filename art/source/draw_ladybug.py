@@ -344,13 +344,14 @@ JOINTS = [(6.5, 44.5, -1), (29.5, 44.5, 1)]
 
 def wing(g, joint, side, length, angle, open_=0):
     """A wing from behind the shoulder, outward (side -1 left, +1 right),
-    [angle] degrees up from level, like a real ladybug's hind wing: a long,
-    round-tipped membrane in smoky amber-tan (`C`), paler toward its root
-    (`f`) and smokier at its tip (`c`), with a thick dark vein along its
-    leading edge (the costa, `h`), a dark spot partway along it (`H`, where
-    the wing folds) and two thin veins fanning from the root toward the tip
-    (`H`); its trailing edge outlined softer (`H`). Drawn first, so the body
-    covers its root."""
+    [angle] degrees up from level: a plump, round-tipped leaf, drawn like
+    the rest of the bug so it belongs to it. Outlined in the body's own
+    dark (`K`), and shaded like the shell and hood, lit from the upper
+    left: a pale cream band along its leading edge (`F`), pale blush
+    membrane (`p`), deepening toward its trailing edge (`B`) and its tip
+    (`b`), and in the shell's shadow at its root (`C`, `c`). One blush vein
+    (`b`) runs out along it, branching once toward the trailing edge.
+    Drawn first, so the body covers its root."""
     jx, jy = joint
     jx += OX + side * open_ * 0.5
     jy += OY
@@ -358,11 +359,11 @@ def wing(g, joint, side, length, angle, open_=0):
     dx, dy = side * math.cos(a), -math.sin(a)
     cx, cy = jx + dx * length / 2, jy + dy * length / 2
     ra = length / 2 + 0.6
-    rb = max(2.0, min(4.6, length * 0.21))
+    rb = max(2.6, min(5.4, length * 0.25))
 
     def half_width(u):
-        # narrow at the root, widest two-thirds out, round at the tip
-        return rb * (0.55 + 0.45 * min(1.0, (u / ra + 1) / 1.35))
+        # narrow at the root, widest past the middle, round at the tip
+        return rb * (0.5 + 0.5 * min(1.0, (u / ra + 1) / 1.25))
 
     def uv(x, y):
         px, py = x + 0.5 - cx, y + 0.5 - cy
@@ -379,24 +380,24 @@ def wing(g, joint, side, length, angle, open_=0):
         u, v = uv(x, y)
         w = half_width(u)
         edge = any((x + ox, y + oy) not in inside for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-        on_lead = v * lead > 0
+        s = v * lead / w  # 1 at the leading edge, -1 at the trailing
         t = (u / ra + 1) / 2  # 0 at the root, 1 at the tip
-        if edge and on_lead:
-            put(g, x, y, "h", "outline")  # the costa, thick and dark
-        elif edge:
-            put(g, x, y, "H", "outline")  # the trailing edge, softer
-        elif on_lead and abs(v * lead - w * 0.62) < 0.6 and 0.42 < t < 0.56:
-            put(g, x, y, "H", "wing", True)  # the fold spot on the costa
-        elif t < 0.72 and abs(v - lead * w * (0.15 - 0.25 * t)) < 0.45:
-            put(g, x, y, "H", "wing", True)  # a vein toward the tip
-        elif 0.3 < t < 0.8 and abs(v + lead * w * (1.3 * (t - 0.3))) < 0.45:
-            put(g, x, y, "H", "wing", True)  # a vein fanning back
-        elif t > 0.78:
-            put(g, x, y, "c", "wing")  # smoky at the tip
-        elif t < 0.32 or (on_lead and t < 0.6):
-            put(g, x, y, "f", "wing")  # paler toward the root
+        if edge:
+            put(g, x, y, "K", "outline")
+        elif t < 0.16:
+            put(g, x, y, "c", "wing")  # deep in the shell's shadow
+        elif t < 0.3:
+            put(g, x, y, "C", "wing")  # coming out of it
+        elif 0.3 <= t < 0.82 and abs(v - lead * w * 0.05) < 0.5:
+            put(g, x, y, "b", "wing", True)  # the vein
+        elif 0.48 < t < 0.8 and abs(v + lead * w * (1.4 * (t - 0.48))) < 0.5:
+            put(g, x, y, "b", "wing", True)  # its branch
+        elif s > 0.45 and t < 0.86:
+            put(g, x, y, "F", "wing")  # the lit leading edge
+        elif t > 0.8 or s < -0.5:
+            put(g, x, y, "b" if t > 0.8 and s < 0.2 else "B", "wing")  # blush tip, shaded trailing edge
         else:
-            put(g, x, y, "C", "wing")
+            put(g, x, y, "p", "wing")
 
 
 def foot(g, left, bottom, extra=0):
