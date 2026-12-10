@@ -7,8 +7,8 @@ import '../depth.dart';
 import '../terrarium_game.dart';
 
 /// The clouds in the window's sky, drifting slowly right and wrapping round
-/// ([TerrariumArt.cloudBands]): about an art pixel every few seconds, so
-/// it's only noticed after a while of looking.
+/// ([TerrariumArt.cloudBands]): an art pixel or so a second, slow enough
+/// to be calm but plain to see.
 ///
 /// The pipeline splits them from the painted sky (`split_clouds`), so the
 /// art's sky behind them is clear. They're drawn over it only on its sky

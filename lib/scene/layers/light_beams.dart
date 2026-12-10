@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flame/components.dart';
 
 import '../../art/terrarium_art.dart';
+import '../breeze.dart';
 import '../depth.dart';
 import '../scene_light.dart';
 import '../terrarium_game.dart';
@@ -182,8 +183,15 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
 
   /// How much of the window's light falls on the ground at [p], 0 (none)
   /// to 1 (a pool's middle at its brightest): the light shader's
-  /// `beamAt`.
-  double intensityAt(Offset p) => poolAt(p, lights);
+  /// `beamAt`, with the tree's leaf shadows ([Breeze.leafAt]) in it,
+  /// where they fall on [shadedAt] (the pixel lit, which for an upright
+  /// sprite isn't where it takes the pool's light: [lightPointFor]).
+  double intensityAt(Offset p, {Offset? shadedAt}) {
+    final pool = poolAt(p, lights);
+    if (pool == 0) return 0;
+    final leaf = Breeze.leafAt(shadedAt ?? p, game.breezeLight.leafClock);
+    return pool * (1 - Breeze.leafShade * leaf);
+  }
 
   /// [intensityAt] for [lights]. A pixel is in a pool or not: the pools'
   /// soft edges are dithered ([ditherAt]), as a pixel artist would draw

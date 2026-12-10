@@ -55,6 +55,13 @@ uniform vec4 uSun;        // color times strength; w the neutral light
 uniform vec4 uAmbient;    // color; w the rim's power
 uniform vec4 uRim;        // color times strength; w the least light
 uniform vec4 uLightShape; // the most light, ramp steps per unit of light (zw unused)
+// The breeze (`Breeze`): the leaves' sway clock (x), how much of a pool's
+// light their shadows take (y), the gust's front along its way (z, far off
+// between gusts) and how deep it is either side (w).
+uniform vec4 uBreeze;
+// The palette colors that rustle in a gust, first and last (xy), and the
+// share of them in its middle that catch the light (z) (w unused).
+uniform vec4 uBreezeShape;
 uniform vec4 uRampShape;  // ramp steps each way, how much the light tints, the palette's size, shade steps
 uniform vec4 uBeam;       // the window light's color times strength; w the floor's row under the window
 uniform vec4 uBeamFrom;   // unit vector toward where the light comes from; w how many panes
@@ -92,6 +99,46 @@ uniform sampler2D uDepth;     // gray: how far back, 0 front .. 1 back
 
 out vec4 fragColor;
 
+// The 4 x 4 ordered dither (a Bayer matrix, the 2 x 2 one, 0 2 / 3 1, at
+// each scale) at p's pixel: `LightBeams.ditherAt`.
+float ditherAt(vec2 p) {
+  vec2 fine = mod(floor(p), 2.0);
+  vec2 coarse = mod(floor(floor(p) / 2.0), 2.0);
+  float f = fine.y == 0.0 ? fine.x * 2.0 : 3.0 - fine.x * 2.0;
+  float c = coarse.y == 0.0 ? coarse.x * 2.0 : 3.0 - coarse.x * 2.0;
+  return (4.0 * f + c + 0.5) / 16.0;
+}
+
+// Whether p is in a leaf's shadow (1) or not (0): the tree outside the
+// window, its boughs swaying (`Breeze.leafAt`). Its edges are dithered.
+float leafAt(vec2 p) {
+  vec2 q = floor(p) + 0.5;
+  float t = uBreeze.x;
+  float sx = 2.4 * sin(t * 1.5 + q.y * 0.045) + 1.2 * sin(t * 0.55 + 1.3);
+  float sy = 1.0 * sin(t * 1.1 + q.x * 0.04);
+  float x = q.x + sx;
+  float y = (q.y + sy) / 1.5;
+  float s = sin(x * 0.17 + 1.3 * sin(y * 0.11)) * sin(y * 0.23 + 1.1 * sin(x * 0.09)) +
+            0.45 * sin(x * 0.37 + y * 0.21) * sin(y * 0.41 - x * 0.13);
+  float cover = clamp((s - 0.3) / 0.3 + 0.5, 0.0, 1.0);
+  return cover > ditherAt(p) ? 1.0 : 0.0;
+}
+
+// Whether the pixel at p, of palette color [index], rustles in the gust
+// (1) or not (0): `Breeze.rustleAt`. Pairs of rows rustle together, so
+// the blades are two pixels tall.
+float rustleAt(vec2 p, float index) {
+  if (index < uBreezeShape.x || index > uBreezeShape.y) return 0.0;
+  float along = p.x * 0.42 + p.y * 0.907;
+  float d = abs(along - uBreeze.z) / uBreeze.w;
+  if (d >= 1.0) return 0.0;
+  float w = 1.0 - d;
+  w = w * w * (3.0 - 2.0 * w);
+  vec2 cell = vec2(floor(p.x), floor(floor(p.y) / 2.0));
+  float h = fract(sin(cell.x * 12.9898 + cell.y * 78.233) * 43758.5453);
+  return h < w * uBreezeShape.z ? 1.0 : 0.0;
+}
+
 // One stretch of the pools' fade: its share of y if y is in (ya, yb].
 float fadeSegment(float y, vec2 a, vec2 b) {
   return (y > a.x && y <= b.x) ? mix(a.y, b.y, (y - a.x) / (b.x - a.x)) : 0.0;
@@ -109,12 +156,7 @@ float beamAt(vec2 p) {
   vec4 f2 = uBeamFade[2];
   float fade = fadeSegment(p.y, f0.xy, f0.zw) + fadeSegment(p.y, f0.zw, f1.xy) +
                fadeSegment(p.y, f1.xy, f1.zw) + fadeSegment(p.y, f1.zw, f2.xy);
-  // A 4 x 4 Bayer matrix: the 2 x 2 one (0 2 / 3 1) at each scale.
-  vec2 fine = mod(floor(p), 2.0);
-  vec2 coarse = mod(floor(floor(p) / 2.0), 2.0);
-  float f = fine.y == 0.0 ? fine.x * 2.0 : 3.0 - fine.x * 2.0;
-  float c = coarse.y == 0.0 ? coarse.x * 2.0 : 3.0 - coarse.x * 2.0;
-  float threshold = (4.0 * f + c + 0.5) / 16.0;
+  float threshold = ditherAt(p);
   float x = p.x - uBeamShape.x * (p.y - uBeam.w);
   float sum = 0.0;
   for (int i = 0; i < 8; i++) {
@@ -190,7 +232,9 @@ void main() {
   float edge = pow(clamp(1.0 - n.z, 0.0, 1.0), uAmbient.w);
   light += uRim.rgb * edge * max(-n.y, 0.0);
 
+  // The tree's leaves shade the pools where they fall on this pixel.
   float inPool = beamAt(lightAt);
+  if (inPool > 0.0) inPool *= 1.0 - uBreeze.y * leafAt(p);
   float pool = inPool * max(dot(n, uBeamFrom.xyz), 0.0);
   light += uBeam.rgb * pool;
   // In a pool, edges turned up toward the window catch it: a rim of sun.
@@ -207,7 +251,8 @@ void main() {
   // floor is a big change, not shading.
   float steps = ((bright - 1.0) * uLightShape.y * response +
                  pool * uBeamShape.z + poolRim - shade) *
-                    (1.0 - haze * uHazeShape.w) + hazeSteps;
+                    (1.0 - haze * uHazeShape.w) + hazeSteps +
+                rustleAt(p, index);
 
   float shift = clamp(floor(steps + 0.5), -uRampShape.x, uRampShape.x);
   vec3 rgb = rampColor(index, shift);

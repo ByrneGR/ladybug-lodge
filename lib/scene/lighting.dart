@@ -62,7 +62,7 @@ class Lighting {
     beam: Color(0xFFFFF1D2),
     beamStrength: 0.34,
     dust: Color(0xFFFFF6E2),
-    dustStrength: 0.8,
+    dustStrength: 0.9,
     shade: Color(0xFF2A1E14),
     shadeStrength: 0.22,
     // Dark against the bright blue sky.

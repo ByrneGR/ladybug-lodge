@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'breeze.dart';
 import 'offscreen.dart';
 import 'scene_light.dart';
 import 'terrarium_game.dart';
@@ -82,6 +83,7 @@ class LightPass {
   ui.Image? _lit;
   SceneLight? _litWith;
   List<BeamLight> _litBeams = const [];
+  BreezeLight _litBreeze = BreezeLight.still;
   double _sinceRelight = double.infinity;
 
   /// The light ramps for sprites (`art/pipeline/build_plants.py`): the
@@ -112,14 +114,16 @@ class LightPass {
     if (shader == null) return;
     final light = game.lighting.scene;
     final beams = game.beamLights;
+    final breeze = sprite ? game.breezeLight.forSprites : game.breezeLight;
     if (identical(light, _litWith) && !_moved) {
-      if (_sameBeams(beams, _litBeams)) return;
+      if (_sameBeams(beams, _litBeams) && breeze == _litBreeze) return;
       if (game.devSimulator && _sinceRelight < 1 / devRelightRate) return;
     }
     _sinceRelight = 0;
     _moved = false;
     _litWith = light;
     _litBeams = beams;
+    _litBreeze = breeze;
     final size = ui.Size(albedo.width.toDouble(), albedo.height.toDouble());
     (sprite ? light.forSprites : light).apply(
       shader,
@@ -131,6 +135,7 @@ class LightPass {
       occlusion: occlusion,
       depth: depth,
       beams: beams,
+      breeze: breeze,
     );
     final recorder = ui.PictureRecorder();
     ui.Canvas(recorder)

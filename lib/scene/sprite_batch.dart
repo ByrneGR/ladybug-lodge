@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'breeze.dart';
 import 'offscreen.dart';
 import 'scene_light.dart';
 import 'terrarium_game.dart';
@@ -114,13 +115,14 @@ class SpriteBatch {
     final base = game.lighting.scene;
     final light = base.forSprites;
     final beams = game.beamLights;
+    final breeze = game.breezeLight.forSprites;
     for (var c = 0; c < _chunks.length; c++) {
       final chunk = _chunks[c];
       final lights = [
         for (var i = c * max; i < _slots.length && i < (c + 1) * max; i++)
           _slots[i].light,
       ];
-      if (chunk.isLitFor(base, beams, lights)) continue;
+      if (chunk.isLitFor(base, beams, breeze, lights)) continue;
       final size = ui.Size(lights.length * sheet.cell.width, sheet.cell.height);
       light.apply(
         chunk.shader,
@@ -131,6 +133,7 @@ class SpriteBatch {
         occlusion: sheet.occlusion,
         depth: sheet.haze,
         beams: beams,
+        breeze: breeze,
         batch: SpriteBatchLayout(
           cell: sheet.cell,
           columns: sheet.columns,
@@ -149,7 +152,7 @@ class SpriteBatch {
         size.height.toInt(),
       );
       picture.dispose();
-      chunk.lit(image, base, beams, lights);
+      chunk.lit(image, base, beams, breeze, lights);
       relights++;
     }
   }
@@ -275,28 +278,33 @@ class _Chunk {
   ui.Image? image;
   SceneLight? _light;
   List<BeamLight> _beams = const [];
+  BreezeLight _breeze = BreezeLight.still;
   List<SlotLight> lights = const [];
 
   bool isLitFor(
     SceneLight light,
     List<BeamLight> beams,
+    BreezeLight breeze,
     List<SlotLight> slots,
   ) =>
       image != null &&
       identical(light, _light) &&
       _same(beams, _beams) &&
+      breeze == _breeze &&
       _same(slots, lights);
 
   void lit(
     ui.Image image,
     SceneLight light,
     List<BeamLight> beams,
+    BreezeLight breeze,
     List<SlotLight> slots,
   ) {
     this.image?.dispose();
     this.image = image;
     _light = light;
     _beams = beams;
+    _breeze = breeze;
     lights = slots;
   }
 

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'breeze.dart';
 import 'layers/light_beams.dart';
 
 /// The lights the light shader (`shaders/light.frag`) shines on anything with
@@ -351,6 +352,7 @@ class SceneLight {
     required Image occlusion,
     required Image depth,
     List<BeamLight> beams = const [],
+    BreezeLight breeze = BreezeLight.still,
     SpriteBatchLayout? batch,
   }) {
     var i = 0;
@@ -383,6 +385,17 @@ class SceneLight {
     put(lightMax);
     put(rampSpan);
     put(0);
+    put(0);
+    // uBreeze: the leaves' clock, how much light their shadows take, the
+    // gust's front (far off between gusts) and its reach; uBreezeShape: the
+    // palette colors that rustle, first and last, and the share that do.
+    put(breeze.leafClock);
+    put(Breeze.leafShade);
+    put(breeze.front ?? -1e4);
+    put(Breeze.gustReach);
+    put(Breeze.rustling.$1.toDouble());
+    put(Breeze.rustling.$2.toDouble());
+    put(Breeze.rustleShare);
     put(0);
     // uRampShape
     put(rampSteps.toDouble());

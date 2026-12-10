@@ -360,8 +360,53 @@ class PlantSprite extends PositionComponent
     );
   }
 
+  /// How far its top leans with the breeze now, art pixels (right is
+  /// positive): it springs toward [leanMax] times the gust where it stands
+  /// (`Breeze.gustAt`) and back, overshooting a little, as a stem would.
+  double get lean => _lean;
+  double _lean = 0;
+  double _leanSpeed = 0;
+
+  /// How far a gust leans a plant's top at its strongest, art pixels.
+  static const leanMax = 1.6;
+
+  /// The lean's spring: how stiff, and how damped.
+  static const leanStiffness = 26.0;
+  static const leanDamping = 4.5;
+
+  void _sway(double dt) {
+    if (game.reduceMotion || !game.isLoaded) {
+      _lean = _leanSpeed = 0;
+      return;
+    }
+    final target = leanMax * game.breeze.gustAt(_foot);
+    // A few small steps, so a long frame doesn't fling it.
+    final n = (dt / (1 / 120)).ceil().clamp(1, 8);
+    final h = dt / n;
+    for (var i = 0; i < n; i++) {
+      final accel = leanStiffness * (target - _lean) - leanDamping * _leanSpeed;
+      _leanSpeed += accel * h;
+      _lean += _leanSpeed * h;
+    }
+  }
+
+  /// How far the row [row] of its canvas is drawn aside when its top leans
+  /// [lean]: nothing at its foot, the most at its top, bending more toward
+  /// the top, to whole physical pixels ([scale] to an art pixel).
+  static double leanOfRow({
+    required double row,
+    required double footRow,
+    required double lean,
+    required int scale,
+  }) {
+    if (footRow <= 0) return 0;
+    final h = ((footRow - row) / footRow).clamp(0.0, 1.0);
+    return (lean * math.pow(h, 1.6) * scale).roundToDouble() / scale;
+  }
+
   @override
   void update(double dt) {
+    _sway(dt);
     if (gliding && !_plant.isSeed && !sprouting) _glide(dt);
     final s = _sproutTime;
     if (s != null) {
@@ -379,7 +424,7 @@ class PlantSprite extends PositionComponent
     if (_plant.isSeed || hiddenSprouting) return;
     final s = _sproutTime;
     final k = (s == null ? null : Sprouting.riseAt(s)) ?? popFrameNow;
-    if (k == null) return slot.render(canvas);
+    if (k == null) return _renderLeaning(canvas);
     final r = popRect(
       size: type.size,
       footOnCanvas: type.foot,
@@ -393,6 +438,39 @@ class PlantSprite extends PositionComponent
       ..scale(r.width / width, r.height / height);
     slot.render(canvas);
     canvas.restore();
+  }
+
+  /// Draws it leaning with the breeze ([lean]): its rows slid aside in
+  /// bands, each by its [leanOfRow], so it bends from its foot.
+  void _renderLeaning(ui.Canvas canvas) {
+    final scale = game.fit?.scale ?? 1;
+    final footRow = type.foot.dy;
+    if (leanOfRow(row: 0, footRow: footRow, lean: _lean, scale: scale) == 0) {
+      return slot.render(canvas);
+    }
+    final w = type.size.width, rows = type.size.height.toInt();
+    var start = 0;
+    var shift = leanOfRow(row: 0, footRow: footRow, lean: _lean, scale: scale);
+    for (var r = 1; r <= rows; r++) {
+      final next = r == rows
+          ? double.nan
+          : leanOfRow(
+              row: r.toDouble(),
+              footRow: footRow,
+              lean: _lean,
+              scale: scale,
+            );
+      if (next == shift) continue;
+      final part = ui.Rect.fromLTWH(0, start.toDouble(), w, (r - start) * 1.0);
+      slot.batch.renderPart(
+        canvas,
+        slot,
+        part,
+        part.shift(ui.Offset(shift, 0)),
+      );
+      start = r;
+      shift = next;
+    }
   }
 
   @override

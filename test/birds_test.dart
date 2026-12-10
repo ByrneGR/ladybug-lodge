@@ -68,7 +68,7 @@ void main() {
       final band = TerrariumArt.cloudBands.last;
       expect(sky.area.top, greaterThanOrEqualTo(band.top));
       expect(sky.area.bottom, lessThanOrEqualTo(band.bottom));
-      expect(sky.every, (20, 60));
+      expect(sky.every, (8, 24));
     });
   });
 
@@ -85,7 +85,7 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'sends a flight every 20 to 60 seconds, each crossing the window',
+      'sends a flight every 8 to 24 seconds, each crossing the window',
       _game,
       (game) async {
         await game.ready();
@@ -112,9 +112,9 @@ void main() {
           },
         );
         expect(starts.length, greaterThanOrEqualTo(5));
-        expect(starts.first, inInclusiveRange(20, 60.1));
+        expect(starts.first, inInclusiveRange(8, 24.1));
         for (var i = 1; i < starts.length; i++) {
-          expect(starts[i] - ends[i - 1], inInclusiveRange(19.9, 60.1));
+          expect(starts[i] - ends[i - 1], inInclusiveRange(7.9, 24.1));
         }
       },
     );

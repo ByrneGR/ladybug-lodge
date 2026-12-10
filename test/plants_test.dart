@@ -77,6 +77,7 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
       // Upright, it takes the window's light where its feet are.
       final beam = game.beams.intensityAt(
         LightBeams.lightPointFor(p, topLeft.dy, px.footRow),
+        shadedAt: p,
       );
       final shade = occlusion[i] / 255;
       final far = depth[i] / 255;

@@ -51,7 +51,7 @@ abstract final class TerrariumArt {
   /// Each row of panes the clouds drift along. Keep in step with
   /// `CLOUD_ROWS` in `build_lodge.py`.
   static const cloudBands = [
-    CloudBand(panes: [0, 1, 2, 3], top: 20, bottom: 74, speed: 0.5),
+    CloudBand(panes: [0, 1, 2, 3], top: 20, bottom: 74, speed: 1.4),
   ];
 
   /// The waterfall's moving water (`art/pipeline/build_water.py`): its
@@ -67,7 +67,7 @@ abstract final class TerrariumArt {
   /// The far birds crossing the lower panes, above the town.
   static const birds = BirdSky(
     area: Rect.fromLTRB(33, 24, 319, 64),
-    every: (20, 60),
+    every: (8, 24),
     speed: (7, 11),
     climb: 0.04,
     flap: 0.2,

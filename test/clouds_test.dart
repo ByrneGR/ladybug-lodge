@@ -148,9 +148,9 @@ void main() {
       }
     });
 
-    test('drift about a coarse pixel every few seconds', () {
+    test('drift plainly but calmly: a pixel or so a second', () {
       for (final band in TerrariumArt.cloudBands) {
-        expect(TerrariumArt.coarse / band.speed, inInclusiveRange(2.5, 6));
+        expect(band.speed, inInclusiveRange(0.8, 2));
       }
     });
   });

@@ -35,9 +35,10 @@ class DustMote {
 /// hardly there in the shade and lit up as they drift through a shaft
 /// (`LightBeams.shaftAt`), now and then glinting as one turns in the light.
 /// They drift lazily, rising a little in the warm air. A few soft,
-/// out-of-focus motes float nearer the eye, bigger and slower.
+/// out-of-focus motes float nearer the eye, bigger and slower. A gust
+/// through the window sweeps them along as it passes.
 class DustMotes extends Component with HasGameReference<TerrariumGame> {
-  DustMotes({this.count = 110, this.nearCount = 6, int seed = 3})
+  DustMotes({this.count = 160, this.nearCount = 9, int seed = 3})
     : _random = math.Random(seed),
       super(priority: Depth.dust);
 
@@ -70,7 +71,7 @@ class DustMotes extends Component with HasGameReference<TerrariumGame> {
             -1.2 + _random.nextDouble() * 1.4,
           ),
           _random.nextDouble() * 2 * math.pi,
-          0.02 + _random.nextDouble() * 0.05,
+          0.05 + _random.nextDouble() * 0.08,
           glintEvery: 5 + _random.nextDouble() * 10,
         ),
       );
@@ -100,7 +101,9 @@ class DustMotes extends Component with HasGameReference<TerrariumGame> {
         math.sin(_t * 0.4 + m.phase) * 1.6,
         math.cos(_t * 0.29 + m.phase * 1.3) * 1.1,
       );
-      var p = m.position + (m.drift + sway) * dt;
+      // A gust through the window pushes it along (`Breeze.push`).
+      final gust = game.isLoaded ? game.breeze.push(m.position) : Offset.zero;
+      var p = m.position + (m.drift + sway + gust) * dt;
       // Wrap around, so the air never empties.
       if (p.dx > area.right) p = Offset(area.left, p.dy);
       if (p.dx < area.left) p = Offset(area.right, p.dy);
@@ -124,7 +127,7 @@ class DustMotes extends Component with HasGameReference<TerrariumGame> {
     final twinkle = 0.75 + 0.25 * math.sin(_t * 1.3 + m.phase * 3);
     final glint = glinting(m) ? 1.0 + 1.5 * lit : 1.0;
     final a = m.near
-        ? 0.04 + lit * 0.35
+        ? 0.07 + lit * 0.35
         : (m.base + lit * 1.4) * twinkle * glint;
     return (game.lighting.dustStrength * a).clamp(0.0, 1.0);
   }

@@ -83,7 +83,7 @@ class BirdFlight {
 
 /// Far birds now and then crossing the lower panes above the town
 /// ([TerrariumArt.birds]): a flight of one to a few tiny silhouettes, two
-/// flapping frames each, every 20 to 60 seconds.
+/// flapping frames each, every 8 to 24 seconds.
 ///
 /// Seen only through the glass: they're drawn only on the sky's pixels
 /// ([TerrariumArt.skyFile]), so the frame and the town stay in front. The panes are unlit, so a bird is one palette color
