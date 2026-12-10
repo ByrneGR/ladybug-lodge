@@ -9,6 +9,7 @@ import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/foot_shadows.dart';
+import 'package:little_critters/scene/layers/light_beams.dart';
 import 'package:little_critters/scene/light_pass.dart';
 import 'package:little_critters/scene/scene_light.dart';
 import 'package:little_critters/scene/sprite_batch.dart';
@@ -73,7 +74,10 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
       final nx = normal[i] / 255 * 2 - 1, ny = normal[i + 1] / 255 * 2 - 1;
       final n = (nx, ny, math.sqrt(math.max(0, 1 - nx * nx - ny * ny)));
       final p = ui.Offset(topLeft.dx + x + 0.5, topLeft.dy + y + 0.5);
-      final beam = game.beams.intensityAt(p);
+      // Upright, it takes the window's light where its feet are.
+      final beam = game.beams.intensityAt(
+        LightBeams.lightPointFor(p, topLeft.dy, px.footRow),
+      );
       final shade = occlusion[i] / 255;
       final far = depth[i] / 255;
       if (shade > 0) shaded++;
@@ -672,10 +676,15 @@ void main() {
     },
   );
 
-  test('sprites take less of the haze\'s cool tint, nothing else', () {
+  test('sprites take less of the haze\'s cool tint and the pools\' steps', () {
     const light = SceneLight.day;
     final sprite = light.forSprites;
     expect(sprite.hazeTint, light.hazeTint * SceneLight.spriteHazeTint);
+    expect(sprite.poolSteps, light.poolSteps * SceneLight.spritePoolShare);
+    expect(
+      sprite.poolRimSteps,
+      light.poolRimSteps * SceneLight.spritePoolShare,
+    );
     expect(sprite.hazeLift, light.hazeLift);
     expect(sprite.hazeStrength, light.hazeStrength);
     expect(sprite.sunPos, light.sunPos);

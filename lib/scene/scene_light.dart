@@ -22,7 +22,8 @@ class SceneLight {
     required this.beamColor,
     required this.beamStrength,
     this.beamZ = 1.2,
-    this.poolSteps = 2,
+    this.poolSteps = 1.2,
+    this.poolRimSteps = 1.5,
     this.lightMin = 0.55,
     this.lightMax = 1.35,
     this.rampSpan = 5,
@@ -122,8 +123,14 @@ class SceneLight {
   /// full cool tint turns warm pinks magenta.
   static const spriteHazeTint = 0.4;
 
+  /// The share of the pools' extra steps sprites take ([forSprites]): they
+  /// respond to the light in full already, so a pool's whole step on top
+  /// washes a shell or a cap out.
+  static const spritePoolShare = 0.5;
+
   /// This light for sprites (plants, later critters): the same, with
-  /// [spriteHazeTint] of the haze's tint. Only the uniforms' values change.
+  /// [spriteHazeTint] of the haze's tint and [spritePoolShare] of the pools'
+  /// steps. Only the uniforms' values change.
   SceneLight get forSprites => SceneLight(
     sunPos: sunPos,
     sunColor: sunColor,
@@ -136,7 +143,8 @@ class SceneLight {
     beamColor: beamColor,
     beamStrength: beamStrength,
     beamZ: beamZ,
-    poolSteps: poolSteps,
+    poolSteps: poolSteps * spritePoolShare,
+    poolRimSteps: poolRimSteps * spritePoolShare,
     lightMin: lightMin,
     lightMax: lightMax,
     rampSpan: rampSpan,
@@ -172,6 +180,20 @@ class SceneLight {
   /// its response: sun on the floor is a big change, not shading.
   final double poolSteps;
 
+  /// How many more steps up an edge turned up toward the window goes in a
+  /// pool (as much as the rim's shape gives it): a rim of sun, so a bug or
+  /// plant standing in the light catches it along its top.
+  final double poolRimSteps;
+
+  /// How much [n] is turned to the side, for the rim (0..1).
+  double _rimEdge((double, double, double) n) =>
+      math.pow((1 - n.$3).clamp(0.0, 1.0), rimPower).toDouble();
+
+  /// The extra steps up a surface facing [n] takes in a pool's full light
+  /// for being an edge turned up toward the window ([poolRimSteps]).
+  double poolRimAt((double, double, double) n) =>
+      _rimEdge(n) * math.max(0.0, -n.$2) * poolRimSteps;
+
   /// How much a surface facing [n] faces the window's light (0..1).
   double facingBeams((double, double, double) n) {
     final from = beamFrom;
@@ -202,7 +224,7 @@ class SceneLight {
     rimStrength: 0.35,
     rimPower: 1.6,
     beamColor: (1, 0.94, 0.80),
-    beamStrength: 0.8,
+    beamStrength: 0.6,
     // Clear midday air: a touch bluer and paler far back.
     hazeColor: (0.9, 0.96, 1.15),
     hazeStrength: 1,
@@ -236,8 +258,7 @@ class SceneLight {
     g += sunColor.$2 * sun;
     b += sunColor.$3 * sun;
 
-    final edge = math.pow((1 - n.$3).clamp(0.0, 1.0), rimPower);
-    final rim = rimStrength * edge * math.max(0.0, -n.$2);
+    final rim = rimStrength * _rimEdge(n) * math.max(0.0, -n.$2);
     r += rimColor.$1 * rim;
     g += rimColor.$2 * rim;
     b += rimColor.$3 * rim;
@@ -277,7 +298,7 @@ class SceneLight {
   }) {
     final light = _lum(relativeAt(p, n, beam: beam));
     final haze = depth * hazeStrength;
-    final pool = beam * facingBeams(n) * poolSteps;
+    final pool = beam * facingBeams(n) * poolSteps + beam * poolRimAt(n);
     final steps =
         ((light - 1) * rampSpan * response + pool - shade * shadeSteps) *
             (1 - haze * hazeSoften) +
@@ -378,7 +399,7 @@ class SceneLight {
     put(LightBeams.skew);
     put(LightBeams.soft);
     put(poolSteps);
-    put(0);
+    put(poolRimSteps);
     // uHazeTint (the tint, then the strength) and uHazeShape (lift,
     // flatten, pivot, soften).
     put3(hazeTintFull);
@@ -394,7 +415,7 @@ class SceneLight {
     put(batch?.columns.toDouble() ?? 1);
     put(batch?.sheet.width ?? 0);
     put(batch?.sheet.height ?? 0);
-    put(0);
+    put(batch?.footRow ?? -1);
     put(0);
     for (var k = 0; k < maxBeams; k++) {
       final b = k < shown.length ? shown[k] : const BeamLight(0, 1, 0);
@@ -467,7 +488,13 @@ class SpriteBatchLayout {
     required this.columns,
     required this.sheet,
     required this.slots,
+    this.footRow,
   });
+
+  /// The row of each cell its sprites stand on, for sprites standing up
+  /// (plants, critters): they take the window's light where their feet
+  /// are. Null for ones lying flat on the ground, lit where each pixel is.
+  final double? footRow;
 
   /// Each cell's size and the sheet's, in the sheet's own pixels.
   final Size cell;

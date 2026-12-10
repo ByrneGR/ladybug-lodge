@@ -20,7 +20,12 @@ class SpriteSheet {
     required this.haze,
     required this.cell,
     required this.columns,
+    this.footRow,
   });
+
+  /// The row of each cell its sprite stands on, if it stands up
+  /// ([SpriteBatchLayout.footRow]).
+  final double? footRow;
 
   final ui.Image colors;
   final ui.Image index;
@@ -131,6 +136,7 @@ class SpriteBatch {
           columns: sheet.columns,
           sheet: sheet.size,
           slots: lights,
+          footRow: sheet.footRow,
         ),
       );
       final recorder = ui.PictureRecorder();
@@ -214,6 +220,7 @@ class SpriteBatch {
     return SlotPixels(
       width: sheet.cell.width.toInt(),
       height: sheet.cell.height.toInt(),
+      footRow: sheet.footRow,
       colors: await crop(sheet.colors, rect),
       normal: await crop(sheet.normal, rect),
       occlusion: await crop(sheet.occlusion, rect),
@@ -247,7 +254,11 @@ class SlotPixels {
     required this.depth,
     required this.ramps,
     required this.lit,
+    this.footRow,
   });
+
+  /// Its sheet's [SpriteSheet.footRow].
+  final double? footRow;
 
   final int width, height;
   final Uint8List colors, normal, occlusion, depth, ramps;

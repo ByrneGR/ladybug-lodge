@@ -93,16 +93,24 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
     Beam(pane: 3, period: 17, phase: -2.1, strength: 0.9),
   ];
 
-  /// How bright the pools are from back to front (floor row, relative
-  /// brightness): soft at both ends, a little dimmer further from the
-  /// window. Five stops (the shader's room).
+  /// How much of the pools' ground is lit from back to front (floor row,
+  /// share): dithered in at the near end and out, slowly, at the far one,
+  /// whole in between. Five stops (the shader's room).
   static List<(double, double)> get fadeStops => [
     (nearRow - 2 * soft, 0.0),
     (nearRow + 2 * soft, 1.0),
-    ((nearRow + farRow) / 2, 0.95),
-    (farRow - 2 * soft, 0.8),
+    ((nearRow + farRow) / 2, 1.0),
+    (farRow - 10 * soft, 1.0),
     (farRow + 2 * soft, 0.0),
   ];
+
+  /// The 4 x 4 ordered dither (a Bayer matrix) the pools' edges are
+  /// drawn with: a pixel at ([x], [y]) is lit where its share of the light
+  /// passes this.
+  static double ditherAt(int x, int y) {
+    int two(int x, int y) => y.isEven ? (x.isEven ? 0 : 2) : (x.isEven ? 3 : 1);
+    return (4 * two(x, y) + two(x ~/ 2, y ~/ 2) + 0.5) / 16;
+  }
 
   /// How bright the shafts in the air are, top to bottom (art row,
   /// relative brightness): brightest just under the window, fading out
@@ -127,7 +135,7 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
   ];
 
   /// How much of a shaft is its even fill, the rest its [rays].
-  static const fill = 0.55;
+  static const fill = 0.6;
 
   double _t = 30;
 
@@ -177,18 +185,29 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
   /// `beamAt`.
   double intensityAt(Offset p) => poolAt(p, lights);
 
-  /// [intensityAt] for [lights].
+  /// [intensityAt] for [lights]. A pixel is in a pool or not: the pools'
+  /// soft edges are dithered ([ditherAt]), as a pixel artist would draw
+  /// them.
   static double poolAt(Offset p, List<BeamLight> lights) {
     final fade = fadeAt(p.dy);
     if (fade == 0) return 0;
+    final threshold = ditherAt(p.dx.floor(), p.dy.floor());
     final x = p.dx - shiftAt(p.dy);
     var sum = 0.0;
     for (final b in lights) {
       final inside = b.halfWidth - (x - b.x).abs();
-      sum += b.brightness * (inside / soft + 0.5).clamp(0.0, 1.0);
+      if ((inside / soft + 0.5).clamp(0.0, 1.0) * fade > threshold) {
+        sum += b.brightness;
+      }
     }
-    return (sum * fade).clamp(0.0, 1.0);
+    return sum.clamp(0.0, 1.0);
   }
+
+  /// Where an upright sprite whose feet are on [footRow] (its cells' row,
+  /// [SpriteBatchLayout.footRow]) takes the light for its pixel at [p]:
+  /// the pool where it stands, under that pixel.
+  static Offset lightPointFor(Offset p, double top, double? footRow) =>
+      footRow == null ? p : Offset(p.dx, top + footRow - 0.5);
 
   /// How bright the light in the air is at [p], 0 to about 1: inside a
   /// shaft, between its pane and its pool. Dust sparkles in it.

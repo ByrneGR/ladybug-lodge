@@ -309,6 +309,56 @@ void main() {
     expect(LightBeams.nearRow, greaterThan(LightBeams.wallRow));
   });
 
+  test('a pool\'s edges are dithered, not faded', () {
+    final lights = [
+      for (final b in LightBeams.beams) BeamLight(b.x, b.halfWidth, 1),
+    ];
+    final pane = TerrariumArt.windowPanes[1];
+    final y = ((LightBeams.nearRow + LightBeams.farRow) / 2).floorToDouble();
+    // Every pixel is lit all the way or not at all.
+    final edge = pane.left + LightBeams.shiftAt(y + 0.5);
+    var lit = 0, dark = 0;
+    for (var dy = 0; dy < 2; dy++) {
+      for (var x = (edge - 3).floor(); x <= (edge + 3).ceil(); x++) {
+        final v = LightBeams.poolAt(ui.Offset(x + 0.5, y + dy + 0.5), lights);
+        expect(v == 0 || v == 1, isTrue, reason: '($x, ${y + dy}): $v');
+        v == 1 ? lit++ : dark++;
+      }
+    }
+    // Across its edge, some of each.
+    expect(lit, greaterThan(2));
+    expect(dark, greaterThan(2));
+    // Mid-edge, half the pixels: the dither's checker.
+    final mid = [
+      for (var dy = 0; dy < 2; dy++)
+        for (var dx = 0; dx < 2; dx++)
+          LightBeams.poolAt(
+            ui.Offset(edge.floor() + dx + 0.5, y + dy + 0.5),
+            lights,
+          ),
+    ];
+    expect(mid.where((v) => v == 1).length, inInclusiveRange(1, 3));
+  });
+
+  test('an upright sprite takes the light where its feet are', () {
+    const p = ui.Offset(120.5, 300.5);
+    expect(LightBeams.lightPointFor(p, 290, null), p);
+    expect(LightBeams.lightPointFor(p, 290, 32), const ui.Offset(120.5, 321.5));
+  });
+
+  test('in a pool, an edge turned up toward the window catches a rim', () {
+    final up = unit(0, -0.8, 0.6);
+    expect(day.poolRimAt(up), greaterThan(0.2));
+    expect(day.poolRimAt((0.0, 0.0, 1.0)), 0, reason: 'not a flat face');
+    expect(day.poolRimAt(unit(0, 0.8, 0.6)), 0, reason: 'nor turned down');
+    // And the shader's steps take it.
+    const p = ui.Offset(176, 340);
+    final withRim = day.rampShiftAt(p, up, response: 0, beam: 1);
+    final without = day.rampShiftAt(p, up, response: 0);
+    final facing = day.facingBeams(up) * day.poolSteps;
+    expect(withRim - without, (facing + day.poolRimAt(up) + 0.5).floor());
+  });
+
   test('moss in a pool steps up past the light\'s range', () {
     const p = ui.Offset(176, 340);
     const flat = (0.0, 0.0, 1.0);

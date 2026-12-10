@@ -875,6 +875,7 @@ class TerrariumGame extends FlameGame {
           haze: await each((s) => s.haze),
           cell: type.size,
           columns: stages.length,
+          footRow: type.foot.dy,
         );
       });
 
@@ -1710,6 +1711,7 @@ class TerrariumGame extends FlameGame {
           haze: await both((l) => l.haze),
           cell: stage.size,
           columns: stage.poses.length,
+          footRow: stage.foot.dy,
         );
       });
 
