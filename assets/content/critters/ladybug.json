@@ -1,7 +1,7 @@
 {
   "id": "ladybug",
   "name": "Ladybug",
-  "about": "A ladybug standing upright, facing you and turned a little to the right, traced from its mockup: a big round plum hood with a glossy streak, a cream face with big, tall, sparkly eyes, an open smile and rosy cheeks, a bright red shell with big maroon spots, two small plum feet and round coral-tipped antennae. Its pixels are the jar's fine ones, so it keeps the mockup's detail. Flying, its shell's halves swing apart below their hinge under its head and pale, blush-tipped wings beat from behind its shoulders.",
+  "about": "A ladybug standing upright, facing you and turned a little to the right, traced from its mockup: a big round plum hood with a glossy streak, a cream face with big, tall, sparkly eyes, an open smile and rosy cheeks, a bright red shell with big maroon spots, two small plum feet and round coral-tipped antennae. Its pixels are the jar's fine ones, so it keeps the mockup's detail. Flying, its shell's halves swing apart below their hinge under its head and thin, see-through cream wings with a dark leading vein slip out from under its shell and beat, bending with each stroke.",
   "paintedLight": ["shell", "chitin", "rose", "glow", "blush", "coral"],
   "stages": [
     {

@@ -338,66 +338,86 @@ def open_shell(cells, spread):
     return out
 
 
-# The wings' joints, behind the shell's shoulders (body pixels).
-JOINTS = [(6.5, 44.5, -1), (29.5, 44.5, 1)]
+# The wings' roots, tucked behind the shell's shoulders (body pixels):
+# a wing comes out from under its half of the shell, never stuck on its
+# side, and that half's edge covers where it bends out.
+JOINTS = [(10.5, 42.5, -1), (25.5, 42.5, 1)]
 
 
-def wing(g, joint, side, length, angle, open_=0):
-    """A wing from behind the shoulder, outward (side -1 left, +1 right),
-    [angle] degrees up from level: a plump, round-tipped leaf, drawn like
-    the rest of the bug so it belongs to it. Outlined in the body's own
-    dark (`K`), and shaded like the shell and hood, lit from the upper
-    left: a pale cream band along its leading edge (`F`), pale blush
-    membrane (`p`), deepening toward its trailing edge (`B`) and its tip
-    (`b`), and in the shell's shadow at its root (`C`, `c`). One blush vein
-    (`b`) runs out along it, branching once toward the trailing edge.
-    Drawn first, so the body covers its root."""
+def wing_shape(joint, side, length, angle, bend):
+    """The pixels inside a wing, with its frame: (x, y) -> (t, s, w), t
+    from 0 at its root to 1 at its tip, s from 1 at its leading (upper)
+    edge to -1 at its trailing one, w its half width there. A ladybug's
+    hind wing: a narrow stalk out of the shell, broadening into a long,
+    round-ended blade. [bend] curves it: positive, its tip lags up (the
+    downstroke, air pushing it), negative down (the upstroke)."""
     jx, jy = joint
-    jx += OX + side * open_ * 0.5
-    jy += OY
     a = math.radians(angle)
-    dx, dy = side * math.cos(a), -math.sin(a)
-    cx, cy = jx + dx * length / 2, jy + dy * length / 2
-    ra = length / 2 + 0.6
-    rb = max(2.6, min(5.4, length * 0.25))
+    d = (side * math.cos(a), -math.sin(a))  # along it, out
+    n = (-side * math.sin(a), -math.cos(a))  # across it, toward the leading edge
+    rb = max(2.4, min(5.6, length * 0.24))
 
-    def half_width(u):
-        # narrow at the root, widest past the middle, round at the tip
-        return rb * (0.5 + 0.5 * min(1.0, (u / ra + 1) / 1.25))
+    def half_width(t):
+        w = rb * (0.35 + 0.65 * min(1.0, t / 0.5))
+        if t > 0.62:
+            w *= math.sqrt(max(0.0, 1 - ((t - 0.62) / 0.38) ** 2))
+        return w
 
-    def uv(x, y):
-        px, py = x + 0.5 - cx, y + 0.5 - cy
-        return px * dx + py * dy, -px * dy + py * dx
-
-    inside = set()
+    shape = {}
     for y in range(CH):
         for x in range(CW):
-            u, v = uv(x, y)
-            if (u / ra) ** 2 + (v / half_width(u)) ** 2 <= 1:
-                inside.add((x, y))
-    lead = -side  # the leading edge is toward -side in v
-    for x, y in inside:
-        u, v = uv(x, y)
-        w = half_width(u)
-        edge = any((x + ox, y + oy) not in inside for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-        s = v * lead / w  # 1 at the leading edge, -1 at the trailing
-        t = (u / ra + 1) / 2  # 0 at the root, 1 at the tip
-        if edge:
-            put(g, x, y, "K", "outline")
-        elif t < 0.16:
-            put(g, x, y, "c", "wing")  # deep in the shell's shadow
-        elif t < 0.3:
-            put(g, x, y, "C", "wing")  # coming out of it
-        elif 0.3 <= t < 0.82 and abs(v - lead * w * 0.05) < 0.5:
-            put(g, x, y, "b", "wing", True)  # the vein
-        elif 0.48 < t < 0.8 and abs(v + lead * w * (1.4 * (t - 0.48))) < 0.5:
-            put(g, x, y, "b", "wing", True)  # its branch
-        elif s > 0.45 and t < 0.86:
-            put(g, x, y, "F", "wing")  # the lit leading edge
-        elif t > 0.8 or s < -0.5:
-            put(g, x, y, "b" if t > 0.8 and s < 0.2 else "B", "wing")  # blush tip, shaded trailing edge
+            px, py = x + 0.5 - jx, y + 0.5 - jy
+            u = px * d[0] + py * d[1]
+            t = u / length
+            if not 0 <= t <= 1:
+                continue
+            # the blade's middle line curves away from straight with its bend,
+            # and its leading edge rides a little high (a ladybug's wing is
+            # broadest behind its leading vein)
+            mid = bend * t * t + rb * 0.12
+            w = half_width(t)
+            v = px * n[0] + py * n[1] - mid
+            if w > 0 and abs(v) <= w:
+                shape[(x, y)] = (t, v / w, w)
+    return shape
+
+
+def wing(g, joint, side, length, angle, bend=0.0, ghost=None):
+    """A wing from behind the shoulder, outward (side -1 left, +1 right),
+    [angle] degrees up from level, curved by [bend] (`wing_shape`). Thin
+    and see-through like a ladybug's: a dark leading vein along its upper
+    edge (`k`), pale cream membrane (`F`, `f`), smoky amber toward its tip
+    (`C`), a few veins fanning out from its root (`C`), and a soft tan rim
+    (`c`) on its trailing edge and tip; deep in the shell's shadow at its
+    root (`h`). [ghost], the wing a frame before as (length, angle, bend),
+    leaves a faint smear of membrane where it swept from, so a fast stroke
+    reads as a blur. Drawn first, so the body covers its root."""
+    jx, jy = joint
+    jx += OX
+    jy += OY
+    if ghost:
+        was = wing_shape((jx, jy), side, *ghost)
+        now = wing_shape((jx, jy), side, length, angle, bend)
+        for (x, y), (t, s, w) in was.items():
+            if (x, y) not in now and 0.35 < t < 0.95 and abs(s) < 0.75 and (x + y) % 2 == 0:
+                put(g, x, y, "F", "wing")
+    shape = wing_shape((jx, jy), side, length, angle, bend)
+    for (x, y), (t, s, w) in shape.items():
+        edge = any((x + ox, y + oy) not in shape for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        if t < 0.2:
+            put(g, x, y, "K" if edge else "h", "outline" if edge else "flat")
+        elif s > 0.55 or (edge and s > 0 and t < 0.85):
+            put(g, x, y, "K" if edge else "k", "outline" if edge else "wing", not edge)  # the leading vein
+        elif edge:
+            put(g, x, y, "c", "wing")  # the soft trailing rim
+        elif t > 0.3 and any(abs(s - (vs + 0.25 * (t - 0.3))) * w < 0.5 for vs in (-0.05, -0.55)):
+            put(g, x, y, "C", "wing", True)  # veins from the root
+        elif t > 0.78:
+            put(g, x, y, "C" if s < 0.1 else "f", "wing")  # smoky tip
+        elif s > 0.2:
+            put(g, x, y, "F", "wing")
         else:
-            put(g, x, y, "p", "wing")
+            put(g, x, y, "f", "wing")
 
 
 def foot(g, left, bottom, extra=0):
@@ -423,8 +443,11 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
     bite; where it leaves the shell's top, the shell's shade shows ([neck])."""
     g = [[None] * CW for _ in range(CH)]
     if wings:
+        length, angle, *rest = wings
+        bend = rest[0] if rest else 0.0
+        ghost = rest[1] if len(rest) > 1 else None
         for jx, jy, side in JOINTS:
-            wing(g, (jx, jy + settle - stretch), side, *wings, open_=open_)
+            wing(g, (jx + side * open_ * 0.5, jy + settle - stretch), side, length, angle, bend, ghost)
     for side, left in FEET.items():
         if feet is None:
             dx, up = (step or {}).get(side, (0, 0))
@@ -461,7 +484,28 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
             put(g, OX + x, OY + y + settle, *v)
     if lean != (0, 0):
         neck(g, settle)
+    if wings:
+        tuck(g)
     return g
+
+
+def tuck(g):
+    """The shell's shadow on its wings where they come out from under it:
+    membrane next to the body steps down into tan, so each wing reads as
+    slipping out from beneath its half of the shell, not stuck on."""
+    body = {(x, y) for y in range(CH) for x in range(CW)
+            if g[y][x] and g[y][x][1] in ("dome", "round_dome")}
+    for y in range(CH):
+        for x in range(CW):
+            v = g[y][x]
+            if not v or v[1] != "wing" or v[0] in "kK":
+                continue
+            near = min((abs(x - bx) + abs(y - by) for bx in range(x - 3, x + 4)
+                        for by in range(y - 3, y + 4) if (bx, by) in body), default=9)
+            if near <= 1:
+                g[y][x] = ("c", "wing", False)
+            elif near <= 3 and v[0] in "Ff":
+                g[y][x] = ("C", "wing", False)
 
 
 def neck(g, settle=0):
@@ -485,19 +529,32 @@ def gait(i):
     return {"left": STEP[i], "right": STEP[(i + 4) % 8]}
 
 
-# The wing beat's six frames (length, angle): from up, the downstroke
-# sweeps them out and down a step a frame, then the upstroke brings them
-# back up a little folded.
-BEAT = [(24, 55), (24, 38), (24, 20), (24, 0), (22, -20), (18, 22)]
+# The wing beat's six frames (length, angle, bend): from up, the downstroke
+# sweeps them out and down a step a frame, their tips lagging up behind as
+# they push the air, then the upstroke brings them back up a little folded,
+# their tips trailing down. Each frame leaves a smear where the last one
+# was ([beat]).
+BEAT = [(29, 58, -1.5), (30, 38, 2.5), (30, 16, 3.5), (30, -4, 3.0), (28, -22, 1.0), (23, 22, -3.0)]
+# The shell's halves ride the beat a little (up a pixel as the wings sweep
+# down, back as they rise), so the shell and wings move as one.
+ELYTRA = [3, 3, 4, 4, 3, 2]
+
+
+def beat(i):
+    """The beat's frame [i] as `frame`'s wings: with the frame before's
+    wings, for its smear, on the fast downstroke only."""
+    return BEAT[i]
+
+
 # Taking off, on its feet: the wings slide out from behind the shoulders,
 # then the shell's halves part as they rise, up to fly0's:
 # (length, angle, parted).
-LIFTOFF = [(12, -25, 0), (16, -8, 1), (20, 12, 1), (24, 35, 2)]
-OPEN = 2  # the shell's halves in flight
+LIFTOFF = [(15, -25, 1), (20, -6, 2), (25, 16, 2), (29, 40, 3)]
+OPEN = 3  # the shell's halves in flight
 # Its wings crouched to push off (up and back, ready to sweep down), and
 # touching down (out a little below level, braking).
-PUSH_OFF = (23, 45)
-TOUCHDOWN = (23, -8)
+PUSH_OFF = (28, 48, -1.0)
+TOUCHDOWN = (28, -8, 2.0)
 # In flight the body rides two rows up, so its legs hang below it (off the
 # bottom row, which only a foot on the ground or reaching for it touches):
 # hanging,
@@ -534,11 +591,12 @@ def frames():
         frame(wings=PUSH_OFF, open_=OPEN, settle=2, sway=(2, -2), face_name="curious"),
         # touchdown: wings still out, squashed onto its feet as it lands
         frame(wings=TOUCHDOWN, open_=OPEN, settle=2, sway=(2, -2)),
-        *[frame(wings=w, open_=OPEN, settle=UP, feet=HANG) for w in BEAT],
-        *[frame(wings=w, open_=OPEN, settle=UP, feet=KICK) for w in BEAT],
-        *[frame(wings=w, open_=OPEN, settle=UP - 1, feet=REACH) for w in BEAT],
+        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, feet=HANG) for i in range(6)],
+        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, feet=KICK) for i in range(6)],
+        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP - 1, feet=REACH) for i in range(6)],
         # flyHappy: the beat with its happy face (a happy flight)
-        *[frame(wings=w, open_=OPEN, settle=UP, feet=HANG, face_name="happy") for w in BEAT],
+        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, feet=HANG, face_name="happy")
+          for i in range(6)],
         frame(face_name="happy"),
         # crouch: happy, settled onto its feet
         frame(face_name="happy", settle=2),

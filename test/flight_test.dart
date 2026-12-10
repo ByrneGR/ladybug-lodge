@@ -143,7 +143,7 @@ void main() {
     const slack = Flight.wave + Flight.bob + 0.01;
     expect(highest, inInclusiveRange(f.cruiseRow - slack, f.cruiseRow + slack));
     // Its wings beat at their own pace.
-    final expected = f.airTime * Flight.beatRate * CritterPose.fly.length;
+    final expected = f.airTime * Flight.beatRate * Flight.beatFrames.length;
     expect(beats, closeTo(expected, 3));
   });
 

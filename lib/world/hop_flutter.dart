@@ -46,8 +46,7 @@ class HopFlutter {
   static const wobble = 1.2;
   static const wobbles = 3;
 
-  /// Wing beats a second: faster than a grown bug's (`Flight.beatRate`),
-  /// soft little wings working hard (every other frame of the beat,
+  /// Wing beats a second: a quick buzz of soft little wings working hard (every other frame of the beat,
   /// [CritterPose.buzz], so 24 frames a second).
   static const beatRate = 8.0;
 

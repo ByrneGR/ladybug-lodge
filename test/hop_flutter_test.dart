@@ -58,7 +58,7 @@ void main() {
       Cheer.squashTime,
       Cheer.blinkTime,
       Flight.turnTime / 2,
-      1 / (Flight.beatRate * CritterPose.fly.length),
+      1 / (Flight.beatRate * Flight.beatFrames.length),
     ]) {
       expect(t, greaterThanOrEqualTo(IdleAnimation.minHold - 1e-9));
     }
