@@ -76,6 +76,21 @@ void main() {
     },
   );
 
+  testWithGame<TerrariumGame>(
+    'an update never works out where the smoke is',
+    _game,
+    (game) async {
+      await game.ready();
+      final incense = game.incense;
+      for (var t = 0.0; t < 10; t += 0.1) {
+        incense.update(0.1);
+      }
+      expect(incense.bits.every((b) => b.age == 0), isTrue);
+      incense.settle();
+      expect(incense.bits.first.age, closeTo(10, 0.2));
+    },
+  );
+
   testWithGame<TerrariumGame>('no smoke with Reduce Motion', _game, (
     game,
   ) async {

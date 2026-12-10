@@ -75,10 +75,9 @@ class SmokeBit {
   /// Seconds it lasts.
   final double life;
 
+  /// Its age, seconds: set only when it's drawn ([Incense.settle]), so a
+  /// frame's update never touches every bit.
   double age = 0;
-
-  /// How far a gust has pushed it sideways.
-  double blown = 0;
 }
 
 /// A stick of incense burning in the room's back left corner, on the
@@ -94,7 +93,8 @@ class SmokeBit {
 /// was let go with ([SmokeBit.born]), so the bends travel along the
 /// plume like real smoke rather than the whole thread waving. It's drawn
 /// in whole art pixels, each pixel once (the bits over it add up, never
-/// past [thick]), and a gust pushes it along ([Breeze.push]).
+/// past [thick]). A frame's update only lets new bits go and old ones
+/// leave; where each is is worked out only when it's drawn.
 ///
 /// It's in the room, behind the planter: over the window's sky and
 /// birds, under everything in the planter. With Reduce Motion the tip
@@ -239,14 +239,11 @@ class Incense extends Component with HasGameReference<TerrariumGame> {
     if (r.nextDouble() < 2.5 * dt) _glowTo = 0.55 + r.nextDouble() * 0.45;
     glow += (_glowTo - glow) * math.min(1, 6 * dt);
 
-    for (final b in bits) {
-      b.age += dt;
-      if (game.isLoaded) {
-        final k = (b.age / b.life).clamp(0.0, 1.0);
-        b.blown += game.breeze.push(positionOf(b)).dx * 0.6 * k * dt;
-      }
+    // Bits leave in about the order they came: drop the long gone.
+    const oldest = life + lifeJitter;
+    while (bits.isNotEmpty && clock - bits.first.born >= oldest) {
+      bits.removeAt(0);
     }
-    bits.removeWhere((b) => b.age >= b.life);
 
     _owed += rate * dt;
     while (_owed >= 1) {
@@ -289,7 +286,7 @@ class Incense extends Component with HasGameReference<TerrariumGame> {
         ripple * grow * math.sin(rippleRate * t + 1.3) +
         0.25 * math.sin(4.1 * t) * (1 - grow);
     final wave = billow * level * math.sin(0.45 * t + 0.35 * a);
-    final x = ember.dx + 0.5 + bend * (1 - level) + acrossAt(a) + b.blown;
+    final x = ember.dx + 0.5 + bend * (1 - level) + acrossAt(a);
     final y = ember.dy - 1 - riseAt(a) + wave + bend * 0.3 * level;
     final f = fray * math.pow(k, 1.2);
     return ui.Offset(x + b.spread.dx * f, y + b.spread.dy * f * 0.6);
@@ -308,14 +305,22 @@ class Incense extends Component with HasGameReference<TerrariumGame> {
 
   static double _smooth(double x) => x * x * (3 - 2 * x);
 
+  /// Brings every bit's [SmokeBit.age] up to now.
+  void settle() {
+    for (final b in bits) {
+      b.age = clock - b.born;
+    }
+  }
+
   /// Every pixel of smoke now and how much it shows (0 for none), row by
   /// row over [area].
   Float32List pixels() {
+    settle();
     final out = _shows..fillRange(0, _shows.length, 0);
     final left = area.left.toInt(), top = area.top.toInt();
     for (final b in bits) {
       final d = densityOf(b);
-      if (d <= 0.004) continue;
+      if (b.age >= b.life || d <= 0.004) continue;
       final p = positionOf(b);
       final cx = p.dx.floor() - left, cy = p.dy.floor() - top;
       final r = radiusOf(b);
