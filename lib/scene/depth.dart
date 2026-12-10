@@ -16,6 +16,10 @@ abstract final class Depth {
   /// Far birds crossing the window, in front of the clouds.
   static const birds = 4;
 
+  /// The incense burning in the room's back corner and its smoke, in
+  /// front of the window, behind everything in the planter.
+  static const incense = 5;
+
   /// The depth-sorted band starts here.
   static const ground = 1000;
 

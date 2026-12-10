@@ -35,6 +35,7 @@ import 'layers/birds.dart';
 import 'layers/cloud_layer.dart';
 import 'layers/dust_motes.dart';
 import 'layers/falling_petals.dart';
+import 'layers/incense.dart';
 import 'layers/pond_life.dart';
 import 'layers/light_beams.dart';
 import 'layers/sun_glow.dart';
@@ -468,6 +469,9 @@ class TerrariumGame extends FlameGame {
 
   /// Cherry petals now and then blowing in through the window.
   late final PetalFall petals;
+
+  /// The incense burning in the room's corner, its smoke drifting out.
+  late final Incense incense;
   final occluderSprites = <OccluderSprite>[];
   final plantSprites = <PlantSprite>[];
   final soilPatches = <SoilPatchSprite>[];
@@ -563,6 +567,12 @@ class TerrariumGame extends FlameGame {
     final rgba = (await art.toByteData(format: ui.ImageByteFormat.rawRgba))!
         .buffer
         .asUint8List();
+    world.add(
+      incense = Incense(
+        random: ambientRandom(14),
+        backdrop: Incense.backdropOf(rgba, art.width),
+      ),
+    );
     for (final o in map.occluders) {
       final cut = OccluderCut.of(
         o,
