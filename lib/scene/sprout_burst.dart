@@ -81,6 +81,37 @@ abstract final class Sprouting {
 
   /// Whether the sprout is hidden at [t], still under the soil.
   static bool hiddenAt(double t) => t < burstAt;
+
+  /// When the water's glow starts, as the drops land, and when it's gone,
+  /// early in the swell.
+  static const glowFrom = 0.1, glowTo = 1.3;
+
+  /// How wide the glow's ring spreads, in art pixels from the hole, start
+  /// to end (it lies flat on the ground: [glowFlat] as tall as wide).
+  static const glowStart = 2.0, glowReach = 18.0, glowFlat = 0.4;
+
+  /// How bright the ring is at its brightest, screened over the soil: a
+  /// soft gleam, not a flash.
+  static const glowPeak = 0.6;
+
+  /// A second, fainter ring of light follows the first [echoDelay] behind,
+  /// [echo] as bright, like a ripple's second ring.
+  static const echoDelay = 0.22, echo = 0.5;
+
+  /// The water's glow at [t]: its ring's radius in art pixels and its
+  /// brightness (0 to 1, times [glowPeak]), or null when there's none. It
+  /// spreads fast then slows (eased out), brightening quickly as the water
+  /// lands and fading as it reaches its edge, so the soil seems to drink it
+  /// in just before it swells.
+  static (double, double)? glowAt(double t) {
+    if (t < glowFrom || t >= glowTo) return null;
+    final k = (t - glowFrom) / (glowTo - glowFrom);
+    final spread = 1 - math.pow(1 - k, 3).toDouble();
+    final radius = glowStart + (glowReach - glowStart) * spread;
+    final rise = math.min(1.0, k / 0.12);
+    final fade = math.pow(1 - k, 1.25).toDouble();
+    return (radius, rise * fade);
+  }
 }
 
 /// Draws one coarse pixel at ([x], [y]) coarse pixels.
@@ -234,6 +265,7 @@ class SproutBurst extends PositionComponent
 
   @override
   void render(ui.Canvas canvas) {
+    _glow(canvas);
     if (!burst) return _hump(canvas);
     final t = _time - Sprouting.burstAt;
     for (final c in crumbs) {
@@ -256,6 +288,60 @@ class SproutBurst extends PositionComponent
         _pixel(canvas, x + dx, y + dy, Palette.glow3);
       }
     }
+  }
+
+  /// The water's glow ([Sprouting.glowAt]): a soft ring of light spreading
+  /// out flat over the ground from the hole, and a gentle pool inside it,
+  /// in the light's warm glow lifted toward cream. Soft light, so it's
+  /// smooth rather than on the pixel grid.
+  void _glow(ui.Canvas canvas) {
+    _ring(canvas, Sprouting.glowAt(_time), 1, pool: true);
+    _ring(
+      canvas,
+      Sprouting.glowAt(_time - Sprouting.echoDelay),
+      Sprouting.echo,
+      pool: false,
+    );
+  }
+
+  /// One ring of the water's glow ([glow], from [Sprouting.glowAt]) at
+  /// [strength], with its soft [pool] of light inside it.
+  void _ring(
+    ui.Canvas canvas,
+    (double, double)? glow,
+    double strength, {
+    required bool pool,
+  }) {
+    if (glow == null) return;
+    final (radius, k) = glow;
+    final a = Sprouting.glowPeak * k * strength;
+    if (a <= 0) return;
+    final center =
+        (hole + const ui.Offset(0.5, 0.5)) * TerrariumArt.coarse.toDouble();
+    final color = ui.Color.lerp(game.lighting.glow, Palette.cream3, 0.5)!;
+    ui.Rect oval(double r) => ui.Rect.fromCenter(
+      center: center,
+      width: 2 * r,
+      height: 2 * r * Sprouting.glowFlat,
+    );
+    if (pool) {
+      canvas.drawOval(
+        oval(radius * 0.7),
+        ui.Paint()
+          ..blendMode = ui.BlendMode.screen
+          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 3)
+          ..color = color.withValues(alpha: a * 0.45),
+      );
+    }
+    canvas.drawOval(
+      oval(radius),
+      ui.Paint()
+        ..blendMode = ui.BlendMode.screen
+        ..style = ui.PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 1.2)
+        ..color = color.withValues(alpha: a),
+    );
   }
 
   /// The hump of patted soil swelling over the seed, shaken, cracked.

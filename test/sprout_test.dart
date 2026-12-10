@@ -29,6 +29,30 @@ void main() {
       expect(Sprouting.crackedAt(Sprouting.burstAt), isFalse, reason: 'burst');
     });
 
+    test('the water glows out in a soft ring, gone before it bursts', () {
+      expect(Sprouting.glowAt(0), isNull, reason: 'the drops land first');
+      expect(Sprouting.glowTo, lessThan(Sprouting.burstAt));
+      expect(Sprouting.glowAt(Sprouting.glowTo), isNull);
+      var lastRadius = 0.0, brightest = 0.0;
+      for (var t = Sprouting.glowFrom; t < Sprouting.glowTo; t += 0.01) {
+        final (radius, k) = Sprouting.glowAt(t)!;
+        expect(radius, greaterThanOrEqualTo(lastRadius), reason: 'spreads');
+        expect(k, inInclusiveRange(0, 1));
+        lastRadius = radius;
+        if (k > brightest) brightest = k;
+      }
+      expect(brightest, greaterThan(0.6), reason: 'it does gleam');
+      expect(lastRadius, closeTo(Sprouting.glowReach, 0.5));
+      final (_, end) = Sprouting.glowAt(Sprouting.glowTo - 0.01)!;
+      expect(end, lessThan(0.05), reason: 'fades out, no pop');
+      expect(Sprouting.glowPeak, lessThan(0.7), reason: 'subtle');
+      expect(
+        Sprouting.glowTo + Sprouting.echoDelay,
+        lessThan(Sprouting.burstAt),
+        reason: 'its echo too',
+      );
+    });
+
     test('hidden under the soil, then it rises squat to tall and settles', () {
       expect(Sprouting.hiddenAt(0), isTrue);
       expect(Sprouting.hiddenAt(Sprouting.burstAt), isFalse);
