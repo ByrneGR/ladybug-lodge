@@ -282,7 +282,7 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The finger lifts: a quick pull flicks what the rake holds on, and a
-  /// hard one launches it off the edge in an arc (not with Reduce Motion).
+  /// flick launches it skimming off the screen (not with Reduce Motion).
   RakeRelease rakeEnd() {
     if (!_raking) return RakeRelease.none;
     final r = rake.release(launch: !reduceMotion);
@@ -290,8 +290,7 @@ class TerrariumGame extends FlameGame {
     for (final (:debris, :velocity) in r.launched) {
       final sprite = debrisSprites.remove(debris.id);
       sprite?.launch(
-        velocity * (0.8 + 0.4 * rand.nextDouble()) +
-            ui.Offset(0, -(60 + 80 * rand.nextDouble())),
+        DebrisSprite.flingOf(velocity, rand.nextDouble(), rand.nextDouble()),
       );
     }
     _raked(RakeStep(cleared: r.cleared));

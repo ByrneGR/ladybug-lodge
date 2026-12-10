@@ -187,4 +187,16 @@ void main() {
       expect(game.batches.keys.where((k) => k.startsWith('debris:')), isEmpty);
     },
   );
+
+  test('a launch skims off flat and fast, fanned a little', () {
+    // A gentle flick to the left still goes at least flingMin.
+    final v = DebrisSprite.flingOf(const ui.Offset(-130, 0), 0.5, 0.5);
+    expect(v.dx, lessThan(-DebrisSprite.flingMin * 0.9));
+    expect(v.dy, lessThan(0), reason: 'a little pop up');
+    expect(v.dy.abs(), lessThan(v.dx.abs() / 10), reason: 'mostly flat');
+    final a = DebrisSprite.flingOf(const ui.Offset(-130, 0), 0.5, 0);
+    final b = DebrisSprite.flingOf(const ui.Offset(-130, 0), 0.5, 1);
+    expect(a.dy, isNot(b.dy), reason: 'fanned out');
+    expect(DebrisSprite.flingOf(ui.Offset.zero, 0.5, 0.5), ui.Offset.zero);
+  });
 }

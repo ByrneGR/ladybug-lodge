@@ -225,8 +225,9 @@ class Rake {
   }
 
   /// The slowest flick (art pixels a second) that launches what it holds
-  /// up into the air and off the edge, rather than sliding it.
-  static const launchSpeed = 260.0;
+  /// skimming off the edge, rather than sliding it: low, so a little flick
+  /// of the finger is enough.
+  static const launchSpeed = 120.0;
 
   /// How far behind the finger the head trails: about a fingertip, so the
   /// head and what it holds show beside the finger, not under it.
@@ -254,8 +255,9 @@ class Rake {
   /// the rake holds on.
   static const flickSpeed = 90.0;
 
-  /// How fast flicked debris slows, in art pixels a second each second.
-  static const friction = 360.0;
+  /// How fast flicked debris slows, in art pixels a second each second:
+  /// little, so it glides like a puck on an air hockey table.
+  static const friction = 140.0;
 
   /// Debris coming to rest this close to the moss's edge slides off.
   static const edgeZone = 8.0;

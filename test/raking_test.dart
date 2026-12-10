@@ -178,7 +178,7 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a hard flick launches the heap off the side in an arc',
+    'a flick launches the heap skimming off the side',
     jar,
     (game) async {
       await game.ready();
@@ -206,14 +206,16 @@ void main() {
       for (var i = 0; i < 6; i++) {
         game.update(1 / 60);
       }
-      expect(flying.first.at.dy, lessThan(start.dy), reason: 'up first');
-      expect(flying.first.at.dx, lessThan(start.dx), reason: 'and away');
-      for (var i = 0; i < 90; i++) {
+      final moved = flying.first.at - start;
+      expect(moved.dx, lessThan(-40), reason: 'fast and away');
+      expect(moved.dy.abs(), lessThan(moved.dx.abs() / 4), reason: 'flat');
+      for (var i = 0; i < 40; i++) {
         game.update(1 / 60);
       }
       expect(
         game.world.children.query<DebrisSprite>().where((s) => s.launched),
         isEmpty,
+        reason: 'off the screen in well under a second',
       );
     },
   );

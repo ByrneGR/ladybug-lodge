@@ -122,12 +122,36 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     if (_flying == null) updateDepth();
   }
 
-  /// How fast launched debris falls, in art pixels a second each second.
-  static const gravity = 420.0;
+  /// How fast launched debris falls, in art pixels a second each second:
+  /// hardly at all, so it skims off flat and fast like an air hockey puck
+  /// rather than arcing down.
+  static const gravity = 30.0;
 
   /// How long a launched piece flies before it's gone, in seconds, if it
   /// hasn't left the jar's art by then.
-  static const flightLife = 1.2;
+  static const flightLife = 4.0;
+
+  /// A launch goes [flingBoost] times as fast as the flick, and at least
+  /// [flingMin] (art pixels a second), so even a little flick sends the
+  /// heap shooting off the screen.
+  static const flingBoost = 2.2, flingMin = 520.0;
+
+  /// How far a launched heap fans out (radians either side of its way),
+  /// and the little pop up off the moss it starts with (art pixels a
+  /// second, up).
+  static const flingSpread = 0.12, flingPop = 24.0;
+
+  /// The velocity a piece flicked at [flick] (the rake's way times its
+  /// speed) is launched at, given [r] and [s], each 0 to 1: boosted, fanned
+  /// out a little and popped up off the moss.
+  static ui.Offset flingOf(ui.Offset flick, double r, double s) {
+    if (flick.distance == 0) return ui.Offset.zero;
+    final speed =
+        math.max(flick.distance * flingBoost, flingMin) * (0.9 + 0.2 * r);
+    final angle = flick.direction + (s * 2 - 1) * flingSpread;
+    return ui.Offset.fromDirection(angle, speed) +
+        ui.Offset(0, -flingPop * (0.5 + r));
+  }
 
   ui.Offset? _flying;
   ui.Offset _velocity = ui.Offset.zero;
@@ -137,7 +161,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   bool get launched => _flying != null;
 
   /// Launches it off the moss at [velocity] (art pixels a second): it
-  /// arcs up and over everything on the ground and falls away, then it's
+  /// skims off over everything on the ground and away, then it's
   /// removed. Its piece is already gone from the litter.
   void launch(ui.Offset velocity) {
     _flying = at;

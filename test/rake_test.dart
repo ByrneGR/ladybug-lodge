@@ -226,6 +226,15 @@ void main() {
     expect(litter.on(plot), isEmpty);
   });
 
+  test('even a little flick launches what it holds', () {
+    final start = Offset(plot.patch.right + 20, row);
+    rake.start(start, now);
+    pull(start, Offset(110, row), speed: 150);
+    final held = rake.held.length;
+    expect(held, greaterThan(0));
+    expect(rake.release().launched, hasLength(held));
+  });
+
   test('with Reduce Motion a hard flick only slides', () {
     final start = Offset(plot.patch.right + 20, row);
     rake.start(start, now);
