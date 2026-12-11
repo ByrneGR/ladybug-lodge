@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'art/palette.dart';
 
-/// A plant's new color, shown at the top of the screen for a moment: it
+/// A plant's new color, by its name alone ("Candy Apple Red"), shown at the top of the screen for a moment: it
 /// pops in, holds, then fades away. Give each showing its own key, so a
 /// second tap pops it in again.
 class ColorToast extends StatefulWidget {

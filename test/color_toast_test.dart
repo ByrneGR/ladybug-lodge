@@ -9,7 +9,7 @@ Future<void> _show(WidgetTester tester, {bool still = false}) =>
         data: MediaQueryData(disableAnimations: still),
         child: const Directionality(
           textDirection: TextDirection.ltr,
-          child: Center(child: ColorToast(text: 'Mushroom: Rose')),
+          child: Center(child: ColorToast(text: 'Sugared Rose')),
         ),
       ),
     );
@@ -17,7 +17,7 @@ Future<void> _show(WidgetTester tester, {bool still = false}) =>
 double _opacity(WidgetTester tester) => tester
     .widget<Opacity>(
       find.ancestor(
-        of: find.text('Mushroom: Rose'),
+        of: find.text('Sugared Rose'),
         matching: find.byType(Opacity),
       ),
     )
@@ -26,7 +26,7 @@ double _opacity(WidgetTester tester) => tester
 double _scale(WidgetTester tester) => tester
     .widget<Transform>(
       find.ancestor(
-        of: find.text('Mushroom: Rose'),
+        of: find.text('Sugared Rose'),
         matching: find.byType(Transform),
       ),
     )

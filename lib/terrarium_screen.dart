@@ -152,7 +152,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// color.
   bool _painting = false;
 
-  /// While painting, the plant tapped last and its color, shown at the
+  /// While painting, the color name of the plant tapped last, shown at the
   /// top for a moment ([ColorToast]), or null before one is.
   String? _painted;
 
@@ -489,7 +489,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       final plant = game.paintTap(at);
       if (plant != null) {
         setState(() {
-          _painted = '${plant.type.name}: ${plant.colorName}';
+          _painted = plant.colorName;
           _paintedCount++;
         });
       }

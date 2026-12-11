@@ -21,11 +21,11 @@ void main() {
   group('colors', () {
     test('the mushroom comes in a few colors, rose first as painted', () {
       expect(mushroom.colors.map((c) => c.name), [
-        'Rose',
-        'Red',
-        'Amber',
-        'Violet',
-        'Cocoa',
+        'Sugared Rose',
+        'Candy Apple Red',
+        'Butterscotch Glaze',
+        'Twilight Plum',
+        'Toasted Chestnut',
       ]);
       expect(mushroom.colors.first.tones, isEmpty);
       final names = mushroom.colors.map((c) => c.name).toSet();
@@ -191,7 +191,7 @@ void main() {
         await game.ready();
         final plant = game.plantSprites.single;
         expect(plant.color, 0);
-        expect(plant.colorName, 'Rose');
+        expect(plant.colorName, 'Sugared Rose');
         final cells = mushroom.lookCount;
         expect(plant.slot.cell, 3);
         final batch = plant.slot.batch;
@@ -205,7 +205,7 @@ void main() {
         final tapped = game.paintTap(onScreen(game, cap));
         expect(tapped, plant);
         expect(plant.color, 1);
-        expect(plant.colorName, 'Red');
+        expect(plant.colorName, 'Candy Apple Red');
         expect(plant.slot.cell, cells + 3);
         expect(plant.popping, isTrue);
         expect(saved.last.plants.single.color, 1);
@@ -241,7 +241,7 @@ void main() {
         await game.ready();
         final plant = game.plantSprites.single;
         final cells = mushroom.lookCount;
-        expect(plant.colorName, 'Violet');
+        expect(plant.colorName, 'Twilight Plum');
         expect(plant.slot.cell, 3 * cells);
         plant.growTo(2, animate: false);
         expect(plant.slot.cell, 3 * cells + 2);

@@ -46,21 +46,21 @@
     ]
   },
   "colors": [
-    { "name": "Rose" },
+    { "name": "Sugared Rose" },
     {
-      "name": "Red",
+      "name": "Candy Apple Red",
       "tones": { "rose8": "shell4", "coral1": "shell3", "coral0": "shell2", "rose2": "shell1" }
     },
     {
-      "name": "Amber",
+      "name": "Butterscotch Glaze",
       "tones": { "rose8": "glow3", "coral1": "glow2", "coral0": "wood15", "rose2": "wood11" }
     },
     {
-      "name": "Violet",
+      "name": "Twilight Plum",
       "tones": { "rose8": "dusk4", "coral1": "dusk3", "coral0": "dusk2", "rose2": "dusk0" }
     },
     {
-      "name": "Cocoa",
+      "name": "Toasted Chestnut",
       "tones": { "rose8": "wood14", "coral1": "wood12", "coral0": "wood9", "rose2": "wood5" }
     }
   ],
