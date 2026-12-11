@@ -146,30 +146,79 @@ void main() {
     },
   );
 
-  test('the splash showers from over the plant onto its soil', () {
-    // In coarse pixels, as the splash is drawn.
-    const foot = ui.Offset(80.4, 150.7), top = ui.Offset(80.4, 125.2);
+  test('the splash draws every frame of a run without throwing', () {
+    for (var step = 0; step < 6; step++) {
+      for (final top in [
+        const ui.Offset(160, 250),
+        const ui.Offset(160, 294),
+        const ui.Offset(160, 30),
+      ]) {
+        final splash = WaterSplash(
+          const ui.Offset(160, 302),
+          top: top,
+          step: step,
+        );
+        for (var t = 0.0; t < WaterSplash.duration; t += 1 / 60) {
+          final recorder = ui.PictureRecorder();
+          splash.render(ui.Canvas(recorder));
+          recorder.endRecording().dispose();
+          splash.update(1 / 60);
+        }
+      }
+    }
+  });
+
+  test('the splash pours from high over the plant onto it and its soil', () {
+    const foot = ui.Offset(160.4, 301.7), top = ui.Offset(160.4, 250.2);
+    const width = 52.0;
     final seen = <int>{};
     for (var t = 0.0; t < WaterSplash.duration; t += 0.01) {
-      for (final (x, y) in WaterSplash.dropsAt(t, foot, top, 26, 0)) {
-        expect(y, lessThanOrEqualTo(foot.dy.floor() + 1), reason: 'not below');
-        expect(y, greaterThan(top.dy - WaterSplash.over - 8));
-        expect(x, inInclusiveRange(66, 94), reason: 'over its soil');
+      for (final (:x, :y, :speed) in WaterSplash.dropsAt(
+        t,
+        foot,
+        top,
+        width,
+        0,
+      )) {
+        expect(y, lessThanOrEqualTo(foot.dy.floor() + 2), reason: 'not below');
+        expect(
+          y,
+          greaterThan(top.dy - WaterSplash.over - WaterSplash.overSpread - 1),
+        );
+        expect(x, inInclusiveRange(132, 189), reason: 'over its soil');
+        expect(speed, inInclusiveRange(0, 1));
         seen.add(x);
       }
     }
-    expect(seen.length, greaterThan(5), reason: 'spread out, not a column');
-    final drops = WaterSplash.drops(foot, top, 26, 0);
+    expect(seen.length, greaterThan(10), reason: 'spread out, not a column');
+    final drops = WaterSplash.drops(foot, top, width, 0);
     expect(drops.length, WateringRun.splashDrops(0));
+    expect(drops.where((d) => d.onCap), isNotEmpty, reason: 'some hit its cap');
+    expect(drops.where((d) => !d.onCap).length, greaterThan(drops.length / 2));
     for (final d in drops) {
-      expect(d.startY, lessThan(top.dy), reason: 'starts over the plant');
       expect(
-        d.start + WaterSplash.fallTime + WaterSplash.crownTime,
+        d.startY,
+        lessThan(top.dy - WaterSplash.over + 1),
+        reason: 'starts well over the plant',
+      );
+      expect(
+        (d.x0 - foot.dx).abs(),
+        lessThanOrEqualTo((d.x - foot.dx).abs()),
+        reason: 'fans out as it falls',
+      );
+      expect(
+        WaterSplash.landOf(d) + WaterSplash.crownTime + 0.2,
         lessThan(WaterSplash.duration),
       );
     }
-    expect(WateringRun.splashDrops(0), 9);
-    expect(WateringRun.splashDrops(9), 15);
+    // A seed has no cap: every drop lands on its soil.
+    final seed = WaterSplash.drops(foot, foot.translate(0, -8), width, 0);
+    expect(seed.where((d) => d.onCap), isEmpty);
+    // Never higher than the art's top.
+    final high = WaterSplash.drops(foot, const ui.Offset(160, 20), width, 0);
+    expect(high.map((d) => d.startY), everyElement(WaterSplash.minStartY));
+    expect(WateringRun.splashDrops(0), 16);
+    expect(WateringRun.splashDrops(9), 24);
     expect(WateringRun.sparkles(0), 4);
     expect(WateringRun.sparkles(9), 8);
     expect(WateringRun.splashScale(4), closeTo(1.4, 1e-9));
