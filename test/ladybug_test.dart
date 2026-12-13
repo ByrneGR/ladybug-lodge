@@ -20,8 +20,8 @@ void main() {
   final stage = ladybug.grown;
 
   test('it\'s drawn at fine pixels, on a canvas with room for its wings', () {
-    // An egg, then grown.
-    expect([for (final s in ladybug.stages) s.name], ['egg', 'grown']);
+    // An egg, a baby, then grown.
+    expect([for (final s in ladybug.stages) s.name], ['egg', 'baby', 'grown']);
     expect(stage.size, const ui.Size(76, 68));
     // On the ground at its canvas's bottom, in the middle.
     expect(stage.foot, const ui.Offset(38, 68));

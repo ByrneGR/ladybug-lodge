@@ -20,7 +20,7 @@ void main() {
   final wait = ladybug.stages.first.growTime!;
 
   group('the ladybug', () {
-    test('starts as an egg that hatches within a minute, then is grown', () {
+    test('starts as an egg that hatches within a minute into a baby', () {
       expect(ladybug.hatches, isTrue);
       final egg = ladybug.stages.first;
       expect(egg.isEgg, isTrue);
@@ -28,9 +28,25 @@ void main() {
       expect(egg.flight, CritterFlight.none);
       expect(egg.poses, [CritterPose.rest, ...CritterPose.egg]);
       expect(wait, lessThan(const Duration(minutes: 1)));
-      expect(ladybug.stages[ladybug.firstAfterEgg], same(ladybug.grown));
+      expect(ladybug.stages[ladybug.firstAfterEgg].name, 'baby');
       // Growing counts from the hatch: never back to the egg.
       expect(ladybug.stageAt(Duration.zero), ladybug.firstAfterEgg);
+    });
+  });
+
+  group('the baby', () {
+    final baby = ladybug.stages[1];
+
+    test('crawls and eats, doesn\'t fly, and is grown after an hour fed', () {
+      expect(baby.name, 'baby');
+      expect(baby.walks, isTrue);
+      expect(baby.flight, CritterFlight.none);
+      for (final p in [...CritterPose.eating, ...CritterPose.expressions]) {
+        expect(baby.has(baby.shown(p)), isTrue, reason: '$p');
+      }
+      expect(baby.growTime, const Duration(hours: 1));
+      expect(ladybug.stageAt(const Duration(minutes: 59)), 1);
+      expect(ladybug.stageAt(const Duration(hours: 1)), 2);
     });
   });
 
@@ -105,7 +121,7 @@ void main() {
       expect(later.stageIn(ladybug), 0);
     });
 
-    test('hatched, it\'s grown and hungry, and saved so', () {
+    test('hatched, it\'s a hungry baby, and saved so', () {
       final n = Nursery.starting(arrived).critters.single;
       final out = n.hatched(arrived.add(wait));
       expect(out.stageIn(ladybug), ladybug.firstAfterEgg);
@@ -116,14 +132,15 @@ void main() {
     });
 
     test('a ladybug saved before eggs counts as hatched', () {
-      // Saved when the ladybug had one stage: stage 0 was grown.
+      // Saved when the ladybug had one stage: stage 0 was grown, and stays
+      // grown.
       final old = Nursery.fromJson({
         'critters': [
           {'kind': 'ladybug', 'stage': 0, 'checkedAt': '2026-12-01T09:00:00Z'},
         ],
       })!;
       final settled = old.settled((_) => ladybug).critters.single;
-      expect(settled.stage, 1);
+      expect(settled.stage, ladybug.stages.length - 1);
       expect(settled.isEggIn(ladybug), isFalse);
     });
   });
@@ -132,13 +149,13 @@ void main() {
     late FakeClock clock;
     late List<Nursery> saved;
 
-    TerrariumGame jar() {
+    TerrariumGame jar([Nursery? nursery]) {
       clock = FakeClock(arrived);
       saved = [];
       return TerrariumGame(
         content: testContent,
         plants: grownMushroom,
-        nursery: Nursery.starting(arrived),
+        nursery: nursery ?? Nursery.starting(arrived),
         now: clock.call,
         random: math.Random(3),
         onNurseryChanged: saved.add,
@@ -163,7 +180,7 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'tapped too soon it only rocks; ready, it glows, and a tap hatches it '
-      'into a hungry ladybug that hops for joy',
+      'into a hungry baby that hops for joy',
       jar,
       (game) async {
         await game.ready();
@@ -181,11 +198,42 @@ void main() {
           await game.hatched;
         }
         expect(c.egg, isNull);
-        expect(c.stage, same(ladybug.grown));
+        expect(c.stage.name, 'baby');
+        expect(c.wander.canFly, isFalse);
         expect(c.at, at, reason: 'it comes out where its egg was');
         expect(c.wander.cheering, isNotNull);
         expect(game.isHungry(c), isTrue);
         expect(saved.last.critters.single.stage, 1);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a baby fed an hour grows up while the jar is open, and flies',
+      () => jar(
+        Nursery([
+          Nursling(
+            'ladybug',
+            stage: 1,
+            fedFor: const Duration(minutes: 59),
+            fedUntil: arrived.add(const Duration(hours: 4)),
+            checkedAt: arrived,
+            arrivedAt: arrived.subtract(const Duration(hours: 2)),
+          ),
+        ]),
+      ),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        expect(c.stage.name, 'baby');
+        expect(c.egg, isNull);
+        clock.wind(const Duration(minutes: 2));
+        for (var i = 0; i < 200 && c.stage.name != 'grown'; i++) {
+          game.update(TerrariumGame.growCheckEvery);
+          await game.growing;
+        }
+        expect(c.stage.name, 'grown');
+        expect(c.wander.canFly, isTrue);
+        expect(saved.last.critters.single.stage, 2);
       },
     );
   });

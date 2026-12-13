@@ -36,7 +36,7 @@ class Nursling {
   final DateTime checkedAt;
 
   /// When it arrived in the jar; null for one saved before eggs did
-  /// (`Nursery.settled` counts it as hatched).
+  /// (`Nursery.settled` counts it as grown).
   final DateTime? arrivedAt;
 
   /// Whether it's still an egg of [type].
@@ -188,18 +188,16 @@ class Nursery {
   };
 
   /// The critters whose kind [kindOf] knows, each at a stage it has. One
-  /// saved before eggs (no `arrivedAt`) of a kind that now [hatches] has
-  /// hatched: it was never an egg.
+  /// saved before eggs (no `arrivedAt`) of a kind that now [hatches] is
+  /// grown: back then the ladybug had no other stage.
   Nursery settled(CritterType? Function(String id) kindOf) => Nursery([
     for (final c in critters)
       if (kindOf(c.kind) case final type?)
         Nursling(
           c.kind,
-          stage:
-              (c.arrivedAt == null && c.stage < type.firstAfterEgg
-                      ? type.firstAfterEgg
-                      : c.stage)
-                  .clamp(0, type.stages.length - 1),
+          stage: c.arrivedAt == null && type.hatches
+              ? type.stages.length - 1
+              : c.stage.clamp(0, type.stages.length - 1),
           fedFor: c.fedFor,
           fedUntil: c.fedUntil,
           checkedAt: c.checkedAt,

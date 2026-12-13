@@ -16,6 +16,23 @@
       "growHours": 0.0083
     },
     {
+      "name": "baby",
+      "sheet": "ladybug_baby",
+      "source": "ladybug_baby.png",
+      "parts": "ladybug_baby_parts.png",
+      "size": [76, 52],
+      "foot": [46, 52],
+      "mouth": [54, 35],
+      "shadow": { "halfWidth": 22, "halfHeight": 4, "offset": [-8, 0] },
+      "poses": [
+        "rest", "breatheHalf", "breathe", "blinkHalf", "blink", "twitchHalf", "twitch",
+        "walk0", "walk1", "walk2", "walk3", "walk4", "walk5", "walk6", "walk7",
+        "happy", "crouch", "curious", "wink", "surprised",
+        "gulp", "munch", "munchDown", "yum"
+      ],
+      "growHours": 1
+    },
+    {
       "name": "grown",
       "sheet": "ladybug",
       "source": "ladybug.png",

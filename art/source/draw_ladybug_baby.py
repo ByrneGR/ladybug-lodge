@@ -1,0 +1,218 @@
+"""Draws the baby ladybug's sheet, on the palette, at fine pixels.
+
+    ../ladybug-lodge/.venv/bin/python art/source/draw_ladybug_baby.py [--big preview.png]
+
+The baby is a ladybug larva with the grown ladybug's own head: its hood,
+antennae and face, traced in `draw_ladybug.py` (rows above [CHIN]), with
+every face it makes (`FACES`). So it reads as the same bug, just little:
+a big head on a small, soft body. The body is a larva's ([SEGMENTS]):
+round segments trailing off behind it to the left, smaller toward the
+tail, in the chitin plum-browns (real ladybug larvae are near black) with
+shell-orange spots on top, and three little legs under its front
+segments ([LEGS]); the stage study (`art/studies/ladybug_stages/`) sized
+it. Its canvas is [CW] x [CH], its foot at ([FOOT_X], [CH]).
+
+Its frames, in its manifest's `poses` order: rest; breathing (its body
+swells, [breathe]); blinking; an antenna's twitch; the eight-frame crawl
+(a hump rolls along its body from tail to head, [HUMP], and its legs step,
+[STEP]); then its faces (happy, crouched happy, curious, wink, surprised)
+and eating (gulp, munch, munch bobbed down, yum). Writes
+`art/source/ladybug_baby.png` and its parts sheet
+(`ladybug_baby_parts.png`, `art/pipeline/parts.py`): the head as the grown
+one's, the segments domes and small domes in turn (so each is its own),
+the legs flat. Rerun it, then `art/pipeline/build_critters.py`, after
+changing it.
+"""
+
+import importlib.util
+import json
+import math
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
+
+spec = importlib.util.spec_from_file_location("draw_ladybug", ROOT / "art/source/draw_ladybug.py")
+dl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(dl)
+
+CW, CH = 76, 52
+# The grown head's rows that come with it: above its shell.
+CHIN = 37
+# Where the head's top-left (the grown body's (0, 0)) sits on the canvas.
+HX, HY = 36, 1
+# Where it meets the ground: under its middle legs.
+FOOT_X = 46
+GROUND = CH - 1
+
+# Its body, front to tail: (middle x, middle y, half width, half height).
+SEGMENTS = [(52.0, 42.0, 9.5, 7.0), (40.0, 43.0, 8.0, 6.2), (30.0, 44.0, 6.8, 5.4),
+            (21.5, 44.8, 5.6, 4.6), (14.5, 45.5, 4.5, 3.8), (9.0, 46.2, 3.3, 2.9),
+            (5.0, 46.8, 2.2, 2.0)]
+BODY_RAMP = ["K", "k", "h", "H"]
+# A spot on top of each segment but the tail: shell orange, lit on top.
+SPOT_RAMP = ["S", "R", "L"]
+# Its legs' columns (each a little dark nub two wide, under the front
+# segments), front to back.
+LEGS = [56, 48, 40]
+LIGHT = (-0.55, -0.65, 0.52)
+
+# The crawl: a hump rolling from its tail to its head. Segment i is raised
+# HUMP[(frame + i) % 8] rows; its legs step, each (dx, rows up) on the
+# frame, the middle one four frames after the others.
+HUMP = [0, 0, 0, 1, 2, 2, 1, 0]
+STEP = [(1, 0), (0, 0), (-1, 0), (-2, 0), (-2, 1), (-1, 2), (0, 2), (1, 1)]
+
+
+def rgb(name):
+    h = PAL[name].lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+
+
+def shade(nx, ny, ramp):
+    nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
+    d = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]
+    i = int(round((d + 0.15) / 1.15 * (len(ramp) - 1)))
+    return ramp[max(0, min(len(ramp) - 1, i))]
+
+
+def head(face_name, sway):
+    """The grown ladybug's head with [face_name] and its antennae swayed
+    [sway], cut at its chin and outlined there: (x, y) on the canvas ->
+    (ch, part, mark)."""
+    cells = dl.face(dl.antennae(dl.body(), sway), face_name)
+    out = {}
+    for (x, y), v in cells.items():
+        if y > CHIN or v[0] in dl.SHELL_COLORS:
+            continue
+        # the shell's shoulder, beside its chin, isn't the head's
+        if y >= 35 and x >= 29:
+            continue
+        out[(x, y)] = v
+    # Its chin: the lowest pixel of each column is the outline.
+    lowest = {}
+    for (x, y) in out:
+        if y > 20 and y > lowest.get(x, -1):
+            lowest[x] = y
+    for x, y in lowest.items():
+        if out[(x, y)][1] != "outline":
+            out[(x, y)] = ("K", "outline", False)
+    return {(x + HX, y + HY): v for (x, y), v in out.items()}
+
+
+def larva(swell=0.0, hump=None, step=None):
+    """The body and legs: (x, y) -> (ch, part, mark). [swell] rows taller
+    on top (breathing); [hump] each segment's rows raised; [step] each
+    leg's (dx, rows up)."""
+    out = {}
+    hump = hump or [0] * len(SEGMENTS)
+    for i, x0 in enumerate(LEGS):
+        dx, up = (step or [(0, 0)] * len(LEGS))[i]
+        for lx in range(2):
+            for ly in range(3):
+                y = GROUND - ly - up
+                out[(x0 + dx + lx, y)] = ("K" if ly == 0 or lx == 1 else "k", "flat", False)
+    segs = []
+    for i, (cx, cy, rx, ry) in enumerate(SEGMENTS):
+        cy = cy - hump[i] - swell / 2
+        ry = ry + swell / 2
+        segs.append((cx, cy, rx, ry))
+    # Back to front, so each segment overlaps the one behind it.
+    taken = {}
+    for i in reversed(range(len(segs))):
+        cx, cy, rx, ry = segs[i]
+        part = "dome" if i % 2 == 0 else "small_dome"
+        for y in range(CH):
+            for x in range(CW):
+                dx, dy = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+                if dx * dx + dy * dy <= 1:
+                    taken[(x, y)] = i
+                    out[(x, y)] = (shade(dx * 0.8, dy * 0.8, BODY_RAMP), part, False)
+        if i < len(segs) - 1:
+            r = 1.6 if i < 4 else 1.1
+            sx, sy = cx - rx * 0.1, cy - ry * 0.45
+            for y in range(int(sy - 3), int(sy + 4)):
+                for x in range(int(sx - 3), int(sx + 4)):
+                    dx, dy = (x + 0.5 - sx) / r, (y + 0.5 - sy) / r
+                    if dx * dx + dy * dy <= 1 and taken.get((x, y)) == i:
+                        out[(x, y)] = (shade(dx * 0.7, dy * 0.7, SPOT_RAMP), part, False)
+    # The outline: every body pixel touching the outside, or a segment in
+    # front of it (the creases).
+    body = {p for p, v in out.items() if v[1] != "flat"}
+    for (x, y) in list(body):
+        i = taken[(x, y)]
+        for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = (x + ox, y + oy)
+            if n not in body or (taken.get(n, i) < i and ox == 1):
+                out[(x, y)] = ("K", "outline", False)
+                break
+    return out
+
+
+def frame(face_name="rest", sway=(0, 0), swell=0.0, walk=None, settle=0):
+    """One frame: the body, then the head over it ([settle] rows lower)."""
+    if walk is None:
+        cells = larva(swell)
+    else:
+        hump = [HUMP[(walk + i) % 8] for i in range(len(SEGMENTS))]
+        step = [STEP[walk], STEP[(walk + 4) % 8], STEP[walk]]
+        cells = larva(swell, hump, step)
+        settle += HUMP[walk % 8] // 2
+    for (x, y), v in head(face_name, sway).items():
+        cells[(x, y + settle)] = v
+    return cells
+
+
+def frames():
+    """Every frame, in its manifest's `poses` order."""
+    return [
+        frame(),
+        # breathe: its body swells, half then whole
+        frame(swell=1),
+        frame(swell=2),
+        frame(face_name="half"),
+        frame(face_name="shut"),
+        # twitch: the right antenna's tip flicks out
+        frame(sway=(0, 1)),
+        frame(sway=(0, 3)),
+        *[frame(walk=i, sway=(dl.WOBBLE[i], dl.WOBBLE[i])) for i in range(8)],
+        frame(face_name="happy"),
+        # crouch: happy, its head bobbed down onto its body
+        frame(face_name="happy", settle=2),
+        frame(face_name="curious", sway=(-2, 2)),
+        frame(face_name="wink", sway=(0, 2)),
+        frame(face_name="surprised", sway=(-3, 3)),
+        frame(face_name="gulp", sway=(-2, 2)),
+        frame(face_name="munch"),
+        frame(face_name="munch", settle=1),
+        frame(face_name="yum"),
+    ]
+
+
+def main():
+    out = frames()
+    sheet = Image.new("RGBA", (CW * len(out), CH), (0, 0, 0, 0))
+    parts = Image.new("RGBA", sheet.size, (0, 0, 0, 0))
+    for i, cells in enumerate(out):
+        for (x, y), (ch, part, mark) in cells.items():
+            if not (0 <= x < CW and 0 <= y < CH):
+                continue
+            sheet.putpixel((i * CW + x, y), rgb(dl.KEY[ch]))
+            key = dl.KEYS[part]
+            if mark:
+                key = tuple((v + 1) // 2 for v in key)
+            parts.putpixel((i * CW + x, y), key + (255,))
+    sheet.save(ROOT / "art/source/ladybug_baby.png")
+    parts.save(ROOT / "art/source/ladybug_baby_parts.png")
+    if "--big" in sys.argv:
+        path = Path(sys.argv[sys.argv.index("--big") + 1])
+        bg = Image.new("RGBA", sheet.size, rgb("cream3"))
+        bg.alpha_composite(sheet)
+        bg.resize((sheet.width * 6, sheet.height * 6), Image.NEAREST).save(path)
+
+
+if __name__ == "__main__":
+    main()
