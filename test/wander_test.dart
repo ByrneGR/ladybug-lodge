@@ -68,7 +68,7 @@ void main() {
       w.update(dt);
       final moved = (w.at - last).distance;
       // Never a jump: at most its top speed for one frame.
-      expect(moved, lessThanOrEqualTo(Wander.speed * dt + 1e-9));
+      expect(moved, lessThanOrEqualTo(Wander.fastest * dt + 1e-9));
       travelled += moved;
       if (w.walking) {
         speeds.add(w.velocity);
@@ -79,7 +79,14 @@ void main() {
     }
     // Starts slow, gets up to speed, ends slow.
     expect(speeds.first, lessThan(Wander.speed / 2));
-    expect(speeds.reduce(math.max), Wander.speed);
+    // At its own pace for this walk.
+    expect(
+      speeds.reduce(math.max),
+      inInclusiveRange(
+        Wander.speed * Wander.paceRange.$1,
+        Wander.speed * Wander.paceRange.$2,
+      ),
+    );
     expect(speeds.last, lessThan(Wander.speed / 2));
     // One walk frame per stride covered, give or take the last.
     expect(frames, closeTo(travelled / Wander.stride, 1.5));
@@ -116,13 +123,45 @@ void main() {
     }
   });
 
+  test('it never walks backwards', () {
+    // A spread of walks, down the stairs among them: it hardly ever goes
+    // the other way from where it faces (a pixel or few in a bend).
+    final nodes = map.nodes.toList();
+    final walks = [
+      ('upperStairsTop', 'r4c3Right'),
+      for (var i = 0; i < nodes.length; i += 3)
+        for (var j = 1; j < nodes.length; j += 5)
+          (nodes[i].id, nodes[(i + j) % nodes.length].id),
+    ];
+    var walked = 0;
+    for (final (a, b) in walks) {
+      if (a == b) continue;
+      final w = Wander(map: map, node: a, random: math.Random(1))
+        ..walkTo(b, pauses: false);
+      if (!w.walking) continue;
+      walked++;
+      var back = 0.0, last = w.at;
+      for (var t = 0.0; w.walking && t < 60; t += dt) {
+        w.update(dt);
+        final step = w.at - last;
+        last = w.at;
+        if (w.turning) continue;
+        final along = w.facing == Facing.right ? step.dx : -step.dx;
+        if (along < 0) back -= along;
+      }
+      expect(back, lessThan(4), reason: '$a to $b');
+    }
+    expect(walked, greaterThan(8));
+  });
+
   test('turns are found where its way is plainly the other way', () {
     // Right, then a bend down (no turn), then back left.
     const path = [Offset(0, 0), Offset(10, 0), Offset(10, 10), Offset(0, 10)];
     final turns = Wander.turnsAlong(path, 30, Facing.right);
     expect(turns, hasLength(1));
     expect(turns.single.$2, Facing.left);
-    expect(turns.single.$1, closeTo(20, 1));
+    // On the bend down, before it heads back.
+    expect(turns.single.$1, inInclusiveRange(10, 20));
     // Facing left to start, it turns round first thing, then back.
     final first = Wander.turnsAlong(path, 30, Facing.left);
     expect(first.map((t) => t.$2), [Facing.right, Facing.left]);
@@ -145,7 +184,7 @@ void main() {
           c.update(dt);
           top = math.max(top, c.velocity);
         }
-        if (c.turning && top == Wander.speed) {
+        if (c.turning && top >= Wander.speed * Wander.paceRange.$1) {
           expect(before, lessThan(Wander.speed / 2), reason: '${a.id}-${b.id}');
           w = c;
         }

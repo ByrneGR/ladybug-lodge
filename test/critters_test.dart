@@ -375,7 +375,7 @@ void main() {
         if (bug.at != last) moves++;
         expect(
           (bug.at - last).distance,
-          lessThanOrEqualTo(Wander.speed / 30 + 1e-9),
+          lessThanOrEqualTo(Wander.fastest / 30 + 1e-9),
         );
         // Drawn on a whole physical pixel, so it's crisp.
         expect(

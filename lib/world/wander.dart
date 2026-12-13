@@ -13,7 +13,9 @@ import 'terrarium_map.dart';
 /// ([TerrariumMap.route]), and rests again.
 ///
 /// It walks like something alive rather than a machine: it speeds up as it
-/// sets off and slows to a stop ([accel], up to [speed]); it takes the
+/// sets off and slows to a stop ([accel], up to [speed] at its own
+/// [paceRange] for the walk), surging a little with each step
+/// ([stepSurge]); it takes the
 /// paths' corners in curves ([smooth]); now and then it stops at a node on
 /// the way for a moment ([pauseChance]); it only turns round when it's
 /// plainly heading the other way ([turnShare]), and then it slows to a
@@ -209,6 +211,18 @@ class Wander {
   static const speed = 18.0;
   static const accel = 32.0;
 
+  /// Each walk goes at its own pace, a share of [speed] picked as it sets
+  /// off, so no two walks are quite alike.
+  static const paceRange = (0.85, 1.08);
+
+  /// Its body surges with its steps: it's slowest as a foot comes down and
+  /// quickest between, by this share either way (two surges a walk cycle,
+  /// one a step), so it pushes off each foot rather than sliding.
+  static const stepSurge = 0.18;
+
+  /// The fastest it ever moves on foot, in art pixels a second.
+  static double get fastest => speed * paceRange.$2 * (1 + stepSurge);
+
   /// It never creeps slower than this into a stop, so it gets there.
   static const minSpeed = 3.0;
 
@@ -220,9 +234,15 @@ class Wander {
   static const pauseChance = 0.35;
   static const pauseFor = (0.5, 1.4);
 
-  /// It turns round once its way sideways is at least this share of its
-  /// way (so a path running mostly up or down the jar doesn't flip it).
-  static const turnShare = 0.3;
+  /// It turns round once its way sideways, over the next [turnLook] art
+  /// pixels, is at least this share of its way the other way: low, so it
+  /// never slides off backwards down a slanting stretch (the stairs), but
+  /// not so low that a path running straight up or down the jar flips it.
+  static const turnShare = 0.12;
+
+  /// How far ahead it looks to tell which way its way goes sideways, so a
+  /// wiggle in a rounded corner doesn't turn it round.
+  static const turnLook = 10.0;
 
   /// How long a turn takes, stopped: it faces the new way halfway, and
   /// over the middle half of it faces straight out ([CritterPose.front]),
@@ -435,6 +455,9 @@ class Wander {
   double _v = 0;
   double _sinceStep = 0;
   int _frame = 0;
+
+  /// This walk's pace, a share of [speed] ([paceRange]).
+  double _pace = 1;
 
   double _between((double, double) range) =>
       range.$1 + (range.$2 - range.$1) * _random.nextDouble();
@@ -1023,6 +1046,7 @@ class Wander {
       for (final leg in legs.skip(1)) smooth(map.pathOf(leg)),
     ];
     _legEnds = [for (final leg in legs) leg.last];
+    _pace = _between(paceRange);
     _startLeg(0);
   }
 
@@ -1045,16 +1069,20 @@ class Wander {
     final out = <(double, Facing)>[];
     var f = facing;
     for (var d = 0.0; d < length; d += 1) {
-      final ahead =
-          pointAlong(path, math.min(length, d + 2)) - pointAlong(path, d);
+      final here = pointAlong(path, d);
+      final ahead = pointAlong(path, math.min(length, d + turnLook)) - here;
       if (ahead.distance == 0 || ahead.dx.abs() < turnShare * ahead.distance) {
         continue;
       }
       final want = ahead.dx > 0 ? Facing.right : Facing.left;
-      if (want != f) {
-        out.add((d, want));
-        f = want;
-      }
+      if (want == f) continue;
+      // Not while it's still plainly going the way it faces: it turns
+      // where its way bends round, not before.
+      final step = pointAlong(path, math.min(length, d + 2)) - here;
+      final still = f == Facing.right ? step.dx : -step.dx;
+      if (still > turnShare * step.distance) continue;
+      out.add((d, want));
+      f = want;
     }
     return out;
   }
@@ -1127,13 +1155,17 @@ class Wander {
         }
       }
     }
-    final top = _passing == null ? speed : speed * passPace;
+    final top = speed * _pace * (_passing == null ? 1 : passPace);
     final left = stopAt - _along;
     // As fast as it can go and still slow down in time to stop.
     final stopping = math.sqrt(2 * accel * math.max(0, left));
     final cap = _v > top ? math.max(top, _v - accel * dt) : top;
     _v = math.max(minSpeed, math.min(cap, math.min(_v + accel * dt, stopping)));
-    final moved = math.min(left, _v * dt);
+    // Slowest as a foot comes down (each half of the cycle's start), quickest
+    // between.
+    final cycle = (_frame + _sinceStep / stride) / CritterPose.walk.length;
+    final surge = 1 - stepSurge * math.cos(4 * math.pi * cycle);
+    final moved = math.min(left, _v * surge * dt);
     _along += moved;
     _sinceStep += moved;
     while (_sinceStep >= stride) {
