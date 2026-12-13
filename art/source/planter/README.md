@@ -14,3 +14,11 @@ whole picture about a quarter softer and paler, which loses its outlines at game
 scale. So `blueprint.png` is the original painting with only the window's sky
 where the branch and chime were taken from the edit, tone-matched to the sky
 around it. Everything else is the original's pixels.
+
+`window_view.png` (1448 × 1086) is the view through the window, painted for
+its taller shape (the window is `WINDOW_GROW` rows taller than in
+`blueprint.png`, up into the room). `build_planter.py` crops it from its top
+to the opening's shape (272 × 199 game pixels) and shrinks it onto the grid in
+place of the blueprint's view. Its clouds sit above the horizon with clear sky
+round them, so they can be lifted off to drift (`CLOUD_ROWS`; the lighthouse is
+kept out, `CLOUD_KEEP_OUT`).

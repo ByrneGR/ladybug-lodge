@@ -95,6 +95,13 @@ def lab(rgb: np.ndarray) -> np.ndarray:
 SCENE_ONLY = ("turf", "dirt", "pebble", "rock", "bark", "room")
 
 
+# Families that light only along their own ramp, holding at its ends: the
+# moss is drawn from its own hand-built ramp, and stepping out of it lands on
+# whatever else in the palette is near (the room's peach, the town's lime
+# trees), which speckles a sunlit patch.
+OWN_RAMP = ("turf",)
+
+
 def light_ramps() -> np.ndarray:
     """(2 * RAMP_STEPS + 1, palette size, 3): each color stepped by light."""
     pal = palette_colors()
@@ -106,6 +113,7 @@ def light_ramps() -> np.ndarray:
     names = [c["name"] for c in json.loads(PALETTE.read_text())["colors"]]
     in_art = ~sprite | np.array([n.startswith("ink") for n in names])
     scene_only = np.array([re.sub(r"\d+$", "", n) in SCENE_ONLY for n in names])
+    fam = [re.sub(r"\d+$", "", n) for n in names]
     L = lab(pal)
     lum = (pal @ np.array([0.2126, 0.7152, 0.0722])) / 255
 
@@ -115,6 +123,8 @@ def light_ramps() -> np.ndarray:
             if sprite[j] and in_art[i]:
                 continue
             if scene_only[j] and sprite[i]:
+                continue
+            if (fam[i] in OWN_RAMP or fam[j] in OWN_RAMP) and fam[j] != fam[i]:
                 continue
             gap = lum[j] - lum[i] if up else lum[i] - lum[j]
             if gap < RAMP_MIN_GAP:

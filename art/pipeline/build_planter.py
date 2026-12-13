@@ -56,6 +56,9 @@ W, H = 352, 704
 # runs on up, a little deeper blue, from its own rows (`SKY_FIT`, extended
 # up). The planter and everything on it stay where they are.
 WINDOW_GROW = 60
+# The view through the window, painted for its taller shape (see the
+# source's README). Without it, the painting's view with the sky run on up.
+VIEW_SRC = ROOT / "art/source/planter/window_view.png"
 LATTICE = (45, 75)
 SKY_FIT = (11, 40)
 # The frame's top rail and the shadow under it (their rows in the
@@ -68,7 +71,10 @@ FRAME_TOP = 11
 VIEW = (40, 0, 312, 150)
 # Rows of the view the clouds drift in (above the hills and the lighthouse).
 # Keep in step with `TerrariumArt.cloudBands`.
-CLOUD_ROWS = (0, 84)
+CLOUD_ROWS = (0, 64)
+# What in the cloud rows is neither cloud nor sky (left, top, right,
+# bottom): the lighthouse's white tower, which would drift off with them.
+CLOUD_KEEP_OUT = [(255, 53, 266, 64)]
 # How much redder than its row's sky a pixel must be to be cloud (the
 # sky is deep blue; clouds and their shading are paler).
 CLOUD_LIFT = 22
@@ -96,6 +102,11 @@ STAIRS = [(282, 268, 328, 302), (20, 393, 67, 428)]
 # and the rim (`MOSS_EDGE`: steps, falloff). Seeded, so it rebuilds the same.
 TURF_BELOW, TURF_ABOVE = 6, 4
 TURF_STEP = 0.03
+# Lighter steps climb faster and turn less toward yellow: lightness alone
+# barely brightens a saturated green (it only turns yellow), and the moss
+# lights only along its own ramp (`OWN_RAMP` in lighting.py), so its top
+# steps must really be lighter for the sun's pool and gusts to show.
+TURF_STEP_ABOVE, TURF_HUE_SHIFT_ABOVE = 0.06, 0.004
 TURF_HUE_SHIFT = 0.008
 TURF_SATURATION = 0.95
 TURF_LIGHTNESS = 1.0
@@ -258,6 +269,17 @@ def snap() -> np.ndarray:
     return np.asarray(im.resize((W, H), Image.BOX)).astype(int)
 
 
+def view_at(w: int, h: int) -> np.ndarray:
+    """[VIEW_SRC] at the window's opening, [w] x [h]: cropped from its top
+    to the opening's shape (its town stays whole), then shrunk."""
+    im = Image.open(VIEW_SRC).convert("RGB")
+    keep = round(im.width * h / w)
+    if keep > im.height:
+        sys.exit(f"{VIEW_SRC.name} is too wide for the window's opening")
+    im = im.crop((0, im.height - keep, im.width, im.height))
+    return np.asarray(im.resize((w, h), Image.BOX)).astype(int)
+
+
 def grow_window(bp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The painting with its window [WINDOW_GROW] rows taller: the rows it
     grew into above the art (to draw in the room), and the painting with its
@@ -287,6 +309,10 @@ def grow_window(bp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     tall[:FRAME_TOP, l:r] = bp[:FRAME_TOP, l:r]
     tall[FRAME_TOP : FRAME_TOP + n, l:r] = run_on[:, None, :].round().astype(int)
     tall[FRAME_TOP + n :, l:r] = bp[FRAME_TOP:b, l:r]
+    # The view itself, painted for the taller window: cropped from its top
+    # (sky) to the opening's shape, and shrunk onto the grid like the rest.
+    if VIEW_SRC.exists():
+        tall[FRAME_TOP : b + n, l:r] = view_at(r - l, b + n - FRAME_TOP)
     out = bp.copy()
     out[:b] = tall[n:]
     return tall[:n], out
@@ -361,8 +387,8 @@ def turf_ramp(bp: np.ndarray, moss: np.ndarray) -> list[tuple[int, int, int]]:
     h0, l0, s0 = colorsys.rgb_to_hls(*(np.median(bp[moss], axis=0) / 255))
     out = []
     for k in range(-TURF_BELOW, TURF_ABOVE + 1):
-        h = h0 - k * TURF_HUE_SHIFT
-        l = l0 * TURF_LIGHTNESS + k * TURF_STEP
+        h = h0 - k * (TURF_HUE_SHIFT if k <= 0 else TURF_HUE_SHIFT_ABOVE)
+        l = l0 * TURF_LIGHTNESS + k * (TURF_STEP if k <= 0 else TURF_STEP_ABOVE)
         s = s0 * TURF_SATURATION * (1 - 0.06 * abs(k))
         out.append(tuple(int(round(v * 255)) for v in colorsys.hls_to_rgb(h, min(0.95, max(0.05, l)), min(1, s))))
     return out
@@ -489,6 +515,10 @@ def split_clouds(art: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         near_white = (row[:, 2] > 200) & (row[:, 1] > 180)
         white = near_white & (row[:, 0] > ref[0] + CLOUD_LIFT)
         blue = bluish & ~white
+        for kl, kt, kr, kb in CLOUD_KEEP_OUT:
+            if kt <= y < kb:
+                white[kl - l : kr - l] = False
+                blue[kl - l : kr - l] = False
         sky[y, l:r] = blue | white
         clouds[y, l:r][white] = np.c_[row[white], np.full(white.sum(), 255)]
         blues = np.nonzero(blue)[0]

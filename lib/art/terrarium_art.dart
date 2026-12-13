@@ -52,12 +52,12 @@ abstract final class TerrariumArt {
   /// Each row of panes the clouds drift along. Keep in step with
   /// `CLOUD_ROWS` in `build_planter.py`.
   static const cloudBands = [
-    CloudBand(panes: [0], top: 0, bottom: 84, speed: 1.4),
+    CloudBand(panes: [0], top: 0, bottom: 64, speed: 1.4),
   ];
 
   /// The far birds crossing the view, over the sea.
   static const birds = BirdSky(
-    area: Rect.fromLTRB(40, 22, 312, 70),
+    area: Rect.fromLTRB(40, 14, 312, 58),
     every: (8, 24),
     speed: (7, 11),
     climb: 0.04,
