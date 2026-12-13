@@ -64,7 +64,10 @@ class PlantingTap {
 /// too low for it ([PlotLook.tooTall]) as a faint rim, so it's plain why it's
 /// left out, and a taken one not at all. The [picked] plot is drawn
 /// brightest, with the plant grown standing on it, pale and see-through
-/// (a ghost), so it's plain what will grow where before it's planted.
+/// (a ghost), so it's plain what will grow where before it's planted. The
+/// ghost glows in and out with the open plots, a little paler and more
+/// solid at the top of each glow, so it reads as part of the guide, not a
+/// plant already there.
 class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
   PlantingGuide(this.type) : super(priority: Depth.guide);
 
@@ -83,8 +86,10 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
   static const tooTallRim = 0.3;
 
   /// How opaque the ghost of the grown plant on the [picked] plot is, and
-  /// how far its colors are mixed toward [ghostTint].
-  static const ghostOpacity = 0.7, ghostMix = 0.55;
+  /// how far its colors are mixed toward [ghostTint], at the bottom of a
+  /// glow and at its top (held there with Reduce Motion, like the plots).
+  static const ghostFaint = (opacity: 0.55, mix: 0.45);
+  static const ghostBright = (opacity: 0.8, mix: 0.62);
   static const ghostTint = Palette.cream3;
 
   double _time = 0;
@@ -156,11 +161,24 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
     );
   }
 
+  /// How far into a glow the guide is now, 0 at its faintest and 1 at its
+  /// brightest; 1 with Reduce Motion.
+  double get glow {
+    if (game.reduceMotion) return 1;
+    return (1 - math.cos(2 * math.pi * _time / pulse)) / 2;
+  }
+
   /// How opaque the open plots are now.
-  double get opacity {
-    if (game.reduceMotion) return bright;
-    final k = (1 - math.cos(2 * math.pi * _time / pulse)) / 2;
-    return faint + (bright - faint) * k;
+  double get opacity => faint + (bright - faint) * glow;
+
+  /// How opaque the ghost is now, and how far toward [ghostTint].
+  ({double opacity, double mix}) get ghost {
+    final k = glow;
+    double at(double a, double b) => a + (b - a) * k;
+    return (
+      opacity: at(ghostFaint.opacity, ghostBright.opacity),
+      mix: at(ghostFaint.mix, ghostBright.mix),
+    );
   }
 
   /// The soil patch's oval, as the coarse pixels inside it and the rim of
@@ -240,18 +258,19 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
     if (pick != null && ghost != null) _renderGhost(canvas, ghost, pick);
   }
 
-  void _renderGhost(ui.Canvas canvas, ui.Image ghost, String plot) {
+  void _renderGhost(ui.Canvas canvas, ui.Image sprite, String plot) {
     final r = ghostRect(plot);
-    final t = ghostTint, k = ghostMix;
+    final t = ghostTint;
+    final (:opacity, mix: k) = ghost;
     final paint = ui.Paint()
       ..filterQuality = ui.FilterQuality.none
       ..colorFilter = ui.ColorFilter.matrix([
         1 - k, 0, 0, 0, k * t.r * 255, //
         0, 1 - k, 0, 0, k * t.g * 255,
         0, 0, 1 - k, 0, k * t.b * 255,
-        0, 0, 0, ghostOpacity, 0,
+        0, 0, 0, opacity, 0,
       ]);
-    canvas.drawImage(ghost, r.topLeft, paint);
+    canvas.drawImage(sprite, r.topLeft, paint);
   }
 }
 

@@ -89,10 +89,15 @@ void main() {
         expect(at.dx, at.dx.roundToDouble(), reason: 'whole art pixels');
         expect(at.dy, at.dy.roundToDouble());
       }
-      // It glows in and out.
-      final a = guide.opacity;
+      // It glows in and out, and the ghost with it: paler and more solid
+      // at the top of a glow.
+      final a = guide.opacity, ghost = guide.ghost;
       guide.update(PlantingGuide.pulse / 2);
-      expect(guide.opacity, isNot(a));
+      expect(guide.opacity, greaterThan(a));
+      expect(guide.ghost.opacity, greaterThan(ghost.opacity));
+      expect(guide.ghost.mix, greaterThan(ghost.mix));
+      guide.update(PlantingGuide.pulse / 2);
+      expect(guide.ghost.opacity, closeTo(ghost.opacity, 1e-9));
       game.stopPlanting();
       await game.ready();
       expect(game.planting, isNull);
@@ -270,9 +275,10 @@ void main() {
       game.startPlanting('mushroom');
       await game.ready();
       final guide = guideOf(game);
-      final a = guide.opacity;
+      final a = guide.opacity, ghost = guide.ghost;
       guide.update(PlantingGuide.pulse / 2);
       expect(guide.opacity, a);
+      expect(guide.ghost, ghost);
       await game.plantOn(mushroom, inFront);
       expect(game.plantSprites.last.popping, isFalse);
     },
