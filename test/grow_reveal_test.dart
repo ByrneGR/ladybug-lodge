@@ -42,48 +42,50 @@ void main() {
       expect(m.lookOf(m.stages.length - 1, Bitten.none, 3), 3);
     });
 
-    test('the fern is drawn in frames, a little more of it each', () async {
-      final f = testContent.plant('fern');
-      expect(f.growFrames, 16);
-      expect(f.looks, hasLength(f.lookCount));
-      Future<int> leafy(String sprite) async {
-        final bytes = File('assets/images/$sprite').readAsBytesSync();
-        final frame = await (await ui.instantiateImageCodec(bytes))
-            .getNextFrame();
-        final data = (await frame.image.toByteData())!;
-        var n = 0;
-        for (var i = 3; i < data.lengthInBytes; i += 4) {
-          if (data.getUint8(i) > 0) n++;
+    for (final id in ['fern', 'fittonia']) {
+      test('the $id is drawn in frames, a little more of it each', () async {
+        final f = testContent.plant(id);
+        expect(f.growFrames, 16);
+        expect(f.looks, hasLength(f.lookCount));
+        Future<int> leafy(String sprite) async {
+          final bytes = File('assets/images/$sprite').readAsBytesSync();
+          final frame = await (await ui.instantiateImageCodec(bytes))
+              .getNextFrame();
+          final data = (await frame.image.toByteData())!;
+          var n = 0;
+          for (var i = 3; i < data.lengthInBytes; i += 4) {
+            if (data.getUint8(i) > 0) n++;
+          }
+          return n;
         }
-        return n;
-      }
 
-      // It never shrinks (but for a pixel or two where its stem starts to
-      // bow), and nearly every frame grows: a frame where it eases in or
-      // out may hold still, with no smaller step to take.
-      for (var stage = 0; stage < f.stages.length - 1; stage++) {
-        var last = await leafy(f.stages[stage].sprite);
-        var grew = 0;
-        for (var frame = 1; frame < f.growFrames; frame++) {
-          final look = f.looks[f.lookOf(stage, Bitten.none, frame)];
-          expect(File('assets/images/${look.normal}').existsSync(), isTrue);
-          final now = await leafy(look.sprite);
-          expect(now, greaterThanOrEqualTo(last - 2), reason: look.sprite);
-          if (now > last) grew++;
-          last = now;
+        // It never shrinks (but for a pixel or two where its stem starts to
+        // bow), and nearly every frame grows: a frame where it eases in or
+        // out may hold still, with no smaller step to take.
+        for (var stage = 0; stage < f.stages.length - 1; stage++) {
+          var last = await leafy(f.stages[stage].sprite);
+          var grew = 0;
+          for (var frame = 1; frame < f.growFrames; frame++) {
+            final look = f.looks[f.lookOf(stage, Bitten.none, frame)];
+            expect(File('assets/images/${look.normal}').existsSync(), isTrue);
+            final now = await leafy(look.sprite);
+            expect(now, greaterThanOrEqualTo(last - 2), reason: look.sprite);
+            if (now > last) grew++;
+            last = now;
+          }
+          expect(
+            grew,
+            greaterThanOrEqualTo(f.growFrames - 4),
+            reason: '${f.stages[stage].sprite}: most frames grow',
+          );
+          expect(
+            await leafy(f.stages[stage + 1].sprite),
+            greaterThanOrEqualTo(last),
+            reason: '${f.stages[stage].sprite}: the next stage',
+          );
         }
-        expect(
-          grew,
-          greaterThanOrEqualTo(f.growFrames - 4),
-          reason: '${f.stages[stage].sprite}: most frames grow',
-        );
-        expect(
-          await leafy(f.stages[stage + 1].sprite),
-          greaterThanOrEqualTo(last),
-          reason: '${f.stages[stage].sprite}: the next stage',
-        );
-      }
-    });
+      });
+    }
 
     test('a position is a stage and how far to the next', () {
       final m = mushroom;

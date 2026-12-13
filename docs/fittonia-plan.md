@@ -2,8 +2,9 @@
 
 **Status:** the grown fittonia is in the game, from the painting shrunk to
 80 pixels wide (`art/source/draw_fittonia.py`, its own `nerve` greens), as
-one stage; the crowding rule is in (`MossBed.crowding`). Its younger
-stages and fainting are still to come. It was first 70 wide; at 80 it
+its four stages and their grow frames (sprout, pair, mound, grown,
+16 frames a stage); the crowding rule is in (`MossBed.crowding`).
+Fainting is still to come. It was first 70 wide; at 80 it
 holds its own beside the fern and two along a row just touch. Its height
 came out 56 above its foot rather than 38 (the painting looks down on it),
 so a fern in front of it hides 38%, as much as a fern in front of a fern on

@@ -25,9 +25,20 @@ void main() {
   // forward, half a plot to either side).
   const back = 'r3c2', frontLeft = 'r4c1', frontRight = 'r4c2';
 
-  test('the fittonia is a low mound under the fern, one stage for now', () {
+  test('the fittonia is a low mound under the fern', () {
     expect(fittonia.name, 'Fittonia');
-    expect(fittonia.stages, hasLength(1));
+    expect(fittonia.stages.map((s) => s.sprite), [
+      'plants/fittonia_sprout.png',
+      'plants/fittonia_pair.png',
+      'plants/fittonia_mound.png',
+      'plants/fittonia_grown.png',
+    ]);
+    expect(fittonia.growFrames, 16);
+    // Quicker than the fern: it's thirsty.
+    expect(
+      fittonia.growthTo(fittonia.stages.length - 1),
+      lessThan(fern.growthTo(fern.stages.length - 1)),
+    );
     expect(fittonia.height, lessThan(fern.height));
     expect(fittonia.size.width, lessThan(fern.size.width));
     // Wider than its soil patch, so it spills over it like a clump.
@@ -153,7 +164,7 @@ void main() {
         await game.ready();
         final sprite = game.plantOnPlot(frontRight)!;
         expect(sprite.plant.type, 'fittonia');
-        expect(sprite.stage, 0, reason: 'its one stage: grown');
+        expect(sprite.stage, 0, reason: 'a sprout');
 
         // In front of the fittonia on r3c1, a fern would hide it.
         expect(game.openSpotsFor(fern), isNot(contains(frontLeft)));
@@ -191,7 +202,7 @@ void main() {
         run(3.5);
         await game.ready();
         expect(seed.plant.sown, isTrue);
-        // A tap with the can wakes it, though its kind has one stage.
+        // A tap with the can wakes it.
         game.startWatering();
         await game.ready();
         final tap = game.wateringTapAt(
