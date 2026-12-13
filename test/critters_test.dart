@@ -21,6 +21,8 @@ import 'plants_test.dart' show bytesOf, checkLit, decode;
 
 import 'content_helper.dart';
 
+import 'flutter_test_config.dart';
+
 /// Cell [cell] of a sheet's [image], as raw RGBA.
 Future<Uint8List> cellOf(ui.Image image, SpriteSheet sheet, int cell) async {
   final all = await bytesOf(image);
@@ -35,6 +37,7 @@ Future<Uint8List> cellOf(ui.Image image, SpriteSheet sheet, int cell) async {
 }
 
 void main() {
+  lightEveryFrame();
   TestWidgetsFlutterBinding.ensureInitialized();
   const map = TerrariumMap.planter;
   final ladybug = testContent.critter('ladybug');

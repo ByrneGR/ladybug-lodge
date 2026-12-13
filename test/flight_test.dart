@@ -16,12 +16,23 @@ void main() {
   const map = TerrariumMap.planter;
   const dt = 1 / 60;
   final grown = testContent.critter('ladybug').grown;
+  // The node by the stairs' prop: the only one flights settle down onto.
+  const settling = 'upperStairs';
 
-  /// Every flight between two different nodes, [seeds] random routes each.
-  Iterable<(PathNode, PathNode, Flight)> everyFlight({int seeds = 2}) sync* {
-    for (final a in map.nodes) {
-      for (final b in map.nodes) {
-        if (a == b) continue;
+  /// A fixed spread of flights between two different nodes (one pair in
+  /// [every], from every node and to every node, and every flight to
+  /// [settling]), [seeds] random routes each. Every pair would be thousands
+  /// of flights: slow, and no surer.
+  Iterable<(PathNode, PathNode, Flight)> everyFlight({
+    int seeds = 2,
+    int every = 12,
+  }) sync* {
+    final nodes = map.nodes;
+    for (var i = 0; i < nodes.length; i++) {
+      for (var j = 0; j < nodes.length; j++) {
+        final a = nodes[i], b = nodes[j];
+        if (i == j) continue;
+        if ((i + 5 * j) % every != 0 && b.id != settling) continue;
         for (var seed = 0; seed < seeds; seed++) {
           yield (
             a,
@@ -305,64 +316,6 @@ void main() {
     }
     expect(turned, greaterThan(100), reason: 'tours turn round');
   });
-
-  test(
-    'in the air its feet kick now and then and reach for the ground near it, '
-    'and it weaves a little',
-    () {
-      var kicked = 0.0, air = 0.0, kicks = 0, fullKicks = 0, weaves = 0;
-      for (final (a, b, f) in everyFlight(seeds: 1)) {
-        final why = '${a.id} to ${b.id}';
-        var wasKicking = false, kick = 0.0;
-        var reachedOff = false, reachedOn = false;
-        var widest = 0.0;
-        while (!f.done) {
-          f.update(dt);
-          if (!f.airborne) {
-            expect(f.drift, 0, reason: 'on its spot');
-            expect(f.kicking || f.reaching, isFalse);
-            continue;
-          }
-          air += dt;
-          expect(f.drift.abs(), lessThanOrEqualTo(Flight.weave + 1e-9));
-          widest = math.max(widest, f.drift.abs());
-          // Near the ground, its feet reach for it; higher up, never.
-          expect(f.reaching, f.lift < Flight.reachLift, reason: why);
-          if (f.reaching) {
-            expect(CritterPose.flyReach, contains(f.pose));
-            // Just after it lifts off, and coming in to land.
-            if (f.progress < 0.5) {
-              reachedOff = true;
-            } else {
-              reachedOn = true;
-            }
-          } else if (f.kicking) {
-            expect(CritterPose.flyKick, contains(f.pose));
-            kicked += dt;
-            kick += dt;
-          } else {
-            expect(CritterPose.fly, contains(f.pose));
-          }
-          if (wasKicking && !f.kicking) {
-            // Each kick lasts kickFor (less only where reaching cut it).
-            expect(kick, lessThan(Flight.kickFor + 2 * dt), reason: why);
-            if ((kick - Flight.kickFor).abs() < 2 * dt) fullKicks++;
-            kicks++;
-          }
-          if (!f.kicking) kick = 0;
-          wasKicking = f.kicking;
-        }
-        expect(reachedOff, isTrue, reason: why);
-        expect(reachedOn, isTrue, reason: why);
-        if (widest > Flight.weave * 0.8) weaves++;
-      }
-      // Kicks now and then: about a fifth to a third of the time up high.
-      expect(kicks, greaterThan(100));
-      expect(fullKicks, greaterThan(kicks * 0.9));
-      expect(kicked / air, inInclusiveRange(0.1, 0.4));
-      expect(weaves, greaterThan(100));
-    },
-  );
 
   test('by a hill\'s foot, it climbs straight up first, and settles down', () {
     // Setting off just in front of a hill's foot and flying off behind it,

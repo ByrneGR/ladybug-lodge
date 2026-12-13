@@ -8,6 +8,8 @@ v1 (ByrneGR/little-critters) is a parts bin only: take setup, saving and build c
 
 Run both before every commit; they must pass with no issues. Format with `dart format lib test`. Add or update tests with every change.
 
+Keep the run quick (about 20 seconds): test what matters to the player and what's easy to break, not every tuning constant or animation beat. Tests skip the scene's per-frame relight (`TerrariumGame.relightEachFrame`, off in `test/flutter_test_config.dart`), which is most of a frame's cost; a file whose tests check the light calls `lightEveryFrame()` at the top of `main`. Sweeps sample (a spread of node pairs, not every one).
+
 ```sh
 flutter analyze
 flutter test

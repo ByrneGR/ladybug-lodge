@@ -11,6 +11,8 @@ import 'package:little_critters/scene/layers/light_beams.dart';
 import 'package:little_critters/scene/scene_light.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 
+import 'flutter_test_config.dart';
+
 double lum((double, double, double) c) =>
     0.2126 * c.$1 + 0.7152 * c.$2 + 0.0722 * c.$3;
 
@@ -24,6 +26,7 @@ Future<Uint8List> bytesOf(ui.Image image) async =>
         .asUint8List();
 
 void main() {
+  lightEveryFrame();
   TestWidgetsFlutterBinding.ensureInitialized();
   const day = SceneLight.day;
   const steps = SceneLight.rampSteps;

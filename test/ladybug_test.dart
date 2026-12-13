@@ -10,8 +10,11 @@ import 'package:little_critters/world/wander.dart';
 import 'content_helper.dart';
 import 'plants_test.dart' show bytesOf, checkLit, decode;
 
+import 'flutter_test_config.dart';
+
 /// The ladybug: traced from its mockup at the jar's own (fine) pixels.
 void main() {
+  lightEveryFrame();
   TestWidgetsFlutterBinding.ensureInitialized();
   final ladybug = testContent.critter('ladybug');
   final stage = ladybug.grown;

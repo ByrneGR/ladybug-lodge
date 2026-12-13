@@ -5,7 +5,8 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 import 'package:flame/game.dart';
-import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+import 'package:flutter/foundation.dart'
+    show listEquals, mapEquals, visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../content/content.dart';
@@ -357,6 +358,12 @@ class TerrariumGame extends FlameGame {
 
   /// How often the open jar checks whether its plants have grown.
   static const growCheckEvery = 5.0;
+
+  /// Whether each frame relights the scene ([relight]). Tests of what the
+  /// jar does, not how it's lit, turn it off (`test/flutter_test_config.dart`):
+  /// lighting is most of a frame's cost there, and they step thousands.
+  @visibleForTesting
+  static bool relightEachFrame = true;
   double _sinceGrowCheck = 0;
 
   /// The open jar's last check on its plants ([grow]): done once any
@@ -2006,7 +2013,7 @@ class TerrariumGame extends FlameGame {
   /// Lights what changed, once everything has moved: the art (with the
   /// critters' shadows), then each kind of sprite.
   void relight(double dt) {
-    if (!isLoaded) return;
+    if (!isLoaded || !relightEachFrame) return;
     litArt.relight(
       this,
       dt,

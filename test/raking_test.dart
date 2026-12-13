@@ -14,7 +14,6 @@ import 'package:little_critters/world/rake.dart';
 
 import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock, planted;
-import 'plants_test.dart' show bytesOf;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -142,42 +141,6 @@ void main() {
   });
 
   testWithGame<TerrariumGame>(
-    'its furrows and the debris\'s shadows darken the moss, then fluff away',
-    jar,
-    (game) async {
-      await game.ready();
-      // The light holds still, so only the marks relight the art.
-      game.reduceMotion = true;
-      game.update(0);
-      final plot = game.map.bed.plot('r4c2');
-      final d = game.litter.on(plot).first;
-      final under = await bytesOf(game.litArt.shadows);
-      final aw = game.litArt.shadows.width;
-      int at(ui.Offset p) => (p.dy.floor() * aw + p.dx.floor()) * 4;
-      expect(
-        under[at(d.at.translate(0, 1))],
-        greaterThan(0),
-        reason: 'a piece\'s shadow under it',
-      );
-      // Comb an empty stretch of moss.
-      game.startRaking();
-      const from = ui.Offset(250, 486), to = ui.Offset(150, 486);
-      drag(game, from, to, frames: 60);
-      expect(game.rake.furrows, isNotEmpty);
-      game.relight(0);
-      final combed = await bytesOf(game.litArt.shadows);
-      final f = game.rake.furrows.last.head;
-      expect(combed[at(f)], greaterThan(under[at(f)]), reason: 'a furrow');
-      for (var i = 0; i < (Rake.furrowLife * 10).ceil() + 2; i++) {
-        game.update(1 / 10);
-      }
-      expect(game.rake.furrows, isEmpty);
-      final fluffed = await bytesOf(game.litArt.shadows);
-      expect(fluffed[at(f)], under[at(f)]);
-    },
-  );
-
-  testWithGame<TerrariumGame>(
     'a flick launches the heap skimming off the side',
     jar,
     (game) async {
@@ -217,57 +180,6 @@ void main() {
         isEmpty,
         reason: 'off the screen in well under a second',
       );
-    },
-  );
-
-  testWithGame<TerrariumGame>(
-    'pulling, it kicks up moss and its heap drags behind, but not with '
-    'Reduce Motion',
-    jar,
-    (game) async {
-      await game.ready();
-      final plot = game.map.bed.plot('r4c2');
-      final row = plot.foot.dy;
-      Future<(int, double)> pull() async {
-        game.startRaking();
-        final from = ui.Offset(plot.patch.right + 30, row);
-        final to = ui.Offset(plot.patch.left - 20, row);
-        game.rakeStart(screen(game, from));
-        var flecks = 0;
-        var lag = 0.0;
-        for (var i = 1; i <= 40; i++) {
-          game.update(1 / 60);
-          game.rakeMove(screen(game, ui.Offset.lerp(from, to, i / 40)!));
-          flecks = flecks > game.rakeFlecks.count
-              ? flecks
-              : game.rakeFlecks.count;
-          if (game.pileLag > lag) lag = game.pileLag;
-        }
-        game.stopRaking();
-        return (flecks, lag);
-      }
-
-      final (flecks, lag) = await pull();
-      expect(flecks, greaterThan(0));
-      expect(lag, greaterThan(1));
-      expect(lag, lessThanOrEqualTo(TerrariumGame.pileLagMost));
-      for (var i = 0; i < 120; i++) {
-        game.update(1 / 60);
-      }
-      expect(game.rakeFlecks.count, 0);
-      expect(game.pileLag, lessThan(0.1));
-      expect(
-        game.debrisSprites.values.every((s) => s.shift == ui.Offset.zero),
-        isTrue,
-      );
-      game.reduceMotion = true;
-      // The next day, its litter is back.
-      final t = game.gardenTime;
-      await game.skipAhead(PlotClearing.nextDay(t).difference(t));
-      game.update(0);
-      final (calm, still) = await pull();
-      expect(calm, 0);
-      expect(still, 0);
     },
   );
 

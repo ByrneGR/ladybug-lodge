@@ -9,7 +9,10 @@ import 'package:little_critters/scene/scene_light.dart';
 import 'package:little_critters/scene/stress.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 
+import 'flutter_test_config.dart';
+
 void main() {
+  lightEveryFrame();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('PaletteIndex', () {

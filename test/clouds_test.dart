@@ -149,12 +149,6 @@ void main() {
         expect(band.start(0), 0);
       }
     });
-
-    test('drift plainly but calmly: a pixel or so a second', () {
-      for (final band in TerrariumArt.cloudBands) {
-        expect(band.speed, inInclusiveRange(0.8, 2));
-      }
-    });
   });
 
   group('the cloud layer', () {

@@ -20,6 +20,8 @@ import 'package:little_critters/world/terrarium_map.dart';
 
 import 'content_helper.dart';
 
+import 'flutter_test_config.dart';
+
 Future<Uint8List> bytesOf(ui.Image image) async =>
     (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer
         .asUint8List();
@@ -126,6 +128,7 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
 }
 
 void main() {
+  lightEveryFrame();
   TestWidgetsFlutterBinding.ensureInitialized();
   const map = TerrariumMap.planter;
   const steps = SceneLight.rampSteps;

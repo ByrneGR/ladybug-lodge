@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
@@ -6,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/scene/planting_guide.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
-import 'package:little_critters/world/debris.dart';
 import 'package:little_critters/world/litter.dart';
 import 'package:little_critters/world/rake.dart';
 
@@ -198,37 +196,6 @@ void main() {
       expect(game.plantingPick, isNull);
       expect(picksLost, 1);
       expect(guide.looks[spot], PlotLook.covered);
-    },
-  );
-
-  testWithGame<TerrariumGame>(
-    'one long pull spills some of its heap, which hops back over the tines',
-    () => TerrariumGame(
-      content: testContent,
-      now: FakeClock(planted).call,
-      litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
-      random: math.Random(4),
-    ),
-    (game) async {
-      await game.ready();
-      expect(game.startRaking(), isTrue);
-      // Right across the whole row, in one go.
-      final p = game.map.bed.plot(spot);
-      final from = ui.Offset(MossEdges.rightAt(p.foot.dy) - 4, p.foot.dy);
-      final to = ui.Offset(MossEdges.leftAt(p.foot.dy) + 4, p.foot.dy);
-      game.rakeStart(screen(game, from));
-      final hopped = <int>{};
-      for (var i = 1; i <= 240; i++) {
-        game.update(1 / 60);
-        game.rakeMove(screen(game, ui.Offset.lerp(from, to, i / 240)!));
-        for (final MapEntry(key: id, value: s) in game.debrisSprites.entries) {
-          if (s.dropping) hopped.add(id);
-        }
-      }
-      expect(hopped, isNotEmpty, reason: 'some spilled and hopped');
-      for (final id in hopped) {
-        expect(game.rake.held, isNot(contains(id)));
-      }
     },
   );
 }

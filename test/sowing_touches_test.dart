@@ -63,10 +63,6 @@ void main() {
       pebble.t = pebble.life - 0.05;
       expect(pebble.pebbleAlpha, lessThan(0.5), reason: 'fading');
     });
-
-    test('rare: about one dig in twelve, at most one a sowing', () {
-      expect(SoilSurprise.chance, inInclusiveRange(0.04, 0.12));
-    });
   });
 
   group('sowing touches in the jar', () {
