@@ -170,8 +170,8 @@ void main() {
 
     test('it grows a stage at a time, and stays grown', () {
       final bug = kind([
-        stage('egg', growHours: 2),
-        stage('baby', growHours: 12),
+        stage('baby', growHours: 2),
+        stage('young', growHours: 12),
         stage('grown'),
       ]);
       int at(double hours) =>
@@ -190,10 +190,11 @@ void main() {
 
     test('is grown, with every pose', () {
       expect(ladybug.grown.name, 'grown');
-      // All but the hop-flutter's landing: it never flutters.
+      // All but the hop-flutter's landing (it never flutters) and an
+      // egg's.
       expect(ladybug.grown.poses, [
         for (final p in CritterPose.values)
-          if (p != CritterPose.flutterLand) p,
+          if (p != CritterPose.flutterLand && !CritterPose.egg.contains(p)) p,
       ]);
       expect(ladybug.grown.look.sprite, 'critters/ladybug.png');
     });

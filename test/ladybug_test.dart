@@ -20,7 +20,8 @@ void main() {
   final stage = ladybug.grown;
 
   test('it\'s drawn at fine pixels, on a canvas with room for its wings', () {
-    expect(ladybug.stages, hasLength(1));
+    // An egg, then grown.
+    expect([for (final s in ladybug.stages) s.name], ['egg', 'grown']);
     expect(stage.size, const ui.Size(76, 68));
     // On the ground at its canvas's bottom, in the middle.
     expect(stage.foot, const ui.Offset(38, 68));
@@ -31,7 +32,7 @@ void main() {
     expect(stage.flutters, isFalse);
     expect(stage.poses, [
       for (final p in CritterPose.values)
-        if (p != CritterPose.flutterLand) p,
+        if (p != CritterPose.flutterLand && !CritterPose.egg.contains(p)) p,
     ]);
   });
 

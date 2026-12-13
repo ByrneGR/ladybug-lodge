@@ -150,7 +150,19 @@ enum CritterPose {
 
   /// Pulling the bite away: back off its toes, its head still leaning a
   /// little, chewing.
-  tug;
+  tug,
+
+  /// An egg rocked onto its left side, about the point it stands on.
+  wobbleLeft,
+
+  /// An egg rocked onto its right side.
+  wobbleRight,
+
+  /// An egg hatching: a zigzag crack across its upper half.
+  crack,
+
+  /// An egg hatching: its cap knocked up off it, crumbs of shell flying.
+  burst;
 
   /// The walk cycle, in order.
   static const walk = [walk0, walk1, walk2, walk3, walk4, walk5, walk6, walk7];
@@ -221,6 +233,9 @@ enum CritterPose {
   /// Taking a bite of a plant, in order: reach, chomp, tug (then it chews,
   /// [munch], and licks its lips, [yum]).
   static const biting = [reach, chomp, tug];
+
+  /// An egg's frames: rocking, then hatching.
+  static const egg = [wobbleLeft, wobbleRight, crack, burst];
 
   /// Off the ground: its feet don't reach the bottom of the frame (reaching
   /// for the ground, they do).
@@ -406,6 +421,10 @@ class CritterStage {
   /// What the stage is called (`egg`, `baby`, `adolescent`, `grown`).
   final String name;
 
+  /// Whether it's an egg: it doesn't eat or move, and rather than growing
+  /// it hatches, tapped, once it's had its [growTime] (`EggRock`).
+  bool get isEgg => name == 'egg';
+
   final CritterLook look;
 
   /// One frame's canvas, in art pixels (the sheet is one per pose), with
@@ -438,7 +457,9 @@ class CritterStage {
   /// How it gets into the air, if at all.
   final CritterFlight flight;
 
-  /// How long it takes to grow into the next stage; null for the last.
+  /// How long it takes to grow into the next stage (fed); null for the
+  /// last. An egg's is how long it takes to be ready to hatch, from when
+  /// it arrived.
   final Duration? growTime;
 
   /// Whether it gets about on foot (it has a walk cycle).
@@ -513,6 +534,10 @@ class CritterType {
     if (names.length != stages.length) {
       throw const FormatException('two stages share a name');
     }
+    if (stages.skip(1).any((s) => s.isEgg) ||
+        (stages.first.isEgg && stages.length == 1)) {
+      throw const FormatException('an egg is only ever the first stage');
+    }
     return CritterType(
       id: json.string('id'),
       name: map['name'] as String?,
@@ -531,6 +556,12 @@ class CritterType {
   /// Its last stage: all grown up.
   CritterStage get grown => stages.last;
 
+  /// Whether it starts as an egg ([CritterStage.isEgg]).
+  bool get hatches => stages.first.isEgg;
+
+  /// The stage it hatches into (an index): its first after the egg.
+  int get firstAfterEgg => hatches ? 1 : 0;
+
   /// The stage called [name], or null.
   CritterStage? stageNamed(String name) {
     for (final s in stages) {
@@ -539,12 +570,14 @@ class CritterType {
     return null;
   }
 
-  /// Which stage (an index into [stages]) a critter that arrived [age] ago
-  /// is at: each stage takes its [CritterStage.growTime], and it stays at
-  /// the last. It only ever grows.
+  /// Which stage (an index into [stages]) a critter that has grown for
+  /// [age] (since it hatched, if it [hatches]) is at: each stage takes its
+  /// [CritterStage.growTime], and it stays at the last. It only ever
+  /// grows. An egg isn't grown out of (it hatches), so this is never the
+  /// egg.
   int stageAt(Duration age) {
     var left = age;
-    for (var i = 0; i < stages.length - 1; i++) {
+    for (var i = firstAfterEgg; i < stages.length - 1; i++) {
       final t = stages[i].growTime!;
       if (left < t) return i;
       left -= t;
@@ -552,7 +585,8 @@ class CritterType {
     return stages.length - 1;
   }
 
-  /// How long it takes from its first stage to its last.
+  /// How long it takes from its first stage to its last (an egg's wait
+  /// included).
   Duration get growTime => stages.fold(
     Duration.zero,
     (sum, s) => sum + (s.growTime ?? Duration.zero),

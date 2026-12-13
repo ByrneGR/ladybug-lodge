@@ -25,7 +25,7 @@ void main() {
   test('every ladybug leans its head toward the plant to bite, its feet '
       'planted and its body whole', () async {
     final stages = testContent.critter('ladybug').stages;
-    for (final stage in stages) {
+    for (final stage in stages.where((s) => !s.isEgg)) {
       final name = '${stage.look.sprite} ${stage.name}';
       // after the eating faces, in order
       final poses = stage.poses;

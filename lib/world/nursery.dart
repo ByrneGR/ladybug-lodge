@@ -5,6 +5,11 @@ import 'critters.dart';
 /// time it has spent with something in its belly since it arrived, and
 /// its stage is that much growing ([stageIn]). A hungry critter just
 /// waits; nothing is ever lost.
+///
+/// A kind that [CritterType.hatches] arrives as an egg: it isn't fed, and
+/// once it's waited its egg's `growTime` since [arrivedAt] it's
+/// [readyToHatch]; tapped then, it [hatched] (hungry), and grows from
+/// there.
 class Nursling {
   const Nursling(
     this.kind, {
@@ -12,6 +17,7 @@ class Nursling {
     this.fedFor = Duration.zero,
     this.fedUntil,
     required this.checkedAt,
+    this.arrivedAt,
   });
 
   /// Its kind's id ([CritterType.id]).
@@ -28,6 +34,26 @@ class Nursling {
 
   /// When [fedFor] was last brought up to date ([checked]).
   final DateTime checkedAt;
+
+  /// When it arrived in the jar; null for one saved before eggs did
+  /// (`Nursery.settled` counts it as hatched).
+  final DateTime? arrivedAt;
+
+  /// Whether it's still an egg of [type].
+  bool isEggIn(CritterType type) => type.hatches && stage == 0;
+
+  /// Whether it's an egg of [type] that has waited long enough to hatch
+  /// at [now].
+  bool readyToHatch(CritterType type, DateTime now) {
+    if (!isEggIn(type)) return false;
+    final since = arrivedAt ?? checkedAt;
+    return now.difference(since) >= type.stages.first.growTime!;
+  }
+
+  /// Hatched at [now]: at the stage after its egg, hungry, growing from
+  /// here.
+  Nursling hatched(DateTime now) =>
+      Nursling(kind, stage: 1, checkedAt: now, arrivedAt: arrivedAt ?? now);
 
   /// How long one feeding of nectar lasts.
   static const bellyTime = Duration(hours: 8);
@@ -67,8 +93,10 @@ class Nursling {
   bool full(DateTime now) => belly(now) >= fullShare;
 
   /// The stage of [type] it's at: as far as its fed time has grown it
-  /// ([CritterType.stageAt]), never below the furthest it reached.
+  /// ([CritterType.stageAt]), never below the furthest it reached. An egg
+  /// stays an egg until it [hatched].
   int stageIn(CritterType type) {
+    if (isEggIn(type)) return 0;
     final grown = type.stageAt(fedFor);
     final last = type.stages.length - 1;
     return (grown > stage ? grown : stage).clamp(0, last);
@@ -88,6 +116,7 @@ class Nursling {
     fedFor: fedFor ?? this.fedFor,
     fedUntil: fedUntil ?? this.fedUntil,
     checkedAt: checkedAt ?? this.checkedAt,
+    arrivedAt: arrivedAt,
   );
 
   static Nursling? _fromJson(Object? json) {
@@ -101,12 +130,16 @@ class Nursling {
     final until = json['fedUntil'];
     final fedUntil = until == null ? null : _time(until);
     if (until != null && fedUntil == null) return null;
+    final arrived = json['arrivedAt'];
+    final arrivedAt = arrived == null ? null : _time(arrived);
+    if (arrived != null && arrivedAt == null) return null;
     return Nursling(
       kind,
       stage: stage,
       fedFor: Duration(milliseconds: (fedFor * 1000).round()),
       fedUntil: fedUntil,
       checkedAt: checked,
+      arrivedAt: arrivedAt,
     );
   }
 
@@ -119,6 +152,7 @@ class Nursling {
     'fedFor': fedFor.inMilliseconds / 1000,
     if (fedUntil case final t?) 'fedUntil': t.toUtc().toIso8601String(),
     'checkedAt': checkedAt.toUtc().toIso8601String(),
+    if (arrivedAt case final t?) 'arrivedAt': t.toUtc().toIso8601String(),
   };
 }
 
@@ -132,10 +166,10 @@ class Nursery {
   /// The save's section for it (`SaveStore`).
   static const section = 'nursery';
 
-  /// A first jar: one ladybug, hungry, so the first thing to do
-  /// is feed it and watch it grow up.
+  /// A first jar: one ladybug's egg, just arrived, so the first thing to
+  /// do is hatch it, then feed it and watch it grow up.
   factory Nursery.starting(DateTime now) =>
-      Nursery([Nursling('ladybug', checkedAt: now)]);
+      Nursery([Nursling('ladybug', checkedAt: now, arrivedAt: now)]);
 
   /// The saved nursery, or null if there's none or it can't be read (a
   /// first jar then starts as [Nursery.starting]). A critter that can't be
@@ -153,16 +187,23 @@ class Nursery {
     'critters': [for (final c in critters) c.toJson()],
   };
 
-  /// The critters whose kind [kindOf] knows, each at a stage it has.
+  /// The critters whose kind [kindOf] knows, each at a stage it has. One
+  /// saved before eggs (no `arrivedAt`) of a kind that now [hatches] has
+  /// hatched: it was never an egg.
   Nursery settled(CritterType? Function(String id) kindOf) => Nursery([
     for (final c in critters)
       if (kindOf(c.kind) case final type?)
         Nursling(
           c.kind,
-          stage: c.stage.clamp(0, type.stages.length - 1),
+          stage:
+              (c.arrivedAt == null && c.stage < type.firstAfterEgg
+                      ? type.firstAfterEgg
+                      : c.stage)
+                  .clamp(0, type.stages.length - 1),
           fedFor: c.fedFor,
           fedUntil: c.fedUntil,
           checkedAt: c.checkedAt,
+          arrivedAt: c.arrivedAt,
         ),
   ]);
 }

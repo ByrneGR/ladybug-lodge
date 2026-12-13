@@ -702,6 +702,7 @@ class TerrariumGame extends FlameGame {
         if (_nurslings[i] != null) NectarTreat(critter: sprite),
     ]);
     if (nursery case final n?) onNurseryChanged?.call(n);
+    _readyEggs(opened);
 
     world.addAll([
       SunGlow(),
@@ -1107,6 +1108,7 @@ class TerrariumGame extends FlameGame {
       final checked = n.checked(at);
       final stage = checked.stageIn(sprite.type);
       _nurslings[i] = checked;
+      if (checked.isEggIn(sprite.type)) continue;
       if (stage <= n.stage || !sprite.canGrow) continue;
       final next = sprite.type.stages[stage];
       final slot = (await _critterBatch(next)).add();
@@ -1118,6 +1120,76 @@ class TerrariumGame extends FlameGame {
       }
     }
     if (grew) onNurseryChanged?.call(nursery!);
+    _readyEggs(at);
+  }
+
+  /// Marks each egg that has waited long enough at [at] ready to hatch
+  /// ([Nursling.readyToHatch]: it glows and rocks more), and starts
+  /// loading what it hatches into, so it comes out at once.
+  void _readyEggs(DateTime at) {
+    for (var i = 0; i < _nurslings.length; i++) {
+      final n = _nurslings[i];
+      final egg = critterSprites[i].egg;
+      if (n == null || egg == null) continue;
+      final type = critterSprites[i].type;
+      egg.ready = n.readyToHatch(type, at);
+      if (egg.ready) _critterBatch(type.stages[type.firstAfterEgg]);
+    }
+  }
+
+  /// Whether [critter] is an egg being raised that's ready to hatch now.
+  bool readyToHatch(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    if (i < 0) return false;
+    return _nurslings[i]?.readyToHatch(critter.type, gardenTime) ?? false;
+  }
+
+  /// A tap on [critter], an egg: one [readyToHatch] hatches
+  /// ([EggRock.hatch]: it shakes, cracks and bursts, then the critter
+  /// comes out, [_hatch]); one that isn't rocks. Returns whether it
+  /// started hatching.
+  bool tapEgg(CritterSprite critter) {
+    final egg = critter.egg;
+    if (egg == null) return false;
+    if (!readyToHatch(critter)) {
+      egg.nudge();
+      return false;
+    }
+    egg.reduceMotion = reduceMotion;
+    return egg.hatch();
+  }
+
+  /// Eggs whose hatching has played out and whose critter is on its way
+  /// out ([_hatch]), so it's only brought out once.
+  final _hatching = <CritterSprite>{};
+
+  /// The last critter to come out of its egg ([_hatch]): done once it's
+  /// out and the nursery is saved.
+  Future<void> hatched = Future.value();
+
+  /// Brings out each critter whose egg has [EggRock.broken].
+  void _updateHatching() {
+    for (final c in critterSprites) {
+      if ((c.egg?.broken ?? false) && _hatching.add(c)) hatched = _hatch(c);
+    }
+  }
+
+  /// [critter]'s egg has broken: it comes out as its kind's first stage
+  /// after the egg, hungry ([Nursling.hatched]), pops, hops for joy, and
+  /// the critters near it turn to look. The nursery is saved.
+  Future<void> _hatch(CritterSprite critter) async {
+    final type = critter.type;
+    final next = type.stages[type.firstAfterEgg];
+    final slot = (await _critterBatch(next)).add();
+    critter.growTo(next, slot, animate: !reduceMotion);
+    _hatching.remove(critter);
+    final i = critterSprites.indexOf(critter);
+    if (_nurslings[i] case final n?) _nurslings[i] = n.hatched(gardenTime);
+    critter.wander.cheer(toward: Facing.right);
+    for (final c in critterSprites) {
+      if (!identical(c, critter)) c.wander.notice(critter.at);
+    }
+    if (nursery case final n?) onNurseryChanged?.call(n);
   }
 
   /// Whether [critter] can eat now: it's being raised, its belly isn't
@@ -1126,7 +1198,7 @@ class TerrariumGame extends FlameGame {
     final i = critterSprites.indexOf(critter);
     if (i < 0) return false;
     final n = _nurslings[i];
-    if (n == null || n.full(gardenTime)) return false;
+    if (n == null || n.full(gardenTime) || critter.egg != null) return false;
     return !critter.wander.flying && critter.wander.fluttering == null;
   }
 
@@ -1134,6 +1206,7 @@ class TerrariumGame extends FlameGame {
   bool isHungry(CritterSprite critter) {
     final i = critterSprites.indexOf(critter);
     if (i < 0) return false;
+    if (critter.egg != null) return false;
     return _nurslings[i]?.hungry(gardenTime) ?? false;
   }
 
@@ -1148,7 +1221,10 @@ class TerrariumGame extends FlameGame {
   /// in the air or not.
   bool get anyoneHasRoom {
     final t = gardenTime;
-    return _nurslings.any((n) => n != null && !n.full(t));
+    return [
+      for (final (i, n) in _nurslings.indexed)
+        if (n != null && critterSprites[i].egg == null) n,
+    ].any((n) => !n.full(t));
   }
 
   /// Feeds [critter] nectar, if it [canEat]: its belly fills, it sips and
@@ -1893,7 +1969,14 @@ class TerrariumGame extends FlameGame {
   bool tapAt(ui.Offset screenPoint) {
     final f = fit;
     if (f == null || !isLoaded) return false;
-    return critterAt(f.toArt(screenPoint))?.tap(f.toArt(screenPoint)) ?? false;
+    final at = f.toArt(screenPoint);
+    final critter = critterAt(at);
+    if (critter == null) return false;
+    if (critter.egg != null) {
+      tapEgg(critter);
+      return true;
+    }
+    return critter.tap(at);
   }
 
   /// The plant a tap at [screenPoint] (logical pixels on the game's
@@ -2022,7 +2105,10 @@ class TerrariumGame extends FlameGame {
     _updateThump(dt);
     super.update(dt);
     if (_feeding) _updateFeeding();
-    if (isLoaded) _updateLitter(dt);
+    if (isLoaded) {
+      _updateLitter(dt);
+      _updateHatching();
+    }
     // After the plants' own update, so a pop starts on this frame.
     _sinceGrowCheck += dt;
     if (_sinceGrowCheck >= growCheckEvery) {

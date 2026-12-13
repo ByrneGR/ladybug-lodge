@@ -5,6 +5,17 @@
   "paintedLight": ["shell", "chitin", "rose", "glow", "blush", "coral"],
   "stages": [
     {
+      "name": "egg",
+      "sheet": "ladybug_egg",
+      "source": "ladybug_egg.png",
+      "parts": "ladybug_egg_parts.png",
+      "size": [32, 34],
+      "foot": [16, 34],
+      "shadow": { "halfWidth": 9, "halfHeight": 3, "offset": [1, 0] },
+      "poses": ["rest", "wobbleLeft", "wobbleRight", "crack", "burst"],
+      "growHours": 0.0083
+    },
+    {
       "name": "grown",
       "sheet": "ladybug",
       "source": "ladybug.png",

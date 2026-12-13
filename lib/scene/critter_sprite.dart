@@ -6,6 +6,7 @@ import 'package:flame/components.dart';
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/critters.dart';
+import '../world/egg_rock.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import '../world/wander.dart';
@@ -54,9 +55,15 @@ class CritterSprite extends PositionComponent
          canFly: critter.stageOf(type).flies,
          canFlutter: critter.stageOf(type).flutters,
        ) {
+    if (stage.isEgg) egg = EggRock(random: random);
     size = Vector2(stage.size.width, stage.size.height);
     _place();
   }
+
+  /// While it's an egg ([CritterStage.isEgg]), what it does instead of
+  /// wandering: it rests on its node, rocking now and then, until it
+  /// hatches ([TerrariumGame.tapEgg]); null once it's hatched.
+  EggRock? egg;
 
   final Critter critter;
   final CritterType type;
@@ -74,9 +81,11 @@ class CritterSprite extends PositionComponent
   SpriteSlot slot;
 
   /// What it's showing now.
-  CritterPose get pose => wander.pose;
+  CritterPose get pose => egg?.pose ?? wander.pose;
 
-  Facing get facing => wander.facing;
+  /// The way it faces: an egg always faces as drawn, with its highlight on
+  /// the sun's side.
+  Facing get facing => egg != null ? Facing.right : wander.facing;
 
   /// Where its feet are, in art pixels.
   ui.Offset get at => wander.at;
@@ -217,7 +226,10 @@ class CritterSprite extends PositionComponent
   /// Whether it can grow into its next stage now: on the ground, not
   /// beaming or trying its wings (it'd change shape mid-move).
   bool get canGrow =>
-      !wander.flying && wander.fluttering == null && wander.cheering == null;
+      egg == null &&
+      !wander.flying &&
+      wander.fluttering == null &&
+      wander.cheering == null;
 
   /// The pop when it grows ([PlantSprite.pop]'s).
   static const pop = PlantSprite.pop;
@@ -236,6 +248,7 @@ class CritterSprite extends PositionComponent
     slot = nextSlot;
     stage = next;
     size = Vector2(next.size.width, next.size.height);
+    egg = next.isEgg ? EggRock() : null;
     wander
       ..canFly = next.flies
       ..canFlutter = next.flutters;
@@ -245,9 +258,15 @@ class CritterSprite extends PositionComponent
   }
 
   /// Tapped at [point] (art pixels): it turns toward it, hops and beams.
-  /// Returns whether it reacted (not in the air).
-  bool tap(ui.Offset point) =>
-      wander.cheer(toward: point.dx < at.dx ? Facing.left : Facing.right);
+  /// Returns whether it reacted (not in the air). An egg rocks
+  /// ([EggRock.nudge]; hatching is the jar's, [TerrariumGame.tapEgg]).
+  bool tap(ui.Offset point) {
+    if (egg case final e?) {
+      e.nudge();
+      return true;
+    }
+    return wander.cheer(toward: point.dx < at.dx ? Facing.left : Facing.right);
+  }
 
   /// How far back it is for the haze (0..1): the depth map's value for the
   /// row it stands on, or flies over (whole rows, so it's relit once a
@@ -279,14 +298,22 @@ class CritterSprite extends PositionComponent
   void update(double dt) {
     _scale = game.fit?.scale ?? 1;
     reduceMotion = game.reduceMotion;
-    _glowTime = glowing ? _glowTime + dt : 0;
+    _glowTime = shining ? _glowTime + dt : 0;
     if (_popTime case final t?) {
       final next = t + dt;
       _popTime = next >= pop.length * popFrame || reduceMotion ? null : next;
     }
-    wander
-      ..reduceMotion = game.reduceMotion
-      ..update(dt);
+    if (egg case final e?) {
+      // An egg stays put: its wander isn't moved on, so the others still
+      // see it resting on its node and walk round it.
+      e
+        ..reduceMotion = game.reduceMotion
+        ..update(dt);
+    } else {
+      wander
+        ..reduceMotion = game.reduceMotion
+        ..update(dt);
+    }
     _place();
     _light();
   }
@@ -297,14 +324,18 @@ class CritterSprite extends PositionComponent
   /// [glowBright] (steady at bright with Reduce Motion).
   bool glowing = false;
 
+  /// Whether it glows now: picked out to feed, or an egg ready to hatch
+  /// (so it's plain it wants a tap).
+  bool get shining => glowing || (egg?.ready ?? false);
+
   static const glowColor = Palette.cream3;
   static const glowPulse = 1.6;
   static const glowFaint = 0.45, glowBright = 0.9;
   double _glowTime = 0;
 
-  /// How opaque its glow is now (0 when it isn't [glowing]).
+  /// How opaque its glow is now (0 when it isn't [shining]).
   double get glow {
-    if (!glowing) return 0;
+    if (!shining) return 0;
     if (reduceMotion) return glowBright;
     final k = (1 - math.cos(2 * math.pi * _glowTime / glowPulse)) / 2;
     return glowFaint + (glowBright - glowFaint) * k;
