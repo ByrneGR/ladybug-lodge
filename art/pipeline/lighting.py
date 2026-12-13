@@ -41,9 +41,9 @@ SHADE_MAX = 3.0
 # The ground rows mapped to depth 0 (the front) and 1 (the furthest back)
 # for the haze, and how the rows between are eased. Keep in step with
 # `SceneLight.depthFront`, `depthBack` and `depthEase`.
-# The planter is close: its front terrace's front (row 560) gets none, its
+# The planter is close: its front terrace's front (row 590) gets none, its
 # top terrace's back row of plots (row 216) about a fifth.
-DEPTH_FRONT, DEPTH_BACK, DEPTH_EASE = 560.0, -1160.0, 1.0
+DEPTH_FRONT, DEPTH_BACK, DEPTH_EASE = 590.0, -1160.0, 1.0
 
 
 def load_palette() -> np.ndarray:

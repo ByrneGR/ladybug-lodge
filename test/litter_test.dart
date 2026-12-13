@@ -59,7 +59,7 @@ void main() {
         reason: 'back',
       );
       expect(
-        MossEdges.sweptOff(const Offset(100, 562)),
+        MossEdges.sweptOff(const Offset(100, 592)),
         isTrue,
         reason: 'front',
       );

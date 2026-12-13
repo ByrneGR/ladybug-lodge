@@ -245,8 +245,8 @@ void main() {
   });
 
   test('its tines comb furrows the way it pulls, that fluff back up', () {
-    rake.start(const Offset(260, 486), now);
-    pull(const Offset(260, 486), const Offset(200, 486));
+    rake.start(const Offset(260, 356), now);
+    pull(const Offset(260, 356), const Offset(200, 356));
     final f = rake.furrows;
     expect(f.length, greaterThan(30), reason: 'a point per pixel');
     for (var i = 1; i < f.length; i++) {
@@ -255,7 +255,7 @@ void main() {
     }
     // A step straight down combs nothing (further, it would swing round).
     final n = f.length;
-    pull(const Offset(200, 486), const Offset(200, 486 + Rake.steerOver - 2));
+    pull(const Offset(200, 356), const Offset(200, 356 + Rake.steerOver - 2));
     expect(rake.furrows, hasLength(n));
     expect(Rake.furrowDepth(0), 1);
     expect(Rake.furrowDepth(Rake.furrowHold), 1);
@@ -271,8 +271,8 @@ void main() {
 
   test('it combs only where it may', () {
     rake = Rake(litter, () => const {}, combs: (p) => p.dx > 230);
-    rake.start(const Offset(260, 486), now);
-    pull(const Offset(260, 486), const Offset(200, 486));
+    rake.start(const Offset(260, 356), now);
+    pull(const Offset(260, 356), const Offset(200, 356));
     expect(rake.furrows, isNotEmpty);
     expect(rake.furrows.every((f) => f.head.dx > 230), isTrue);
   });

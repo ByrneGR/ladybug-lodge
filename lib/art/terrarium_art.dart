@@ -75,7 +75,7 @@ abstract final class TerrariumArt {
   static const birdBody = Offset(1, 1);
 
   /// The background's true pixel size.
-  static const size = Size(352, 704);
+  static const size = Size(352, 734);
 
   /// The room drawn around the art, and its top-left in art pixels.
   static const roomSize = Size(432, 1060);
@@ -85,7 +85,7 @@ abstract final class TerrariumArt {
 
   /// The air over the planter, from under the window's sill down to its
   /// front rim: where the sunbeams fall and dust floats.
-  static final glass = RRect.fromLTRBR(4, 152, 348, 580, Radius.zero);
+  static final glass = RRect.fromLTRBR(4, 152, 348, 610, Radius.zero);
 
   /// The window's view, one wide opening in its frame (the shoji panels
   /// either side are paper), in the art. It runs on up into the room
@@ -101,8 +101,11 @@ abstract final class TerrariumArt {
   /// inside, rim to rim, and from the window's view down to its painted
   /// front. The fit scales its width to the screen's and keeps it all on
   /// screen; the art's top and bottom rows (the window's head, the tatami
-  /// in front) may run off a short phone's edges.
-  static const core = Rect.fromLTRB(8, 4, 344, 656);
+  /// in front) may run off a short phone's edges. Its middle row is where
+  /// the fit centers the screen, so on an iPhone 17 the window's frame sits
+  /// just under the status bar and the planter's front just over the
+  /// buttons; it's never taller than an iPhone SE shows at its scale (667).
+  static const core = Rect.fromLTRB(8, 27, 344, 687);
 
   /// The planter's inside, where the moss grows: its back corners, then
   /// its front ones (wider, nearer the eye). Debris raked past its sides is
@@ -111,12 +114,12 @@ abstract final class TerrariumArt {
   static const mossInside = [
     Offset(20, 176),
     Offset(331, 176),
-    Offset(345, 560),
-    Offset(6, 560),
+    Offset(345, 590),
+    Offset(6, 590),
   ];
 
   /// Where the moss is: the band critters and plants live in.
-  static const groundBand = Rect.fromLTRB(0, 170, 352, 580);
+  static const groundBand = Rect.fromLTRB(0, 170, 352, 610);
 }
 
 /// A row of window panes the clouds drift along, left to right, and the

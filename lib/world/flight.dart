@@ -229,7 +229,7 @@ class Flight {
   /// planter's sides that a flier there, wings and all, stays inside the
   /// core (`TerrariumArt.core`), from the top terrace's back to the front
   /// terrace's front.
-  static const sightArea = Rect.fromLTRB(44, 200, 308, 556);
+  static const sightArea = Rect.fromLTRB(44, 200, 308, 586);
 
   /// How far each sight is from the last at least, sideways and in depth,
   /// in art pixels, so its route sweeps across the jar.

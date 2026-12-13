@@ -195,9 +195,14 @@ void main() {
 
   test('a resting one never sets off for a node another has', () {
     final [a, b] = jarOf(['middleWest', 'middle'], seed: 2);
-    expect(a.claimed, {'middle'});
+    // Its node, and any near enough that going there it would crowd them.
+    bool near(String id, String to) =>
+        (map.node(id).at - map.node(to).at).distance < Wander.keepGap;
+    expect(a.claimed, contains('middle'));
+    expect(a.claimed.every((id) => near(id, 'middle')), isTrue);
     b.walkTo('middleEast');
-    expect(a.claimed, {'middleEast'});
+    expect(a.claimed, contains('middleEast'));
+    expect(a.claimed.every((id) => near(id, 'middleEast')), isTrue);
     for (var i = 0; i < 40; i++) {
       final [c, d] = jarOf(['middleWest', 'middle'], seed: i);
       for (var t = 0.0; !c.travelling && t < 30; t += dt) {

@@ -148,7 +148,7 @@ void main() {
         expect(px[i + 3], 255, reason: 'opaque (Flutter premultiplies)');
       }
       // The moss by its row: the back row a little hazed, the front none.
-      final back = at(180, 182), middle = at(180, 380), front = at(180, 550);
+      final back = at(180, 182), middle = at(180, 380), front = at(180, 585);
       expect(back, closeTo(SceneLight.depthOfRow(182.5), 0.01));
       expect(back, inInclusiveRange(0.15, 0.3), reason: 'gentle: it\'s close');
       expect(middle, inExclusiveRange(front, back));

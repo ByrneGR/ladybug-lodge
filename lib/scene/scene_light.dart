@@ -107,7 +107,7 @@ class SceneLight {
   /// about a fifth), and how the rows between are eased. Keep in step with
   /// `DEPTH_FRONT`, `DEPTH_BACK` and `DEPTH_EASE` in `lighting.py`,
   /// which bakes the art's depth map with them.
-  static const depthFront = 560.0;
+  static const depthFront = 590.0;
   static const depthBack = -1160.0;
   static const depthEase = 1.0;
 

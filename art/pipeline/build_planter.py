@@ -47,7 +47,13 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "art/source/planter/blueprint.png"
 IMAGES = ROOT / "assets/images"
 
-W, H = 352, 704
+# The painting's rows, and the front terrace made `GROW_FRONT` rows deeper
+# than painted, for a fourth row of plots: rows copied in at `GROW_AT`, a
+# seam where the planter's rim rows 30 apart nearly match, so the copy joins
+# without a jog (`grow_front`). Every row below it is `GROW_FRONT` lower.
+PAINT_H = 704
+GROW_FRONT, GROW_AT = 30, 502
+W, H = 352, PAINT_H + GROW_FRONT
 
 # The window is taller than painted, so it fills the wall above the planter:
 # `WINDOW_GROW` rows taller, its frame's top that much higher, in the room
@@ -55,7 +61,7 @@ W, H = 352, 704
 # of their lattice (`LATTICE`: one cell's rows) up into it, and the sky
 # runs on up, a little deeper blue, from its own rows (`SKY_FIT`, extended
 # up). The planter and everything on it stay where they are.
-WINDOW_GROW = 60
+WINDOW_GROW = 30
 # The view through the window, painted for its taller shape (see the
 # source's README). Without it, the painting's view with the sky run on up.
 VIEW_SRC = ROOT / "art/source/planter/window_view.png"
@@ -82,11 +88,11 @@ CLOUD_LIFT = 22
 # The moss's corners, back left, back right, front right, front left: a
 # four-sided outline of the terraces, for raking debris off their sides
 # (`MossEdges`). Keep in step with `TerrariumArt.mossInside`.
-INSIDE = [(20, 176), (331, 176), (345, 560), (6, 560)]
+INSIDE = [(20, 176), (331, 176), (345, 590), (6, 590)]
 
 # The planter's inside, where the moss grows: the rows from the back rim to
 # the front rim. Each row's sides are where the painting's moss reaches.
-MOSS_ROWS = (172, 576)
+MOSS_ROWS = (172, 606)
 # The pebble walls: the rows each is searched for in (its stones are the
 # painting's pixels there that aren't moss), front row last.
 WALLS = [(262, 302), (384, 431)]
@@ -138,9 +144,10 @@ PLOT_ROWS = [
     ("r2", 254, THREES, 80),
     ("r3", 336, BACK_THREES, 80),
     ("r4", 376, THREES, 80),
-    ("r5", 466, THREES, 80),
-    ("r6", 506, FOURS, 80),
-    ("r7", 546, THREES, 80),
+    ("r5", 463, THREES, 80),
+    ("r6", 499, FOURS, 80),
+    ("r7", 535, THREES, 80),
+    ("r8", 571, FOURS, 80),
 ]
 EAT_REACH, EAT_FRONT = 38, 2
 PATCH_HALF = (26, 7)
@@ -162,19 +169,23 @@ MEADOW = {
     "upperLane": (176, 236),
     "upperLaneEast": (242, 236),
     "middleLaneEast": (250, 356),
-    "lowLaneWest": (105, 486),
-    "lowLane": (176, 486),
-    "lowLaneEast": (247, 486),
-    "frontLaneWest": (105, 526),
-    "frontLane": (176, 526),
-    "frontLaneEast": (247, 526),
+    "lowLaneWest": (105, 481),
+    "lowLane": (176, 481),
+    "lowLaneEast": (247, 481),
+    "frontLaneWest": (105, 517),
+    "frontLane": (176, 517),
+    "frontLaneEast": (247, 517),
+    "frontWest": (34, 553),
+    "frontNearWest": (105, 553),
+    "frontNearEast": (247, 553),
+    "frontEast": (318, 553),
     "middleEast": (310, 356),
     "rightEdge": (312, 334),
-    "leftLow": (34, 486),
-    "east": (318, 486),
-    "westLow": (34, 526),
-    "eastLow": (318, 526),
-    "front": (176, 564),
+    "leftLow": (34, 481),
+    "east": (318, 481),
+    "westLow": (34, 517),
+    "eastLow": (318, 517),
+    "front": (176, 553),
 }
 # How far in from the moss's side every node is at least, so a critter
 # standing on it (half its shell's width, about 21) stays over the moss. An
@@ -266,7 +277,14 @@ def snap() -> np.ndarray:
     """The painting at the game's grain: each game pixel the average of the
     painting's pixels under it."""
     im = Image.open(SRC).convert("RGB")
-    return np.asarray(im.resize((W, H), Image.BOX)).astype(int)
+    return grow_front(np.asarray(im.resize((W, PAINT_H), Image.BOX)).astype(int))
+
+
+def grow_front(bp: np.ndarray) -> np.ndarray:
+    """The painting with its front terrace [GROW_FRONT] rows deeper: the
+    rows just above [GROW_AT] copied in again before it."""
+    copy = bp[GROW_AT - GROW_FRONT : GROW_AT]
+    return np.concatenate([bp[:GROW_AT], copy, bp[GROW_AT:]])
 
 
 def view_at(w: int, h: int) -> np.ndarray:
@@ -820,7 +838,7 @@ ROOM_W, ROOM_H = 432, 1060
 # row has them (`border_at`): they run straight down from there.
 WALL_AT = (0, 180)
 BASEBOARD = (200, 209)
-TATAMI_ROWS = (664, 704)
+TATAMI_ROWS = (694, 734)
 TATAMI_SPAN = (7, 330)
 
 
