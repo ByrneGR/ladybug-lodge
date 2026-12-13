@@ -3,11 +3,14 @@
 # full speed, as players will feel it (the iOS simulator only runs Flutter's
 # slower debug build).
 #
-#   fresh_mac.sh                update, build, open (keeps the Mac app's save)
-#   fresh_mac.sh --no-pull      skip the update (build what the build worktree
-#                               has now)
-#   fresh_mac.sh --new-player   wipe the Mac app's save first, so the jar
-#                               opens as a brand-new player sees it
+#   fresh_mac.sh                  update, build, open as a brand-new player
+#                                 (the save wiped: the ladybug arrives as an egg)
+#   fresh_mac.sh --state keep     keep the Mac app's save as it is
+#   fresh_mac.sh --state <file>   open with this save: a JSON file holding the
+#                                 whole save (sections garden, nursery,
+#                                 settings), as the game writes it
+#   fresh_mac.sh --no-pull        skip the update (build what the build
+#                                 worktree has now)
 #
 # Builds in the same throwaway worktree as fresh-sim (../ladybug-lodge-sim,
 # detached at origin/main), never touching the main folder's branch or any
@@ -20,14 +23,33 @@
 set -euo pipefail
 zmodload zsh/datetime zsh/mathfunc
 
-pull=1 new_player=0
-for arg in "$@"; do
-  case $arg in
+usage() { echo "Usage: fresh_mac.sh [--no-pull] [--state new|keep|<save.json>]" >&2; exit 2; }
+pull=1 state=new
+while (( $# )); do
+  case $1 in
     --no-pull) pull=0 ;;
-    --new-player) new_player=1 ;;
-    *) echo "Usage: fresh_mac.sh [--no-pull] [--new-player]" >&2; exit 2 ;;
+    --new-player) state=new ;;  # the default; kept for old habits
+    --state) (( $# > 1 )) || usage; state=$2; shift ;;
+    --state=*) state=${1#--state=} ;;
+    *) usage ;;
   esac
+  shift
 done
+case $state in
+  new|keep) ;;
+  *)
+    # A save file: check it before spending minutes on a build.
+    [[ -r $state ]] || { echo "No save file at $state" >&2; print "[failed] Reading the save"; exit 1; }
+    state=${state:A}
+    python3 -I -c 'import json, sys
+try:
+    ok = isinstance(json.load(open(sys.argv[1])), dict)
+except ValueError as e:
+    sys.exit(f"Not JSON: {e}")
+ok or sys.exit("The save must be a JSON object.")' "$state" ||
+      { echo "$state isn't a save the game can read (a JSON object)." >&2; print "[failed] Reading the save"; exit 1; }
+    ;;
+esac
 
 bundle=com.byrnegr.littleCritters
 repo=${$(git -C "${0:A:h}" rev-parse --path-format=absolute --git-common-dir):h}
@@ -165,11 +187,20 @@ quit_running() {
   done
 }
 quit_running
-if (( new_player )); then
+if [[ $state != keep ]]; then
   # Through cfprefsd, which caches the save; then the file itself.
   defaults delete "${save%.plist}" >>"$log" 2>&1 || true
   rm -f "$save"
-  note "save: wiped (new player)"
+  if [[ $state == new ]]; then
+    note "save: wiped (new player)"
+  else
+    # shared_preferences keeps each key under a `flutter.` prefix.
+    mkdir -p "${save:h}"
+    defaults write "${save%.plist}" flutter.critters_v2 -string "$(<$state)" >>"$log" 2>&1
+    note "save: $state"
+  fi
+else
+  note "save: kept"
 fi
 run open "$app"
 
