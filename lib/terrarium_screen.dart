@@ -784,24 +784,22 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               right: kDebugMode ? 136 : 94,
               child: _BiteDebug(onTap: _biteOne),
             ),
-          if (!kReleaseMode)
-            Positioned(
-              top: MediaQuery.paddingOf(context).top + 6,
-              right: kDebugMode ? 178 : 136,
-              child: _PlayRate(
-                rate: playRate,
-                onTap: () => ref.read(settingsProvider.notifier).nextPlayRate(),
-              ),
+          // In release builds too, while the rate is being tuned.
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 6,
+            right: kDebugMode ? 178 : (kReleaseMode ? 10 : 136),
+            child: _PlayRate(
+              rate: playRate,
+              onTap: () => ref.read(settingsProvider.notifier).nextPlayRate(),
             ),
+          ),
           if (_painting)
             if (_painted case final text?)
               Positioned(
                 left: 16,
                 right: 16,
-                // Below the debug buttons, where there are any.
-                top:
-                    MediaQuery.paddingOf(context).top +
-                    (kReleaseMode ? 12 : 52),
+                // Below the debug buttons and the play speed.
+                top: MediaQuery.paddingOf(context).top + 52,
                 child: Center(
                   child: ColorToast(key: ValueKey(_paintedCount), text: text),
                 ),
@@ -1015,8 +1013,8 @@ class _ClockSkip extends StatelessWidget {
   }
 }
 
-/// Debug, for tuning: how fast the garden's clock runs while the jar is
-/// open; each tap steps to the next of [Settings.playRates].
+/// For tuning (in every build for now): how fast the garden's clock runs
+/// while the jar is open; each tap steps to the next of [Settings.playRates].
 class _PlayRate extends StatelessWidget {
   const _PlayRate({required this.rate, required this.onTap});
   final double rate;
