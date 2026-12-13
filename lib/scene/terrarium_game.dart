@@ -79,7 +79,12 @@ class TerrariumGame extends FlameGame {
     Overgrowth overgrowth = Overgrowth.none,
     Map<String, DateTime> cleared = const {},
     this.litterPlots,
-  }) : _givenPlants = plants,
+    Duration ahead = Duration.zero,
+    this.playRate = 1,
+    this.onClockChanged,
+  }) : _ahead = ahead,
+       _savedAhead = ahead,
+       _givenPlants = plants,
        _givenOvergrowth = overgrowth,
        _givenCleared = cleared,
        _givenCritters = critters,
@@ -342,8 +347,39 @@ class TerrariumGame extends FlameGame {
   Duration get skipped => _skipped;
   Duration _skipped = Duration.zero;
 
-  /// The time the plants grow by: [now], plus any time [skipped].
-  DateTime get gardenTime => now().add(_skipped);
+  /// The calendar's time: [now], plus any time [skipped]. Days run by it
+  /// (the litter, its midnights), so playing fast never brings more chores.
+  DateTime get calendarTime => now().add(_skipped);
+
+  /// The time the plants and critters grow by: [calendarTime], plus what
+  /// playing has run it [ahead].
+  DateTime get gardenTime => calendarTime.add(_ahead);
+
+  /// How far playing has run the garden's clock ahead of the calendar
+  /// ([playRate]); saved, so it never runs back at the next load.
+  Duration get ahead => _ahead;
+  Duration _ahead;
+  Duration _savedAhead;
+
+  /// How fast the garden's clock runs while the jar is open: 1 is real
+  /// time; at 6, a minute's play grows what six minutes away would. Away,
+  /// it runs at 1. What a watering or a feeding grows is the same at any
+  /// rate: only the waits shorten.
+  double playRate;
+
+  /// Called with [ahead] as it moves on, at each grow check, to save.
+  final void Function(Duration ahead)? onClockChanged;
+
+  /// The longest frame the garden's clock counts, so a stall (or a frame
+  /// after the app comes back) never jumps it.
+  static const clockFrameMost = 0.25;
+
+  /// Runs the garden's clock [dt] of play on, at [playRate].
+  void _runClock(double dt) {
+    if (playRate <= 1) return;
+    final extra = math.min(dt, clockFrameMost) * (playRate - 1);
+    _ahead += Duration(microseconds: (extra * 1e6).round());
+  }
 
   /// Debug: moves the jar's clock on by [by] (an hour a tap of the clock
   /// button), and grows the plants to it.
@@ -593,7 +629,7 @@ class TerrariumGame extends FlameGame {
     litter = Litter(
       map.bed,
       taken: withLitter ? takenPlots : _allPlots,
-      now: () => gardenTime,
+      now: () => calendarTime,
       cleared: withLitter ? _givenCleared : const {},
       plotsFor: litterPlots,
     );
@@ -2152,6 +2188,7 @@ class TerrariumGame extends FlameGame {
   @override
   void update(double dt) {
     _clockSeconds += dt;
+    if (isLoaded) _runClock(dt);
     _updateThump(dt);
     super.update(dt);
     if (_feeding) _updateFeeding();
@@ -2163,6 +2200,10 @@ class TerrariumGame extends FlameGame {
     _sinceGrowCheck += dt;
     if (_sinceGrowCheck >= growCheckEvery) {
       _sinceGrowCheck = 0;
+      if (_ahead != _savedAhead) {
+        _savedAhead = _ahead;
+        onClockChanged?.call(_ahead);
+      }
       growing = grow();
     }
     relight(dt);

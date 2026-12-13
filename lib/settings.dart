@@ -4,18 +4,32 @@ import 'save/save_store.dart';
 
 /// Player and developer settings, saved under `settings`.
 class Settings {
-  const Settings({this.showMap = false});
+  const Settings({this.showMap = false, this.playRate = 1});
 
-  factory Settings.fromJson(Map<String, Object?> json) =>
-      Settings(showMap: json['showMap'] == true);
+  factory Settings.fromJson(Map<String, Object?> json) => Settings(
+    showMap: json['showMap'] == true,
+    playRate: switch (json['playRate']) {
+      final num r when playRates.contains(r) => r.toDouble(),
+      _ => 1,
+    },
+  );
 
   /// Debug: draw the walk paths, planting spots and hill fronts.
   final bool showMap;
 
-  Map<String, Object?> toJson() => {'showMap': showMap};
+  /// Debug, for tuning: how fast the garden's clock runs while the jar is
+  /// open (`TerrariumGame.playRate`), one of [playRates].
+  final double playRate;
 
-  Settings copyWith({bool? showMap}) =>
-      Settings(showMap: showMap ?? this.showMap);
+  /// The play rates the debug button steps through.
+  static const playRates = [1.0, 2.0, 4.0, 6.0, 10.0];
+
+  Map<String, Object?> toJson() => {'showMap': showMap, 'playRate': playRate};
+
+  Settings copyWith({bool? showMap, double? playRate}) => Settings(
+    showMap: showMap ?? this.showMap,
+    playRate: playRate ?? this.playRate,
+  );
 }
 
 final settingsProvider = NotifierProvider<SettingsNotifier, Settings>(
@@ -30,6 +44,13 @@ class SettingsNotifier extends Notifier<Settings> {
       Settings.fromJson(ref.read(saveStoreProvider).read(section));
 
   void toggleMap() => _set(state.copyWith(showMap: !state.showMap));
+
+  /// Steps to the next of [Settings.playRates], round to the first.
+  void nextPlayRate() {
+    const rates = Settings.playRates;
+    final i = rates.indexOf(state.playRate);
+    _set(state.copyWith(playRate: rates[(i + 1) % rates.length]));
+  }
 
   void _set(Settings next) {
     state = next;

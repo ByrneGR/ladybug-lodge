@@ -24,6 +24,7 @@ import 'scene/terrarium_game.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/garden.dart';
+import 'world/garden_clock.dart';
 import 'world/overgrowth.dart';
 import 'world/nursery.dart';
 import 'world/plants.dart';
@@ -681,6 +682,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       nursery:
           Nursery.fromJson(store.read(Nursery.section)) ??
           Nursery.starting(DateTime.now()),
+      ahead: GardenClock.read(store.read(GardenClock.section)),
+      playRate: ref.read(settingsProvider).playRate,
+      onClockChanged: (ahead) =>
+          store.write(GardenClock.section, GardenClock.toJson(ahead)),
       onGardenChanged: (garden) => store.write(Garden.section, garden.toJson()),
       onNurseryChanged: (nursery) =>
           store.write(Nursery.section, nursery.toJson()),
@@ -728,6 +733,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   @override
   Widget build(BuildContext context) {
     final showMap = ref.watch(settingsProvider.select((s) => s.showMap));
+    final playRate = ref.watch(settingsProvider.select((s) => s.playRate));
+    // Not the stress test's jars, which don't grow.
+    if (_stress == null) game.playRate = playRate;
     if (game.isLoaded) {
       game.showMap = showMap;
     } else {
@@ -775,6 +783,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               top: MediaQuery.paddingOf(context).top + 6,
               right: kDebugMode ? 136 : 94,
               child: _BiteDebug(onTap: _biteOne),
+            ),
+          if (!kReleaseMode)
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 6,
+              right: kDebugMode ? 178 : 136,
+              child: _PlayRate(
+                rate: playRate,
+                onTap: () => ref.read(settingsProvider.notifier).nextPlayRate(),
+              ),
             ),
           if (_painting)
             if (_painted case final text?)
@@ -990,6 +1007,45 @@ class _ClockSkip extends StatelessWidget {
                       size: 20,
                       color: Colors.white.withValues(alpha: 0.7),
                     ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Debug, for tuning: how fast the garden's clock runs while the jar is
+/// open; each tap steps to the next of [Settings.playRates].
+class _PlayRate extends StatelessWidget {
+  const _PlayRate({required this.rate, required this.onTap});
+  final double rate;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = '${rate.round()}×';
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: 'Play speed $label',
+      child: Material(
+        color: Colors.black.withValues(alpha: rate > 1 ? 0.55 : 0.3),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: 36,
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: rate > 1 ? 1 : 0.7),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ),
         ),

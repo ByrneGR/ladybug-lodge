@@ -8,6 +8,7 @@ import 'package:little_critters/save/save_store.dart';
 import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/garden_clock.dart';
 import 'package:little_critters/world/moss_bed.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrarium_map.dart';
@@ -344,6 +345,93 @@ void main() {
       expect(r.height / mushroom.size.height, closeTo(k.$2, 0.05));
     }
     expect(PlantSprite.pop.last.$1, closeTo(1, 0.05), reason: 'settles');
+  });
+
+  group('play speed', () {
+    late FakeClock clock;
+    late List<Duration> aheads;
+
+    TerrariumGame jar({double rate = 4, Duration ahead = Duration.zero}) {
+      clock = FakeClock(planted);
+      aheads = [];
+      return TerrariumGame(
+        critters: const [],
+        content: testContent,
+        now: clock.call,
+        ahead: ahead,
+        playRate: rate,
+        onClockChanged: aheads.add,
+      );
+    }
+
+    testWithGame<TerrariumGame>(
+      'the garden runs fast while open, the calendar doesn\'t, and it saves',
+      jar,
+      (game) async {
+        await game.ready();
+        for (var i = 0; i < 20; i++) {
+          game.update(0.25);
+          clock.wind(const Duration(milliseconds: 250));
+        }
+        // 5 seconds of play at 4x: 15 seconds ahead of the calendar.
+        expect(game.ahead.inMilliseconds, closeTo(15000, 1));
+        expect(game.calendarTime, planted.add(const Duration(seconds: 5)));
+        expect(game.gardenTime, planted.add(const Duration(seconds: 20)));
+        expect(game.litter.now(), game.calendarTime, reason: 'days are real');
+        expect(aheads.last, game.ahead, reason: 'saved at the grow check');
+        // A long stall counts as one short frame.
+        final before = game.ahead;
+        game.update(60);
+        expect(
+          (game.ahead - before).inMilliseconds,
+          closeTo(TerrariumGame.clockFrameMost * 3000, 1),
+        );
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a watering grows the same step, only sooner',
+      () => jar(rate: 1000),
+      (game) async {
+        await game.ready();
+        final sprite = game.plantSprites.single;
+        game.water(sprite);
+        final wet = sprite.plant.dryIn(sprite.type, game.gardenTime)!;
+        final step = sprite.plant.wateredPosition(sprite.type);
+        // Played through at 1000x: under a minute of real time for hours.
+        var played = 0.0;
+        while (sprite.plant.dryIn(sprite.type, game.gardenTime) != null) {
+          game.update(0.25);
+          played += 0.25;
+        }
+        expect(played, lessThan(wet.inSeconds / 900));
+        expect(
+          sprite.plant.positionAt(sprite.type, game.gardenTime),
+          closeTo(step, 1e-6),
+          reason: 'it grew just the one step',
+        );
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a saved lead is kept, so the garden never runs back',
+      () => jar(rate: 1, ahead: const Duration(hours: 3)),
+      (game) async {
+        await game.ready();
+        expect(game.gardenTime, planted.add(const Duration(hours: 3)));
+        game.update(TerrariumGame.growCheckEvery);
+        expect(game.ahead, const Duration(hours: 3), reason: 'at 1x');
+        expect(aheads, isEmpty, reason: 'nothing new to save');
+      },
+    );
+
+    test('a lead it can\'t read is none', () {
+      expect(GardenClock.read({}), Duration.zero);
+      expect(GardenClock.read({'ahead': 'x'}), Duration.zero);
+      expect(GardenClock.read({'ahead': -5}), Duration.zero);
+      final ahead = const Duration(minutes: 90, milliseconds: 250);
+      expect(GardenClock.read(GardenClock.toJson(ahead)), ahead);
+    });
   });
 
   group('growing in the jar', () {

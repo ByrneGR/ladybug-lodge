@@ -30,7 +30,7 @@ void main() {
     await tester.pump();
     expect(container.read(settingsProvider).showMap, isTrue);
     expect(find.bySemanticsLabel('Hide map'), findsOneWidget);
-    expect(SaveStore(prefs).read('settings'), {'showMap': true});
+    expect(SaveStore(prefs).read('settings')['showMap'], isTrue);
   });
 
   testWidgets('the debug clock button moves the jar an hour on a tap', (
@@ -51,6 +51,22 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Clock: 1h ahead'));
     await tester.pump();
     expect(find.text('+2h'), findsOneWidget);
+  });
+
+  testWidgets('the play speed button steps the rate up a tap', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: const LittleCrittersApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Play speed 1×'));
+    await tester.pump();
+    expect(find.bySemanticsLabel('Play speed 2×'), findsOneWidget);
+    expect(SaveStore(prefs).read('settings')['playRate'], 2);
   });
 
   testWidgets('the tools are icons, named only in their tooltips', (

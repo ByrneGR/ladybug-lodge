@@ -52,5 +52,27 @@ void main() {
       expect(again.read(settingsProvider).showMap, isTrue);
       again.dispose();
     });
+
+    test('the play rate steps round its rates and is saved', () async {
+      final prefs = await prefsWith({});
+      ProviderContainer make() => ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      final first = make();
+      expect(first.read(settingsProvider).playRate, 1);
+      for (final rate in Settings.playRates.skip(1)) {
+        first.read(settingsProvider.notifier).nextPlayRate();
+        expect(first.read(settingsProvider).playRate, rate);
+      }
+      first.read(settingsProvider.notifier).nextPlayRate();
+      expect(first.read(settingsProvider).playRate, 1, reason: 'round');
+      first.read(settingsProvider.notifier).nextPlayRate();
+      first.dispose();
+
+      final again = make();
+      expect(again.read(settingsProvider).playRate, Settings.playRates[1]);
+      again.dispose();
+      expect(Settings.fromJson({'playRate': 7}).playRate, 1);
+    });
   });
 }
