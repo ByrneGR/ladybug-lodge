@@ -13,6 +13,8 @@ import 'dev_simulator.dart';
 import 'frame_stats.dart';
 import 'save/save_store.dart';
 import 'scene/offscreen.dart';
+import 'scene/bug_note.dart';
+import 'scene/critter_sprite.dart';
 import 'scene/plant_sprite.dart';
 import 'scene/planting_guide.dart';
 import 'scene/soil_surprise.dart';
@@ -188,7 +190,35 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void _closeCard() {
     _cardTick?.cancel();
     _cardTick = null;
-    setState(() => _cardPlot = null);
+    setState(() {
+      _cardPlot = null;
+      _cardBug = null;
+    });
+  }
+
+  /// The bug whose card is open, or null.
+  CritterSprite? _cardBug;
+
+  /// Whether a plant's or a bug's card is open.
+  bool get _cardOpen => _cardPlot != null || _cardBug != null;
+
+  /// Opens [bug]'s card, refreshed every second while it's open (its belly
+  /// and growing as you watch).
+  void _openBugCard(CritterSprite bug) {
+    _cardTick?.cancel();
+    _cardTick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+    setState(() {
+      _cardPlot = null;
+      _cardBug = bug;
+    });
+  }
+
+  /// Feeds the bug whose card is open, from its card.
+  void _feedFromCard(CritterSprite bug) {
+    if (game.feed(bug)) HapticFeedback.lightImpact();
+    setState(() {});
   }
 
   /// Waters the plant whose card is open, from its card.
@@ -496,7 +526,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       return;
     }
     if (!_planting) {
-      if (game.tapAt(at)) return;
+      // A bug cheers, and (once it's out of its egg) shows its card.
+      final bug = game.critterAtScreen(at);
+      if (bug != null) {
+        game.tapAt(at);
+        if (bug.egg == null) _openBugCard(bug);
+        return;
+      }
       final plant = game.plantAtScreen(at);
       if (plant == null) return;
       // A seed half sown picks up where it was; one patted down wants water.
@@ -753,7 +789,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   child: ColorToast(key: ValueKey(_paintedCount), text: text),
                 ),
               ),
-          if (_stress == null && !_trayOpen && _cardPlot == null)
+          if (_stress == null && !_trayOpen && !_cardOpen)
             Positioned(
               left: 16,
               right: 16,
@@ -803,6 +839,31 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 ),
               ),
             ],
+          if (_cardBug case final bug?) ...[
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _closeCard,
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _BugCard(
+                bug: bug,
+                nursling: game.nurslingOf(bug),
+                food: [
+                  for (final id in bug.type.eats)
+                    ?game.content.plants.where((p) => p.id == id).firstOrNull,
+                ],
+                now: game.gardenTime,
+                canFeed: game.canEat(bug),
+                onFeed: () => _feedFromCard(bug),
+                onClose: _closeCard,
+              ),
+            ),
+          ],
           if (_stress != null)
             Positioned(
               left: 0,
@@ -1182,6 +1243,185 @@ class _PlantCard extends StatelessWidget {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A bug's card, opened by tapping it: its kind and stage, how it's doing
+/// ([bugNote]: hungry, fed and growing, or grown), a Feed button while it
+/// can eat, and what it likes to eat ([food], its kind's
+/// `CritterType.eats`), each shown grown, so it's plain which plant to buy
+/// for it.
+class _BugCard extends StatelessWidget {
+  const _BugCard({
+    required this.bug,
+    required this.nursling,
+    required this.food,
+    required this.now,
+    required this.canFeed,
+    required this.onFeed,
+    required this.onClose,
+  });
+  final CritterSprite bug;
+  final Nursling? nursling;
+  final List<PlantType> food;
+  final DateTime now;
+  final bool canFeed;
+  final VoidCallback onFeed;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = bug.type;
+    final (at, of) = stageCount(type, bug.stage);
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        12,
+        MediaQuery.paddingOf(context).bottom + 16,
+      ),
+      decoration: const BoxDecoration(
+        color: _Cozy.panel,
+        border: Border(top: BorderSide(color: _Cozy.edge, width: 2)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  type.name,
+                  style: const TextStyle(
+                    color: _Cozy.text,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: onClose,
+                icon: const Icon(Icons.close, color: _Cozy.soft),
+              ),
+            ],
+          ),
+          Text(
+            '${stageLabel(bug.stage)} · Stage $at of $of',
+            style: const TextStyle(color: _Cozy.soft, fontSize: 14),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  bugNote(type, nursling, now),
+                  style: const TextStyle(color: _Cozy.text, fontSize: 15),
+                ),
+              ),
+              if (canFeed)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8, right: 8),
+                  child: _FeedButton(onTap: onFeed),
+                ),
+            ],
+          ),
+          if (food.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Likes to eat',
+              style: TextStyle(color: _Cozy.soft, fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [for (final kind in food) _FoodTile(kind: kind)],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Feeds a bug nectar from its card, like the plant card's [_WaterButton].
+class _FeedButton extends StatelessWidget {
+  const _FeedButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: _Cozy.panel.withValues(alpha: 0.92),
+    shape: const StadiumBorder(side: BorderSide(color: _Cozy.edge, width: 2)),
+    child: InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: onTap,
+      child: const Padding(
+        padding: EdgeInsets.fromLTRB(12, 8, 18, 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PixelIcon(PixelIcon.feedTool, height: 24),
+            SizedBox(width: 8),
+            Text(
+              'Feed',
+              style: TextStyle(
+                color: _Cozy.text,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// A plant a bug likes to eat, on its card: the plant grown, and its name.
+class _FoodTile extends StatelessWidget {
+  const _FoodTile({required this.kind});
+  final PlantType kind;
+
+  /// About how many logical pixels one of the plant's pixels is shown.
+  static const zoom = 1.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final pixel = math.max(1, (zoom * ratio).round()) / ratio;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
+      decoration: BoxDecoration(
+        color: Palette.wood0.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _Cozy.edge),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            'assets/images/${kind.stages.last.sprite}',
+            width: kind.size.width * pixel,
+            height: kind.size.height * pixel,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.none,
+          ),
+          const SizedBox(width: 10),
+          Text(
+            kind.name,
+            style: const TextStyle(
+              color: _Cozy.text,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );

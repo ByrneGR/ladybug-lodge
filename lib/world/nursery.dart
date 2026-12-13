@@ -102,6 +102,19 @@ class Nursling {
     return (grown > stage ? grown : stage).clamp(0, last);
   }
 
+  /// How much longer it has to be fed to grow into its next stage of
+  /// [type]; null if it's an egg or grown.
+  Duration? toGrowIn(CritterType type) {
+    final at = stageIn(type);
+    if (isEggIn(type) || at >= type.stages.length - 1) return null;
+    var need = Duration.zero;
+    for (var i = type.firstAfterEgg; i <= at; i++) {
+      need += type.stages[i].growTime!;
+    }
+    final left = need - fedFor;
+    return left.isNegative ? Duration.zero : left;
+  }
+
   /// With its [stage] set to the one it has grown to in [type].
   Nursling grownIn(CritterType type) => _with(stage: stageIn(type));
 

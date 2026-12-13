@@ -2014,6 +2014,21 @@ class TerrariumGame extends FlameGame {
     return critter.tap(at);
   }
 
+  /// The critter a tap at [screenPoint] (logical pixels on the game's
+  /// widget) lands on ([critterAt]), or null.
+  CritterSprite? critterAtScreen(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded) return null;
+    return critterAt(f.toArt(screenPoint));
+  }
+
+  /// [critter]'s nursling (its belly and growth), or null if it isn't
+  /// being raised.
+  Nursling? nurslingOf(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    return i < 0 ? null : _nurslings[i];
+  }
+
   /// The plant a tap at [screenPoint] (logical pixels on the game's
   /// widget) lands on ([plantAt]), or null.
   PlantSprite? plantAtScreen(ui.Offset screenPoint) {

@@ -510,8 +510,12 @@ class CritterStage {
 /// A kind of critter: the stages it grows through, first to last
 /// ([stages]; [grown] is the last).
 class CritterType {
-  const CritterType({required this.id, String? name, required this.stages})
-    : name = name ?? id;
+  const CritterType({
+    required this.id,
+    String? name,
+    required this.stages,
+    this.eats = const [],
+  }) : name = name ?? id;
 
   /// From its manifest (`assets/content/critters/<id>.json`): its `id` and
   /// its `stages`, first to last.
@@ -542,6 +546,7 @@ class CritterType {
       id: json.string('id'),
       name: map['name'] as String?,
       stages: stages,
+      eats: [for (final e in map['eats'] as List? ?? const []) e! as String],
     );
   }
 
@@ -552,6 +557,10 @@ class CritterType {
 
   /// Its stages, first to last.
   final List<CritterStage> stages;
+
+  /// The kinds of plant it likes to eat, by id (`PlantType.id`; the
+  /// manifest's `eats`): the plant a player buys to raise it.
+  final List<String> eats;
 
   /// Its last stage: all grown up.
   CritterStage get grown => stages.last;

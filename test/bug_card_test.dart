@@ -1,0 +1,72 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/bug_note.dart';
+import 'package:little_critters/world/nursery.dart';
+
+import 'content_helper.dart';
+
+final arrived = DateTime.utc(2026, 12, 13, 9);
+
+/// A bug's card: what it says about the bug, and what it likes to eat.
+void main() {
+  final ladybug = testContent.critter('ladybug');
+  final baby = ladybug.stages[1], grown = ladybug.grown;
+
+  test('every bug likes to eat a plant there is; the ladybug, the '
+      'fittonia', () {
+    expect(ladybug.eats, ['fittonia']);
+    final plants = {for (final p in testContent.plants) p.id};
+    for (final c in testContent.critters) {
+      expect(c.eats, isNotEmpty, reason: '${c.id} needs a plant to buy');
+      for (final id in c.eats) {
+        expect(plants, contains(id), reason: '${c.id} eats $id');
+      }
+    }
+  });
+
+  test('its stage, eggs left out', () {
+    expect(stageLabel(baby), 'Baby');
+    expect(stageCount(ladybug, baby), (1, 2));
+    expect(stageCount(ladybug, grown), (2, 2));
+  });
+
+  group('how it\'s doing', () {
+    final hatched = Nursling(
+      'ladybug',
+      stage: 1,
+      checkedAt: arrived,
+      arrivedAt: arrived,
+    );
+
+    test('a hungry baby needs nectar to grow', () {
+      expect(
+        bugNote(ladybug, hatched, arrived),
+        'Hungry · Needs nectar to grow',
+      );
+    });
+
+    test('a fed baby grows up in what\'s left of its hour', () {
+      final fed = hatched.fed(arrived);
+      final later = arrived.add(const Duration(minutes: 20));
+      expect(fed.checked(later).toGrowIn(ladybug), const Duration(minutes: 40));
+      expect(bugNote(ladybug, fed, later), 'Fed · Grows up in 40m');
+    });
+
+    test('a grown one is all grown up, hungry or not', () {
+      final up = Nursling(
+        'ladybug',
+        stage: 2,
+        checkedAt: arrived,
+        arrivedAt: arrived,
+      );
+      expect(up.toGrowIn(ladybug), isNull);
+      expect(bugNote(ladybug, up, arrived), 'All grown up · Hungry');
+      expect(bugNote(ladybug, up.fed(arrived), arrived), 'All grown up');
+      expect(bugNote(ladybug, null, arrived), 'All grown up');
+    });
+
+    test('an egg has no growing left to show', () {
+      final egg = Nursery.starting(arrived).critters.single;
+      expect(egg.toGrowIn(ladybug), isNull);
+    });
+  });
+}
