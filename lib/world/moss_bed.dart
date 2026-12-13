@@ -67,29 +67,84 @@ class MossBed {
   /// Where a plant's foot goes on the plot called [id].
   Offset footOf(String id) => plot(id).foot;
 
-  /// Whether [plant] fits on the plot called [id], none of [taken] and not
-  /// [covered] in litter.
+  /// The most of a plant's height a taller neighbor in front of it may
+  /// hide ([crowding]): a fern in front of a fittonia hides 38% (lost under
+  /// the fronds). Plants as tall or shorter in front may hide more: a fern
+  /// in front of a fern hides 34 to 38% (layered and lush).
+  static const maxHidden = 0.3;
+
+  /// How far apart sideways two plots' feet may be for one plant to hide
+  /// the other: plots in a terrace's staggered rows are 38 or 39 apart (their
+  /// leaves overlap); plots along a row, 77 (side by side).
+  static const sideReach = 60.0;
+
+  /// How much of [back], on [behind], [front] on [ahead] hides: how far it
+  /// rises above [back]'s foot, as a share of [back]'s height. None if
+  /// [ahead] isn't in front of [behind] within [sideReach].
+  static double hiddenShare(
+    Footprint front,
+    Plot ahead,
+    Footprint back,
+    Plot behind,
+  ) {
+    final rows = ahead.foot.dy - behind.foot.dy;
+    if (rows <= 0 || (ahead.foot.dx - behind.foot.dx).abs() >= sideReach) {
+      return 0;
+    }
+    return ((front.height - rows) / back.height).clamp(0.0, 1.0);
+  }
+
+  /// Why [plant] on the plot called [id] would crowd what's [growing] (by
+  /// plot) or be crowded by it, in a few words for the player: taller
+  /// plants go behind shorter ones, so it mustn't be taller than a plant
+  /// behind it and hide more than [maxHidden] of it, nor be shorter than
+  /// one in front that hides that much of it. Null when it's fine.
+  String? crowding(Footprint plant, String id, Map<String, Footprint> growing) {
+    final here = plotOrNull(id);
+    if (here == null) return null;
+    for (final MapEntry(key: other, value: neighbor) in growing.entries) {
+      final there = plotOrNull(other);
+      if (there == null || other == id) continue;
+      if (plant.height > neighbor.height &&
+          hiddenShare(plant, here, neighbor, there) > maxHidden) {
+        return "It'd hide the plant behind it";
+      }
+      if (neighbor.height > plant.height &&
+          hiddenShare(neighbor, there, plant, here) > maxHidden) {
+        return 'The plant in front would hide it';
+      }
+    }
+    return null;
+  }
+
+  /// Whether [plant] fits on the plot called [id], none of [taken], not
+  /// [covered] in litter and not crowding what's [growing].
   bool canPlace(
     Footprint plant,
     String id,
     Set<String> taken, {
     Set<String> covered = const {},
-  }) => whyNot(plant, id, taken, covered: covered) == null;
+    Map<String, Footprint> growing = const {},
+  }) => whyNot(plant, id, taken, covered: covered, growing: growing) == null;
 
   /// Why [plant] can't go on the plot called [id], in a few words for the
   /// player; null when it fits. A plot still [covered] in litter
   /// (`Litter.covered`) must be raked first; that comes last, since raking
-  /// can fix it and nothing else here can.
+  /// can fix it and nothing else here can. Given what's [growing] on each
+  /// plot, it mustn't hide a neighbor or be hidden by one ([crowding]);
+  /// loading a save leaves that out, so a garden is never moved for it.
   String? whyNot(
     Footprint plant,
     String id,
     Set<String> taken, {
     Set<String> covered = const {},
+    Map<String, Footprint> growing = const {},
   }) {
     final p = plotOrNull(id);
     if (p == null) return 'No room to grow here';
     if (taken.contains(id)) return 'Something is already here';
     if (plant.height > p.maxHeight) return 'Too tall for here';
+    if (crowding(plant, id, growing) case final why?) return why;
     if (covered.contains(id)) return 'Rake it clear first';
     return null;
   }
@@ -99,9 +154,11 @@ class MossBed {
     Footprint plant,
     Set<String> taken, {
     Set<String> covered = const {},
+    Map<String, Footprint> growing = const {},
   }) => [
     for (final p in plots)
-      if (canPlace(plant, p.id, taken, covered: covered)) p.id,
+      if (canPlace(plant, p.id, taken, covered: covered, growing: growing))
+        p.id,
   ];
 
   /// Plots nothing has taken.

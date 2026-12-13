@@ -8,12 +8,18 @@ import 'package:little_critters/world/plants.dart';
 
 /// The app's content, read from `assets/content/` on disk (tests run from
 /// the project's root), so tests can use it without loading the bundle.
-final testContent = ContentRegistry.fromFiles({
+/// Shelved plants (the mushroom) are in it, so their code stays tested.
+final testContent = ContentRegistry.fromFiles(shelved: true, {
   for (final f in Directory(
     ContentRegistry.root,
   ).listSync(recursive: true).whereType<File>())
     if (f.path.endsWith('.json')) f.path: f.readAsStringSync(),
 });
+
+/// A mushroom just come up where a first jar plants its first plant, that
+/// never grows: for tests of the mushroom's young look (it's shelved, so a
+/// first jar grows a fern now).
+const youngMushroom = [Plant('mushroom', plot: Garden.startingPlot)];
 
 /// A grown mushroom where a first jar plants its own, that never grows (no
 /// planting time): for tests of the grown plant's look.
@@ -23,7 +29,7 @@ const grownMushroom = [Plant('mushroom', plot: Garden.startingPlot, stage: 3)];
 /// up after a day of being fed (it doesn't fly), then the grown one, both drawn as the
 /// grown ladybug. The ladybug has one stage for now; tests of growing up
 /// use this.
-final growingContent = ContentRegistry.fromFiles({
+final growingContent = ContentRegistry.fromFiles(shelved: true, {
   for (final f in Directory(
     ContentRegistry.root,
   ).listSync(recursive: true).whereType<File>())

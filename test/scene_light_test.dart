@@ -163,9 +163,18 @@ void main() {
       };
       expect(bug, hasLength(9));
       // The background's own colors and the town's ink, placed by the
-      // pipeline, never step into a sprite's colors.
+      // pipeline, never step into a sprite's colors. (Sprites are lit by
+      // the sprite ramps, which keep each family to itself.)
       final sprite = {
-        for (final f in ['cream', 'blush', 'coral', 'shell', 'chitin'])
+        for (final f in [
+          'cream',
+          'blush',
+          'coral',
+          'shell',
+          'chitin',
+          'fern',
+          'nerve',
+        ])
           for (final c in Palette.ramps[f]!) hex(c),
       };
       for (var c = 0; c < ramps.width; c++) {

@@ -339,7 +339,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'the mushroom stands on its squares, sorted with the walls',
-    TerrariumGame.new,
+    () => TerrariumGame(content: testContent, plants: youngMushroom),
     (game) async {
       await game.ready();
       final plant = game.plantSprites.single;
@@ -366,7 +366,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'the lit mushroom steps along its light ramps, as the rig works it out',
-    () => TerrariumGame(plants: grownMushroom),
+    () => TerrariumGame(content: testContent, plants: grownMushroom),
     (game) async {
       game.reduceMotion = true;
       await game.ready();
@@ -394,7 +394,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'the mushroom stands in a lit soil patch, its shadow falling on it',
-    TerrariumGame.new,
+    () => TerrariumGame(content: testContent, plants: youngMushroom),
     (game) async {
       game.reduceMotion = true;
       await game.ready();
@@ -657,7 +657,11 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'the mushroom\'s shadow is drawn into the art\'s contact shadows',
-    () => TerrariumGame(critters: const [], plants: grownMushroom),
+    () => TerrariumGame(
+      critters: const [],
+      content: testContent,
+      plants: grownMushroom,
+    ),
     (game) async {
       await game.ready();
       final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
@@ -709,6 +713,7 @@ void main() {
     'the mushroom\'s canvas, top and tap bounds are its own pixels',
     () => TerrariumGame(
       critters: const [],
+      content: testContent,
       plants: const [Plant('mushroom', plot: Garden.startingPlot, stage: 3)],
     ),
     (game) async {

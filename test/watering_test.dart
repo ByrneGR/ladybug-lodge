@@ -45,7 +45,7 @@ void main() {
       expect(game.thirstyTops(), [game.topOf(sprite)]);
       final tap = game.wateringTapAt(sprite.foot.translate(0, -2));
       expect(tap.kind, WateringTapKind.watered);
-      expect(tap.note, 'Mushroom · Watering 1 of 2 to grow');
+      expect(tap.note, 'Fern · Watering 1 of 2 to grow');
       await game.ready();
       expect(splashes(game), 1);
       expect(saved.last.plants.single.wateredAt, planted);

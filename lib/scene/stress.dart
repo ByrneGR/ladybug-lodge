@@ -6,7 +6,7 @@ import '../world/moss_bed.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 
-/// Debug: a jar filled with many ladybugs and mushrooms, to measure how
+/// Debug: a jar filled with many ladybugs and ferns, to measure how
 /// the scene holds up full (`docs/spike-plan.md`, step 0). Never saved.
 class StressScene {
   const StressScene({
@@ -15,7 +15,7 @@ class StressScene {
     required this.critters,
   });
 
-  /// [critters] ladybugs on random path nodes, and three mushrooms for
+  /// [critters] ladybugs on random path nodes, and three ferns for
   /// every four of them spread along the paths, each on a plot of its own
   /// on the open floor (more than the jar's real plots hold), seeded so a
   /// run can be repeated.
@@ -43,7 +43,9 @@ class StressScene {
     );
     return StressScene(
       map: map,
-      plants: [for (final s in strips) Plant('mushroom', plot: s.id, stage: 3)],
+      // The mushroom is shelved for now; it was:
+      // plants: [for (final s in strips) Plant('mushroom', plot: s.id, stage: 3)],
+      plants: [for (final s in strips) Plant('fern', plot: s.id, stage: 4)],
       critters: [
         for (var i = 0; i < critters; i++)
           Critter('ladybug', node: rest[random.nextInt(rest.length)].id),

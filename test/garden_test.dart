@@ -84,10 +84,11 @@ void main() {
       expect(bad.cleared, isEmpty);
     });
 
-    test('a first jar is one mushroom planted just now, at its start', () {
+    test('a first jar is one fern planted just now, at its start', () {
+      expect(Garden.startingKind, 'fern', reason: 'the mushroom is shelved');
       final g = Garden.starting(planted);
       final p = g.plants.single;
-      expect(p.type, 'mushroom');
+      expect(p.type, 'fern');
       expect(p.plot, Garden.startingPlot);
       expect(p.plantedAt, planted);
       expect(p.stage, 0);
@@ -362,7 +363,7 @@ void main() {
     }
 
     testWithGame<TerrariumGame>(
-      'a first jar plants a mushroom now and saves when it was planted',
+      'a first jar plants its first plant now and saves when it was planted',
       jar,
       (game) async {
         await game.ready();
@@ -432,7 +433,9 @@ void main() {
           final file = await bytesOf(await decode(TerrariumArt.occlusionFile));
           final w = game.litArt.occlusion.width;
           final foot = game.plantFeet.single;
-          final shadow = mushroom.shadowAt(game.plantSprites.single.stage);
+          final shadow = testContent
+              .plant(Garden.startingKind)
+              .shadowAt(game.plantSprites.single.stage);
           var n = 0;
           for (var i = 0; i < file.length; i += 4) {
             final x = (i ~/ 4) % w + 0.5, y = (i ~/ 4) ~/ w + 0.5;
@@ -543,7 +546,7 @@ void main() {
       (game) async {
         await game.ready();
         final p = game.plants.single;
-        expect(p.type, 'mushroom');
+        expect(p.type, Garden.startingKind);
         expect(p.plot, Garden.startingPlot);
         expect(p.plantedAt, planted);
       },

@@ -49,8 +49,10 @@ void main() {
     );
   }
 
-  /// The open plot just in front of the first mushroom.
-  const inFront = 'r4c2';
+  /// An open plot in the row in front of the first plant, not right in
+  /// front of it: a mushroom is taller than that fern and would hide it
+  /// (`MossBed.crowding`).
+  const inFront = 'r4c3';
 
   ui.Offset footOf(TerrariumGame game, String plot) =>
       game.map.bed.footOf(plot);

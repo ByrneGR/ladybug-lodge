@@ -79,7 +79,9 @@ void main() {
       )..reduceMotion = reduceMotion;
     }
 
-    const plot = 'r4c2';
+    // Not in front of the first plant (a fern on r3c2): a mushroom is
+    // taller and would hide it (`MossBed.crowding`).
+    const plot = 'r4c3';
     ui.Offset footOf(TerrariumGame game) => game.map.bed.footOf(plot);
 
     Future<PlantSprite> sowSeed(TerrariumGame game) async {

@@ -35,8 +35,12 @@ class ContentRegistry {
 
   /// The registry from manifests by path (`assets/content/<kind>/<id>.json`)
   /// and their text. Throws a [FormatException] naming the file if one is
-  /// wrong.
-  factory ContentRegistry.fromFiles(Map<String, String> files) {
+  /// wrong. A plant whose manifest says `"shelved": true` (kept for later,
+  /// like the mushroom) is left out unless [shelved] asks for it (tests).
+  factory ContentRegistry.fromFiles(
+    Map<String, String> files, {
+    bool shelved = false,
+  }) {
     final paths = files.keys.toList()..sort();
     Map<String, Object?> read(String path) {
       final json = jsonDecode(files[path]!);
@@ -65,7 +69,8 @@ class ContentRegistry {
       patches: patches,
       plants: [
         for (final p in paths.where((p) => p.startsWith(plantDir)))
-          parse(p, (json) => PlantType.fromJson(json, byId)),
+          if (shelved || read(p)['shelved'] != true)
+            parse(p, (json) => PlantType.fromJson(json, byId)),
       ],
       critters: [
         for (final p in paths.where((p) => p.startsWith(critterDir)))
@@ -78,15 +83,19 @@ class ContentRegistry {
     );
   }
 
-  /// Reads every manifest under [root] from [bundle].
-  static Future<ContentRegistry> load(AssetBundle bundle) async {
+  /// Reads every manifest under [root] from [bundle], leaving out shelved
+  /// plants unless [shelved].
+  static Future<ContentRegistry> load(
+    AssetBundle bundle, {
+    bool shelved = false,
+  }) async {
     final manifest = await AssetManifest.loadFromAssetBundle(bundle);
     final paths = manifest.listAssets().where(
       (p) => p.startsWith('$root/') && p.endsWith('.json'),
     );
     return ContentRegistry.fromFiles({
       for (final p in paths) p: await bundle.loadString(p, cache: false),
-    });
+    }, shelved: shelved);
   }
 
   final Map<String, SoilPatch> _patches;

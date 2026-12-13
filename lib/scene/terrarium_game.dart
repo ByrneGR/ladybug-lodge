@@ -409,7 +409,7 @@ class TerrariumGame extends FlameGame {
       random == null ? math.Random() : math.Random(seed);
 
   /// Who lives in the jar before there are rules for raising critters: a
-  /// ladybug on the path by the mushroom.
+  /// ladybug on the path by the first plant.
   static const startingCritters = [Critter('ladybug', node: 'middleWest')];
 
   /// The light: the painting's midday, the lodge's one time of day.
@@ -1219,6 +1219,12 @@ class TerrariumGame extends FlameGame {
   /// The plots the jar's plants take.
   Set<String> get takenPlots => {for (final s in plantSprites) s.plant.plot};
 
+  /// What grows on each taken plot, for the planting rules' crowding
+  /// ([MossBed.crowding]).
+  Map<String, PlantType> get growingPlots => {
+    for (final s in plantSprites) s.plant.plot: content.plant(s.plant.type),
+  };
+
   /// The kind of plant being planted ([startPlanting]), or null.
   PlantType? get planting => _guide?.type;
   PlantingGuide? _guide;
@@ -1241,7 +1247,7 @@ class TerrariumGame extends FlameGame {
 
   /// The plots a [type] of plant could go on now.
   List<String> openSpotsFor(PlantType type) =>
-      map.bed.openSpots(type, takenPlots);
+      map.bed.openSpots(type, takenPlots, growing: growingPlots);
 
   /// How near a plot's soil patch a finger has to land to pick it, in art
   /// pixels.
@@ -1285,10 +1291,18 @@ class TerrariumGame extends FlameGame {
           : PlantingTap.no(why);
     }
     final covered = coveredPlots;
-    final why = map.bed.whyNot(type, plot, takenPlots, covered: covered);
+    final growing = growingPlots;
+    final why = map.bed.whyNot(
+      type,
+      plot,
+      takenPlots,
+      covered: covered,
+      growing: growing,
+    );
     if (why != null) {
-      // Too low or taken comes first; covered, it can be raked clear.
-      return map.bed.whyNot(type, plot, takenPlots) == null
+      // Too low, taken or crowded comes first; covered, it can be raked
+      // clear.
+      return map.bed.whyNot(type, plot, takenPlots, growing: growing) == null
           ? PlantingTap.covered(plot, why)
           : PlantingTap.no(why);
     }
@@ -1309,7 +1323,13 @@ class TerrariumGame extends FlameGame {
     bool sow = false,
   }) async {
     if (!isLoaded) return null;
-    final why = map.bed.whyNot(type, plot, takenPlots, covered: coveredPlots);
+    final why = map.bed.whyNot(
+      type,
+      plot,
+      takenPlots,
+      covered: coveredPlots,
+      growing: growingPlots,
+    );
     if (why != null) return why;
     stopPlanting();
     litter.planted(plot);
@@ -1607,7 +1627,9 @@ class TerrariumGame extends FlameGame {
     final now = gardenTime;
     final plant = sprite.plant;
     final type = sprite.type;
-    if (plant.stageAt(type, now) >= type.stages.length - 1 &&
+    // A seed is never grown, even of a kind with one stage: watering wakes it.
+    if (!plant.isSeed &&
+        plant.stageAt(type, now) >= type.stages.length - 1 &&
         !plant.needsRegrowing(type, now)) {
       return WateringTap.grown(type.name);
     }

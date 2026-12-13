@@ -61,8 +61,9 @@ class PlantingTap {
 /// [type] of plant would be planted in, over the ground and under the
 /// light, on whole art pixels: an open plot it fits as a pale oval with a
 /// rim, glowing softly in and out ([pulse]; still with Reduce Motion), one
-/// too low for it ([PlotLook.tooTall]) as a faint rim, so it's plain why it's
-/// left out, and a taken one not at all. The [picked] plot is drawn
+/// too low for it or where it would hide a neighbor or be hidden by one
+/// ([PlotLook.tooTall], `MossBed.crowding`) as a faint rim, so it's plain
+/// why it's left out, and a taken one not at all. The [picked] plot is drawn
 /// brightest, with the plant grown standing on it, pale and see-through
 /// (a ghost), so it's plain what will grow where before it's planted. The
 /// ghost glows in and out with the open plots, a little paler and more
@@ -113,11 +114,14 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
   Map<String, PlotLook> get looks {
     final taken = game.takenPlots;
     final covered = game.coveredPlots;
+    final growing = game.growingPlots;
+    final bed = game.map.bed;
     return {
-      for (final p in game.map.bed.plots)
+      for (final p in bed.plots)
         p.id: taken.contains(p.id)
             ? PlotLook.taken
-            : type.height > p.maxHeight
+            : type.height > p.maxHeight ||
+                  bed.crowding(type, p.id, growing) != null
             ? PlotLook.tooTall
             : covered.contains(p.id)
             ? PlotLook.covered
@@ -279,7 +283,8 @@ enum PlotLook {
   /// Open, and the plant fits.
   open,
 
-  /// Open, but too low for the plant.
+  /// Open, but too low for the plant, or it would hide a neighbor or be
+  /// hidden by one (`MossBed.crowding`).
   tooTall,
 
   /// Open and it fits, but under litter: rake it clear first.

@@ -14,8 +14,10 @@ import 'garden_test.dart' show FakeClock, planted;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  /// The plot these tests plant on: empty, so under litter at first.
-  const spot = 'r4c1';
+  /// The plot these tests plant on: empty, so under litter at first, and
+  /// not in front of the first plant (a fern on r3c2), which a mushroom,
+  /// taller, would hide (`MossBed.crowding`).
+  const spot = 'r4c3';
 
   late List<String> handedBack;
   late int picksLost;

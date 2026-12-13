@@ -12,7 +12,11 @@ void main() {
 
   test('loads every manifest from the app bundle', () async {
     final content = await ContentRegistry.load(rootBundle);
-    expect(content.plants.map((p) => p.id), contains('mushroom'));
+    expect(content.plants.map((p) => p.id), containsAll(['fern', 'fittonia']));
+    // The mushroom is shelved: kept, but not in the game.
+    expect(content.plants.map((p) => p.id), isNot(contains('mushroom')));
+    final all = await ContentRegistry.load(rootBundle, shelved: true);
+    expect(all.plants.map((p) => p.id), contains('mushroom'));
     expect(content.critters.map((c) => c.id), contains('ladybug'));
     expect(content.patches.map((p) => p.id), contains('soil_patch'));
   });

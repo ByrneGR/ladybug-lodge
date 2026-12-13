@@ -150,7 +150,9 @@ void main() {
     jar,
     (game) async {
       await game.ready();
-      const plot = 'r4c2';
+      // Not in front of the first plant (a fern on r3c2): a mushroom is
+      // taller and would hide it (`MossBed.crowding`).
+      const plot = 'r4c3';
       final mushroom = testContent.plant('mushroom');
       final pieces = game.debrisSprites.length;
       expect(await game.plantOn(mushroom, plot), 'Rake it clear first');

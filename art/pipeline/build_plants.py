@@ -25,10 +25,11 @@ default; the mushroom) is read by its palette families:
   part it borders most closely, and responds a little less to the light, so
   the line stays a line.
 
-"Foliage" (the fern) is one leafy clump: its fern greens, and the bark and
-dirt of its dried fronds, are all frond, and the whole plant is one low,
+"Foliage" (the fern, the fittonia) is one leafy clump: its fern or nerve
+greens, the bark and dirt of the fern's dried fronds, and the fittonia's
+pink veins (coral, rose, blush) are all frond, and the whole plant is one low,
 broad dome over its leaves (FROND_ROUND, FROND_TOP), its top facing up; its
-outline is `fern0` (and `bark3` on a dried frond), as above.
+outline is `fern0` (`bark3` on a dried frond, `nerve0` on a fittonia), as above.
 
 Each stage also gets:
 - `<name>_occlusion.png`: contact shadows in `lighting.py`'s
@@ -132,8 +133,8 @@ CRUMB_SEED = 11
 
 # The line art's color: a toadstool's, and foliage's (its dried fronds' too).
 OUTLINE = "rose2"
-FOLIAGE_OUTLINE = ("fern0", "bark3")
-FOLIAGE_FAMILIES = ("fern", "bark", "dirt")
+FOLIAGE_OUTLINE = ("fern0", "bark3", "nerve0")
+FOLIAGE_FAMILIES = ("fern", "bark", "dirt", "nerve", "coral", "rose", "blush")
 # How much the light changes each part (the normal map's blue).
 # The art has its painted shading already, so keep the light gentle: the
 # outline hardly changes, and the pale stems a little less than the caps.

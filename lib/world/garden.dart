@@ -30,13 +30,18 @@ class Garden {
   /// The save's section for it (`SaveStore`).
   static const section = 'garden';
 
-  /// Where the first mushroom goes: the middle of the center bed.
+  /// Where the first plant goes: the middle of the center bed.
   static const startingPlot = 'r3c2';
 
-  /// A first jar: one mushroom planted [now], its soil dry, so watering it
-  /// is the first thing to do; it grows within the hour.
+  /// What a first jar grows: the fern. (The mushroom is shelved for now;
+  /// to bring it back as the starter, put back:
+  /// `static const startingKind = 'mushroom';`)
+  static const startingKind = 'fern';
+
+  /// A first jar: one [startingKind] planted [now], its soil dry, so
+  /// watering it is the first thing to do.
   factory Garden.starting(DateTime now) =>
-      Garden([Plant('mushroom', plot: startingPlot, plantedAt: now)]);
+      Garden([Plant(startingKind, plot: startingPlot, plantedAt: now)]);
 
   /// The saved garden, or null if there's none or it can't be read (a
   /// first jar then starts as [Garden.starting]). A plant that can't be

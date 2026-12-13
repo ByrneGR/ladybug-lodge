@@ -298,6 +298,38 @@
       "hex": "#f3f455"
     },
     {
+      "name": "nerve0",
+      "hex": "#1c4412"
+    },
+    {
+      "name": "nerve1",
+      "hex": "#36561f"
+    },
+    {
+      "name": "nerve2",
+      "hex": "#4f6a2e"
+    },
+    {
+      "name": "nerve3",
+      "hex": "#5f7a34"
+    },
+    {
+      "name": "nerve4",
+      "hex": "#6e8a38"
+    },
+    {
+      "name": "nerve5",
+      "hex": "#819f3e"
+    },
+    {
+      "name": "nerve6",
+      "hex": "#9cbc5a"
+    },
+    {
+      "name": "nerve7",
+      "hex": "#c0dc80"
+    },
+    {
       "name": "turf0",
       "hex": "#516b33"
     },

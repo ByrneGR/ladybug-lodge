@@ -1278,8 +1278,8 @@ class _Note extends StatelessWidget {
   );
 }
 
-/// The seeds to plant: every kind of plant there is (just the mushroom for
-/// now), each shown grown. One with no room left in the jar can't be
+/// The seeds to plant: every kind of plant there is (just the fern for
+/// now; the mushroom is shelved), each shown grown. One with no room left in the jar can't be
 /// picked.
 class _SeedTray extends StatelessWidget {
   const _SeedTray({
