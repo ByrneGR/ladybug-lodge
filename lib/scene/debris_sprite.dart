@@ -46,65 +46,162 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   }
 
   /// Where it's drawn: where it lies (or, launched, where it's flying, or
-  /// dropping in).
+  /// falling in, or hopping over the rake's tines).
   ui.Offset get at => _flying ?? debris.at + _shift - ui.Offset(_sway, _drop);
 
-  /// How long a shed piece takes to drop onto the moss ([dropIn]), in
-  /// seconds, from how high (art pixels), swaying how far either way.
-  static const dropTime = 0.6, dropHeight = 10.0, dropSway = 1.5;
+  /// A leaf's or frond's flutter down ([fallIn], [DebrisFall.flutter]):
+  /// from [flutterHeight] art pixels up, over [flutterTime] seconds (each
+  /// a range, picked per piece), rocking [flutterSwings] times each way
+  /// by up to [flutterSway] (calming as it nears the moss) and turning
+  /// over at each end of a rock, drifting in [flutterDrift] from the
+  /// window's side as it comes down. It falls steadily and slows as it
+  /// nears the moss.
+  static const flutterHeight = (44.0, 58.0), flutterTime = (2.2, 3.0);
+  static const flutterSwings = (2, 3), flutterSway = (3.0, 5.0);
+  static const flutterDrift = (5.0, 11.0);
+
+  /// A twig's drop ([DebrisFall.drop]): from [dropHeight], quickening
+  /// over [dropTime], swaying [dropSway] at most; then it bounces once
+  /// ([bounceHeight], over [bounceTime]).
+  static const dropHeight = (30.0, 38.0), dropTime = (0.6, 0.75);
+  static const dropSway = 1.0;
+  static const bounceHeight = 2.0, bounceTime = 0.22;
+
+  /// A fluttering piece settles onto the moss: a pixel's hop over
+  /// [settleTime].
+  static const settleTime = 0.18;
 
   /// How long a piece spilling back over the rake's tines takes to hop
   /// over them ([tumble]), and how high it hops.
   static const tumbleTime = 0.28, tumbleHeight = 3.0;
 
-  double? _dropping;
+  /// Called once a falling piece lands on the moss, where it lies.
+  void Function(ui.Offset at)? onLanded;
+
+  _Fall? _fall;
+  double _hopFor = 0, _hopHeight = 0;
+  double? _hopping;
   double _drop = 0, _sway = 0;
-  double _dropTime = dropTime;
-  bool _hop = false;
 
-  /// Whether it's still dropping onto the moss.
-  bool get dropping => _dropping != null;
+  /// Whether it's still on its way onto the moss: waiting its turn,
+  /// falling or settling ([fallIn]).
+  bool get dropping => _fall != null;
 
-  /// A plant just shed it: it drops onto where it lies from [dropHeight]
-  /// above, easing faster as it falls and swaying a little, on whole art
-  /// pixels.
-  void dropIn() {
-    _dropping = 0;
-    _dropTime = dropTime;
-    _hop = false;
-    _step(0);
+  /// Whether it's waiting its turn to fall in, not shown yet.
+  bool get waiting => (_fall?.t ?? 0) < 0;
+
+  /// How high above where it lies it's drawn (whole art pixels), as it
+  /// falls in or hops.
+  double get lift => _drop;
+
+  /// How big its shadow on the moss is, as a share of its full size: none
+  /// while it waits to fall, small high up and growing as it comes down,
+  /// in quarters so the art is relit only so often.
+  double get shadowShare {
+    final f = _fall;
+    if (f == null) return 1;
+    if (f.t < 0) return 0;
+    final k = 1 - _drop / f.height;
+    return math.max(0.25, (k.clamp(0.0, 1.0) * 4).ceil() / 4);
+  }
+
+  /// It's just appeared on the moss (a plant shed it, or it's the new
+  /// day's litter): after [delay] seconds (not shown until then) it falls
+  /// onto where it lies as its kind falls ([DebrisKind.fall]), on whole
+  /// art pixels, and calls [onLanded]. Its fall is its own, seeded by its
+  /// id, so pieces falling together don't fall alike.
+  void fallIn({double delay = 0}) {
+    final r = math.Random(debris.id * 7919 + 17);
+    double pick((double, double) range) =>
+        range.$1 + (range.$2 - range.$1) * r.nextDouble();
+    final flutter = kind.fall == DebrisFall.flutter;
+    _fall = _Fall(
+      flutter: flutter,
+      t: -delay,
+      time: pick(flutter ? flutterTime : dropTime),
+      height: pick(flutter ? flutterHeight : dropHeight),
+      swings: flutter
+          ? flutterSwings.$1 +
+                r.nextInt(flutterSwings.$2 - flutterSwings.$1 + 1)
+          : 1,
+      sway: flutter ? pick(flutterSway) : dropSway,
+      drift: flutter ? pick(flutterDrift) : 0,
+      phase: r.nextBool() ? 1 : -1,
+    );
+    _hopping = null;
+    _stepFall(0);
   }
 
   /// It spilled back over the rake's tines to where it lies: it hops up
   /// [tumbleHeight] and down in a half sine over [tumbleTime], on whole
   /// art pixels, without swaying.
   void tumble() {
-    _dropping = 0;
-    _dropTime = tumbleTime;
-    _hop = true;
-    _step(0);
+    if (_fall != null) return;
+    _hop(tumbleHeight, tumbleTime);
   }
 
-  void _step(double dt) {
-    final t0 = _dropping;
+  void _hop(double height, double time) {
+    _hopping = 0;
+    _hopHeight = height;
+    _hopFor = time;
+    _stepHop(0);
+  }
+
+  void _stepHop(double dt) {
+    final t0 = _hopping;
     if (t0 == null) return;
     final t = t0 + dt;
-    if (t >= _dropTime) {
-      _dropping = null;
-      _drop = _sway = 0;
+    if (t >= _hopFor) {
+      _hopping = null;
+      _drop = 0;
     } else {
-      _dropping = t;
-      final k = t / _dropTime;
-      if (_hop) {
-        _drop = (tumbleHeight * math.sin(k * math.pi)).roundToDouble();
-        _sway = 0;
+      _hopping = t;
+      _drop = (_hopHeight * math.sin(t / _hopFor * math.pi)).roundToDouble();
+    }
+    _sway = 0;
+    _follow();
+  }
+
+  void _stepFall(double dt) {
+    final f = _fall;
+    if (f == null) return;
+    f.t += dt;
+    if (f.t < 0) {
+      _drop = f.height;
+      _sway = 0;
+    } else if (f.t >= f.time) {
+      _fall = null;
+      _drop = _sway = 0;
+      _flipped = null;
+      if (f.flutter) {
+        _hop(1, settleTime);
       } else {
-        _drop = (dropHeight * (1 - k * k)).roundToDouble();
-        _sway = (dropSway * math.sin(k * math.pi * 2)).roundToDouble();
+        _hop(bounceHeight, bounceTime);
+      }
+      onLanded?.call(debris.at);
+      return;
+    } else {
+      final k = f.t / f.time;
+      if (f.flutter) {
+        // Steady at first, slowing to land.
+        _drop = (f.height * (1 - math.sin(k * math.pi / 2))).roundToDouble();
+        final rock = math.sin(k * f.swings * 2 * math.pi) * f.phase;
+        _sway = (f.sway * math.sqrt(1 - k) * rock - f.drift * (1 - k))
+            .roundToDouble();
+        // It turns over at each end of a rock: an even number of times
+        // in all, so it lands as it lies.
+        _flipped = (k * f.swings * 2 + 0.5).floor().isOdd;
+      } else {
+        _drop = (f.height * (1 - k * k)).roundToDouble();
+        _sway = (f.sway * math.sin(k * math.pi * 2)).roundToDouble();
+        _flipped = null;
       }
     }
     _follow();
   }
+
+  /// Whether it's drawn turned over from how it lies, mid-flutter.
+  bool? _flipped;
 
   /// Its canvas's top-left in the jar, on whole art pixels.
   ui.Offset get topLeft {
@@ -116,7 +213,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     final p = topLeft;
     position = Vector2(p.dx, p.dy);
     slot
-      ..cell = kind.cellOf(debris)
+      ..cell = kind.cell(debris.look, flip: debris.flip != (_flipped ?? false))
       ..offset = p
       ..depth = SceneLight.depthOfRow(debris.at.dy);
     if (_flying == null) updateDepth();
@@ -173,7 +270,8 @@ class DebrisSprite extends PositionComponent with DepthSorted {
 
   @override
   void update(double dt) {
-    _step(dt);
+    _stepFall(dt);
+    _stepHop(dt);
     final p = _flying;
     if (p == null) return;
     _flown += dt;
@@ -190,11 +288,34 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   double get footY => debris.at.dy - 1 / 16;
 
   @override
-  void render(ui.Canvas canvas) => slot.render(canvas);
+  void render(ui.Canvas canvas) {
+    if (!waiting) slot.render(canvas);
+  }
 
   @override
   void onRemove() {
     slot.remove();
     super.onRemove();
   }
+}
+
+/// A piece's fall onto the moss ([DebrisSprite.fallIn]): its own pace,
+/// height and rocking, and how far in it is ([t], seconds; below 0 while
+/// it waits its turn).
+class _Fall {
+  _Fall({
+    required this.flutter,
+    required this.t,
+    required this.time,
+    required this.height,
+    required this.swings,
+    required this.sway,
+    required this.drift,
+    required this.phase,
+  });
+
+  final bool flutter;
+  double t;
+  final double time, height, sway, drift;
+  final int swings, phase;
 }

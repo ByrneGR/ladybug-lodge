@@ -139,11 +139,7 @@ class TerrariumGame extends FlameGame {
     ];
     if (added.isEmpty) return changed;
     _syncDebris();
-    if (animate && !reduceMotion) {
-      for (final id in added) {
-        debrisSprites[id]?.dropIn();
-      }
-    }
+    if (animate) _fallIn(added);
     return changed;
   }
 
@@ -614,6 +610,7 @@ class TerrariumGame extends FlameGame {
       litter,
       (id) => content.debrisKind(id)?.size.width,
       shiftOf: (id) => debrisSprites[id]?.shift ?? ui.Offset.zero,
+      shareOf: (id) => debrisSprites[id]?.shadowShare ?? 1,
     );
     rakeFurrows = RakeFurrows(rake, () => _clockSeconds);
     world.addAll([RakeSprite(), rakeFlecks = RakeFlecks(random: random)]);
@@ -781,12 +778,50 @@ class TerrariumGame extends FlameGame {
     }
   }
 
+  /// How far apart pieces appearing together start falling in
+  /// ([_fallIn]), in seconds: one after another, not all at once.
+  static const fallStagger = (0.25, 0.6);
+
+  /// The pieces [ids] just appeared on the moss while the jar's open: each
+  /// falls in ([DebrisSprite.fallIn]), staggered by [fallStagger] in a
+  /// shuffled order, and the critters nearby turn to look where it lands
+  /// (the first of them to land in their sight). Not with Reduce Motion:
+  /// then they're just there.
+  void _fallIn(Iterable<int> ids) {
+    if (reduceMotion) return;
+    final rand = random ?? math.Random();
+    final order = ids.toList()..shuffle(rand);
+    var delay = 0.0;
+    for (final id in order) {
+      final sprite = debrisSprites[id];
+      if (sprite == null) continue;
+      sprite
+        ..onLanded = _debrisLanded
+        ..fallIn(delay: delay);
+      delay +=
+          fallStagger.$1 +
+          (fallStagger.$2 - fallStagger.$1) * rand.nextDouble();
+    }
+  }
+
+  void _debrisLanded(ui.Offset at) {
+    for (final c in critterSprites) {
+      c.wander.notice(at);
+    }
+  }
+
   /// Ends the raked plots' clears whose day is over ([Litter.update]):
   /// each gets its litter back. Then shows the debris as it lies now, if
-  /// anything moved it.
+  /// anything moved it; what's new (a new day's litter) falls in.
   void _updateLitter(double dt) {
+    final before = litter.changes;
     if (litter.update(_litterTaken).isNotEmpty) {
       onGardenChanged?.call(gardenNow);
+    }
+    if (litter.changes != before) {
+      final had = debrisSprites.keys.toSet();
+      _syncDebris();
+      _fallIn(debrisSprites.keys.where((id) => !had.contains(id)));
     }
     lastSlide = _raked(rake.update(dt));
     if (litter.changes != _litterSeen) _syncDebris();

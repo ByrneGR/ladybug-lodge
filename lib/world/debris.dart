@@ -63,6 +63,7 @@ class DebrisKind {
     required this.size,
     required this.middle,
     required this.looks,
+    this.fall = DebrisFall.flutter,
   });
 
   factory DebrisKind.fromJson(Map<String, Object?> map) {
@@ -75,6 +76,11 @@ class DebrisKind {
       size: json.size('size'),
       middle: json.offset('middle'),
       looks: looks,
+      fall: switch (json['fall']) {
+        null || 'flutter' => DebrisFall.flutter,
+        'drop' => DebrisFall.drop,
+        final f => throw FormatException('no such "fall": $f'),
+      },
     );
   }
 
@@ -92,6 +98,10 @@ class DebrisKind {
   /// How many looks it has.
   final int looks;
 
+  /// How it falls onto the moss when it first appears (the manifest's
+  /// `fall`; `flutter` if none).
+  final DebrisFall fall;
+
   /// Its sheet and maps, as the pipeline writes them.
   String get sheet => 'debris/$id.png';
   String get normal => 'debris/${id}_normal.png';
@@ -100,8 +110,21 @@ class DebrisKind {
 
   /// The cell of its sheet that shows [debris]: its look, in the mirrored
   /// row if it's flipped. Looks past its last show the last.
-  int cellOf(Debris debris) =>
-      debris.look.clamp(0, looks - 1) + (debris.flip ? looks : 0);
+  int cellOf(Debris debris) => cell(debris.look, flip: debris.flip);
+
+  /// The cell of its sheet that shows [look], mirrored if [flip].
+  int cell(int look, {bool flip = false}) =>
+      look.clamp(0, looks - 1) + (flip ? looks : 0);
+}
+
+/// How a kind of debris falls onto the moss (`DebrisSprite.fallIn`).
+enum DebrisFall {
+  /// Light and flat (a leaf, a bit of frond): it flutters down, rocking
+  /// side to side and turning over, slowing as it nears the moss.
+  flutter,
+
+  /// Stiff (a twig): it drops nearly straight, faster, and bounces once.
+  drop,
 }
 
 /// The moss's edges ([TerrariumArt.mossInside]): it narrows toward the

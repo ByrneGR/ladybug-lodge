@@ -254,7 +254,7 @@ void main() {
         );
         expect(saved.last.overgrowth.shed['r3c2'], greaterThan(count));
         expect(saved.last.overgrowth.pieces, hasLength(shed.length));
-        for (var i = 0; i < 60; i++) {
+        for (var i = 0; i < 4 * 60; i++) {
           game.update(1 / 60);
         }
         expect(shed.every((d) => !game.debrisSprites[d.id]!.dropping), isTrue);

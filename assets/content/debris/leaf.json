@@ -5,5 +5,6 @@
   "size": [14, 7],
   "middle": [7, 3],
   "looks": 2,
-  "outline": "bark3"
+  "outline": "bark3",
+  "fall": "flutter"
 }

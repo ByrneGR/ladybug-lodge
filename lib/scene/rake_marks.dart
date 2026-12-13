@@ -22,11 +22,17 @@ ui.Paint shadePaint(double steps) {
 /// Every piece of debris's shadow on the moss under it: a low oval from
 /// its middle row down, [steps] darker, so it lies on the moss rather than
 /// floating over it. A piece the rake carries is drawn [shiftOf] aside
-/// (the pile's drag), and its shadow with it. On the open moss, so nothing
-/// is drawn in front of it.
+/// (the pile's drag), and its shadow with it. A piece falling in casts a
+/// smaller shadow ([shareOf]), growing as it comes down, and none while it
+/// waits its turn. On the open moss, so nothing is drawn in front of it.
 class DebrisShadows implements GroundMark {
-  DebrisShadows(this.litter, this.widthOf, {ui.Offset Function(int)? shiftOf})
-    : shiftOf = shiftOf ?? ((_) => ui.Offset.zero);
+  DebrisShadows(
+    this.litter,
+    this.widthOf, {
+    ui.Offset Function(int)? shiftOf,
+    double Function(int)? shareOf,
+  }) : shiftOf = shiftOf ?? ((_) => ui.Offset.zero),
+       shareOf = shareOf ?? ((_) => 1);
 
   final Litter litter;
 
@@ -37,13 +43,19 @@ class DebrisShadows implements GroundMark {
   /// How far a piece is drawn from where it lies, by its id.
   final ui.Offset Function(int id) shiftOf;
 
+  /// How big a piece's shadow is, as a share of its full size, by its id:
+  /// 0 for none.
+  final double Function(int id) shareOf;
+
   /// How many light-ramp steps darker its middle is.
   static const steps = 1.0;
 
   @override
   Object get look => (
     litter.changes,
-    Object.hashAll([for (final d in litter.pieces) shiftOf(d.id)]),
+    Object.hashAll([
+      for (final d in litter.pieces) (shiftOf(d.id), shareOf(d.id)),
+    ]),
   );
 
   @override
@@ -57,11 +69,13 @@ class DebrisShadows implements GroundMark {
     final paint = shadePaint(steps);
     for (final d in litter.pieces) {
       final w = widthOf(d.kind);
-      if (w == null) continue;
+      final share = shareOf(d.id);
+      if (w == null || share <= 0) continue;
       final at = d.at + shiftOf(d.id);
       final x = at.dx.roundToDouble(), y = at.dy.roundToDouble();
-      final half = math.max(2.0, w / 2 - 2);
-      canvas.drawOval(ui.Rect.fromLTRB(x - half, y, x + half, y + 4), paint);
+      final half = math.max(1.0, (math.max(2.0, w / 2 - 2) * share).round());
+      final tall = math.max(1.0, (4 * share).roundToDouble());
+      canvas.drawOval(ui.Rect.fromLTRB(x - half, y, x + half, y + tall), paint);
     }
   }
 }

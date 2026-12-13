@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
@@ -200,5 +201,144 @@ void main() {
     final b = DebrisSprite.flingOf(const ui.Offset(-130, 0), 0.5, 1);
     expect(a.dy, isNot(b.dy), reason: 'fanned out');
     expect(DebrisSprite.flingOf(ui.Offset.zero, 0.5, 0.5), ui.Offset.zero);
+  });
+
+  group('falling in', () {
+    test('leaves and fronds flutter; twigs drop', () {
+      expect(testContent.debrisKind('leaf')!.fall, DebrisFall.flutter);
+      expect(testContent.debrisKind('frond')!.fall, DebrisFall.flutter);
+      expect(testContent.debrisKind('twig')!.fall, DebrisFall.drop);
+    });
+
+    /// Steps [sprite] in 60ths of a second until it's landed (at most
+    /// [most] seconds), calling [each] after every step.
+    void fall(DebrisSprite sprite, void Function() each, {double most = 6}) {
+      for (var i = 0; i < most * 60 && sprite.dropping; i++) {
+        sprite.update(1 / 60);
+        each();
+      }
+    }
+
+    for (final kind in ['leaf', 'twig']) {
+      testWithGame<TerrariumGame>(
+        'a $kind waits its turn, falls in on whole pixels and lands as it '
+        'lies',
+        jar,
+        (game) async {
+          await game.ready();
+          final sprite = game.debrisSprites.values.firstWhere(
+            (s) => s.kind.id == kind,
+          );
+          final lies = sprite.debris;
+          final cell = sprite.slot.cell;
+          var landed = 0;
+          sprite
+            ..onLanded = ((at) {
+              landed++;
+              expect(at, lies.at);
+            })
+            ..fallIn(delay: 0.5);
+          expect(sprite.waiting, isTrue);
+          expect(sprite.shadowShare, 0, reason: 'no shadow before it falls');
+          final flutter = kind == 'leaf';
+          final top = flutter
+              ? DebrisSprite.flutterHeight.$2
+              : DebrisSprite.dropHeight.$2;
+          var t = 0.0, flips = 0, highest = 0.0, lastShare = 0.0;
+          var lastCell = cell;
+          fall(sprite, () {
+            t += 1 / 60;
+            if (t < 0.5 - 1e-9) {
+              expect(sprite.waiting, isTrue, reason: 'at $t');
+              return;
+            }
+            final at = sprite.topLeft;
+            expect(at.dx, at.dx.roundToDouble());
+            expect(at.dy, at.dy.roundToDouble());
+            expect(sprite.lift, lessThanOrEqualTo(top));
+            expect(sprite.lift, greaterThanOrEqualTo(0));
+            highest = sprite.lift > highest ? sprite.lift : highest;
+            if (sprite.slot.cell != lastCell) flips++;
+            lastCell = sprite.slot.cell;
+            if (sprite.lift > 2) {
+              expect(
+                sprite.shadowShare,
+                greaterThanOrEqualTo(lastShare),
+                reason: 'its shadow grows as it comes down',
+              );
+              lastShare = sprite.shadowShare;
+            }
+          });
+          expect(sprite.dropping, isFalse);
+          expect(landed, 1);
+          expect(sprite.at, lies.at, reason: 'where it lies');
+          expect(sprite.slot.cell, cell, reason: 'as it lies');
+          expect(sprite.shadowShare, 1);
+          expect(highest, greaterThan(top * 0.6), reason: 'from up high');
+          if (flutter) {
+            expect(flips, greaterThanOrEqualTo(4), reason: 'it turns over');
+            expect(t, greaterThan(DebrisSprite.flutterTime.$1));
+          } else {
+            expect(flips, 0, reason: 'a twig drops straight');
+            expect(t, lessThan(1.5), reason: 'faster than a leaf');
+          }
+        },
+      );
+    }
+
+    testWithGame<TerrariumGame>(
+      'opening the jar, its litter is already lying there',
+      jar,
+      (game) async {
+        await game.ready();
+        game.update(1 / 60);
+        expect(game.debrisSprites.values.where((s) => s.dropping), isEmpty);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a new day\'s litter falls in one piece after another',
+      () => TerrariumGame(
+        content: testContent,
+        now: FakeClock(planted).call,
+        litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
+        random: math.Random(3),
+      ),
+      (game) async {
+        await game.ready();
+        final before = game.debrisSprites.keys.toSet();
+        await game.skipAhead(const Duration(days: 1));
+        game.update(0);
+        final fresh = [
+          for (final e in game.debrisSprites.entries)
+            if (!before.contains(e.key)) e.value,
+        ];
+        expect(fresh, isNotEmpty);
+        expect(fresh.every((s) => s.dropping), isTrue);
+        final waiting = fresh.where((s) => s.waiting).length;
+        expect(waiting, greaterThan(0), reason: 'staggered');
+        expect(waiting, lessThan(fresh.length), reason: 'one starts at once');
+        final most =
+            fresh.length * TerrariumGame.fallStagger.$2 +
+            DebrisSprite.flutterTime.$2 +
+            1;
+        for (var i = 0; i < most * 60; i++) {
+          game.update(1 / 60);
+        }
+        expect(fresh.where((s) => s.dropping), isEmpty);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'with Reduce Motion a new day\'s litter is just there',
+      jar,
+      (game) async {
+        await game.ready();
+        game.reduceMotion = true;
+        await game.skipAhead(const Duration(days: 1));
+        game.update(0);
+        expect(game.debrisSprites.values.where((s) => s.dropping), isEmpty);
+      },
+    );
   });
 }
