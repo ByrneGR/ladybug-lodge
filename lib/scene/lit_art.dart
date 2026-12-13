@@ -8,7 +8,6 @@ import 'light_pass.dart';
 import 'occluders.dart';
 import 'offscreen.dart';
 import 'terrarium_game.dart';
-import 'water.dart';
 
 /// The jar's art, lit by the scene's lights through its normal map
 /// (`shaders/light.frag`, `SceneLight`), with its contact shadows from the
@@ -51,13 +50,13 @@ class LitArt extends Component {
   /// The same as palette indices ([PaletteIndex]), as the shader reads it.
   final ui.Image index;
 
-  /// Its normal map (`art/pipeline/build_lodge.py`).
+  /// Its normal map (`art/pipeline/build_planter.py`).
   final ui.Image normal;
 
   /// The palette's light ramps (`light_ramps.png`).
   final ui.Image ramps;
 
-  /// Its contact shadows and ambient occlusion (`build_lodge.py`), with
+  /// Its contact shadows and ambient occlusion (`build_planter.py`), with
   /// the plants' shadows: without the critters'. Set anew when a plant
   /// grows (its shadow changes); the critters' shadows are added over it
   /// again at the next [relight]. Whoever sets it owns the old one.
@@ -73,7 +72,7 @@ class LitArt extends Component {
   }
 
   /// How far back each pixel of the ground is, for the haze
-  /// (`build_lodge.py`).
+  /// (`build_planter.py`).
   final ui.Image depth;
 
   /// The art's size in art pixels: the world's units.
@@ -90,40 +89,11 @@ class LitArt extends Component {
   ui.Image get shadows => _pass.occlusion;
 
   /// The art as lit now (as painted until the first light, or without the
-  /// shader, with the water's frame). Occluders cut their pixels from this.
-  ui.Image get image => _pass.lit ?? _waterPainted ?? albedo;
+  /// shader). Occluders cut their pixels from this.
+  ui.Image get image => _pass.lit ?? albedo;
 
-  /// The palette index image it's lit from now: [index] with the water's
-  /// frame, if it shows one.
+  /// The palette index image it's lit from.
   ui.Image get litFrom => _pass.albedo;
-
-  /// The water's frame in the art now, or null for the painting.
-  int? get waterFrame => _waterFrame;
-  int? _waterFrame;
-
-  /// The art with the water's frame: as indices (to light), or as painted
-  /// (without the shader).
-  ui.Image? _waterIndex, _waterPainted;
-
-  /// Takes [water]'s frame into the art if it changed, so the next light
-  /// shows it.
-  void _showWater(Water? water) {
-    final frame = water?.frame;
-    if (frame == _waterFrame) return;
-    _waterFrame = frame;
-    final oldIndex = _waterIndex, oldPainted = _waterPainted;
-    _waterIndex = _waterPainted = null;
-    if (frame != null) {
-      if (_pass.hasShader) {
-        _waterIndex = water!.over(index, water.index, frame);
-      } else {
-        _waterPainted = water!.over(albedo, water.colors, frame);
-      }
-    }
-    _pass.albedo = _waterIndex ?? index;
-    oldIndex?.dispose();
-    oldPainted?.dispose();
-  }
 
   /// How many times the art has been lit (for tests).
   int get relights => _pass.relights;
@@ -134,17 +104,15 @@ class LitArt extends Component {
   /// The marks on the ground as last added, or null to add them again.
   List<Object>? _shadowKeys = const [];
 
-  /// Adds the [casts] to the contact shadows if any changed, takes in the
-  /// [water]'s frame if it changed, then relights if anything changed.
+  /// Adds the [casts] to the contact shadows if any changed, then relights
+  /// if anything changed.
   /// [occluders] cut each mark where they're in front of it.
   void relight(
     TerrariumGame game,
     double dt, {
     List<GroundMark> casts = const [],
     List<OccluderSprite> occluders = const [],
-    Water? water,
   }) {
-    _showWater(water);
     final keys = [for (final c in casts) c.look];
     final last = _shadowKeys;
     if (last == null || !_sameKeys(keys, last)) {
@@ -212,8 +180,6 @@ class LitArt extends Component {
   void onRemove() {
     if (!identical(_pass.occlusion, occlusion)) _pass.occlusion.dispose();
     _pass.dispose();
-    _waterIndex?.dispose();
-    _waterPainted?.dispose();
     super.onRemove();
   }
 }

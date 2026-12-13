@@ -206,8 +206,8 @@ class Flight {
   static const minCrossing = riseTime + 3.0 + descentTime;
 
   /// The rows of the planter its feet cruise at (random each flight): up in
-  /// front of the window's sill, above every prop's top (the waterfall's,
-  /// the tallest, is at row 146), so it clears them all crossing. Even with
+  /// front of the window's view, well above the pebble walls, so it clears
+  /// them crossing. Even with
   /// its [wave] and [bob], a 64-pixel-tall bug stays below [ceiling].
   static const cruiseRows = (110.0, 140.0);
 
@@ -226,9 +226,10 @@ class Flight {
   static const waveEvery = 6.0;
 
   /// Where its sights are picked from: ground points far enough inside the
-  /// jar's sides that a flier there, wings and all, stays inside the core
-  /// (`TerrariumArt.core`), from the back hills' feet to the front ones'.
-  static const sightArea = Rect.fromLTRB(44, 236, 308, 640);
+  /// planter's sides that a flier there, wings and all, stays inside the
+  /// core (`TerrariumArt.core`), from the top terrace's back to the front
+  /// terrace's front.
+  static const sightArea = Rect.fromLTRB(44, 200, 308, 556);
 
   /// How far each sight is from the last at least, sideways and in depth,
   /// in art pixels, so its route sweeps across the jar.

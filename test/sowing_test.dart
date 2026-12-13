@@ -130,7 +130,7 @@ void main() {
       clock = FakeClock(planted);
       saved = [];
       return TerrariumGame(
-        map: TerrariumMap.lodge,
+        map: TerrariumMap.planter,
         content: testContent,
         now: clock.call,
         onGardenChanged: saved.add,
@@ -392,7 +392,7 @@ void main() {
         clock = FakeClock(planted);
         saved = [];
         return TerrariumGame(
-          map: TerrariumMap.lodge,
+          map: TerrariumMap.planter,
           content: testContent,
           now: clock.call,
           onGardenChanged: saved.add,

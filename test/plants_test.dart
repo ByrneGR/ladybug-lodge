@@ -127,7 +127,7 @@ Future<({int checked, int stepped, int shaded, int lessHaze})> checkLit(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.lodge;
+  const map = TerrariumMap.planter;
   const steps = SceneLight.rampSteps;
 
   test('every stage of a plant shares one canvas and one foot', () async {
@@ -307,11 +307,11 @@ void main() {
     expect(at(24, 52).$2.abs(), lessThan(0.05), reason: 'stems stand upright');
   });
 
-  test('a point on a prop stands on that prop', () {
-    final log = map.occluder('log');
-    final top = log.bounds.center; // on the log's back
-    expect(map.standingOn(top)?.id, 'log');
-    expect(map.groundRowAt(top), log.baseY);
+  test('a point on a wall stands on that wall', () {
+    final wall = map.occluder('upperWall');
+    final top = wall.bounds.center; // on the wall's stones
+    expect(map.standingOn(top)?.id, 'upperWall');
+    expect(map.groundRowAt(top), wall.baseY);
     // On the open floor, a point stands on its own row.
     final floor = map.node('middle').at;
     expect(map.standingOn(floor), isNull);
@@ -335,7 +335,7 @@ void main() {
   });
 
   testWithGame<TerrariumGame>(
-    'the mushroom stands on its squares, sorted with the props',
+    'the mushroom stands on its squares, sorted with the walls',
     TerrariumGame.new,
     (game) async {
       await game.ready();
@@ -352,12 +352,10 @@ void main() {
 
       int prop(String id) =>
           game.occluderSprites.firstWhere((o) => o.occluder.id == id).priority;
-      // In front of the props further back...
-      expect(plant.priority, greaterThan(prop('log')));
-      expect(plant.priority, greaterThan(prop('waterfall')));
-      // ...and behind the ones further forward.
-      expect(plant.priority, lessThan(prop('boulderFrontLeft')));
-      expect(plant.priority, lessThan(prop('rockFrontRight')));
+      // On the middle terrace: in front of the wall behind it, behind the
+      // one in front.
+      expect(plant.priority, greaterThan(prop('upperWall')));
+      expect(plant.priority, lessThan(prop('lowerWall')));
       // It hazes like the ground under it.
       expect(plant.hazeDepth, SceneLight.depthOfRow(foot.dy));
     },
@@ -416,7 +414,7 @@ void main() {
       int prop(String id) =>
           game.occluderSprites.firstWhere((o) => o.occluder.id == id).priority;
       expect(patch.priority, lessThan(plant.priority));
-      expect(patch.priority, greaterThan(prop('log')));
+      expect(patch.priority, greaterThan(prop('upperWall')));
 
       // The plant's shadow falls on it, most under the foot.
       game.update(0.1);

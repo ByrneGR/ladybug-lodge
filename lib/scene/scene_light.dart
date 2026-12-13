@@ -102,12 +102,13 @@ class SceneLight {
   /// The painted luminance (0..1) the haze flattens colors toward.
   static const hazePivot = 0.55;
 
-  /// The ground rows mapped to depth 0 (the front hills) and 1 (the
-  /// furthest back), and how the rows between are eased. Keep in step with
+  /// The ground rows mapped to depth 0 (the planter's front) and 1 (far
+  /// beyond its back: the planter is close, so its top terrace gets only
+  /// about a fifth), and how the rows between are eased. Keep in step with
   /// `DEPTH_FRONT`, `DEPTH_BACK` and `DEPTH_EASE` in `lighting.py`,
   /// which bakes the art's depth map with them.
-  static const depthFront = 675.0;
-  static const depthBack = -600.0;
+  static const depthFront = 560.0;
+  static const depthBack = -1160.0;
   static const depthEase = 1.0;
 
   /// How far back (0..1, for the haze) something standing on ground [row]

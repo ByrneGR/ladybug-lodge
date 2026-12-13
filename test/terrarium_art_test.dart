@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/world/critters.dart';
-import 'package:little_critters/world/lodge_map.dart';
+import 'package:little_critters/world/moss_bed.dart';
+import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/plants.dart';
 
 import 'content_helper.dart';
@@ -21,10 +22,11 @@ Future<(ui.Image, List<int>)> pixelsOf(String path) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('the room\'s tatami floor repeats with no seams', () async {
-    // The floor is drawn from data (`build_lodge.py`'s `tatami`): its mats
-    // repeat every two squares (128 across, 104 down). A floor patched
-    // together from the painting showed seams and stepped borders.
+  test('the room round the planter repeats with no seams', () async {
+    // `room_around` in `build_planter.py`: the plain wall above the art
+    // and beside it down to the baseboard, and below the baseboard the
+    // tatami under the planter, tiled every 40 rows (`TATAMI_ROWS`), so the
+    // room runs on with no seam however tall the screen.
     final (image, px) = await pixelsOf(
       'assets/images/${TerrariumArt.roomFile}',
     );
@@ -34,20 +36,23 @@ void main() {
       return px[i] << 16 | px[i + 1] << 8 | px[i + 2];
     }
 
-    // Below the planter, across the whole room.
-    final below = (-TerrariumArt.roomOrigin.dy + TerrariumArt.size.height)
-        .toInt();
-    for (var y = below + 104; y < image.height; y++) {
-      for (var x = 0; x < w; x++) {
-        expect(at(x, y), at(x, y - 104), reason: 'at ($x, $y)');
-        if (x >= 128) expect(at(x, y), at(x - 128, y), reason: 'at ($x, $y)');
+    final ox = -TerrariumArt.roomOrigin.dx.toInt();
+    final oy = -TerrariumArt.roomOrigin.dy.toInt();
+    final below = oy + TerrariumArt.size.height.toInt();
+    final wall = at(0, 0);
+    for (var y = 0; y < oy + 200; y++) {
+      for (final x in [0, ox - 1, w - 1]) {
+        expect(at(x, y), wall, reason: 'wall at ($x, $y)');
       }
     }
-    // Beside the planter, off the art's left side.
-    final top = (-TerrariumArt.roomOrigin.dy + 167).toInt();
-    for (var y = top + 104; y < below; y++) {
-      for (var x = 0; x < -TerrariumArt.roomOrigin.dx; x++) {
-        expect(at(x, y), at(x, y - 104), reason: 'at ($x, $y)');
+    for (var y = below + 40; y < image.height; y++) {
+      for (var x = 0; x < w; x++) {
+        expect(at(x, y), at(x, y - 40), reason: 'at ($x, $y)');
+      }
+    }
+    for (var y = oy + 209 + 40; y < below; y++) {
+      for (final x in [0, ox - 1, w - 1]) {
+        expect(at(x, y), at(x, y - 40), reason: 'at ($x, $y)');
       }
     }
     image.dispose();
@@ -78,10 +83,6 @@ void main() {
       ])
         name: TerrariumArt.size,
       TerrariumArt.roomFile: TerrariumArt.roomSize,
-      TerrariumArt.water.file: ui.Size(
-        TerrariumArt.water.rect.width * TerrariumArt.water.frames,
-        TerrariumArt.water.rect.height,
-      ),
     };
     void maps(PlantStage look, ui.Size size) {
       for (final name in [
@@ -142,39 +143,32 @@ void main() {
     }
   });
 
-  test('the planter\'s moss is a clean slate: no paths, only moss', () async {
-    // The floor is one flat painting of moss (`moss_floor.webp`), so there
-    // is somewhere plain to plant. Every pixel of the planter's inside
-    // that isn't a prop is one of the moss's greens: no dirt paths, no
-    // stray colors from the painting.
+  test('every plot is on clean moss', () async {
+    // The terraces are moss drawn from data (`draw_moss`): under every
+    // plot's soil patch, and a little round it, every pixel is one of the
+    // moss's greens, with no stone, stair or stray color from the
+    // painting.
     final (image, px) = await pixelsOf('assets/images/${TerrariumArt.artFile}');
     final w = image.width;
     final moss = {
       for (final c in Palette.ramps['turf']!) c.toARGB32() & 0xFFFFFF,
     };
-    final props = [for (final o in lodgeMap.occluders) o.bounds.inflate(2)];
-    final [backLeft, backRight, frontRight, frontLeft] =
-        TerrariumArt.mossInside;
-    // Two pixels in from the walls, where their seam is.
-    for (var y = backLeft.dy.round() + 2; y < frontLeft.dy - 2; y++) {
-      final t = (y - backLeft.dy) / (frontLeft.dy - backLeft.dy);
-      final left = backLeft.dx + (frontLeft.dx - backLeft.dx) * t + 2;
-      final right = backRight.dx + (frontRight.dx - backRight.dx) * t - 2;
-      for (var x = left.ceil(); x < right; x++) {
-        final p = ui.Offset(x + 0.5, y + 0.5);
-        if (props.any((r) => r.contains(p))) continue;
-        final i = (y * w + x) * 4;
-        final c = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
-        expect(moss, contains(c), reason: 'not moss at ($x, $y)');
+    for (final plot in TerrariumMap.planter.plots) {
+      final r = plot.patch.inflate(3);
+      for (var y = r.top.toInt(); y < r.bottom; y++) {
+        for (var x = r.left.toInt(); x < r.right; x++) {
+          final i = (y * w + x) * 4;
+          final c = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
+          expect(moss, contains(c), reason: '${plot.id}: not moss at ($x, $y)');
+        }
       }
     }
     image.dispose();
   });
 
-  test('the moss is shaded: broad patches, darker at the walls', () async {
-    // `shade_moss` steps the greens along their ramp, so the field isn't
-    // one flat color: blocks of it differ by several steps, and the moss
-    // along the walls is darker than the middle's.
+  test('the moss is shaded: soft patches, darker at the rim', () async {
+    // `draw_moss` steps the greens along their ramp: broad soft patches,
+    // and darker moss along the rim and under the walls.
     final (image, px) = await pixelsOf('assets/images/${TerrariumArt.artFile}');
     final w = image.width;
     final ramp = Palette.ramps['turf']!;
@@ -186,40 +180,40 @@ void main() {
       return step[px[i] << 16 | px[i + 1] << 8 | px[i + 2]];
     }
 
-    final props = [for (final o in lodgeMap.occluders) o.bounds.inflate(16)];
-    final [backLeft, backRight, frontRight, frontLeft] =
-        TerrariumArt.mossInside;
+    // Each terrace's rows away from its walls.
+    const rows = [(200, 250), (320, 370), (450, 540)];
     var edge = 0.0, edges = 0, middle = 0.0, middles = 0;
-    for (var y = backLeft.dy.round() + 20; y < frontLeft.dy - 20; y++) {
-      final t = (y - backLeft.dy) / (frontLeft.dy - backLeft.dy);
-      final left = (backLeft.dx + (frontLeft.dx - backLeft.dx) * t).ceil();
-      final right = (backRight.dx + (frontRight.dx - backRight.dx) * t).floor();
-      for (final x in [
-        for (var x = left; x < left + 4; x++) x,
-        for (var x = right - 4; x < right; x++) x,
-      ]) {
-        final s = at(x, y);
-        if (s == null ||
-            props.any((r) => r.contains(ui.Offset(x + .5, y + .5)))) {
-          continue;
+    for (final (top, bottom) in rows) {
+      for (var y = top; y < bottom; y++) {
+        var left = 0, right = w - 1;
+        while (at(left, y) == null) {
+          left++;
         }
-        edge += s;
-        edges++;
-      }
-      final third = (right - left) ~/ 3;
-      for (var x = left + third; x < right - third; x++) {
-        final s = at(x, y);
-        if (s == null) continue;
-        middle += s;
-        middles++;
+        while (at(right, y) == null) {
+          right--;
+        }
+        for (var x = left; x < left + 3; x++) {
+          edge += at(x, y)!;
+          edges++;
+        }
+        for (var x = right - 2; x <= right; x++) {
+          edge += at(x, y)!;
+          edges++;
+        }
+        for (var x = 120; x < 232; x++) {
+          final s = at(x, y);
+          if (s == null) continue;
+          middle += s;
+          middles++;
+        }
       }
     }
-    expect(middle / middles - edge / edges, greaterThan(2.8));
+    expect(middle / middles - edge / edges, greaterThan(1.5));
 
-    // Patches: 24-pixel blocks of the middle differ by several steps (the painting alone, about two).
+    // Patches: 24-pixel blocks of the front terrace differ by a step or so.
     final means = <double>[];
-    for (var y0 = 300; y0 < 600; y0 += 24) {
-      for (var x0 = 110; x0 < 240; x0 += 24) {
+    for (var y0 = 440; y0 < 540; y0 += 24) {
+      for (var x0 = 60; x0 < 290; x0 += 24) {
         var sum = 0, n = 0;
         for (var y = y0; y < y0 + 24; y++) {
           for (var x = x0; x < x0 + 24; x++) {
@@ -232,35 +226,24 @@ void main() {
         if (n > 0) means.add(sum / n);
       }
     }
-    expect(means.reduce(math.max) - means.reduce(math.min), greaterThan(3.5));
+    expect(means.reduce(math.max) - means.reduce(math.min), greaterThan(0.8));
     image.dispose();
   });
 
-  test('the back rim\'s top runs unbroken behind the waterfall', () async {
-    // The waterfall is the blueprint's stand-in, and its crop took in the
-    // blueprint's own rim behind its rocks, a step darker than the one
-    // `draw_rims` draws, over it (`STAND_IN_NO_WOOD`). Past the log, the
-    // rim's top shows no stretch of darker wood: only a rock's outline.
-    final (image, px) = await pixelsOf('assets/images/${TerrariumArt.artFile}');
-    final w = image.width;
-    final log = lodgeMap.occluders.firstWhere((o) => o.id == 'log');
-    final from = log.outline.map((p) => p.dx).reduce(math.max).ceil() + 1;
-    final inside = TerrariumArt.mossInside;
-    final top = inside.first.dy.round();
-    for (var y = top - 12; y < top - 8; y++) {
-      var run = 0;
-      for (var x = from; x < inside[1].dx; x++) {
-        final i = (y * w + x) * 4;
-        final (r, g, b) = (px[i], px[i + 1], px[i + 2]);
-        final darkWood = r > g + 25 && g > b + 10 && r < 200;
-        run = darkWood ? run + 1 : 0;
-        expect(run, lessThan(4), reason: 'darker wood at ($x, $y)');
+  test('each terrace is level: a plot row sits wholly on one terrace', () {
+    // The walls are the only steps: no plot's patch reaches a wall.
+    for (final plot in TerrariumMap.planter.plots) {
+      for (final wall in TerrariumMap.planter.occluders) {
+        expect(
+          plot.patch.overlaps(wall.bounds),
+          isFalse,
+          reason: '${plot.id} and ${wall.id}',
+        );
       }
     }
+    expect(MossBed.plotWidth, 52);
   });
 
-  // Within two pixels while the window is the blueprint's stand-in (its
-  // own piece will be drawn centered).
   test('the window is centered over the planter, like it is on screen', () {
     final panes = TerrariumArt.windowPanes;
     final left = panes.map((p) => p.left).reduce((a, b) => a < b ? a : b);

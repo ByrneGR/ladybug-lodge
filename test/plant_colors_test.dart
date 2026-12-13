@@ -161,7 +161,7 @@ void main() {
         Plant('mushroom', plot: 'r3c2', color: 4),
       ]);
       final settled = garden.settled(
-        TerrariumMap.lodge.bed,
+        TerrariumMap.planter.bed,
         (id) => id == 'mushroom' ? mushroom : null,
       );
       expect(settled.plants.map((p) => p.color), [0, 4]);

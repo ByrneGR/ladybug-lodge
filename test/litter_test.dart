@@ -26,13 +26,13 @@ List<String> sweep(Litter litter, Plot plot, Set<String> taken) {
 }
 
 void main() {
-  const map = TerrariumMap.lodge;
+  const map = TerrariumMap.planter;
   final bed = map.bed;
   final every = Litter.everyPlot(bed);
   final plot = bed.plot('r3c2');
 
   test('the moss\'s inside matches the pipeline\'s', () {
-    final src = File('art/pipeline/build_lodge.py').readAsStringSync();
+    final src = File('art/pipeline/build_planter.py').readAsStringSync();
     final line = RegExp(r'^INSIDE = (.*)$', multiLine: true).firstMatch(src)!;
     final inside = [
       for (final p in TerrariumArt.mossInside)
@@ -43,23 +43,23 @@ void main() {
 
   group('the moss\'s edges', () {
     test('narrow toward the back', () {
-      expect(MossEdges.leftAt(MossEdges.back), 27);
-      expect(MossEdges.rightAt(MossEdges.back), 325);
-      expect(MossEdges.leftAt(MossEdges.front), 14);
-      expect(MossEdges.rightAt(MossEdges.front), 338);
+      expect(MossEdges.leftAt(MossEdges.back), 20);
+      expect(MossEdges.rightAt(MossEdges.back), 331);
+      expect(MossEdges.leftAt(MossEdges.front), 6);
+      expect(MossEdges.rightAt(MossEdges.front), 345);
     });
 
     test('debris over any edge is swept off', () {
-      expect(MossEdges.sweptOff(const Offset(20, 200)), isTrue);
-      expect(MossEdges.sweptOff(const Offset(20, 660)), isFalse);
-      expect(MossEdges.sweptOff(const Offset(340, 400)), isTrue);
+      expect(MossEdges.sweptOff(const Offset(15, 200)), isTrue);
+      expect(MossEdges.sweptOff(const Offset(15, 540)), isFalse);
+      expect(MossEdges.sweptOff(const Offset(341, 300)), isTrue);
       expect(
-        MossEdges.sweptOff(const Offset(100, 179)),
+        MossEdges.sweptOff(const Offset(100, 175)),
         isTrue,
         reason: 'back',
       );
       expect(
-        MossEdges.sweptOff(const Offset(100, 672)),
+        MossEdges.sweptOff(const Offset(100, 562)),
         isTrue,
         reason: 'front',
       );

@@ -7,7 +7,7 @@ import 'package:little_critters/world/rake.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 
 void main() {
-  final bed = TerrariumMap.lodge.bed;
+  final bed = TerrariumMap.planter.bed;
   final every = Litter.everyPlot(bed);
   final plot = bed.plot('r3c2');
   final row = plot.foot.dy;
@@ -61,10 +61,10 @@ void main() {
   test('a pull along a plot\'s foot sweeps its litter off the side', () {
     final start = Offset(plot.patch.right + 20, row);
     rake.start(start, now);
-    final steps = pull(start, Offset(4, row));
+    final steps = pull(start, Offset(-8, row));
     expect(rake.direction, Rake.left, reason: 'pulling left');
     settle();
-    expect(rake.head, Offset(4 + Rake.lift, row));
+    expect(rake.head, Offset(-8 + Rake.lift, row));
     expect(litter.on(plot), isEmpty);
     expect(steps.expand((s) => s.cleared), contains(plot.id));
     expect(
@@ -162,7 +162,7 @@ void main() {
   test('let go gently, what it holds stays where it is', () {
     final start = Offset(plot.patch.right + 20, row);
     rake.start(start, now);
-    pull(start, Offset(120, row), speed: 40);
+    pull(start, Offset(plot.patch.left - 4, row), speed: 40);
     final held = [for (final id in rake.held) litter.piece(id)!.at];
     expect(held, isNotEmpty);
     expect(letGo().swept, 0);
@@ -175,7 +175,7 @@ void main() {
   test('flicked, it slides on, and off the side if it gets there', () {
     final start = Offset(plot.patch.right + 20, row);
     rake.start(start, now);
-    pull(start, Offset(110, row), speed: 300);
+    pull(start, Offset(plot.patch.left - Rake.lift, row), speed: 300);
     expect(rake.held, isNotEmpty);
     expect(rake.speed, greaterThan(Rake.flickSpeed), reason: 'along its way');
     final held = rake.held.length;
@@ -203,15 +203,15 @@ void main() {
   test('the finger ticks closer together the more it carries', () {
     expect(Rake.tickSpacing(0), greaterThan(Rake.tickSpacing(1)));
     expect(Rake.tickSpacing(1), greaterThan(Rake.tickSpacing(3)));
-    rake.start(const Offset(300, 640), now);
-    final steps = pull(const Offset(300, 640), const Offset(160, 640));
+    rake.start(const Offset(300, 500), now);
+    final steps = pull(const Offset(300, 500), const Offset(160, 500));
     expect(steps.where((s) => s.tick), isNotEmpty, reason: 'combing');
   });
 
   test('a hard flick launches what it holds off the side at once', () {
     final start = Offset(plot.patch.right + 20, row);
     rake.start(start, now);
-    pull(start, Offset(110, row), speed: 400);
+    pull(start, Offset(plot.patch.left - Rake.lift, row), speed: 400);
     final held = rake.held.length;
     expect(held, greaterThan(0));
     expect(rake.speed, greaterThan(Rake.launchSpeed));
@@ -245,8 +245,8 @@ void main() {
   });
 
   test('its tines comb furrows the way it pulls, that fluff back up', () {
-    rake.start(const Offset(260, 600), now);
-    pull(const Offset(260, 600), const Offset(200, 600));
+    rake.start(const Offset(260, 486), now);
+    pull(const Offset(260, 486), const Offset(200, 486));
     final f = rake.furrows;
     expect(f.length, greaterThan(30), reason: 'a point per pixel');
     for (var i = 1; i < f.length; i++) {
@@ -255,7 +255,7 @@ void main() {
     }
     // A step straight down combs nothing (further, it would swing round).
     final n = f.length;
-    pull(const Offset(200, 600), const Offset(200, 600 + Rake.steerOver - 2));
+    pull(const Offset(200, 486), const Offset(200, 486 + Rake.steerOver - 2));
     expect(rake.furrows, hasLength(n));
     expect(Rake.furrowDepth(0), 1);
     expect(Rake.furrowDepth(Rake.furrowHold), 1);
@@ -271,8 +271,8 @@ void main() {
 
   test('it combs only where it may', () {
     rake = Rake(litter, () => const {}, combs: (p) => p.dx > 230);
-    rake.start(const Offset(260, 600), now);
-    pull(const Offset(260, 600), const Offset(200, 600));
+    rake.start(const Offset(260, 486), now);
+    pull(const Offset(260, 486), const Offset(200, 486));
     expect(rake.furrows, isNotEmpty);
     expect(rake.furrows.every((f) => f.head.dx > 230), isTrue);
   });
@@ -364,8 +364,8 @@ void main() {
     });
 
     test('its furrows run up and down, combed beside its head', () {
-      rake.start(const Offset(200, 560), now);
-      pull(const Offset(200, 560), const Offset(200, 620));
+      rake.start(const Offset(200, 460), now);
+      pull(const Offset(200, 460), const Offset(200, 520));
       final f = rake.furrows;
       expect(f.length, greaterThan(30));
       expect(f.every((p) => p.direction == Rake.down), isTrue);
@@ -404,7 +404,7 @@ void main() {
     });
 
     test('pulled down and left, its head trails up and right', () {
-      const start = Offset(260, 500);
+      const start = Offset(260, 486);
       rake.start(start, now);
       pull(start, const Offset(200, 560));
       expect(rake.direction, Rake.downLeft);

@@ -20,7 +20,7 @@ void main() {
   TerrariumGame jar({bool withLitter = true}) => TerrariumGame(
     content: testContent,
     now: FakeClock(planted).call,
-    litterPlots: Litter.everyPlot(TerrariumMap.lodge.bed),
+    litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
     withLitter: withLitter,
   );
 
@@ -134,7 +134,7 @@ void main() {
     () => TerrariumGame(
       content: testContent,
       now: FakeClock(planted).call,
-      litterPlots: Litter.everyPlot(TerrariumMap.lodge.bed),
+      litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
       cleared: {'r4c2': PlotClearing.nextDay(planted)},
     ),
     (game) async {

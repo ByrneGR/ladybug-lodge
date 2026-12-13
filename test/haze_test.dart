@@ -148,22 +148,22 @@ void main() {
         expect(px[i + 3], 255, reason: 'opaque (Flutter premultiplies)');
       }
       // The moss by its row: the back row a little hazed, the front none.
-      final back = at(180, 182), middle = at(180, 380), front = at(180, 668);
+      final back = at(180, 182), middle = at(180, 380), front = at(180, 550);
       expect(back, closeTo(SceneLight.depthOfRow(182.5), 0.01));
-      expect(back, inInclusiveRange(0.2, 0.45), reason: 'gentle: it\'s close');
+      expect(back, inInclusiveRange(0.15, 0.3), reason: 'gentle: it\'s close');
       expect(middle, inExclusiveRange(front, back));
       expect(front, lessThan(0.02));
       // One depth across a row.
       expect(at(60, 380), closeTo(middle, 0.01));
       expect(at(300, 380), closeTo(middle, 0.01));
-      // A prop is as far back as its foot, all over.
-      final log = game.map.occluder('log');
-      final logDepth = SceneLight.depthOfRow(log.baseY);
-      expect(at(40, 200), closeTo(logDepth, 0.01), reason: 'the log');
+      // A wall is as far back as its foot, all over.
+      final wall = game.map.occluder('upperWall');
+      final wallDepth = SceneLight.depthOfRow(wall.baseY);
+      expect(at(100, 285), closeTo(wallDepth, 0.01), reason: 'the wall');
       // The room and the window: none.
       expect(at(176, 150), 0, reason: 'the wall');
       expect(at(120, 60), 0, reason: 'sky');
-      expect(at(176, 700), 0, reason: 'the front board');
+      expect(at(176, 700), 0, reason: 'the tatami');
     },
   );
 
@@ -178,10 +178,10 @@ void main() {
       final depth = await bytesOf(lit.depth);
       final normal = await bytesOf(lit.normal);
       final none = noDepth(w, h);
-      // The moss at the back, between the log and the waterfall.
+      // The moss at the back, on the top terrace.
       bool far(int i) {
         final x = i ~/ 4 % w;
-        return depth[i] >= 0.25 * 255 &&
+        return depth[i] >= 0.18 * 255 &&
             normal[i + 2] > 0 &&
             x > 120 &&
             x < 190;

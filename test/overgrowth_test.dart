@@ -13,7 +13,7 @@ import 'garden_test.dart' show FakeClock, kindOf, planted;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final bed = TerrariumMap.lodge.bed;
+  final bed = TerrariumMap.planter.bed;
   final mushroom = testContent.plant('mushroom');
   final fern = testContent.plant('fern');
 

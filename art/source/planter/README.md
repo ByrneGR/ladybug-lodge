@@ -1,0 +1,16 @@
+# The terraced planter: source
+
+`blueprint.png` (887 × 1774) is the whole screen as painted: the room, the
+window and its seaside view, the ceramic planter, its three moss terraces, the
+pebble walls and stairs, and the tatami. Its detail matches the game's grain,
+so `build_planter.py` takes the room, the window's view and the planter
+straight from it, shrunk to 352 wide (about 2.5 of its pixels per game pixel).
+The moss, the walls and the stairs are drawn from data. See
+`docs/terraces-plan.md`.
+
+How it was made: the chosen painting had a blossom branch and a glass wind chime
+in the window. An image edit removed them, but the edit also re-rendered the
+whole picture about a quarter softer and paler, which loses its outlines at game
+scale. So `blueprint.png` is the original painting with only the window's sky
+where the branch and chime were taken from the edit, tone-matched to the sky
+around it. Everything else is the original's pixels.

@@ -88,11 +88,12 @@ void main() {
       expect(v.bottom, greaterThanOrEqualTo(TerrariumArt.size.height));
     });
 
-    test("the moss fills over half an iPhone 17's height", () {
-      // The planter is the game: the room above and below is a frame.
+    test("the moss fills nearly half an iPhone 17's height", () {
+      // The planter is the game: the window above it and the room round
+      // it are its frame.
       final fit = PixelFit.of(const Size(402, 874), 3);
       final moss = TerrariumArt.groundBand.height;
-      expect(moss / fit.visible.height, greaterThan(0.55));
+      expect(moss / fit.visible.height, greaterThan(0.45));
     });
 
     test('an iPhone SE still shows the art at 2x', () {

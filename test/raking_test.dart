@@ -23,7 +23,7 @@ void main() {
   TerrariumGame jar() => TerrariumGame(
     content: testContent,
     now: FakeClock(planted).call,
-    litterPlots: Litter.everyPlot(TerrariumMap.lodge.bed),
+    litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
     random: math.Random(2),
   );
 
@@ -74,7 +74,7 @@ void main() {
       final steps = drag(
         game,
         ui.Offset(plot.patch.right + 24, row),
-        ui.Offset(0, row),
+        ui.Offset(-10, row),
       );
       expect(steps.expand((s) => s.cleared), contains(plot.id));
       expect(game.litter.on(plot), isEmpty);
@@ -161,7 +161,7 @@ void main() {
       );
       // Comb an empty stretch of moss.
       game.startRaking();
-      const from = ui.Offset(250, 660), to = ui.Offset(150, 660);
+      const from = ui.Offset(250, 486), to = ui.Offset(150, 486);
       drag(game, from, to, frames: 60);
       expect(game.rake.furrows, isNotEmpty);
       game.relight(0);

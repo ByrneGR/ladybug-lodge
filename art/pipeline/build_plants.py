@@ -45,7 +45,7 @@ And for every sprite, `assets/images/sprite_ramps.png`: the light ramps
 family, or the sprite-only ramp that's its highlights (HIGHLIGHTS: rose
 steps up into blush, where the background's ramps would step it into
 orange glow); with neither, the color holds. Steps down are the same.
-Rerun this after `build_lodge.py`.
+Rerun this after `build_planter.py`.
 
 The soil patch every planted plant stands in (PATCHES; `SoilPatch` in
 `lib/world/plants.dart`) is drawn here from data, not painted: a low oval

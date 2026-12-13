@@ -17,7 +17,7 @@ import 'content_helper.dart';
 import 'plants_test.dart' show bytesOf, decode;
 
 final planted = DateTime.utc(2026, 12, 5, 9);
-const bed = TerrariumMap.lodge;
+const bed = TerrariumMap.planter;
 
 /// A clock tests can move on.
 class FakeClock {
@@ -72,7 +72,7 @@ void main() {
       final g = Garden(const [], cleared: {'r4c2': until});
       final back = Garden.fromJson(g.toJson())!;
       expect(back.cleared, {'r4c2': until});
-      expect(back.settled(TerrariumMap.lodge.bed, kindOf).cleared, {
+      expect(back.settled(TerrariumMap.planter.bed, kindOf).cleared, {
         'r4c2': until,
       });
       // None is left out; one it can't read is skipped.
@@ -176,13 +176,13 @@ void main() {
     test('settles plants onto the bed', () {
       // The planter with its front plot taking only short plants.
       final bed = TerrariumMap(
-        nodes: TerrariumMap.lodge.nodes,
-        edges: TerrariumMap.lodge.edges,
+        nodes: TerrariumMap.planter.nodes,
+        edges: TerrariumMap.planter.edges,
         plots: [
-          for (final p in TerrariumMap.lodge.plots)
+          for (final p in TerrariumMap.planter.plots)
             p.id == 'r6c2' ? Plot(p.id, foot: p.foot, maxHeight: 24) : p,
         ],
-        occluders: TerrariumMap.lodge.occluders,
+        occluders: TerrariumMap.planter.occluders,
       );
       final g = Garden([
         // Fine where it is.

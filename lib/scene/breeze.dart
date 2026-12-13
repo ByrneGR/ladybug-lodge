@@ -7,7 +7,7 @@ import '../art/palette.dart';
 import 'layers/light_beams.dart';
 import 'terrarium_game.dart';
 
-/// The breeze through the lodge's open window, and the tree outside it.
+/// The breeze through the room's open window.
 ///
 /// Now and then a gust ([gustEvery]) rolls in from the window and across
 /// the planter, down and a little right ([direction]), at [gustSpeed]: a
@@ -17,10 +17,10 @@ import 'terrarium_game.dart';
 /// plants lean with it ([gustAt], `PlantSprite`), and dust in the air is
 /// pushed along ([push]).
 ///
-/// The tree outside throws leaf shadows into the window's light: where
-/// [leafAt] says, a pool on the moss loses [leafShade] of its light, so
-/// the dapples are the moss's own palette colors. Its branches sway, so
-/// the dapples shift a pixel or two back and forth, never drifting off.
+/// The shader can throw a tree's leaf shadows into the window's light
+/// ([leafAt]: a pool on the moss loses [leafShade] of its light, the
+/// dapples swaying a pixel or two). The window's view has no tree near it,
+/// so [leafShade] is 0 and there are none.
 ///
 /// Both are lit by the shader (`shaders/light.frag`, `uBreeze`), so the
 /// art is relit as they move: the leaves' clock moves in [leafTick]
@@ -56,8 +56,9 @@ class Breeze extends Component with HasGameReference<TerrariumGame> {
   /// The share of moss pixels in a gust's middle that catch the light.
   static const rustleShare = 0.42;
 
-  /// How much of a pool's light a leaf's shadow takes away.
-  static const leafShade = 0.8;
+  /// How much of a pool's light a leaf's shadow takes away: none, as no
+  /// tree stands by the window.
+  static const leafShade = 0.0;
 
   /// Seconds a step of the leaves' sway clock: they're relit this often.
   static const leafTick = 1 / 4;

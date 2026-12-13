@@ -1,5 +1,5 @@
 """The light shader's shared pieces: the palette's light ramps and the
-encodings of the normal, occlusion and depth maps (`build_lodge.py` writes
+encodings of the normal, occlusion and depth maps (`build_planter.py` writes
 the scene's, `build_plants.py` and `build_critters.py` the sprites').
 
 Light ramps (`assets/images/light_ramps.png`): pixel art is lit by stepping
@@ -41,7 +41,9 @@ SHADE_MAX = 3.0
 # The ground rows mapped to depth 0 (the front) and 1 (the furthest back)
 # for the haze, and how the rows between are eased. Keep in step with
 # `SceneLight.depthFront`, `depthBack` and `depthEase`.
-DEPTH_FRONT, DEPTH_BACK, DEPTH_EASE = 675.0, -600.0, 1.0
+# The planter is close: its front terrace's front (row 560) gets none, its
+# top terrace's back row of plots (row 216) about a fifth.
+DEPTH_FRONT, DEPTH_BACK, DEPTH_EASE = 560.0, -1160.0, 1.0
 
 
 def load_palette() -> np.ndarray:
@@ -87,7 +89,7 @@ def lab(rgb: np.ndarray) -> np.ndarray:
     return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
 
 
-# The lodge's own families (`LODGE_FAMILIES` in build_lodge.py): the
+# The background's own families (from `build_planter.py` and before it): the
 # sprite-only colors never step into them, so a sprite stays in the families
 # it was drawn with.
 SCENE_ONLY = ("turf", "dirt", "pebble", "rock", "bark", "room")

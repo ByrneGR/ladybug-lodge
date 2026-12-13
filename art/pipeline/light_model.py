@@ -71,8 +71,8 @@ def _lum(c):
 
 def light(art: np.ndarray, n: np.ndarray, response: np.ndarray, ramps: np.ndarray, shade=None, depth=None, offset=(0.0, 0.0), haze_tint=HAZE_TINT) -> np.ndarray:
     """Steps each palette color along its light ramp, then tints it. [shade]
-    is the occlusion map in ramp steps darker (`build_lodge.py`),
-    [depth] the depth map, 0..1 (`build_lodge.py`), or one depth for
+    is the occlusion map in ramp steps darker (`build_planter.py`),
+    [depth] the depth map, 0..1 (`build_planter.py`), or one depth for
     the whole image. [offset] is where the image's top-left sits in the jar
     (the shader's uOffset), for a sprite lit at its own size. [haze_tint]
     is how strongly the haze tints (HAZE_TINT * SPRITE_HAZE_TINT for a

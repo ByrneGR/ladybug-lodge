@@ -7,7 +7,7 @@ import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
 void main() {
-  const map = TerrariumMap.lodge;
+  const map = TerrariumMap.planter;
   const dt = 1 / 60;
 
   test('corners are rounded, and the ends stay put', () {
@@ -97,13 +97,18 @@ void main() {
       back.update(dt);
     }
     expect(back.facing, Facing.left);
-    // middle to middleSouth runs down and a little right; facing left
-    // first, it keeps facing left.
+    // On to leftBend, still left; then down to the stairs' top, which runs
+    // straight down: facing left first, it keeps facing left.
     for (var t = 0.0; back.walking; t += dt) {
       back.update(dt);
     }
-    back.walkTo('south', pauses: false);
-    final d = map.node('south').at - map.node('middle').at;
+    back.walkTo('leftBend', pauses: false);
+    for (var t = 0.0; back.walking; t += dt) {
+      back.update(dt);
+    }
+    expect(back.facing, Facing.left);
+    back.walkTo('lowerStairsTop', pauses: false);
+    final d = map.node('lowerStairsTop').at - map.node('leftBend').at;
     expect(d.dx.abs(), lessThan(d.distance * 0.9));
     back.update(0.3);
     if (d.dx.abs() < Wander.turnShare * d.distance) {

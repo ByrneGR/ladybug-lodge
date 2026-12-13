@@ -153,7 +153,7 @@ Iterable<(String, List<Offset>)> walkedStretches(TerrariumMap map) sync* {
 }
 
 void main() {
-  const map = TerrariumMap.lodge;
+  const map = TerrariumMap.planter;
 
   group('the paths stay on ground a critter could stand on', () {
     test('no edge goes through a hill\'s face', () {
@@ -317,24 +317,21 @@ void main() {
   });
 
   test('routes are shortest walks', () {
-    final route = map.route('leftBend', 'middleWest')!;
-    expect(route.first, 'leftBend');
-    expect(route.last, 'middleWest');
-    // Down the left path by the wall, then in between the left column's
-    // plots.
-    expect(route, [
-      'leftBend',
-      'r3c1Left',
-      'leftLow',
-      'r4c1Left',
-      'middleWest',
+    // Down the stairs, step by step.
+    expect(map.route('upperStairsTop', 'upperStairsFoot'), [
+      'upperStairsTop',
+      'upperStairs',
+      'upperStairsFoot',
     ]);
-    // And on round its bend in the moss the planter grew.
-    expect(map.route('westLow', 'frontLeft'), [
-      'westLow',
-      'westBend',
-      'frontLeft',
-    ]);
+    // From the top terrace to the front one, down both stairs in turn:
+    // the walls are the only way down.
+    final route = map.route('back', 'front')!;
+    expect(route.first, 'back');
+    expect(route.last, 'front');
+    final upper = route.indexOf('upperStairs');
+    final lower = route.indexOf('lowerStairs');
+    expect(upper, greaterThan(0));
+    expect(lower, greaterThan(upper));
     expect(map.route('back', 'back'), ['back']);
   });
 

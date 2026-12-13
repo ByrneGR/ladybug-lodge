@@ -1,13 +1,14 @@
 import 'dart:ui';
 
-/// The background's geometry, in art pixels: the Ladybug Lodge, a wooden
-/// planter of moss in a Japanese room, its window above
-/// (`art/pipeline/build_lodge.py`).
+/// The background's geometry, in art pixels: a glazed ceramic planter of
+/// moss in three flat terraces, held by low pebble walls with a stair in
+/// each, on tatami under a window onto a seaside town
+/// (`art/pipeline/build_planter.py`).
 ///
 /// The scene's world coordinates are art pixels, the art's own pixels, with
 /// its top-left at (0, 0). One is one pixel of every shipped image: the
 /// game's only pixel size (the fine pixel). Keep these in step with
-/// `art/pipeline/build_lodge.py`.
+/// `art/pipeline/build_planter.py`.
 abstract final class TerrariumArt {
   static const artFile = 'terrarium.png';
 
@@ -24,49 +25,39 @@ abstract final class TerrariumArt {
   static const roomFile = 'room.png';
 
   /// The art's normal map and the palette's light ramps
-  /// (`art/pipeline/build_lodge.py`).
+  /// (`art/pipeline/build_planter.py`).
   static const normalFile = 'terrarium_normal.png';
   static const rampsFile = 'light_ramps.png';
 
   /// The art's contact shadows and ambient occlusion: how many light-ramp
   /// steps darker each pixel is where it meets a hill, rock or pebble
-  /// (`build_lodge.py`, `SceneLight.shadeSteps`).
+  /// (`build_planter.py`, `SceneLight.shadeSteps`).
   static const occlusionFile = 'terrarium_occlusion.png';
 
   /// How far back each pixel of the ground is, for the haze over the far
   /// hills (aerial perspective): 0 at the front hills, 1 at the furthest
-  /// back (`build_lodge.py`, `SceneLight.hazeStrength`).
+  /// back (`build_planter.py`, `SceneLight.hazeStrength`).
   static const depthFile = 'terrarium_depth.png';
 
   /// The clouds, split from the painted sky so they can drift
-  /// (`build_lodge.py`, `split_clouds`): the cloud pixels, clear
+  /// (`build_planter.py`, `split_clouds`): the cloud pixels, clear
   /// elsewhere, the same size as the art.
   static const cloudsFile = 'terrarium_clouds.png';
 
   /// The sky the clouds may drift over (`split_clouds`): opaque on every
   /// pixel of [cloudBands]' panes that's sky, clear on the frame, the
-  /// glass's outline, the steeple and the far hills.
+  /// hills and the lighthouse.
   static const skyFile = 'terrarium_sky.png';
 
   /// Each row of panes the clouds drift along. Keep in step with
-  /// `CLOUD_ROWS` in `build_lodge.py`.
+  /// `CLOUD_ROWS` in `build_planter.py`.
   static const cloudBands = [
-    CloudBand(panes: [0, 1, 2, 3], top: 20, bottom: 74, speed: 1.4),
+    CloudBand(panes: [0], top: 0, bottom: 84, speed: 1.4),
   ];
 
-  /// The waterfall's moving water (`art/pipeline/build_water.py`): its
-  /// frames, swapped into the art before it's lit. Keep in step with
-  /// `RECT`, `FRAMES` and `FPS` there.
-  static const water = WaterFrames(
-    file: 'water_frames.png',
-    rect: Rect.fromLTRB(208, 168, 304, 240),
-    frames: 24,
-    fps: 12,
-  );
-
-  /// The far birds crossing the lower panes, above the town.
+  /// The far birds crossing the view, over the sea.
   static const birds = BirdSky(
-    area: Rect.fromLTRB(33, 24, 319, 64),
+    area: Rect.fromLTRB(40, 22, 312, 70),
     every: (8, 24),
     speed: (7, 11),
     climb: 0.04,
@@ -84,7 +75,7 @@ abstract final class TerrariumArt {
   static const birdBody = Offset(1, 1);
 
   /// The background's true pixel size.
-  static const size = Size(352, 743);
+  static const size = Size(352, 704);
 
   /// The room drawn around the art, and its top-left in art pixels.
   static const roomSize = Size(432, 1060);
@@ -93,42 +84,39 @@ abstract final class TerrariumArt {
   static Rect get roomRect => roomOrigin & roomSize;
 
   /// The air over the planter, from under the window's sill down to its
-  /// front board: where the sunbeams fall and dust floats.
-  static final glass = RRect.fromLTRBR(4, 138, 348, 672, Radius.zero);
+  /// front rim: where the sunbeams fall and dust floats.
+  static final glass = RRect.fromLTRBR(4, 152, 348, 580, Radius.zero);
 
-  /// The window's four panes (the view), below the transom. Keep in step
-  /// with `PANES` in `build_lodge.py`.
-  static const windowPanes = [
-    Rect.fromLTRB(33, 20, 77, 127),
-    Rect.fromLTRB(86, 20, 172, 127),
-    Rect.fromLTRB(180, 20, 266, 127),
-    Rect.fromLTRB(275, 20, 319, 127),
-  ];
+  /// The window's view, one wide opening in its frame (the shoji panels
+  /// either side are paper), in the art. It runs on up into the room
+  /// (`WINDOW_GROW` rows of sky, in [roomFile]), where its frame's top is.
+  /// Keep in step with `VIEW` in `build_planter.py`.
+  static const windowPanes = [Rect.fromLTRB(40, 0, 312, 150)];
 
   /// The window's middle, sideways: where critters glance up to.
   static double get windowMiddleX =>
       (windowPanes.first.left + windowPanes.last.right) / 2;
 
   /// The part of the planter that always stays on screen: its whole
-  /// inside, rim to rim, and from the window's view down to its front
-  /// board. The fit scales its width to the screen's and keeps it all on
-  /// screen; the art's top and bottom rows (the window's head, the floor
+  /// inside, rim to rim, and from the window's view down to its painted
+  /// front. The fit scales its width to the screen's and keeps it all on
+  /// screen; the art's top and bottom rows (the window's head, the tatami
   /// in front) may run off a short phone's edges.
-  static const core = Rect.fromLTRB(8, 44, 344, 704);
+  static const core = Rect.fromLTRB(8, 4, 344, 656);
 
   /// The planter's inside, where the moss grows: its back corners, then
   /// its front ones (wider, nearer the eye). Debris raked past its sides is
-  /// swept off (`MossEdges`). Keep in step with `INSIDE` in
-  /// `build_lodge.py`.
+  /// swept off (`MossEdges`). Roughly where `inside_mask` in
+  /// `build_planter.py` finds the moss.
   static const mossInside = [
-    Offset(27, 180),
-    Offset(325, 180),
-    Offset(338, 671),
-    Offset(14, 671),
+    Offset(20, 176),
+    Offset(331, 176),
+    Offset(345, 560),
+    Offset(6, 560),
   ];
 
   /// Where the moss is: the band critters and plants live in.
-  static const groundBand = Rect.fromLTRB(0, 170, 352, 672);
+  static const groundBand = Rect.fromLTRB(0, 170, 352, 580);
 }
 
 /// A row of window panes the clouds drift along, left to right, and the
@@ -207,29 +195,4 @@ class BirdSky {
 
   /// The most birds in one flight.
   final int flock;
-}
-
-/// The waterfall's water in motion: [frames] frames of the water alone,
-/// each the size of [rect] (where it sits in the art), side by side in
-/// [file], opaque only on the water's pixels, looping at [fps] frames a
-/// second. Each is the painted water with some pixels stepped along its
-/// blues: streaks down the falls, churning foam, rings on the pond.
-class WaterFrames {
-  const WaterFrames({
-    required this.file,
-    required this.rect,
-    required this.frames,
-    required this.fps,
-  });
-
-  final String file;
-  final Rect rect;
-  final int frames;
-  final double fps;
-
-  /// The frame showing [seconds] in.
-  int frameAt(double seconds) => (seconds * fps).floor() % frames;
-
-  /// Frame [n]'s cell in [file].
-  Rect cell(int n) => Rect.fromLTWH(n * rect.width, 0, rect.width, rect.height);
 }

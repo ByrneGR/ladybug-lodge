@@ -13,7 +13,7 @@ import 'package:little_critters/world/wander.dart';
 import 'content_helper.dart';
 
 void main() {
-  const map = TerrariumMap.lodge;
+  const map = TerrariumMap.planter;
   const dt = 1 / 60;
   final grown = testContent.critter('ladybug').grown;
 
@@ -267,7 +267,8 @@ void main() {
           last = f.at;
         }
       }
-      expect(climbs, greaterThan(10), reason: 'some flights must climb');
+      // (The planter has only its two walls to climb over.)
+      expect(climbs, greaterThan(5), reason: 'some flights must climb');
     },
   );
 

@@ -16,7 +16,7 @@ import 'garden_test.dart' show FakeClock, planted;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.lodge;
+  const map = TerrariumMap.planter;
   const dt = 1 / 30;
 
   /// Critters on [nodes] who know each other.

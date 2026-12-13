@@ -282,7 +282,7 @@ void main() {
     },
   );
 
-  test('the window\'s light lands as a pool per pane, mullions between', () {
+  test('the window\'s light lands as a pool its shape', () {
     final lights = [
       for (final b in LightBeams.beams) BeamLight(b.x, b.halfWidth, 1),
     ];
@@ -295,13 +295,11 @@ void main() {
         greaterThan(0.9),
       );
     }
-    // A mullion's shadow between two pools, and none before or past them.
-    final mullion = (panes[1].right + panes[2].left) / 2;
-    expect(
-      LightBeams.poolAt(ui.Offset(mullion + shift, row), lights),
-      lessThan(0.5),
-    );
-    final x = panes[1].center.dx;
+    // None past its sides, nor before or past its ends.
+    for (final x in [panes.first.left - 8, panes.last.right + 8]) {
+      expect(LightBeams.poolAt(ui.Offset(x + shift, row), lights), 0);
+    }
+    final x = panes.first.center.dx;
     expect(LightBeams.poolAt(ui.Offset(x, LightBeams.wallRow), lights), 0);
     expect(LightBeams.poolAt(ui.Offset(x, LightBeams.farRow + 20), lights), 0);
     // Light through a pane's top lands further forward than its bottom.
@@ -313,7 +311,7 @@ void main() {
     final lights = [
       for (final b in LightBeams.beams) BeamLight(b.x, b.halfWidth, 1),
     ];
-    final pane = TerrariumArt.windowPanes[1];
+    final pane = TerrariumArt.windowPanes.first;
     final y = ((LightBeams.nearRow + LightBeams.farRow) / 2).floorToDouble();
     // Every pixel is lit all the way or not at all.
     final edge = pane.left + LightBeams.shiftAt(y + 0.5);

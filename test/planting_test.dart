@@ -24,7 +24,7 @@ void main() {
 
   // The lodge, its front plot kept for short plants, so some plot is too
   // low for the mushroom.
-  final lodge = TerrariumMap.lodge;
+  final lodge = TerrariumMap.planter;
   final lowFront = TerrariumMap(
     nodes: lodge.nodes,
     edges: lodge.edges,
@@ -215,13 +215,17 @@ void main() {
       await game.ready();
       game.startPlanting('mushroom');
       await game.ready();
-      await game.plantingTapAt(footOf(game, 'r3c3'));
-      // The plant shown on r3c3 stands over r2c3's patch, behind it.
-      final over = footOf(game, 'r2c3');
-      expect(guideOf(game).ghostRect('r3c3').contains(over), isTrue);
+      await game.plantingTapAt(footOf(game, 'r2c3'));
+      // The plant shown on r2c3 stands over a corner of r1c2's patch,
+      // behind it.
+      final ghost = guideOf(game).ghostRect('r2c3');
+      final behind = game.map.bed.plot('r1c2').patch;
+      final both = ghost.intersect(behind);
+      expect(both.isEmpty, isFalse);
+      final over = both.center;
       final tap = await game.plantingTapAt(over);
       expect(tap.kind, PlantingTapKind.planted);
-      expect(game.plants.last.plot, 'r3c3');
+      expect(game.plants.last.plot, 'r2c3');
     },
   );
 

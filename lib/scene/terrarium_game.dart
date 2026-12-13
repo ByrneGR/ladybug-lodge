@@ -34,9 +34,6 @@ import 'glow_and_grade.dart';
 import 'layers/birds.dart';
 import 'layers/cloud_layer.dart';
 import 'layers/dust_motes.dart';
-import 'layers/falling_petals.dart';
-import 'layers/incense.dart';
-import 'layers/pond_life.dart';
 import 'layers/light_beams.dart';
 import 'layers/sun_glow.dart';
 import 'breeze.dart';
@@ -57,7 +54,6 @@ import 'sowing_sprite.dart';
 import 'soil_surprise.dart';
 import 'sprout_burst.dart';
 import 'sprite_batch.dart';
-import 'water.dart';
 import 'watering.dart';
 
 /// The terrarium scene. World coordinates are art pixels (the background's
@@ -69,7 +65,7 @@ import 'watering.dart';
 /// and critters), then the light: glow and shade, beams and dust.
 class TerrariumGame extends FlameGame {
   TerrariumGame({
-    this.map = TerrariumMap.lodge,
+    this.map = TerrariumMap.planter,
     List<Plant>? plants,
     List<Critter> critters = startingCritters,
     Nursery? nursery,
@@ -400,8 +396,7 @@ class TerrariumGame extends FlameGame {
   /// Where critters' choices come from (seeded in tests).
   final math.Random? random;
 
-  /// Where an ambient layer's chances come from (the breeze, the pond,
-  /// the petals): its own, so it never shifts the critters' choices. Seeded
+  /// Where an ambient layer's chances come from (the breeze): its own, so it never shifts the critters' choices. Seeded
   /// by [seed] when [random] is (in tests), else not.
   math.Random ambientRandom(int seed) =>
       random == null ? math.Random() : math.Random(seed);
@@ -444,14 +439,8 @@ class TerrariumGame extends FlameGame {
   /// The clouds drifting in the window's sky.
   late final CloudLayer clouds;
 
-  /// The waterfall's moving water, taken into the art as it's lit.
-  late final Water waterfall;
-
   /// Far birds now and then crossing the window.
   late final BirdLayer birds;
-
-  /// Glints, spray and mist on the waterfall's pond.
-  late final PondLife pondLife;
 
   LightBeams? _beams;
   LightBeams get beams => _beams!;
@@ -467,11 +456,6 @@ class TerrariumGame extends FlameGame {
   /// The breeze as the light shader sees it now (still before load).
   BreezeLight get breezeLight => _breeze?.light ?? BreezeLight.still;
 
-  /// Cherry petals now and then blowing in through the window.
-  late final PetalFall petals;
-
-  /// The incense burning in the room's corner, its smoke drifting out.
-  late final Incense incense;
   final occluderSprites = <OccluderSprite>[];
   final plantSprites = <PlantSprite>[];
   final soilPatches = <SoilPatchSprite>[];
@@ -545,16 +529,6 @@ class TerrariumGame extends FlameGame {
         program: program,
       ),
     );
-    final waterFrames = await images.load(TerrariumArt.water.file);
-    world.add(
-      waterfall = Water(
-        colors: waterFrames,
-        index: await PaletteIndex.of(waterFrames),
-      ),
-    );
-    world.add(
-      pondLife = PondLife(water: waterFrames, random: ambientRandom(11)),
-    );
     final sky = await images.load(TerrariumArt.skyFile);
     world.addAll([
       clouds = CloudLayer(
@@ -567,12 +541,6 @@ class TerrariumGame extends FlameGame {
     final rgba = (await art.toByteData(format: ui.ImageByteFormat.rawRgba))!
         .buffer
         .asUint8List();
-    world.add(
-      incense = Incense(
-        random: ambientRandom(14),
-        backdrop: Incense.backdropOf(rgba, art.width),
-      ),
-    );
     for (final o in map.occluders) {
       final cut = OccluderCut.of(
         o,
@@ -733,7 +701,6 @@ class TerrariumGame extends FlameGame {
       _beams = LightBeams(),
       _breeze = Breeze(random: ambientRandom(12)),
       DustMotes(),
-      petals = PetalFall(random: ambientRandom(13)),
     ]);
     _applyDevTicker();
   }
@@ -2049,7 +2016,6 @@ class TerrariumGame extends FlameGame {
         if (rake.furrows.isNotEmpty) rakeFurrows,
       ],
       occluders: occluderSprites,
-      water: waterfall,
     );
     for (final batch in batches.values) {
       batch.relight(this);

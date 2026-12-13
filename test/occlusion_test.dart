@@ -15,7 +15,7 @@ void main() {
   final shadeSteps = SceneLight.day.shadeSteps;
 
   testWithGame<TerrariumGame>(
-    'contact shadows sit where the rocks and pebbles meet the moss',
+    'contact shadows sit where the pebble walls meet the moss',
     TerrariumGame.new,
     (game) async {
       await game.ready();
@@ -32,13 +32,14 @@ void main() {
         for (var y = y0; y < y1; y++) ...[at(x, y), at(x + 1, y)],
       ].reduce((a, b) => a > b ? a : b);
 
-      // The moss right at the rocks' feet, the pebble's and the boulder's.
-      expect(most(32, 333, 341), greaterThanOrEqualTo(1.5), reason: 'rockLeft');
-      expect(most(302, 591, 599), greaterThanOrEqualTo(1.5), reason: 'pebble');
-      expect(most(312, 628, 636), greaterThanOrEqualTo(1.5), reason: 'rock');
-      expect(most(26, 622, 630), greaterThanOrEqualTo(1.5), reason: 'boulder');
+      // The moss right at each wall's foot, fading over a few rows.
+      for (final x in [100, 180, 250]) {
+        expect(most(x, 290, 300), greaterThanOrEqualTo(1.5), reason: 'upper');
+        expect(most(x, 414, 424), greaterThanOrEqualTo(1.5), reason: 'lower');
+        expect(at(x, 306), lessThan(0.1), reason: 'soft');
+      }
       // Open moss, the wall behind the planter and the sky: untouched.
-      expect(at(200, 300), lessThan(0.5));
+      expect(at(200, 350), lessThan(0.5));
       expect(at(176, 150), 0);
       expect(at(80, 40), 0);
 
@@ -51,7 +52,7 @@ void main() {
         expect(steps, lessThanOrEqualTo(2.5));
         if (steps >= 0.5) shaded++;
       }
-      expect(shaded, greaterThan(500));
+      expect(shaded, greaterThan(2000));
       expect(shaded, lessThan(px.length ~/ 4 ~/ 8));
     },
   );

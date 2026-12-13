@@ -36,7 +36,7 @@ Future<Uint8List> cellOf(ui.Image image, SpriteSheet sheet, int cell) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.lodge;
+  const map = TerrariumMap.planter;
   final ladybug = testContent.critter('ladybug');
   final grown = ladybug.grown;
 
@@ -359,15 +359,11 @@ void main() {
       final scale = game.fit!.scale;
       bug.wander.walkTo('back', pauses: false);
       final route = map.route('middleWest', 'back')!;
-      expect(route, [
-        'middleWest',
-        'r4c1Right',
-        'r4c2Left',
-        'r3c2Left',
-        'r2c2Left',
-        'r1c2Left',
-        'back',
-      ]);
+      // Along the middle terrace, up the stairs and across the top one,
+      // threading between the plots.
+      expect(route.first, 'middleWest');
+      expect(route, containsAllInOrder(['upperStairsFoot', 'upperStairsTop']));
+      expect(route.last, 'back');
       var last = bug.at;
       var moves = 0, bobs = 0;
       for (var t = 0.0; t < 40 && bug.wander.walking; t += 1 / 30) {
@@ -536,8 +532,8 @@ void main() {
       counts.sort();
       // Most of the way, a dot of ground two dozen pixels wide, a step or
       // two darker: it reads.
-      // (Over a hill's foot, already dark, less of it shows.)
-      expect(counts[counts.length ~/ 2], greaterThanOrEqualTo(120));
+      // (Over a wall's foot, already dark, less of it shows.)
+      expect(counts[counts.length ~/ 2], greaterThanOrEqualTo(100));
       expect(counts.first, greaterThan(16));
     },
   );

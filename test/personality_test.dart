@@ -17,7 +17,7 @@ import 'package:little_critters/world/wander.dart';
 /// sleepy at night).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.lodge;
+  const map = TerrariumMap.planter;
   const dt = 1 / 60;
 
   /// A wander that's settled on its node (any opening rest done), resting.
@@ -198,14 +198,14 @@ void main() {
     });
 
     test('it walks over to see a plant and looks at it, curious', () {
-      // A plant up on the back hill, by the path's far bend.
-      const plant = Offset(110, 147);
+      // A plant up on the top terrace, up the stairs.
+      final plant = map.bed.footOf('r1c1');
       final w = resting();
       final near = w.nearestNode(plant);
       expect(near, isNot('middleWest'));
       expect(w.visit(plant), isTrue);
       expect(w.walking, isTrue);
-      for (var t = 0.0; w.walking && t < 30; t += dt) {
+      for (var t = 0.0; w.walking && t < 90; t += dt) {
         w.update(dt);
       }
       expect(w.node, near);
@@ -242,12 +242,13 @@ void main() {
     });
 
     test('left to itself, it visits the plants now and then', () {
-      const plant = Offset(91, 165);
+      // A plant on its terrace, a few steps off.
+      final plant = map.node('middle').at + const Offset(8, -12);
       final w = Wander(
         map: map,
         node: 'middleWest',
         random: math.Random(2),
-        plants: const [plant],
+        plants: [plant],
       );
       final visits = <double>[];
       var was = false;
@@ -269,7 +270,7 @@ void main() {
       for (var seed = 0; seed < 4; seed++) {
         final w = Wander(
           map: map,
-          node: 'leftBend',
+          node: 'middle',
           random: math.Random(seed),
           windowX: window,
         );
@@ -302,7 +303,7 @@ void main() {
           was = now;
         }
       }
-      expect(glances, greaterThan(8));
+      expect(glances, greaterThan(5));
     });
 
     test('a glance under way when Reduce Motion comes on ends at once', () {

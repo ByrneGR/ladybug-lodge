@@ -27,7 +27,7 @@ Rect patchOf(Plot p) => Rect.fromLTRB(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const map = TerrariumMap.lodge;
+  const map = TerrariumMap.planter;
   final bed = map.bed;
 
   group('the jar\'s plots', () {

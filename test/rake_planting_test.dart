@@ -28,7 +28,7 @@ void main() {
     return TerrariumGame(
         content: testContent,
         now: FakeClock(planted).call,
-        litterPlots: Litter.everyPlot(TerrariumMap.lodge.bed),
+        litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
       )
       ..onBackToPlanting = handedBack.add
       ..onPickLost = () => picksLost++;
@@ -206,7 +206,7 @@ void main() {
     () => TerrariumGame(
       content: testContent,
       now: FakeClock(planted).call,
-      litterPlots: Litter.everyPlot(TerrariumMap.lodge.bed),
+      litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
       random: math.Random(4),
     ),
     (game) async {

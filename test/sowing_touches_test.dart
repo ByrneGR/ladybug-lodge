@@ -75,7 +75,7 @@ void main() {
     TerrariumGame jar({bool reduceMotion = false}) {
       clock = FakeClock(planted);
       return TerrariumGame(
-        map: TerrariumMap.lodge,
+        map: TerrariumMap.planter,
         content: testContent,
         now: clock.call,
         onGardenChanged: (_) {},

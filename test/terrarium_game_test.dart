@@ -80,7 +80,7 @@ void main() {
     (game) async {
       await game.ready();
       final hill = game.occluderSprites.firstWhere(
-        (o) => o.occluder.id == 'log',
+        (o) => o.occluder.id == 'upperWall',
       );
       final behind = Stander(hill.occluder.baseY - 10);
       final inFront = Stander(hill.occluder.baseY + 2);
@@ -145,21 +145,20 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'dust is brighter in a shaft than in a mullion\'s shadow',
+    'dust is brighter in a shaft than beside it',
     TerrariumGame.new,
     (game) async {
       await game.ready();
-      // Just below the window, under the second pane's middle and under
-      // the mullion beside it (the shafts slant right as they fall).
+      // Just below the window, under its middle and well past its side
+      // (the shafts slant right as they fall).
       const row = 200.0;
       final slant =
           LightBeams.shiftAt(LightBeams.farRow) /
           (LightBeams.farRow - LightBeams.windowTop) *
           (row - LightBeams.windowTop);
-      final pane = TerrariumArt.windowPanes[1];
-      final mullion = (pane.right + TerrariumArt.windowPanes[2].left) / 2;
+      final pane = TerrariumArt.windowPanes.single;
       final inside = ui.Offset(pane.center.dx + slant, row);
-      final outside = ui.Offset(mullion + slant, row);
+      final outside = ui.Offset(pane.left - 20 + slant, row);
       expect(game.beams.shaftAt(inside), greaterThan(0.3));
       expect(game.beams.shaftAt(outside), 0);
       expect(game.beams.shaftAt(const ui.Offset(-100, 200)), 0);
@@ -171,9 +170,9 @@ void main() {
     TerrariumGame.new,
     (game) async {
       await game.ready();
-      // Under the second pane, between the window and its pool.
+      // Under the window, between it and its pool.
       final belowWindow = ui.Offset(
-        TerrariumArt.windowPanes[1].center.dx + 10,
+        TerrariumArt.windowPanes.single.center.dx + 10,
         LightBeams.wallRow,
       );
       expect(

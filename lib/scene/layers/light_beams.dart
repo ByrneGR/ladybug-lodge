@@ -85,14 +85,9 @@ class LightBeams extends Component with HasGameReference<TerrariumGame> {
   /// How far right light landing on [row] has moved from its pane.
   static double shiftAt(double row) => skew * (row - wallRow);
 
-  /// One beam per pane, the clouds dimming them left to right (the way the
-  /// clouds drift) as they pass.
-  static const beams = [
-    Beam(pane: 0, period: 17, phase: 0.0, strength: 0.9),
-    Beam(pane: 1, period: 17, phase: -0.7),
-    Beam(pane: 2, period: 17, phase: -1.4),
-    Beam(pane: 3, period: 17, phase: -2.1, strength: 0.9),
-  ];
+  /// One beam through the window's one wide opening, the clouds dimming
+  /// it now and then as they pass.
+  static const beams = [Beam(pane: 0, period: 17, phase: 0.0)];
 
   /// How much of the pools' ground is lit from back to front (floor row,
   /// share): dithered in at the near end and out, slowly, at the far one,
