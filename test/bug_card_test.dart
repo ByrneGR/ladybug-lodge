@@ -44,11 +44,11 @@ void main() {
       );
     });
 
-    test('a fed baby grows up in what\'s left of its hour', () {
+    test('a fed baby grows up in what\'s left of its time', () {
       final fed = hatched.fed(arrived);
-      final later = arrived.add(const Duration(minutes: 20));
-      expect(fed.checked(later).toGrowIn(ladybug), const Duration(minutes: 40));
-      expect(bugNote(ladybug, fed, later), 'Fed · Grows up in 40m');
+      final later = arrived.add(const Duration(minutes: 3));
+      expect(fed.checked(later).toGrowIn(ladybug), const Duration(minutes: 5));
+      expect(bugNote(ladybug, fed, later), 'Fed · Grows up in 5m');
     });
 
     test('a grown one is all grown up, hungry or not', () {

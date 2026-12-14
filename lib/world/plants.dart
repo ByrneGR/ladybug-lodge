@@ -19,21 +19,27 @@ class PlantStage {
     required this.haze,
     this.shadow,
     this.growTime,
+    this.waterings,
   });
 
   /// `plants/<name>`: the sprite and its maps, named as the pipeline
   /// writes them.
-  const PlantStage.named(String name, {this.shadow, this.growTime})
-    : sprite = 'plants/$name.png',
-      normal = 'plants/${name}_normal.png',
-      occlusion = 'plants/${name}_occlusion.png',
-      haze = 'plants/${name}_haze.png';
+  const PlantStage.named(
+    String name, {
+    this.shadow,
+    this.growTime,
+    this.waterings,
+  }) : sprite = 'plants/$name.png',
+       normal = 'plants/${name}_normal.png',
+       occlusion = 'plants/${name}_occlusion.png',
+       haze = 'plants/${name}_haze.png';
 
-  /// From a manifest's stage: its `name`, and optionally its own `shadow`
-  /// and `growHours`.
+  /// From a manifest's stage: its `name`, and optionally its own `shadow`,
+  /// `growHours` and `waterings`.
   factory PlantStage.fromJson(Map<String, Object?> map) {
     final json = Json(map);
     final hours = map['growHours'] as num?;
+    final waterings = map['waterings'] as num?;
     return PlantStage.named(
       json.string('name'),
       shadow: map['shadow'] == null
@@ -42,8 +48,14 @@ class PlantStage {
       growTime: hours == null
           ? null
           : Duration(seconds: (hours * Duration.secondsPerHour).round()),
+      waterings: waterings?.toInt().clamp(1, PlantType.maxWaterings),
     );
   }
+
+  /// How many waterings it takes to grow into the next stage, if it says
+  /// (the manifest's `waterings`): a stage of a few minutes takes more
+  /// than its time over its kind's `wetHours` ([PlantType.wateringsAt]).
+  final int? waterings;
 
   /// The shadow it casts, if smaller than its kind's ([PlantType.shadow],
   /// the grown plant's): a nub casts a little one.
@@ -548,11 +560,13 @@ class PlantType implements Footprint {
   /// The fewest the first stage takes: a seedling dries out fast.
   static const seedlingWaterings = 2;
 
-  /// How many waterings [stage] takes to grow into the next: as many whole
-  /// [wetTime]s as fit in its [PlantStage.growTime], from 1 (the first
-  /// stage, [seedlingWaterings]) to [maxWaterings]. None at the last.
+  /// How many waterings [stage] takes to grow into the next: its own
+  /// [PlantStage.waterings] if it says, else as many whole [wetTime]s as
+  /// fit in its [PlantStage.growTime], from 1 (the first stage,
+  /// [seedlingWaterings]) to [maxWaterings]. None at the last.
   int wateringsAt(int stage) {
     if (stage >= stages.length - 1) return 0;
+    if (stages[stage].waterings case final n?) return n;
     final time = stages[stage].growTime ?? Duration.zero;
     return (time.inMicroseconds ~/ wetTime.inMicroseconds).clamp(
       stage == 0 ? seedlingWaterings : 1,

@@ -389,7 +389,7 @@ class TerrariumGame extends FlameGame {
   }
 
   /// How often the open jar checks whether its plants have grown.
-  static const growCheckEvery = 5.0;
+  static const growCheckEvery = 1.0;
 
   /// Whether each frame relights the scene ([relight]). Tests of what the
   /// jar does, not how it's lit, turn it off (`test/flutter_test_config.dart`):
@@ -631,7 +631,16 @@ class TerrariumGame extends FlameGame {
       taken: withLitter ? takenPlots : _allPlots,
       now: () => calendarTime,
       cleared: withLitter ? _givenCleared : const {},
-      plotsFor: litterPlots,
+      plotsFor:
+          litterPlots ??
+          switch (plants.map((p) => p.plantedAt).nonNulls.toList()) {
+            final times when times.isNotEmpty => Litter.startingThen(
+              map.bed,
+              times.reduce((a, b) => a.isBefore(b) ? a : b),
+              Garden.startingLitter,
+            ),
+            _ => null,
+          },
     );
     rake = Rake(
       litter,
@@ -1281,6 +1290,33 @@ class TerrariumGame extends FlameGame {
     return _nurslings[i]?.hungry(gardenTime) ?? false;
   }
 
+  /// How many waterings the player has given since the jar opened.
+  int wateredThisVisit = 0;
+
+  /// How long nothing must need the player for the jar to be
+  /// [settledForAWhile].
+  static const settledFor = Duration(minutes: 30);
+
+  /// Whether nothing in the jar needs the player for a while: every plant
+  /// is sprouted, none wants water and none's soil dries within
+  /// [settledFor], no egg is waiting and nobody's hungry. The first
+  /// session ends here, and the rest grows while the player's away.
+  bool get settledForAWhile {
+    if (!isLoaded || plantSprites.isEmpty) return false;
+    final t = gardenTime;
+    for (final s in plantSprites) {
+      final p = s.plant;
+      if (p.isSeed || p.canWater(s.type, t)) return false;
+      final dry = p.dryIn(s.type, t);
+      if (dry != null && dry < settledFor) return false;
+    }
+    if (critterSprites.any((c) => c.egg != null)) return false;
+    return !anyoneHungry;
+  }
+
+  /// Whether anyone being raised (out of its egg) is hungry.
+  bool get anyoneHungry => isLoaded && critterSprites.any(isHungry);
+
   /// Whether [critter] is being raised and too full for more.
   bool isFull(CritterSprite critter) {
     final i = critterSprites.indexOf(critter);
@@ -1822,6 +1858,7 @@ class TerrariumGame extends FlameGame {
   /// [WateringRun.cheerAt] long has the nearest cheer, and the garden is
   /// saved.
   WateringTap water(PlantSprite sprite) {
+    wateredThisVisit++;
     final now = gardenTime;
     final type = sprite.type;
     final number = sprite.plant.wateringNumber(type, now);
@@ -2204,7 +2241,10 @@ class TerrariumGame extends FlameGame {
         _savedAhead = _ahead;
         onClockChanged?.call(_ahead);
       }
-      growing = grow();
+      // Kept with any redraw still pending, so waiting on [growing] waits
+      // for the shadows too.
+      final before = growing;
+      growing = Future.wait([before, grow()]).then((_) {});
     }
     relight(dt);
   }

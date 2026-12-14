@@ -277,6 +277,18 @@ class Litter {
     }
   }
 
+  /// The plots that get litter on [day]: [first] on the day the jar was
+  /// [started] (its first plant planted), so a first session's litter lies
+  /// where it's wanted; [daily] after.
+  static Set<String> Function(DateTime day) startingThen(
+    MossBed bed,
+    DateTime started,
+    Set<String> first,
+  ) {
+    final firstDay = dayOf(started);
+    return (day) => day == firstDay ? first : daily(bed, day);
+  }
+
   /// The plots that get litter on [day]: [plotsPerDay] of [bed]'s, picked
   /// at random, seeded by the day, so it's the same all day. Picked from
   /// every plot, planted or not, so planting doesn't move it elsewhere.

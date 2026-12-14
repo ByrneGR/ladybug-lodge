@@ -4,7 +4,11 @@ import 'save/save_store.dart';
 
 /// Player and developer settings, saved under `settings`.
 class Settings {
-  const Settings({this.showMap = false, this.playRate = 1});
+  const Settings({
+    this.showMap = false,
+    this.playRate = 1,
+    this.awayHinted = false,
+  });
 
   factory Settings.fromJson(Map<String, Object?> json) => Settings(
     showMap: json['showMap'] == true,
@@ -12,6 +16,7 @@ class Settings {
       final num r when playRates.contains(r) => r.toDouble(),
       _ => 1,
     },
+    awayHinted: json['awayHinted'] == true,
   );
 
   /// Debug: draw the walk paths, planting spots and hill fronts.
@@ -21,15 +26,25 @@ class Settings {
   /// open (`TerrariumGame.playRate`), one of [playRates].
   final double playRate;
 
+  /// Whether the player has been told the jar grows while they're away
+  /// (once, as the first session settles).
+  final bool awayHinted;
+
   /// The play rates the debug button steps through.
   static const playRates = [1.0, 2.0, 4.0, 6.0, 10.0];
 
-  Map<String, Object?> toJson() => {'showMap': showMap, 'playRate': playRate};
+  Map<String, Object?> toJson() => {
+    'showMap': showMap,
+    'playRate': playRate,
+    if (awayHinted) 'awayHinted': true,
+  };
 
-  Settings copyWith({bool? showMap, double? playRate}) => Settings(
-    showMap: showMap ?? this.showMap,
-    playRate: playRate ?? this.playRate,
-  );
+  Settings copyWith({bool? showMap, double? playRate, bool? awayHinted}) =>
+      Settings(
+        showMap: showMap ?? this.showMap,
+        playRate: playRate ?? this.playRate,
+        awayHinted: awayHinted ?? this.awayHinted,
+      );
 }
 
 final settingsProvider = NotifierProvider<SettingsNotifier, Settings>(
@@ -44,6 +59,9 @@ class SettingsNotifier extends Notifier<Settings> {
       Settings.fromJson(ref.read(saveStoreProvider).read(section));
 
   void toggleMap() => _set(state.copyWith(showMap: !state.showMap));
+
+  /// The away hint has been shown ([Settings.awayHinted]).
+  void awayHinted() => _set(state.copyWith(awayHinted: true));
 
   /// Steps to the next of [Settings.playRates], round to the first.
   void nextPlayRate() {

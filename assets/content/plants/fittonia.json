@@ -16,7 +16,8 @@
         "halfWidth": 6,
         "halfHeight": 2
       },
-      "growHours": 2
+      "growHours": 0.0333,
+      "waterings": 2
     },
     {
       "name": "fittonia_pair",
@@ -25,7 +26,8 @@
         "halfWidth": 11,
         "halfHeight": 3
       },
-      "growHours": 4
+      "growHours": 0.0667,
+      "waterings": 2
     },
     {
       "name": "fittonia_mound",

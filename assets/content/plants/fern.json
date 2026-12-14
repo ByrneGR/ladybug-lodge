@@ -25,7 +25,8 @@
         "halfWidth": 6,
         "halfHeight": 3
       },
-      "growHours": 2
+      "growHours": 0.0333,
+      "waterings": 2
     },
     {
       "name": "fern_fiddlehead",
@@ -34,7 +35,8 @@
         "halfWidth": 8,
         "halfHeight": 3
       },
-      "growHours": 4
+      "growHours": 0.0667,
+      "waterings": 2
     },
     {
       "name": "fern_crook",

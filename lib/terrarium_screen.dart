@@ -142,11 +142,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What the hint says while watering.
   static const waterHint = 'Tap a plant to water it';
 
-  /// Shows [text] over the jar's buttons for a moment.
-  void _showNote(String text) {
+  /// What the note says once, as the first session settles
+  /// ([TerrariumGame.settledForAWhile]).
+  static const awayHint = 'They\'ll keep growing while you\'re away';
+
+  /// Shows [text] over the jar's buttons for a moment ([forHow] long).
+  void _showNote(String text, {Duration forHow = const Duration(seconds: 3)}) {
     _noteReset?.cancel();
     setState(() => _note = text);
-    _noteReset = Timer(const Duration(seconds: 3), () {
+    _noteReset = Timer(forHow, () {
       if (mounted) setState(() => _note = null);
     });
   }
@@ -163,6 +167,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   int _paintedCount = 0;
 
   void _startPainting() => setState(() {
+    _paintedOnce = true;
     _painting = true;
     _painted = null;
   });
@@ -496,13 +501,61 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// Rebuilds now and then, so a tool dims or wakes as the jar changes (a
-  /// plant gets thirsty, a bug gets peckish).
+  /// plant gets thirsty, a bug gets peckish), and the idle nudge comes on.
   Timer? _readyTick;
   List<bool> _wasReady = const [];
 
   void _checkReady() {
+    _maybeHintAway();
     final now = [for (final t in JarTool.values) _ready(t)];
-    if (!listEquals(now, _wasReady)) setState(() => _wasReady = now);
+    final nudge = _nudgeNow();
+    if (!listEquals(now, _wasReady) || nudge != _nudge) {
+      setState(() {
+        _wasReady = now;
+        _nudge = nudge;
+      });
+    }
+  }
+
+  /// Once ever, after a visit's watering, when the jar settles: says the
+  /// plants keep growing while the player's away.
+  void _maybeHintAway() {
+    if (_stress != null || !game.isLoaded || _activeTool != null) return;
+    if (game.wateredThisVisit == 0 || _note != null) return;
+    if (ref.read(settingsProvider).awayHinted) return;
+    if (!game.settledForAWhile) return;
+    ref.read(settingsProvider.notifier).awayHinted();
+    _showNote(awayHint, forHow: const Duration(seconds: 6));
+  }
+
+  /// How long without a touch before the tool with work waiting pulses.
+  static const nudgeAfter = Duration(seconds: 6);
+
+  /// When the screen was last touched.
+  DateTime _touchedAt = DateTime.now();
+
+  /// The tool pulsing on the bar, or null ([toolToNudge]).
+  JarTool? _nudge;
+
+  /// Whether a color's been tried this visit, so Paint is nudged only once.
+  bool _paintedOnce = false;
+
+  void _touched() {
+    _touchedAt = DateTime.now();
+    if (_nudge != null) setState(() => _nudge = null);
+  }
+
+  JarTool? _nudgeNow() {
+    if (!game.isLoaded || _stress != null) return null;
+    if (_activeTool != null || _cardPlot != null) return null;
+    if (DateTime.now().difference(_touchedAt) < nudgeAfter) return null;
+    return toolToNudge(
+      hungry: game.anyoneHungry,
+      toWater: game.anyToWater,
+      toRake: game.anyToRake,
+      plants: game.plants.length,
+      painted: _paintedOnce,
+    );
   }
 
   /// A tap on the jar: plants there while planting, paints the plant
@@ -624,7 +677,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     }
     _logLoad();
     _readyTick = Timer.periodic(
-      const Duration(seconds: 2),
+      const Duration(seconds: 1),
       (_) => _checkReady(),
     );
     isDebugInIosSimulator().then((on) {
@@ -743,99 +796,134 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         (_) => game.showMap = ref.read(settingsProvider).showMap,
       );
     }
-    return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => _tap(d.localPosition),
-            // While the rake is out, a drag pulls it.
-            onPanStart: _raking ? (d) => game.rakeStart(d.localPosition) : null,
-            onPanUpdate: _raking
-                ? (d) => _rakeStep(game.rakeMove(d.localPosition))
-                : null,
-            onPanEnd: _raking ? (_) => _rakeLifted() : null,
-            onPanCancel: _raking ? _rakeLifted : null,
-            child: GameWidget(key: ObjectKey(game), game: game),
-          ),
-          if (kDebugMode)
+    return Listener(
+      onPointerDown: (_) => _touched(),
+      child: Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) => _tap(d.localPosition),
+              // While the rake is out, a drag pulls it.
+              onPanStart: _raking
+                  ? (d) => game.rakeStart(d.localPosition)
+                  : null,
+              onPanUpdate: _raking
+                  ? (d) => _rakeStep(game.rakeMove(d.localPosition))
+                  : null,
+              onPanEnd: _raking ? (_) => _rakeLifted() : null,
+              onPanCancel: _raking ? _rakeLifted : null,
+              child: GameWidget(key: ObjectKey(game), game: game),
+            ),
+            if (kDebugMode)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 6,
+                right: 10,
+                child: _MapToggle(on: showMap),
+              ),
+            // Not in release builds; in profile builds too, to measure.
+            if (!kReleaseMode)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 6,
+                right: kDebugMode ? 52 : 10,
+                child: _StressToggle(level: _stress, onTap: _nextStress),
+              ),
+            if (!kReleaseMode)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 6,
+                right: kDebugMode ? 94 : 52,
+                child: _ClockSkip(
+                  hours: game.skipped.inHours,
+                  onTap: _skipHour,
+                ),
+              ),
+            if (!kReleaseMode)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 6,
+                right: kDebugMode ? 136 : 94,
+                child: _BiteDebug(onTap: _biteOne),
+              ),
+            // In release builds too, while the rate is being tuned.
             Positioned(
               top: MediaQuery.paddingOf(context).top + 6,
-              right: 10,
-              child: _MapToggle(on: showMap),
+              right: kDebugMode ? 178 : (kReleaseMode ? 10 : 136),
+              child: _PlayRate(
+                rate: playRate,
+                onTap: () => ref.read(settingsProvider.notifier).nextPlayRate(),
+              ),
             ),
-          // Not in release builds; in profile builds too, to measure.
-          if (!kReleaseMode)
-            Positioned(
-              top: MediaQuery.paddingOf(context).top + 6,
-              right: kDebugMode ? 52 : 10,
-              child: _StressToggle(level: _stress, onTap: _nextStress),
-            ),
-          if (!kReleaseMode)
-            Positioned(
-              top: MediaQuery.paddingOf(context).top + 6,
-              right: kDebugMode ? 94 : 52,
-              child: _ClockSkip(hours: game.skipped.inHours, onTap: _skipHour),
-            ),
-          if (!kReleaseMode)
-            Positioned(
-              top: MediaQuery.paddingOf(context).top + 6,
-              right: kDebugMode ? 136 : 94,
-              child: _BiteDebug(onTap: _biteOne),
-            ),
-          // In release builds too, while the rate is being tuned.
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 6,
-            right: kDebugMode ? 178 : (kReleaseMode ? 10 : 136),
-            child: _PlayRate(
-              rate: playRate,
-              onTap: () => ref.read(settingsProvider.notifier).nextPlayRate(),
-            ),
-          ),
-          if (_painting)
-            if (_painted case final text?)
+            if (_painting)
+              if (_painted case final text?)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  // Below the debug buttons and the play speed.
+                  top: MediaQuery.paddingOf(context).top + 52,
+                  child: Center(
+                    child: ColorToast(key: ValueKey(_paintedCount), text: text),
+                  ),
+                ),
+            if (_stress == null && !_trayOpen && !_cardOpen)
               Positioned(
                 left: 16,
                 right: 16,
-                // Below the debug buttons and the play speed.
-                top: MediaQuery.paddingOf(context).top + 52,
-                child: Center(
-                  child: ColorToast(key: ValueKey(_paintedCount), text: text),
+                bottom: MediaQuery.paddingOf(context).bottom + 16,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_toolHint case final text?) ...[
+                      _Note(key: const ValueKey('toolHint'), text: text),
+                      const SizedBox(height: 10),
+                    ],
+                    _ToolBar(
+                      lit: _activeTool,
+                      nudge: _nudge,
+                      ready: _ready,
+                      onTap: _toolTap,
+                    ),
+                  ],
                 ),
               ),
-          if (_stress == null && !_trayOpen && !_cardOpen)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: MediaQuery.paddingOf(context).bottom + 16,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_toolHint case final text?) ...[
-                    _Note(key: const ValueKey('toolHint'), text: text),
-                    const SizedBox(height: 10),
-                  ],
-                  _ToolBar(lit: _activeTool, ready: _ready, onTap: _toolTap),
-                ],
+            if (_trayOpen) ...[
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _closeTray,
+                ),
               ),
-            ),
-          if (_trayOpen) ...[
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _closeTray,
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _SeedTray(
+                  game: game,
+                  onPick: _pick,
+                  onClose: _closeTray,
+                ),
               ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _SeedTray(game: game, onPick: _pick, onClose: _closeTray),
-            ),
-          ],
-          if (_cardPlot case final plot?)
-            if (game.plantOnPlot(plot) case final plant?) ...[
+            ],
+            if (_cardPlot case final plot?)
+              if (game.plantOnPlot(plot) case final plant?) ...[
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _closeCard,
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _PlantCard(
+                    plant: plant,
+                    now: game.gardenTime,
+                    onWater: () => _waterFromCard(plant),
+                    onClose: _closeCard,
+                  ),
+                ),
+              ],
+            if (_cardBug case final bug?) ...[
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -846,51 +934,33 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: _PlantCard(
-                  plant: plant,
+                child: _BugCard(
+                  bug: bug,
+                  nursling: game.nurslingOf(bug),
+                  food: [
+                    for (final id in bug.type.eats)
+                      ?game.content.plants.where((p) => p.id == id).firstOrNull,
+                  ],
                   now: game.gardenTime,
-                  onWater: () => _waterFromCard(plant),
+                  canFeed: game.canEat(bug),
+                  onFeed: () => _feedFromCard(bug),
                   onClose: _closeCard,
                 ),
               ),
             ],
-          if (_cardBug case final bug?) ...[
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _closeCard,
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _BugCard(
-                bug: bug,
-                nursling: game.nurslingOf(bug),
-                food: [
-                  for (final id in bug.type.eats)
-                    ?game.content.plants.where((p) => p.id == id).firstOrNull,
-                ],
-                now: game.gardenTime,
-                canFeed: game.canEat(bug),
-                onFeed: () => _feedFromCard(bug),
-                onClose: _closeCard,
-              ),
-            ),
-          ],
-          if (_stress != null)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: MediaQuery.paddingOf(context).bottom + 4,
-              child: Center(
-                child: FrameStatsOverlay(
-                  label: _stress == 0 ? 'jar' : '$_stress bugs',
+            if (_stress != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: MediaQuery.paddingOf(context).bottom + 4,
+                child: Center(
+                  child: FrameStatsOverlay(
+                    label: _stress == 0 ? 'jar' : '$_stress bugs',
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1711,6 +1781,26 @@ class _SeedTile extends StatelessWidget {
 }
 
 /// The jar's tools, one round icon button each on [_ToolBar].
+/// The tool to pulse on the bar when the player has been idle a while
+/// ([_TerrariumScreenState.nudgeAfter]), so there's always a next thing:
+/// a hungry bug first, then a dry plant, then litter, then a second plant,
+/// then trying a color once, then a third plant. Null for none.
+JarTool? toolToNudge({
+  required bool hungry,
+  required bool toWater,
+  required bool toRake,
+  required int plants,
+  required bool painted,
+}) {
+  if (hungry) return JarTool.feed;
+  if (toWater) return JarTool.water;
+  if (toRake) return JarTool.rake;
+  if (plants < 2) return JarTool.plant;
+  if (!painted) return JarTool.paint;
+  if (plants < 3) return JarTool.plant;
+  return null;
+}
+
 enum JarTool {
   plant('Plant', PixelIcon.plantTool),
   water('Water', PixelIcon.waterTool),
@@ -1733,10 +1823,18 @@ enum JarTool {
 /// no plant wants water, nobody has room for nectar) is dimmed; a tap
 /// still says why.
 class _ToolBar extends StatelessWidget {
-  const _ToolBar({required this.lit, required this.ready, required this.onTap});
+  const _ToolBar({
+    required this.lit,
+    required this.nudge,
+    required this.ready,
+    required this.onTap,
+  });
 
   /// The tool that's out, or null.
   final JarTool? lit;
+
+  /// The tool pulsing for attention, or null.
+  final JarTool? nudge;
   final bool Function(JarTool) ready;
   final void Function(JarTool) onTap;
 
@@ -1751,11 +1849,88 @@ class _ToolBar extends StatelessWidget {
           key: ValueKey(tool),
           tool: tool,
           lit: tool == lit,
+          nudged: tool == nudge,
           ready: ready(tool),
           onTap: () => onTap(tool),
         ),
     ],
   );
+}
+
+/// A soft pulse round a tool button that has work waiting
+/// ([toolToNudge]): a cream ring breathing out and the button swelling a
+/// little. With Reduce Motion the ring holds still.
+class _Nudge extends StatefulWidget {
+  const _Nudge({required this.on, required this.still, required this.child});
+  final bool on;
+  final bool still;
+  final Widget child;
+
+  /// One breath, out and back.
+  static const period = Duration(milliseconds: 1400);
+
+  @override
+  State<_Nudge> createState() => _NudgeState();
+}
+
+class _NudgeState extends State<_Nudge> with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: _Nudge.period);
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Nudge old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.on && !widget.still) {
+      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+    } else {
+      _pulse
+        ..stop()
+        ..value = widget.on ? 1 : 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.on) return widget.child;
+    return AnimatedBuilder(
+      animation: _pulse,
+      child: widget.child,
+      builder: (context, child) {
+        final t = Curves.easeInOut.transform(_pulse.value);
+        return Transform.scale(
+          scale: 1 + 0.08 * t,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: _Cozy.litEdge.withValues(alpha: 0.35 + 0.4 * t),
+                  blurRadius: 8 + 10 * t,
+                  spreadRadius: 1 + 3 * t,
+                ),
+              ],
+            ),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// One of [_ToolBar]'s buttons: a wooden disc with its tool's pixel icon,
@@ -1765,11 +1940,15 @@ class _ToolButton extends StatelessWidget {
     super.key,
     required this.tool,
     required this.lit,
+    this.nudged = false,
     required this.ready,
     required this.onTap,
   });
   final JarTool tool;
   final bool lit;
+
+  /// Pulsing for attention ([_ToolBar.nudge]).
+  final bool nudged;
   final bool ready;
   final VoidCallback onTap;
 
@@ -1792,79 +1971,83 @@ class _ToolButton extends StatelessWidget {
         selected: lit,
         label: tool.label,
         excludeSemantics: true,
-        child: AnimatedScale(
-          scale: lit ? 1.08 : 1,
-          duration: time,
-          curve: Curves.easeOut,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              AnimatedContainer(
-                duration: time,
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: lit
-                      ? _Cozy.litPanel
-                      : _Cozy.panel.withValues(alpha: 0.92),
-                  border: Border.all(
-                    color: lit ? _Cozy.litEdge : _Cozy.edge,
-                    width: lit ? 3 : 2,
+        child: _Nudge(
+          on: nudged && !lit,
+          still: reduceMotion,
+          child: AnimatedScale(
+            scale: lit ? 1.08 : 1,
+            duration: time,
+            curve: Curves.easeOut,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedContainer(
+                  duration: time,
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: lit
+                        ? _Cozy.litPanel
+                        : _Cozy.panel.withValues(alpha: 0.92),
+                    border: Border.all(
+                      color: lit ? _Cozy.litEdge : _Cozy.edge,
+                      width: lit ? 3 : 2,
+                    ),
+                    boxShadow: [
+                      if (lit)
+                        BoxShadow(
+                          color: _Cozy.litEdge.withValues(alpha: 0.55),
+                          blurRadius: 12,
+                        ),
+                    ],
                   ),
-                  boxShadow: [
-                    if (lit)
-                      BoxShadow(
-                        color: _Cozy.litEdge.withValues(alpha: 0.55),
-                        blurRadius: 12,
-                      ),
-                  ],
-                ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onTap();
-                    },
-                    child: Center(
-                      child: Opacity(
-                        opacity: ready || lit ? 1 : 0.5,
-                        child: PixelIcon(tool.icon, height: 40),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        onTap();
+                      },
+                      child: Center(
+                        child: Opacity(
+                          opacity: ready || lit ? 1 : 0.5,
+                          child: PixelIcon(tool.icon, height: 40),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              // The x takes its own taps: its middle is outside the
-              // round button's ink, so it would miss it. Its target is the
-              // button's corner (a Stack only hit-tests inside its size),
-              // with the x drawn a little past it.
-              if (lit)
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  width: _PutAwayMark.target,
-                  height: _PutAwayMark.target,
-                  child: GestureDetector(
-                    key: const ValueKey('putAway'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onTap();
-                    },
-                    child: Align(
-                      alignment: Alignment.topRight,
-                      child: Transform.translate(
-                        offset: const Offset(3, -3),
-                        child: const _PutAwayMark(),
+                // The x takes its own taps: its middle is outside the
+                // round button's ink, so it would miss it. Its target is the
+                // button's corner (a Stack only hit-tests inside its size),
+                // with the x drawn a little past it.
+                if (lit)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    width: _PutAwayMark.target,
+                    height: _PutAwayMark.target,
+                    child: GestureDetector(
+                      key: const ValueKey('putAway'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        onTap();
+                      },
+                      child: Align(
+                        alignment: Alignment.topRight,
+                        child: Transform.translate(
+                          offset: const Offset(3, -3),
+                          child: const _PutAwayMark(),
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

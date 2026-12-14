@@ -89,10 +89,13 @@ class WateringTap {
     WateringTapKind.missed => null,
   };
 
-  /// A wait, short and plain: "2h 10m", "40m", "under a minute".
+  /// A wait, short and plain: "2h 10m", "40m", "20s" (a first stage's
+  /// waterings last a minute, so the seconds matter), "a moment".
   static String waitLabel(Duration d) {
-    final minutes = (d.inSeconds / 60).ceil();
-    if (minutes < 1) return 'under a minute';
+    final seconds = (d.inMilliseconds / 1000).ceil();
+    if (seconds < 1) return 'a moment';
+    if (seconds < 60) return '${seconds}s';
+    final minutes = (seconds / 60).ceil();
     final h = minutes ~/ 60, m = minutes % 60;
     if (h == 0) return '${m}m';
     return m == 0 ? '${h}h' : '${h}h ${m}m';

@@ -33,6 +33,11 @@ class Garden {
   /// Where the first plant goes: the middle of the center bed.
   static const startingPlot = 'r3c2';
 
+  /// Where a jar's first day's litter lies: the plots either side of
+  /// [startingPlot], so the first session's raking clears a plot to plant
+  /// beside it (`Litter.startingThen`).
+  static const startingLitter = {'r3c1', 'r3c3'};
+
   /// What a first jar grows: the fern. (The mushroom is shelved for now;
   /// to bring it back as the starter, put back:
   /// `static const startingKind = 'mushroom';`)

@@ -391,20 +391,20 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'a watering grows the same step, only sooner',
-      () => jar(rate: 1000),
+      () => jar(rate: 10),
       (game) async {
         await game.ready();
         final sprite = game.plantSprites.single;
         game.water(sprite);
         final wet = sprite.plant.dryIn(sprite.type, game.gardenTime)!;
         final step = sprite.plant.wateredPosition(sprite.type);
-        // Played through at 1000x: under a minute of real time for hours.
+        // Played through at 10x: a tenth of the time.
         var played = 0.0;
         while (sprite.plant.dryIn(sprite.type, game.gardenTime) != null) {
           game.update(0.25);
           played += 0.25;
         }
-        expect(played, lessThan(wet.inSeconds / 900));
+        expect(played, closeTo(wet.inSeconds / 10, 1));
         expect(
           sprite.plant.positionAt(sprite.type, game.gardenTime),
           closeTo(step, 1e-6),
@@ -545,7 +545,7 @@ void main() {
         }
         expect(game.plantSprites.single.stage, 3);
         for (var i = 1; i < counts.length; i++) {
-          expect(counts[i], greaterThan(counts[i - 1]));
+          expect(counts[i], greaterThan(counts[i - 1]), reason: '$counts');
         }
       },
     );
@@ -555,7 +555,7 @@ void main() {
     ) async {
       await game.ready();
       final sprite = game.plantSprites.single;
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await soak(game, clock);
       }
       expect(sprite.stage, 2);
@@ -654,7 +654,10 @@ void main() {
       expect(back.plants.single.plantedAt, planted);
       expect(back.plants.single.stage, 1);
       expect(back.plants.single.plot, Garden.startingPlot);
-      expect(back.plants.single.growth, mushroom.growthTo(1));
+      expect(
+        back.plants.single.growth,
+        kindOf(Garden.startingKind)!.growthTo(1),
+      );
       expect(back.plants.single.wateredAt, clock.time);
     });
   });

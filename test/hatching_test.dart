@@ -37,16 +37,17 @@ void main() {
   group('the baby', () {
     final baby = ladybug.stages[1];
 
-    test('crawls and eats, doesn\'t fly, and is grown after an hour fed', () {
+    test('crawls and eats, doesn\'t fly, and is grown after 8 minutes fed', () {
       expect(baby.name, 'baby');
       expect(baby.walks, isTrue);
       expect(baby.flight, CritterFlight.none);
       for (final p in [...CritterPose.eating, ...CritterPose.expressions]) {
         expect(baby.has(baby.shown(p)), isTrue, reason: '$p');
       }
-      expect(baby.growTime, const Duration(hours: 1));
-      expect(ladybug.stageAt(const Duration(minutes: 59)), 1);
-      expect(ladybug.stageAt(const Duration(hours: 1)), 2);
+      // Quick, so the first session ends with it grown and flying.
+      expect(baby.growTime, const Duration(minutes: 8));
+      expect(ladybug.stageAt(const Duration(minutes: 7)), 1);
+      expect(ladybug.stageAt(const Duration(minutes: 8)), 2);
     });
   });
 
@@ -208,13 +209,13 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a baby fed an hour grows up while the jar is open, and flies',
+      'a baby fed long enough grows up while the jar is open, and flies',
       () => jar(
         Nursery([
           Nursling(
             'ladybug',
             stage: 1,
-            fedFor: const Duration(minutes: 59),
+            fedFor: const Duration(minutes: 7),
             fedUntil: arrived.add(const Duration(hours: 4)),
             checkedAt: arrived,
             arrivedAt: arrived.subtract(const Duration(hours: 2)),

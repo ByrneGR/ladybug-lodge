@@ -68,10 +68,10 @@ void main() {
       final sprite = game.plantSprites.single;
       game.startWatering();
       game.wateringTapAt(sprite.foot);
-      clock.wind(const Duration(minutes: 20));
+      clock.wind(const Duration(seconds: 20));
       final wet = game.wateringTapAt(sprite.foot);
       expect(wet.kind, WateringTapKind.stillWet);
-      expect(wet.note, 'Still wet · Water again in 40m');
+      expect(wet.note, 'Still wet · Water again in 40s');
       final miss = game.wateringTapAt(const ui.Offset(2, 2));
       expect(miss.kind, WateringTapKind.missed);
       expect(miss.note, isNull);
@@ -229,8 +229,9 @@ void main() {
   });
 
   test('waits read short and plain', () {
-    expect(WateringTap.waitLabel(const Duration(seconds: 20)), '1m');
-    expect(WateringTap.waitLabel(Duration.zero), 'under a minute');
+    expect(WateringTap.waitLabel(const Duration(seconds: 20)), '20s');
+    expect(WateringTap.waitLabel(const Duration(seconds: 61)), '2m');
+    expect(WateringTap.waitLabel(Duration.zero), 'a moment');
     expect(WateringTap.waitLabel(const Duration(minutes: 40)), '40m');
     expect(WateringTap.waitLabel(const Duration(hours: 2)), '2h');
     expect(
@@ -261,10 +262,10 @@ void main() {
           if (wet[i] > dry[i]) darker++;
         }
         expect(darker, greaterThan(wet.length ~/ 4 ~/ 3));
-        clock.wind(const Duration(minutes: 59));
+        clock.wind(const Duration(seconds: 59));
         await game.grow();
         expect(patch.wet, isTrue);
-        clock.wind(const Duration(minutes: 1));
+        clock.wind(const Duration(seconds: 1));
         await game.grow();
         expect(patch.wet, isFalse);
         expect(patch.slot.cell, 0);

@@ -31,7 +31,7 @@
         "happy", "crouch", "curious", "wink", "surprised",
         "gulp", "munch", "munchDown", "yum"
       ],
-      "growHours": 1
+      "growHours": 0.1333
     },
     {
       "name": "grown",

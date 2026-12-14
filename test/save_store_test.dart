@@ -74,5 +74,11 @@ void main() {
       again.dispose();
       expect(Settings.fromJson({'playRate': 7}).playRate, 1);
     });
+
+    test('the away hint is remembered once shown', () {
+      expect(const Settings().toJson().containsKey('awayHinted'), isFalse);
+      final shown = const Settings().copyWith(awayHinted: true);
+      expect(Settings.fromJson(shown.toJson()).awayHinted, isTrue);
+    });
   });
 }
