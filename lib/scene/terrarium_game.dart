@@ -746,6 +746,7 @@ class TerrariumGame extends FlameGame {
     if (nursery case final n?) onNurseryChanged?.call(n);
     _readyEggs(opened);
 
+    world.add(WateringGuide());
     world.addAll([
       SunGlow(),
       _beams = LightBeams(),
@@ -1769,21 +1770,18 @@ class TerrariumGame extends FlameGame {
     ];
   }
 
-  /// Whether watering is on ([startWatering]).
-  bool get watering => _wateringGuide != null;
-  WateringGuide? _wateringGuide;
+  /// Whether watering is on ([startWatering]). The drops over thirsty
+  /// plants ([WateringGuide]) show whether it is or not.
+  bool get watering => _watering;
+  bool _watering = false;
 
-  /// Starts watering: a drop shows over each plant that wants water, until
-  /// [stopWatering].
+  /// Starts watering, until [stopWatering].
   void startWatering() {
     if (!isLoaded || watering) return;
-    world.add(_wateringGuide = WateringGuide());
+    _watering = true;
   }
 
-  void stopWatering() {
-    _wateringGuide?.removeFromParent();
-    _wateringGuide = null;
-  }
+  void stopWatering() => _watering = false;
 
   /// Seconds the jar has been running, for [WateringRun]'s gap.
   double _clockSeconds = 0;

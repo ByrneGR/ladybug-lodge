@@ -33,6 +33,17 @@ void main() {
       game.world.children.whereType<WaterSplash>().length;
 
   testWithGame<TerrariumGame>(
+    'a drop shows over a thirsty plant even with the can put away',
+    jar,
+    (game) async {
+      await game.ready();
+      expect(game.watering, isFalse);
+      expect(game.world.children.whereType<WateringGuide>(), hasLength(1));
+      expect(game.thirstyTops(), [game.topOf(game.plantSprites.single)]);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
     'a tap on a dry plant waters it: a splash, and it is saved',
     jar,
     (game) async {

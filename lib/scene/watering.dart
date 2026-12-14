@@ -601,8 +601,8 @@ class WaterSplash extends Component with HasGameReference<TerrariumGame> {
   }
 }
 
-/// While watering, a little drop over each plant whose soil is dry, so it's
-/// plain which want water. It bobs up and down a coarse pixel (still with
+/// A little drop over each plant that wants water ([TerrariumGame.thirstyTops]),
+/// always, not only while watering, so it's plain at a glance which want it. It bobs up and down a coarse pixel (still with
 /// Reduce Motion), on whole coarse pixels ([TerrariumArt.coarse], as it was
 /// drawn before the art went fine).
 class WateringGuide extends Component with HasGameReference<TerrariumGame> {
