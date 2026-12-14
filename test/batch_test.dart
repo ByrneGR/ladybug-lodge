@@ -35,6 +35,19 @@ void main() {
       expect(out[n * 4 + 3], 0, reason: 'the clear pixel');
     });
 
+    // Sheets stitched on the Mac come back with faint slivers along a
+    // sprite's edges (alpha 1 of 255): they must stay clear, not turn into
+    // solid dark specks.
+    test('a faint pixel is clear, a mostly opaque one is a color', () {
+      final c = Palette.all[5].toARGB32();
+      final r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+      final out = PaletteIndex.indices(
+        Uint8List.fromList([0, 128, 0, 1, 0, 128, 0, 127, r, g, b, 200]),
+      );
+      expect(out.sublist(0, 8), [0, 0, 0, 0, 0, 0, 0, 0]);
+      expect(out.sublist(8), [5, 0, 0, 255]);
+    });
+
     test('a color off the palette takes the nearest', () {
       final c = Palette.all[5].toARGB32();
       final r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;

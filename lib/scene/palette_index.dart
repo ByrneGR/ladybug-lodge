@@ -17,11 +17,14 @@ abstract final class PaletteIndex {
 
   /// [rgba]'s pixels as indices (red), opaque or clear. A color off the
   /// palette takes the nearest palette color (the pipeline checks there
-  /// are none).
+  /// are none). A pixel under half opaque is clear: the art is all opaque
+  /// or clear, but sheets stitched on the Mac (Impeller's SDF renderer)
+  /// come back with faint slivers along sprites' edges, which taken as
+  /// opaque would be drawn as solid dark specks.
   static Uint8List indices(Uint8List rgba) {
     final out = Uint8List(rgba.length);
     for (var i = 0; i < rgba.length; i += 4) {
-      if (rgba[i + 3] == 0) continue;
+      if (rgba[i + 3] < 128) continue;
       final rgb = (rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2];
       out[i] = _index[rgb] ?? nearest(rgba[i], rgba[i + 1], rgba[i + 2]);
       out[i + 3] = 255;
