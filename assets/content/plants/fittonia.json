@@ -58,8 +58,8 @@
     ]
   },
   "overgrowth": {
-    "about": "Grown, now and then a few of its old leaves dry out, after v1's overgrowth: tidyMinutes of garden time after it's grown or last trimmed (give or take a fifth, by its plot), one or two of its pieces brown from the tip in over the last half of that, and once they're whole the shears saw each off across its cut (x1, y1, x2, y2 in the canvas's pixels). Each falls to the moss as bits of the clipping debris for the rake. Each piece is one of its own leaves browned in place by draw_fittonia.py (art/pipeline/overgrowth.py), frames overlays drying in from its tip, <last>_over_<piece>_<k>.",
-    "tidyMinutes": 15,
+    "about": "Grown, now and then a few of its old leaves dry out, after v1's overgrowth: tidyMinutes of garden time after it's grown, or after the start of the day after it was last trimmed all the way, so once a day at most (give or take a fifth, by its plot), one or two of its pieces brown from the tip in over the last half of that, and once they're whole the shears saw each off across its cut (x1, y1, x2, y2 in the canvas's pixels). Each falls to the moss as bits of the clipping debris for the rake. Each piece is one of its own leaves browned in place by draw_fittonia.py (art/pipeline/overgrowth.py), frames overlays drying in from its tip, <last>_over_<piece>_<k>.",
+    "tidyMinutes": 12,
     "frames": 8,
     "clipping": "leaf",
     "bits": 3,

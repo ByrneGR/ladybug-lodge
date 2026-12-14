@@ -695,9 +695,10 @@ class Plant {
   });
   final String type;
 
-  /// When it was last trimmed all the way, or (kept once watered grown)
-  /// when it grew up; null to work it out ([grownAt]). Its overgrowth
-  /// dries out a while after (`Overgrowing.overgrowthAt`).
+  /// When it's tidy from: the start of the day after it was last trimmed
+  /// all the way ([tidied]), or (kept once watered grown) when it grew up;
+  /// null to work it out ([grownAt]). Its overgrowth dries out a while
+  /// after (`Overgrowing.overgrowthAt`), so once a day at most.
   final DateTime? tidyAt;
 
   /// The pieces of its overgrowth sawn off so far this time, by index
@@ -716,7 +717,9 @@ class Plant {
     return at.add(full - growth);
   }
 
-  /// It, tidy from [now]: nothing of its overgrowth left.
+  /// It trimmed all the way at [now]: nothing of its overgrowth left, and
+  /// tidy from the start of the next day ([nextDayAfter]), so it dries out
+  /// again once a day at most.
   Plant tidied(DateTime now) => Plant(
     type,
     plot: plot,
@@ -730,8 +733,14 @@ class Plant {
     regrowth: regrowth,
     sowing: sowing,
     seen: seen,
-    tidyAt: now,
+    tidyAt: nextDayAfter(now),
   );
+
+  /// The local midnight after [at], in UTC.
+  static DateTime nextDayAfter(DateTime at) {
+    final local = at.toLocal();
+    return DateTime(local.year, local.month, local.day + 1).toUtc();
+  }
 
   /// It with [pieces] of its overgrowth sawn off, tidy since [tidyAt].
   Plant withSnipped(Set<int> pieces, {DateTime? tidyAt}) => Plant(

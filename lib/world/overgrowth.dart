@@ -33,8 +33,9 @@ class OvergrowthPiece {
 }
 
 /// How a kind of plant overgrows, grown (the manifest's `overgrowth`),
-/// after v1's: [tidyTime] of garden time after it's grown or last trimmed
-/// all the way (give or take [spread], by its plot: [tidyTimeOn]), one to
+/// after v1's: [tidyTime] of garden time after it's grown, or after the
+/// start of the day after it was last trimmed all the way (`Plant.tidied`:
+/// once a day at most) (give or take [spread], by its plot: [tidyTimeOn]), one to
 /// [most] of its [pieces] have dried out ([grownOut]), browning in from
 /// the tip over the last [growIn] of that, one after another ([growthOf]).
 /// Once whole, the shears saw each off ([Overgrowing.trimmed]); it falls
@@ -209,7 +210,7 @@ extension Overgrowing on Plant {
 
   /// It with piece [piece] sawn off at [now] (it must be whole:
   /// [toTrim]). Once the last of this drying-out is off, it's tidy again
-  /// from [now].
+  /// from the start of the next day (`Plant.tidied`).
   Plant trimmed(PlantType type, int piece, DateTime now) {
     final left = toTrim(type, now);
     assert(left.contains(piece));

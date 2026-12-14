@@ -86,7 +86,7 @@ void main() {
       expect(mushroom.overgrowth, isNull);
     });
 
-    test('sawing off the last piece leaves it tidy from then', () {
+    test('sawing off the last piece leaves it tidy till the next day', () {
       var p = grownFern();
       final at = wholeAt(p);
       final pieces = p.toTrim(fern, at);
@@ -98,9 +98,19 @@ void main() {
         }
       }
       expect(p.snipped, isEmpty);
-      expect(p.tidyAt, at);
-      expect(p.overgrowthAt(fern, at.add(const Duration(minutes: 1))), isEmpty);
+      final tomorrow = Plant.nextDayAfter(at);
+      expect(p.tidyAt, tomorrow);
+      expect(tomorrow.isAfter(at), isTrue);
+      expect(tomorrow.toLocal().hour, 0, reason: 'midnight, by the clock');
+      final spell = fern.overgrowth!.tidyTimeOn(p.plot);
+      expect(
+        p.overgrowthAt(fern, at.add(spell * 2)),
+        isEmpty,
+        reason: 'it waits for the next day, however long that is',
+      );
+      expect(p.overgrowthAt(fern, tomorrow.add(spell * 0.4)), isEmpty);
       expect(p.overgrown(fern, wholeAt(p)), isTrue, reason: 'and again');
+      expect(wholeAt(p), tomorrow.add(spell), reason: 'once a day at most');
     });
 
     test('watering it grown doesn\'t reset its overgrowth', () {
@@ -390,7 +400,7 @@ void main() {
         expect(sprite.toTrim, isEmpty);
         expect(game.anyToTrim, isFalse);
         expect(game.trimming, isFalse, reason: 'put away once all are off');
-        expect(sprite.plant.tidyAt, game.gardenTime);
+        expect(sprite.plant.tidyAt, Plant.nextDayAfter(game.gardenTime));
         expect(
           game.litter.pieces.where((d) => d.kind == over.clipping),
           hasLength(pieces.length * over.bits),
