@@ -28,6 +28,7 @@ import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
+import 'world/egg_warmth.dart';
 import 'world/field_book.dart';
 import 'world/garden.dart';
 import 'world/garden_clock.dart';
@@ -645,7 +646,46 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// What it says as a bought egg arrives.
-  static const eggHint = 'An egg! It hatches soon';
+  static const eggHint = 'An egg! Hold it to keep it warm';
+
+  /// What a quick tap on an egg says.
+  static const warmHint = 'Hold your finger on it to warm it';
+
+  /// What it says as an egg is warmed all the way, [done] of [of] times.
+  static String warmedNote(int done, int of) => 'Warm and cozy · $done of $of';
+
+  /// The finger warming an egg ([TerrariumGame.warmStart]), or null.
+  int? _warmPointer;
+
+  /// A finger down on the jar: with no tool out, on an egg, it warms it.
+  void _pointerDown(PointerDownEvent e) {
+    if (_warmPointer != null || _activeTool != null) return;
+    if (game.warmStart(e.localPosition)) _warmPointer = e.pointer;
+  }
+
+  void _pointerMove(PointerMoveEvent e) {
+    if (e.pointer == _warmPointer) game.warmMove(e.localPosition);
+  }
+
+  void _pointerUp(PointerEvent e) {
+    if (e.pointer != _warmPointer) return;
+    _warmPointer = null;
+    game.warmEnd();
+  }
+
+  /// A heartbeat under the finger, firmer as the ring fills.
+  void _eggBeat(double fill) => fill < 0.6
+      ? HapticFeedback.lightImpact()
+      : HapticFeedback.mediumImpact();
+
+  /// An egg warmed all the way once; the last time it hatches, and the
+  /// name sheet says the rest.
+  void _eggWarmed(CritterSprite egg, int done) {
+    HapticFeedback.heavyImpact();
+    if (done < EggWarmth.warmingsToHatch) {
+      _showNote(warmedNote(done, EggWarmth.warmingsToHatch));
+    }
+  }
 
   /// Picks a [kind] from the tray: the jar shows where it can go.
   void _pick(Placeable kind) {
@@ -915,7 +955,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           return;
         }
         game.tapAt(at);
-        if (bug.egg == null) _openBugCard(bug);
+        final egg = bug.egg;
+        if (egg == null) {
+          _openBugCard(bug);
+        } else if (!egg.hatching && egg.warmth.glow < 0.15) {
+          // A quick tap: say how to warm it.
+          _showNote(warmHint);
+        }
         return;
       }
       // A drop of nectar ready over a plant is picked.
@@ -1014,6 +1060,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onThingBuilt = _thingBuilt
       ..onCrossedOff = _crossedOff
       ..onHatched = _hatched
+      ..onEggBeat = _eggBeat
+      ..onEggWarmed = _eggWarmed
       ..onGrownUp = _grownUp
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
@@ -1124,7 +1172,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            GestureDetector(
+            // A finger held on an egg warms it (taps still go through).
+            Listener(
+              onPointerDown: _pointerDown,
+              onPointerMove: _pointerMove,
+              onPointerUp: _pointerUp,
+              onPointerCancel: _pointerUp,
+              child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               // A drag starts where the finger touched, not a pan's slop
               // further on: the rake (or saw) lands under the finger, so a
@@ -1154,6 +1208,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   ? _sawLifted
                   : null,
               child: GameWidget(key: ObjectKey(game), game: game),
+            ),
             ),
             if (kDebugMode)
               Positioned(

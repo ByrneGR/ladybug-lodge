@@ -1,6 +1,7 @@
 import 'package:characters/characters.dart';
 
 import 'critters.dart';
+import 'egg_warmth.dart';
 import 'stats.dart';
 
 /// A critter being raised, as saved: which kind, the furthest stage it has
@@ -11,9 +12,9 @@ import 'stats.dart';
 /// lost.
 ///
 /// A kind that [CritterType.hatches] arrives as an egg: it isn't fed, and
-/// once it's waited its egg's `growTime` since [arrivedAt] it's
-/// [readyToHatch]; tapped then, it [hatched] (hungry), and grows from
-/// there.
+/// the player warms it with a finger ([EggWarmth]); once it's had
+/// [EggWarmth.warmingsToHatch] warmings ([warmed]) it's [readyToHatch],
+/// and it [hatched] (hungry), and grows from there.
 class Nursling {
   const Nursling(
     this.kind, {
@@ -26,7 +27,15 @@ class Nursling {
     this.stats = const Stats(),
     this.jumpedAt,
     this.name,
+    this.warmed = 0,
   });
+
+  /// The warmings it's had as an egg ([EggWarmth]); saved, so a jar
+  /// closed mid-way keeps them.
+  final int warmed;
+
+  /// One more warming.
+  Nursling warmedOnce() => _with(warmed: warmed + 1);
 
   /// What the player named it as it hatched (`critter_names.dart`); null
   /// for one not named yet (an egg, or a bug from before names), which
@@ -123,13 +132,9 @@ class Nursling {
   /// Whether it's still an egg of [type].
   bool isEggIn(CritterType type) => type.hatches && stage == 0;
 
-  /// Whether it's an egg of [type] that has waited long enough to hatch
-  /// at [now].
-  bool readyToHatch(CritterType type, DateTime now) {
-    if (!isEggIn(type)) return false;
-    final since = arrivedAt ?? checkedAt;
-    return now.difference(since) >= type.stages.first.growTime!;
-  }
+  /// Whether it's an egg of [type] that's been warmed enough to hatch.
+  bool readyToHatch(CritterType type) =>
+      isEggIn(type) && warmed >= EggWarmth.warmingsToHatch;
 
   /// Hatched at [now]: at the stage after its egg, hungry, growing from
   /// here.
@@ -262,6 +267,7 @@ class Nursling {
     Stats? stats,
     DateTime? jumpedAt,
     String? name,
+    int? warmed,
   }) => Nursling(
     kind,
     stage: stage ?? this.stage,
@@ -273,6 +279,7 @@ class Nursling {
     stats: stats ?? this.stats,
     jumpedAt: jumpedAt ?? this.jumpedAt,
     name: name ?? this.name,
+    warmed: warmed ?? this.warmed,
   );
 
   static Nursling? _fromJson(Object? json) {
@@ -309,6 +316,11 @@ class Nursling {
         final String n => cleanName(n),
         _ => null,
       },
+      // Warmings it can't read are none.
+      warmed: switch (json['warmed']) {
+        final int w when w > 0 => w,
+        _ => 0,
+      },
     );
   }
 
@@ -326,6 +338,7 @@ class Nursling {
     'stats': stats.toJson(),
     if (jumpedAt case final t?) 'jumpedAt': t.toUtc().toIso8601String(),
     'name': ?name,
+    if (warmed > 0) 'warmed': warmed,
   };
 }
 
@@ -379,6 +392,7 @@ class Nursery {
           stats: c.stats,
           jumpedAt: c.jumpedAt,
           name: c.name,
+          warmed: c.warmed,
         ),
   ]);
 }

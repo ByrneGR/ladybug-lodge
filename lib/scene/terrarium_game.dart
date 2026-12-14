@@ -1717,7 +1717,8 @@ class TerrariumGame extends FlameGame {
     onGrewUp?.call(critter);
   }
 
-  /// Marks each egg that has waited long enough at [at] ready to hatch
+  /// Brings each egg's warmings up from its nursling ([Nursling.warmed],
+  /// [EggWarmth.done]), marks one warmed enough ready to hatch
   /// ([Nursling.readyToHatch]: it glows and rocks more) and each bug ready
   /// to grow up ([Nursling.readyToGrow]: it glows), and starts loading
   /// what each comes out or grows into, so it does at once.
@@ -1733,8 +1734,11 @@ class TerrariumGame extends FlameGame {
       if (sprite.ready) _critterBatch(type.stages[n.stageIn(type) + 1]);
       final egg = sprite.egg;
       if (egg == null) continue;
-      egg.ready = n.readyToHatch(type, at);
-      if (egg.ready) _critterBatch(type.stages[type.firstAfterEgg]);
+      egg.warmth.done = n.warmed;
+      egg.ready = n.readyToHatch(type);
+      // What it hatches into loads while it's warmed, so it comes out at
+      // once.
+      _critterBatch(type.stages[type.firstAfterEgg]);
     }
   }
 
@@ -1884,7 +1888,80 @@ class TerrariumGame extends FlameGame {
   bool readyToHatch(CritterSprite critter) {
     final i = critterSprites.indexOf(critter);
     if (i < 0) return false;
-    return _nurslings[i]?.readyToHatch(critter.type, gardenTime) ?? false;
+    return _nurslings[i]?.readyToHatch(critter.type) ?? false;
+  }
+
+  /// The egg a finger is warming ([warmStart]), or null.
+  CritterSprite? get warming => _warming;
+  CritterSprite? _warming;
+
+  /// A finger down at [screenPoint] (logical pixels on the game's widget):
+  /// on an egg being raised, not hatching, it starts warming it
+  /// ([EggWarmth.press]; it wiggles toward the touch). Returns whether it
+  /// did.
+  bool warmStart(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded) return false;
+    final critter = critterAt(f.toArt(screenPoint));
+    final egg = critter?.egg;
+    if (critter == null || egg == null || egg.hatching) return false;
+    if (nurslingOf(critter) == null) return false;
+    warmEnd();
+    _warming = critter;
+    egg
+      ..reduceMotion = reduceMotion
+      ..nudge();
+    egg.warmth.press();
+    return true;
+  }
+
+  /// The finger moved to [screenPoint]: slid off the egg, it lets go.
+  void warmMove(ui.Offset screenPoint) {
+    final critter = _warming;
+    final f = fit;
+    if (critter == null || f == null) return;
+    if (!identical(critterAt(f.toArt(screenPoint)), critter)) warmEnd();
+  }
+
+  /// The finger's lifted: the egg's ring eases back down ([EggWarmth.lift]).
+  void warmEnd() {
+    _warming?.egg?.warmth.lift();
+    _warming = null;
+  }
+
+  /// Called on each heartbeat while an egg is held, with how full its ring
+  /// is (0 to 1), for a haptic tap.
+  void Function(double fill)? onEggBeat;
+
+  /// Called as an egg is warmed all the way once, with its warmings so far
+  /// (the last of [EggWarmth.warmingsToHatch] hatches it).
+  void Function(CritterSprite egg, int warmed)? onEggWarmed;
+
+  /// Each frame: a held egg's heartbeat is felt ([onEggBeat]); a warming
+  /// landed is saved ([Nursling.warmedOnce]) and the egg wiggles happily,
+  /// and the last one hatches it ([EggRock.hatch]).
+  void _updateWarming() {
+    for (var i = 0; i < critterSprites.length; i++) {
+      final critter = critterSprites[i];
+      final egg = critter.egg;
+      if (egg == null) continue;
+      final warmth = egg.warmth;
+      if (warmth.takeBeat()) onEggBeat?.call(warmth.fill);
+      if (!warmth.takeWarmed()) continue;
+      if (_nurslings[i] case final n?) {
+        _nurslings[i] = n.warmedOnce();
+        if (nursery case final all?) onNurseryChanged?.call(all);
+      }
+      onEggWarmed?.call(critter, warmth.done);
+      egg.reduceMotion = reduceMotion;
+      if (readyToHatch(critter)) {
+        if (identical(_warming, critter)) _warming = null;
+        egg.ready = true;
+        egg.hatch();
+      } else {
+        egg.nudge();
+      }
+    }
   }
 
   /// A tap on [critter], an egg: one [readyToHatch] hatches
@@ -3404,6 +3481,7 @@ class TerrariumGame extends FlameGame {
     if (_feeding) _updateFeeding();
     if (isLoaded) {
       _updateLitter(dt);
+      _updateWarming();
       _updateHatching();
       _updateBuilding();
       _updateJumping();

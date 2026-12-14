@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'critters.dart';
+import 'egg_warmth.dart';
 
 /// What an egg does while it waits to hatch, and its hatching. It rests,
 /// and now and then rocks on its spot (left, upright, right, upright:
@@ -17,6 +18,10 @@ class EggRock {
   }
 
   final math.Random _random;
+
+  /// Its warming by the player's finger ([EggWarmth]): held, it fills a
+  /// ring of warmth; enough warmings hatch it.
+  final warmth = EggWarmth();
 
   /// Whether it's ready to hatch: it rocks more often, and a tap hatches
   /// it.
@@ -106,6 +111,7 @@ class EggRock {
   }
 
   void update(double dt) {
+    warmth.update(dt);
     if (_hatch case final h?) {
       _hatch = h + dt;
       return;
@@ -115,7 +121,8 @@ class EggRock {
       if (_t >= _frames.length * _frameTime) _frames = const [];
       return;
     }
-    if (reduceMotion) return;
+    // Held, it doesn't rock by itself: it nestles into the finger.
+    if (reduceMotion || warmth.holding) return;
     _untilRock -= dt;
     if (_untilRock > 0) return;
     _untilRock = _between(ready ? readyEvery : restEvery);

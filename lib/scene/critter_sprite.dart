@@ -329,11 +329,24 @@ class CritterSprite extends PositionComponent
   /// (`TerrariumGame.growUp`), so it glows.
   bool ready = false;
 
-  /// Whether it glows now: picked out to feed, an egg ready to hatch or a
-  /// bug ready to grow up (so it's plain it wants a tap).
-  bool get shining => glowing || ready || (egg?.ready ?? false);
+  /// Whether it glows now: picked out to feed, an egg ready to hatch or
+  /// being warmed, or a bug ready to grow up (so it's plain it wants a
+  /// tap).
+  bool get shining =>
+      glowing || ready || (egg?.ready ?? false) || _warmGlow > 0;
+
+  /// How warm an egg being warmed looks, 0 to 1 ([EggWarmth.glow]); 0 for
+  /// a bug or a hatching egg.
+  double get _warmGlow {
+    final e = egg;
+    if (e == null || e.hatching) return 0;
+    return e.warmth.glow;
+  }
 
   static const glowColor = Palette.cream3;
+
+  /// An egg's glow while it's warmed: a warm gold, not the cream.
+  static const warmColor = Palette.glow3;
   static const glowPulse = 1.6;
   static const glowFaint = 0.45, glowBright = 0.9;
   double _glowTime = 0;
@@ -341,6 +354,11 @@ class CritterSprite extends PositionComponent
   /// How opaque its glow is now (0 when it isn't [shining]).
   double get glow {
     if (!shining) return 0;
+    // Warmed, it glows as warm as its ring is full, steady.
+    final warm = _warmGlow;
+    if (warm > 0 && !glowing && !ready && !(egg?.ready ?? false)) {
+      return glowFaint * 0.5 + (glowBright - glowFaint * 0.5) * warm;
+    }
     if (reduceMotion) return glowBright;
     final k = (1 - math.cos(2 * math.pi * _glowTime / glowPulse)) / 2;
     return glowFaint + (glowBright - glowFaint) * k;
@@ -362,7 +380,7 @@ class CritterSprite extends PositionComponent
       (ui.Offset.zero & stage.size).inflate(TerrariumArt.coarse * 1.0),
       ui.Paint()
         ..colorFilter = ui.ColorFilter.mode(
-          glowColor.withValues(alpha: a),
+          (_warmGlow > 0 ? warmColor : glowColor).withValues(alpha: a),
           ui.BlendMode.srcIn,
         ),
     );
@@ -376,12 +394,48 @@ class CritterSprite extends PositionComponent
     canvas.restore();
   }
 
+  /// The dots in an egg's ring of warmth.
+  static const ringDots = 16;
+
+  /// The ring's half width and height round the egg's middle, in art
+  /// pixels, and how far up from its foot its middle is.
+  static const ringRadius = ui.Offset(15, 17), ringRise = 14.0;
+
+  static const ringLit = Palette.glow3, ringDim = Palette.cream1;
+
+  /// While an egg is held or its ring is still easing back, a ring of
+  /// [ringDots] coarse pixels round it, lit clockwise from the top as it
+  /// fills ([EggWarmth.glow]), the rest faint.
+  void _renderWarmRing(ui.Canvas canvas) {
+    final e = egg;
+    if (e == null || e.hatching) return;
+    final w = e.warmth;
+    if (!w.holding && w.glow <= 0) return;
+    final lit = (w.glow * ringDots).floor();
+    final foot = stage.footFacing(facing);
+    final mid = ui.Offset(foot.dx, foot.dy - ringRise);
+    const c = TerrariumArt.coarse * 1.0;
+    final on = ui.Paint()..color = ringLit;
+    final off = ui.Paint()..color = ringDim.withValues(alpha: 0.4);
+    for (var i = 0; i < ringDots; i++) {
+      final a = -math.pi / 2 + 2 * math.pi * i / ringDots;
+      final x = TerrariumArt.snapCoarse(mid.dx + ringRadius.dx * math.cos(a));
+      final y = TerrariumArt.snapCoarse(mid.dy + ringRadius.dy * math.sin(a));
+      canvas.drawRect(
+        ui.Rect.fromLTWH(x - c / 2, y - c / 2, c, c),
+        i < lit ? on : off,
+      );
+    }
+  }
+
   @override
   void render(ui.Canvas canvas) {
     final t = _popTime;
     if (t == null) {
       _renderGlow(canvas);
-      return slot.render(canvas);
+      slot.render(canvas);
+      _renderWarmRing(canvas);
+      return;
     }
     final k = PlantSprite.squashAt(pop, t, popFrame);
     final foot = stage.footFacing(facing);

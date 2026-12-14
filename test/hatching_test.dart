@@ -6,6 +6,7 @@ import 'package:little_critters/scene/critter_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/egg_rock.dart';
+import 'package:little_critters/world/egg_warmth.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/stats.dart';
 
@@ -106,16 +107,18 @@ void main() {
   });
 
   group('a nursling\'s egg', () {
-    test('a first jar\'s is just come, and ready after its wait', () {
-      final n = Nursery.starting(arrived).critters.single;
+    test('a first jar\'s is just come, and ready once warmed enough', () {
+      var n = Nursery.starting(arrived).critters.single;
       expect(n.isEggIn(ladybug), isTrue);
-      expect(n.readyToHatch(ladybug, arrived), isFalse);
-      expect(n.readyToHatch(ladybug, arrived.add(wait)), isTrue);
-      // A clock set backwards doesn't hatch it.
-      expect(
-        n.readyToHatch(ladybug, arrived.subtract(const Duration(days: 1))),
-        isFalse,
-      );
+      expect(n.readyToHatch(ladybug), isFalse);
+      for (var i = 1; i < EggWarmth.warmingsToHatch; i++) {
+        n = n.warmedOnce();
+        expect(n.readyToHatch(ladybug), isFalse);
+      }
+      // Its warmings are saved, so a jar closed mid-way keeps them.
+      final back = Nursery.fromJson(Nursery([n]).toJson())!.critters.single;
+      expect(back.warmed, EggWarmth.warmingsToHatch - 1);
+      expect(n.warmedOnce().readyToHatch(ladybug), isTrue);
     });
 
     test('doesn\'t grow out of the egg, however long it waits', () {
@@ -184,8 +187,8 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'tapped too soon it only rocks; ready, it glows, and a tap hatches it '
-      'into a hungry baby that hops for joy',
+      'tapped it only rocks; held, it glows warm, each warming is saved, '
+      'and the last hatches it into a hungry baby that hops for joy',
       jar,
       (game) async {
         await game.ready();
@@ -193,11 +196,32 @@ void main() {
         final at = c.at;
         expect(game.tapEgg(c), isFalse);
         expect(c.egg!.hatching, isFalse);
-
-        clock.wind(wait);
+        // Waiting alone never hatches it now.
+        clock.wind(const Duration(days: 1));
         await game.grow();
-        expect(c.shining, isTrue, reason: 'ready: it glows for a tap');
-        expect(game.tapEgg(c), isTrue);
+        expect(game.readyToHatch(c), isFalse);
+
+        final warmed = <int>[];
+        game.onEggWarmed = (_, done) => warmed.add(done);
+        for (var i = 0; i < EggWarmth.warmingsToHatch; i++) {
+          final warmth = c.egg!.warmth..press();
+          game.update(dt);
+          expect(c.shining, isTrue, reason: 'held: it glows warm');
+          for (var t = 0.0; t < EggWarmth.holdFor + 0.2; t += dt) {
+            game.update(dt);
+          }
+          warmth.lift();
+          if (i < EggWarmth.warmingsToHatch - 1) {
+            expect(saved.last.critters.single.warmed, i + 1);
+            expect(c.egg!.hatching, isFalse);
+            // Let it rest cozy before the next one.
+            for (var t = 0.0; t < EggWarmth.cozyFor + 0.1; t += dt) {
+              game.update(dt);
+            }
+          }
+        }
+        expect(warmed, [1, 2, 3]);
+        expect(c.egg!.hatching, isTrue, reason: 'the last warming hatches it');
         for (var t = 0.0; c.egg != null && t < 5; t += dt) {
           game.update(dt);
           await game.hatched;
