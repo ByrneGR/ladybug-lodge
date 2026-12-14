@@ -274,17 +274,16 @@ class Flight {
   static const bob = 3.0;
   static const bobRate = 1.7;
 
-  /// Wing beats a second: fast, a ladybug's buzz, as many as it takes to
-  /// hold up a bug its size. Too fast to show all six of the beat's frames
-  /// (no frame shows for less than `IdleAnimation.minHold`), so each beat
-  /// shows three of them ([beatFrames]), 30 frames a second.
-  static const beatRate = 10.0;
+  /// Wing beats a second: a lazy, cozy flap rather than a real ladybug's
+  /// buzz, slow enough to read each sweep (a faster beat flickered on a
+  /// full-speed build), showing all six of the beat's frames ([beatFrames]),
+  /// 24 frames a second.
+  static const beatRate = 4.0;
 
   /// The beat's frames shown in flight, as indices into [CritterPose.fly]
-  /// (and its kick, reach and happy beats): wings up, the end of the
-  /// downstroke, then the folded upstroke, so each beat still pushes down
-  /// and recovers.
-  static const beatFrames = [0, 3, 5];
+  /// (and its kick, reach and happy beats): the whole beat, wings up,
+  /// sweeping out and down to the downstroke's end, then the folded upstroke.
+  static const beatFrames = [0, 1, 2, 3, 4, 5];
 
   /// Its feet in the air: now and then (every [kickEvery] seconds, at
   /// random) they kick for [kickFor] ([CritterPose.flyKick]), and under
