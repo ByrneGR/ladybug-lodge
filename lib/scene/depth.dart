@@ -9,6 +9,10 @@ abstract final class Depth {
   static const room = 0;
   static const art = 1;
 
+  /// What moves on the sea through the window (foam, glints, a boat) and
+  /// the lighthouse's lamp: over the art's sea, under the clouds.
+  static const sea = 2;
+
   /// The clouds drifting in the window's sky, over the art's sky and
   /// under the frame (they're drawn only on the sky's pixels).
   static const clouds = 3;

@@ -55,6 +55,39 @@ abstract final class TerrariumArt {
     CloudBand(panes: [0], top: 0, bottom: 64, speed: 1.4),
   ];
 
+  /// The sea through the window (`sea_mask` in `build_planter.py`):
+  /// opaque on each of its pixels, its red how many pixels that one is
+  /// from the beach's sand or the island's rocks. The art's size.
+  static const seaFile = 'terrarium_sea.png';
+
+  /// What moves on the sea ([SeaLayer]): the foam lapping the shore, sun
+  /// glints and now and then a sailboat on the horizon.
+  static const sea = SeaSky(
+    area: Rect.fromLTRB(40, 64, 312, 114),
+    horizon: 64,
+    lapEvery: 6.5,
+    lapIn: 1.6,
+    lapOut: 3.2,
+    lapReach: (3, 5),
+    foamKeepOut: [Rect.fromLTRB(176, 64, 206, 74)],
+    glints: 6,
+    glintLife: (0.7, 1.6),
+    glintFrom: 7,
+    boatEvery: (20, 50),
+    boatSpeed: (1.6, 2.6),
+    boatLane: Rect.fromLTRB(176, 60, 312, 70),
+  );
+
+  /// The lighthouse's lamp, its lantern's middle (a coarse pixel's
+  /// top-left), and how it flashes ([LighthouseLamp]).
+  static const lamp = LampFlash(
+    at: Offset(260, 58),
+    every: 5.5,
+    rise: 0.12,
+    hold: 0.22,
+    fade: 0.4,
+  );
+
   /// The far birds crossing the view, over the sea.
   static const birds = BirdSky(
     area: Rect.fromLTRB(40, 14, 312, 58),
@@ -198,4 +231,80 @@ class BirdSky {
 
   /// The most birds in one flight.
   final int flock;
+}
+
+/// What moves on the sea through the window, in art pixels and seconds.
+/// Its pixels are [TerrariumArt.seaFile]'s.
+class SeaSky {
+  const SeaSky({
+    required this.area,
+    required this.horizon,
+    required this.lapEvery,
+    required this.lapIn,
+    required this.lapOut,
+    required this.lapReach,
+    required this.foamKeepOut,
+    required this.glints,
+    required this.glintLife,
+    required this.glintFrom,
+    required this.boatEvery,
+    required this.boatSpeed,
+    required this.boatLane,
+  });
+
+  /// Every sea pixel is in here.
+  final Rect area;
+
+  /// The sea's first row: the sky ([TerrariumArt.skyFile]) is above it.
+  final double horizon;
+
+  /// Seconds from one wave lapping up the shore to the next; it rushes in
+  /// over [lapIn], draws back over [lapOut] and the shore rests till the
+  /// next.
+  final double lapEvery;
+  final double lapIn;
+  final double lapOut;
+
+  /// How far out from the shore a wave's foam reaches at its height, in
+  /// art pixels: each wave anywhere in this range.
+  final (double, double) lapReach;
+
+  /// Where no foam laps: the headland's far tip, a speck of sand on the
+  /// horizon that a wave would ring in white.
+  final List<Rect> foamKeepOut;
+
+  /// How many sun glints twinkle on the water at once, how long each
+  /// lasts, and how far out from the shore they keep (art pixels).
+  final int glints;
+  final (double, double) glintLife;
+  final double glintFrom;
+
+  /// Seconds between one boat and the next, and how fast one sails (art
+  /// pixels a second): anywhere in these ranges.
+  final (double, double) boatEvery;
+  final (double, double) boatSpeed;
+
+  /// Where a boat sails, sail and all: from behind the headland on the
+  /// left to behind the window's frame on the right, along the horizon.
+  final Rect boatLane;
+}
+
+/// The lighthouse's lamp flashing as its light turns, in art pixels and
+/// seconds: a flash every [every], brightening over [rise], held [hold],
+/// dimming over [fade].
+class LampFlash {
+  const LampFlash({
+    required this.at,
+    required this.every,
+    required this.rise,
+    required this.hold,
+    required this.fade,
+  });
+
+  /// The lantern's middle: a coarse pixel's top-left.
+  final Offset at;
+  final double every;
+  final double rise;
+  final double hold;
+  final double fade;
 }

@@ -114,6 +114,7 @@ void main() {
         TerrariumArt.depthFile,
         TerrariumArt.cloudsFile,
         TerrariumArt.skyFile,
+        TerrariumArt.seaFile,
       ])
         name: TerrariumArt.size,
       TerrariumArt.roomFile: TerrariumArt.roomSize,

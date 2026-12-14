@@ -20,6 +20,7 @@ class Lighting {
     required this.shade,
     required this.shadeStrength,
     required this.bird,
+    required this.sea,
     required this.scene,
     required this.grade,
     required this.bloom,
@@ -44,6 +45,9 @@ class Lighting {
   /// The far birds' silhouette, seen through the window: a palette color.
   final Color bird;
 
+  /// The colors of what moves on the sea and the lighthouse's flash.
+  final SeaColors sea;
+
   /// The lights the shader shines on the art, plants and critters through
   /// their normal maps.
   final SceneLight scene;
@@ -67,8 +71,55 @@ class Lighting {
     shadeStrength: 0.22,
     // Dark against the bright blue sky.
     bird: Palette.dusk0,
+    sea: SeaColors.day,
     scene: SceneLight.day,
     grade: Grade.day,
     bloom: Bloom.day,
+  );
+}
+
+/// What moves in the window's view, in palette colors (the view is unlit,
+/// so these are drawn as they are, like the birds).
+class SeaColors {
+  const SeaColors({
+    required this.foam,
+    required this.foamEdge,
+    required this.glint,
+    required this.glintDim,
+    required this.sail,
+    required this.sailShade,
+    required this.hull,
+    required this.lamp,
+    required this.lampRay,
+  });
+
+  /// A wave's foam lapping up the shore, and its leading edge.
+  final Color foam;
+  final Color foamEdge;
+
+  /// The sun glinting on the water: its brightest, and as it comes and goes.
+  final Color glint;
+  final Color glintDim;
+
+  /// A far sailboat: its sail's lit and shaded sides and its hull.
+  final Color sail;
+  final Color sailShade;
+  final Color hull;
+
+  /// The lighthouse's lamp at its brightest, and the rays out from it.
+  final Color lamp;
+  final Color lampRay;
+
+  /// The painting's midday: the painted foam's pale blues and whites.
+  static const day = SeaColors(
+    foam: Palette.room110,
+    foamEdge: Palette.room117,
+    glint: Palette.room117,
+    glintDim: Palette.room110,
+    sail: Palette.cream3,
+    sailShade: Palette.cream1,
+    hull: Palette.wood6,
+    lamp: Palette.cream3,
+    lampRay: Palette.room117,
   );
 }

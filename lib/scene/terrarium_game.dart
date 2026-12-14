@@ -39,6 +39,7 @@ import 'layers/birds.dart';
 import 'layers/cloud_layer.dart';
 import 'layers/dust_motes.dart';
 import 'layers/light_beams.dart';
+import 'layers/sea.dart';
 import 'layers/sun_glow.dart';
 import 'breeze.dart';
 import 'lighting.dart';
@@ -482,6 +483,13 @@ class TerrariumGame extends FlameGame {
   /// Far birds now and then crossing the window.
   late final BirdLayer birds;
 
+  /// What moves on the sea through the window: foam lapping the shore,
+  /// sun glints and now and then a sailboat.
+  late final SeaLayer sea;
+
+  /// The lighthouse's lamp, flashing as its light turns.
+  late final LighthouseLamp lamp;
+
   LightBeams? _beams;
   LightBeams get beams => _beams!;
 
@@ -579,6 +587,19 @@ class TerrariumGame extends FlameGame {
         sky: sky,
       ),
       birds = BirdLayer(sky: sky, random: random),
+    ]);
+    final seaMask = await images.load(TerrariumArt.seaFile);
+    final seaBytes = (await seaMask.toByteData(
+      format: ui.ImageByteFormat.rawRgba,
+    ))!.buffer.asUint8List();
+    world.addAll([
+      sea = SeaLayer(
+        sea: seaMask,
+        sky: sky,
+        cells: seaCellsOf(seaBytes, seaMask.width),
+        random: ambientRandom(13),
+      ),
+      lamp = LighthouseLamp(),
     ]);
 
     final rgba = (await art.toByteData(format: ui.ImageByteFormat.rawRgba))!

@@ -18,7 +18,8 @@ seaside town, from one painting at the game's grain
 
 It writes, with `--write`: `terrarium.png` (352 x 704), the clouds the game
 drifts (`terrarium_clouds.png`, split from the window's sky) and the sky
-they may cover (`terrarium_sky.png`), the palette (the game's colors as
+they may cover (`terrarium_sky.png`), the sea and how far each of its
+pixels is from the beach (`terrarium_sea.png`), the palette (the game's colors as
 they were, but the turf and the room: the planter's), the light ramps, and
 the normal, occlusion and depth maps in `lighting.py`'s formats. Without it,
 nothing in the game changes. `--preview <dir>` writes the painted and lit
@@ -84,6 +85,15 @@ CLOUD_KEEP_OUT = [(255, 53, 266, 64)]
 # How much redder than its row's sky a pixel must be to be cloud (the
 # sky is deep blue; clouds and their shading are paler).
 CLOUD_LIFT = 22
+# The sea through the window (`sea_mask`): the open water below the
+# horizon, found from a point on it (`SEA_SEED`, x, y) as its connected
+# deep blues, with the painted whitecaps (holes up to `SEA_HOLE` pixels)
+# filled in. The game twinkles glints on it, sails a boat across it and
+# laps foam up the beach (`SeaLayer`).
+SEA_SEED = (250, 80)
+SEA_HOLE = 24
+# The most a sea pixel's distance to the beach is written as (`sea_mask`).
+SEA_REACH = 255
 
 # The moss's corners, back left, back right, front right, front left: a
 # four-sided outline of the terraces, for raking debris off their sides
@@ -980,6 +990,36 @@ def room_around(art: np.ndarray, above: np.ndarray, floor: np.ndarray) -> np.nda
     return out
 
 
+# --- the sea ------------------------------------------------------------------------
+
+
+def sea_mask(art: np.ndarray) -> np.ndarray:
+    """The view's open water: opaque on each sea pixel, its red how many
+    pixels it is from the beach's sand or the island's rocks (up to `SEA_REACH`), so the game can
+    lap foam up the shore. Clear elsewhere."""
+    rgb = art[..., :3].astype(int)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    l, _, rt, bt = VIEW
+    view = np.zeros((H, W), bool)
+    view[CLOUD_ROWS[1] : bt, l:rt] = True
+    deep = (b > r + 90) & (b > 180) & (g < b - 20) & view
+    lab, _ = ndimage.label(deep)
+    sea = lab == lab[SEA_SEED[1], SEA_SEED[0]]
+    holes = ndimage.binary_fill_holes(sea) & ~sea
+    hl, n = ndimage.label(holes)
+    sizes = ndimage.sum(holes, hl, range(1, n + 1))
+    for i, size in enumerate(sizes, 1):
+        if size <= SEA_HOLE:
+            sea |= hl == i
+    # Sand and the island's rocks: warm, never the trees' greens.
+    sand = (r >= g) & (r > 150) & (r > b + 25) & view
+    far = ndimage.distance_transform_edt(~sand)
+    out = np.zeros((H, W, 4), np.uint8)
+    out[sea, 0] = np.clip(np.round(far[sea]), 0, SEA_REACH).astype(np.uint8)
+    out[sea, 3] = 255
+    return out
+
+
 # --- previews ------------------------------------------------------------------------
 
 
@@ -1107,6 +1147,7 @@ def main() -> None:
         write_map(nodes, edges, occ)
         Image.fromarray(clouds).save(IMAGES / "terrarium_clouds.png", optimize=True)
         Image.fromarray(sky).save(IMAGES / "terrarium_sky.png", optimize=True)
+        Image.fromarray(sea_mask(art)).save(IMAGES / "terrarium_sea.png", optimize=True)
         lighting.encode(n, response).save(IMAGES / "terrarium_normal.png", optimize=True)
         lighting.encode_occlusion(shade).save(IMAGES / "terrarium_occlusion.png", optimize=True)
         lighting.encode_gray(far).save(IMAGES / "terrarium_depth.png", optimize=True)

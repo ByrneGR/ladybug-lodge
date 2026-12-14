@@ -1,0 +1,206 @@
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flame_test/flame_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/palette.dart';
+import 'package:little_critters/art/terrarium_art.dart';
+import 'package:little_critters/scene/depth.dart';
+import 'package:little_critters/scene/layers/sea.dart';
+import 'package:little_critters/scene/lighting.dart';
+import 'package:little_critters/scene/terrarium_game.dart';
+
+final _w = TerrariumArt.size.width.toInt();
+
+Future<Uint8List> _pixels(String file) async {
+  final codec = await ui.instantiateImageCodec(
+    File('assets/images/$file').readAsBytesSync(),
+  );
+  final image = (await codec.getNextFrame()).image;
+  return (await image.toByteData())!.buffer.asUint8List();
+}
+
+bool _on(Uint8List rgba, ui.Offset p) =>
+    rgba[(p.dy.toInt() * _w + p.dx.toInt()) * 4 + 3] > 0;
+
+TerrariumGame _game() => TerrariumGame(random: math.Random(4));
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('the sea mask', () {
+    test('is the open water, within its area and below the horizon', () async {
+      final sea = await _pixels(TerrariumArt.seaFile);
+      final area = TerrariumArt.sea.area;
+      var count = 0;
+      for (var i = 0; i < sea.length ~/ 4; i++) {
+        if (sea[i * 4 + 3] == 0) continue;
+        count++;
+        final p = ui.Offset((i % _w).toDouble(), (i ~/ _w).toDouble());
+        expect(area.contains(p), isTrue, reason: '$p');
+        expect(p.dy, greaterThanOrEqualTo(TerrariumArt.sea.horizon));
+      }
+      expect(count, greaterThan(4000));
+    });
+
+    test('knows the shore: near the beach and far out at sea', () async {
+      final cells = seaCellsOf(await _pixels(TerrariumArt.seaFile), _w);
+      final shores = cells.map((c) => c.shore).toList();
+      expect(shores.reduce(math.min), lessThanOrEqualTo(3));
+      expect(shores.reduce(math.max), greaterThan(15));
+      expect(
+        cells.where((c) => c.shore >= TerrariumArt.sea.glintFrom),
+        hasLength(greaterThan(500)),
+      );
+    });
+  });
+
+  group('a wave', () {
+    test('rushes in, draws back and rests, never past its reach', () {
+      final lap = ShoreLap(math.Random(1));
+      final sea = TerrariumArt.sea;
+      var most = 0.0;
+      var rested = false;
+      for (var t = 0.0; t < sea.lapEvery * 4; t += 0.05) {
+        lap.update(0.05);
+        most = math.max(most, lap.reach);
+        expect(lap.reach, lessThanOrEqualTo(sea.lapReach.$2));
+        if (lap.time > sea.lapIn + sea.lapOut) {
+          expect(lap.reach, 0);
+          rested = true;
+        }
+      }
+      expect(most, greaterThanOrEqualTo(sea.lapReach.$1 - 0.1));
+      expect(rested, isTrue);
+    });
+
+    test('foams only the shore, its leading edge outermost', () {
+      final lap = ShoreLap(math.Random(1))..update(TerrariumArt.sea.lapIn);
+      const near = (at: ui.Offset(100, 80), shore: 1);
+      const far = (at: ui.Offset(200, 80), shore: 30);
+      expect(lap.foamAt(near).$1, isTrue);
+      expect(lap.foamAt(far).$1, isFalse);
+    });
+  });
+
+  group('a sailboat', () {
+    test('comes in from outside its lane and leaves it wholly', () {
+      for (final rightward in [true, false]) {
+        final boat = Sailboat(rightward: rightward, speed: 2);
+        final lane = TerrariumArt.sea.boatLane;
+        final start = boat.at.dx;
+        expect(
+          start + Sailboat.width <= lane.left || start >= lane.right,
+          isTrue,
+        );
+        while (!boat.done) {
+          boat.update(0.1);
+          expect(boat.at.dx % TerrariumArt.coarse, 0);
+        }
+        final end = boat.at.dx;
+        expect(
+          end + Sailboat.width <= lane.left + 1 || end >= lane.right - 1,
+          isTrue,
+        );
+      }
+    });
+
+    test('sails along the horizon, its sail over the sky', () {
+      final lane = TerrariumArt.sea.boatLane;
+      expect(lane.top, lessThan(TerrariumArt.sea.horizon));
+      expect(lane.bottom, greaterThan(TerrariumArt.sea.horizon));
+      expect(
+        Sailboat.shape.length * TerrariumArt.coarse.toDouble(),
+        lessThanOrEqualTo(lane.height),
+      );
+      expect(lane.right, TerrariumArt.windowPanes.first.right);
+    });
+  });
+
+  group('the lighthouse lamp', () {
+    test('is on the lighthouse', () async {
+      final art = await _pixels(TerrariumArt.artFile);
+      final sky = await _pixels(TerrariumArt.skyFile);
+      final at = TerrariumArt.lamp.at;
+      expect(_on(art, at), isTrue);
+      expect(_on(sky, at), isFalse, reason: 'the tower, not the sky');
+    });
+  });
+
+  group('the sea layer', () {
+    testWithGame<TerrariumGame>(
+      'draws over the art and under the clouds',
+      _game,
+      (game) async {
+        await game.ready();
+        expect(game.sea.priority, Depth.sea);
+        expect(game.lamp.priority, Depth.sea);
+        expect(Depth.sea, greaterThan(Depth.art));
+        expect(Depth.sea, lessThan(Depth.clouds));
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'twinkles glints out at sea and sends a boat every so often',
+      _game,
+      (game) async {
+        await game.ready();
+        final cells = {for (final c in game.sea.cells) c.at: c.shore};
+        var boats = 0;
+        var sailing = false;
+        var lit = 0;
+        for (var t = 0.0; t < 180; t += 0.05) {
+          game.sea.update(0.05);
+          game.lamp.update(0.05);
+          if (game.lamp.stage > 0) lit++;
+          for (final g in game.sea.glints) {
+            expect(
+              cells[g.at],
+              greaterThanOrEqualTo(TerrariumArt.sea.glintFrom),
+            );
+          }
+          final now = game.sea.boat != null;
+          if (now && !sailing) boats++;
+          sailing = now;
+        }
+        expect(game.sea.glints, hasLength(TerrariumArt.sea.glints));
+        expect(boats, greaterThanOrEqualTo(1));
+        expect(lit, greaterThan(0));
+        expect(lit, lessThan(180 / 0.05 / 4), reason: 'a flash, not a glow');
+      },
+    );
+
+    testWithGame<TerrariumGame>('holds still with Reduce Motion', _game, (
+      game,
+    ) async {
+      await game.ready();
+      game.reduceMotion = true;
+      for (var t = 0.0; t < 120; t += 0.1) {
+        game.sea.update(0.1);
+        game.lamp.update(0.1);
+      }
+      expect(game.sea.boat, isNull);
+      expect(game.sea.lap.time, 0);
+      expect(game.lamp.time, 0);
+    });
+  });
+
+  test('its colors are the palette\'s', () {
+    final sea = Lighting.day.sea;
+    for (final c in [
+      sea.foam,
+      sea.foamEdge,
+      sea.glint,
+      sea.glintDim,
+      sea.sail,
+      sea.sailShade,
+      sea.hull,
+      sea.lamp,
+      sea.lampRay,
+    ]) {
+      expect(Palette.all, contains(c));
+    }
+  });
+}
