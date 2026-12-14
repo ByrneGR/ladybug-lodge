@@ -25,7 +25,7 @@ void main() {
   test('the room round the planter repeats with no seams', () async {
     // `room_around` in `build_planter.py`: the plain wall above the art
     // and beside it down to the baseboard, and below the baseboard the
-    // tatami under the planter, tiled every 40 rows (`TATAMI_ROWS`), so the
+    // floor under the planter, tiled every 40 rows (`TATAMI_ROWS`), so the
     // room runs on with no seam however tall the screen.
     final (image, px) = await pixelsOf(
       'assets/images/${TerrariumArt.roomFile}',
@@ -50,11 +50,45 @@ void main() {
         expect(at(x, y), at(x, y - 40), reason: 'at ($x, $y)');
       }
     }
+    // Beside the art, away from the planter's shadow (which reaches a few
+    // pixels past the art's sides).
     for (var y = oy + 209 + 40; y < below; y++) {
-      for (final x in [0, ox - 1, w - 1]) {
+      for (final x in [0, w - 1]) {
         expect(at(x, y), at(x, y - 40), reason: 'at ($x, $y)');
       }
     }
+    image.dispose();
+  });
+
+  test('the floor is a dark walnut, plainly darker than the wall', () async {
+    // `refloor` in `build_planter.py`: the painting's straw tatami was the
+    // wall's tan a little lighter, so the two read as one. A dark floor
+    // under the light wall sets the planter off. Its mats' cloth borders
+    // are painted out: no dark lines run down the floor.
+    final (image, px) = await pixelsOf(
+      'assets/images/${TerrariumArt.roomFile}',
+    );
+    double luma(int x, int y) {
+      final i = (y * image.width + x) * 4;
+      return 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+    }
+
+    var floor = 0.0;
+    var n = 0;
+    for (var y = image.height - 40; y < image.height; y++) {
+      for (var x = 0; x < image.width; x += 4) {
+        floor += luma(x, y);
+        n++;
+      }
+    }
+    floor /= n;
+    expect(floor, lessThan(luma(0, 0) * 0.7));
+    final row = image.height - 1;
+    final darkest = [for (var x = 0; x < image.width; x++) luma(x, row)]
+        .reduce((a, b) => a < b ? a : b);
+    expect(darkest, greaterThan(floor * 0.75), reason: 'no dark seams');
+    final i = ((image.height - 1) * image.width + 0) * 4;
+    expect(px[i], greaterThan(px[i + 2]), reason: 'a warm brown');
     image.dispose();
   });
 

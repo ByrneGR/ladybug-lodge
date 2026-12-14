@@ -1,5 +1,5 @@
 """The terraced planter: builds the game's background, a glazed ceramic
-planter of moss in three flat terraces, on tatami under a window onto a
+planter of moss in three flat terraces, on a walnut floor under a window onto a
 seaside town, from one painting at the game's grain
 (`art/source/planter/blueprint.png`, see its README and
 `docs/terraces-plan.md`), on the game's one pixel grid (352 across).
@@ -830,35 +830,136 @@ ROOM_W, ROOM_H = 432, 1060
 # Above the art, and beside it down to the baseboard, the room is the
 # painting's plain wall (`WALL_AT`: a pixel of it). Beside the art the
 # baseboard's rows (`BASEBOARD`) run on as the art's edge has them, and below
-# them is tatami: the band of floor under the planter (`TATAMI_ROWS`), tiled
-# down, and across at the spacing of its mats' cloth borders (`TATAMI_SPAN`,
-# from the left border's first column), so the room runs on with no seam.
-# The painted borders slant with the floor's perspective, so below the art
-# each tiled row is slid sideways to put its borders where the art's last
-# row has them (`border_at`): they run straight down from there.
+# them is the floor (`refloor`), from the band of it under the planter
+# (`TATAMI_ROWS`), so the room runs on with no seam.
 WALL_AT = (0, 180)
 BASEBOARD = (200, 209)
 TATAMI_ROWS = (694, 734)
-TATAMI_SPAN = (7, 330)
 
 
-def border_at(art: np.ndarray, y: int) -> tuple[float, float]:
-    """The middle columns of the tatami's left and right cloth borders in
-    row [y] (its greens, greener than red)."""
-    green = art[y, :, 1].astype(int) > art[y, :, 0].astype(int)
-    xs = np.nonzero(green)[0]
-    left, right = xs[xs < W // 2], xs[xs >= W // 2]
-    return float(left.mean()), float(right.mean())
+# The floor is walnut, not the painting's straw tatami, which was the wall's
+# tan a little lighter: a dark floor under the light wall sets the planter
+# off. `refloor` finds the floor (the straw, its contact shadow under the
+# planter and the mats' olive cloth borders, reached from the painting's
+# bottom row without crossing the planter) and lays it afresh: the band of
+# it under the planter (`TATAMI_ROWS`) turned walnut (each pixel keeps its
+# lightness, times `WALNUT_LIGHT`, at the walnut's hue and saturation), the
+# mats' borders in it (and `SEAM_EDGE` pixels either side, their pale
+# edges) painted out with the floor beside them, since they slanted like
+# mat edges, not boards. That band is the whole room's floor (`floor_of`):
+# tiled down, and mirrored at the art's sides, so it runs on with no seam
+# into the room round the art. Over it the planter casts one soft shadow
+# (`SHADOW_*`), drawn across the room and the art alike, so it never stops
+# at the art's edge.
+WALNUT_HUE = 22 / 360
+WALNUT_SATURATION = 0.42
+WALNUT_LIGHT = 0.62
+SEAM_EDGE = 2
+# The planter's shadow: its outline moved down and right (the sun's from
+# the upper left), darkening the floor up to `SHADOW_DEPTH` of its
+# lightness, fading out over `SHADOW_REACH` pixels.
+SHADOW_OFFSET = (3, 2)
+SHADOW_DEPTH = 0.4
+SHADOW_REACH = 7
 
 
-def room_around(art: np.ndarray, above: np.ndarray) -> np.ndarray:
+def floor_mask(bp: np.ndarray) -> np.ndarray:
+    """The painting's floor: straw, its shadows and the mats' borders,
+    reached from its bottom row without crossing the planter."""
+    f = bp.astype(float) / 255
+    r, g, b = f[..., 0], f[..., 1], f[..., 2]
+    hi, lo = f.max(-1), f.min(-1)
+    warm = (r > b + 0.12) & ((hi - lo) / np.maximum(hi, 1e-6) > 0.3)
+    olive = (g >= r) & (b < 0.8 * g) & (hi > 0.3)
+    may = (warm | olive) & (np.arange(H)[:, None] >= BASEBOARD[1])
+    floor = np.zeros((H, W), bool)
+    todo = [(H - 1, x) for x in range(W) if may[H - 1, x]]
+    for y, x in todo:
+        floor[y, x] = True
+    while todo:
+        y, x = todo.pop()
+        for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+            if 0 <= ny < H and 0 <= nx < W and may[ny, nx] and not floor[ny, nx]:
+                floor[ny, nx] = True
+                todo.append((ny, nx))
+    return floor
+
+
+def walnut_band(bp: np.ndarray) -> np.ndarray:
+    """The band of floor under the planter (`TATAMI_ROWS`), walnut, its
+    mats' borders painted out."""
+    t0, t1 = TATAMI_ROWS
+    band = bp[t0:t1].astype(float) / 255
+    r, g, b = band[..., 0], band[..., 1], band[..., 2]
+    olive = (g >= r) & (b < 0.8 * g) & (band.max(-1) > 0.3)
+    seams = ndimage.binary_dilation(olive, np.ones((1, 2 * SEAM_EDGE + 1), bool))
+    out = np.zeros(band.shape)
+    for y in range(t1 - t0):
+        for x in range(W):
+            _, light, _ = colorsys.rgb_to_hls(*band[y, x])
+            out[y, x] = colorsys.hls_to_rgb(WALNUT_HUE, light * WALNUT_LIGHT, WALNUT_SATURATION)
+        # Each run of border is the floor beside it mirrored in, so the
+        # wood's grain runs on across it.
+        xs = np.nonzero(seams[y])[0]
+        for run in np.split(xs, np.nonzero(np.diff(xs) > 1)[0] + 1) if len(xs) else []:
+            a, b = int(run[0]), int(run[-1]) + 1
+            for k in range(b - a):
+                left, right = a - 1 - k, b + k
+                if left >= 0 and not seams[y, left]:
+                    out[y, a + k] = out[y, left]
+                elif right < W and not seams[y, right]:
+                    out[y, a + k] = out[y, right]
+    return out
+
+
+def floor_of(bp: np.ndarray, floor: np.ndarray) -> np.ndarray:
+    """The room's floor, as an image the room's size (black where there's
+    none): the walnut band tiled down and mirrored at the art's sides,
+    under the planter's shadow."""
+    t0, t1 = TATAMI_ROWS
+    if not floor[t0:t1].all():
+        sys.exit("the planter reaches into TATAMI_ROWS: they must be all floor")
+    band = walnut_band(bp)
+    ox, oy = -ROOM_ORIGIN[0], -ROOM_ORIGIN[1]
+    ay = np.arange(ROOM_H) - oy
+    ax = np.arange(ROOM_W) - ox
+    sy = t0 + (ay - t0) % (t1 - t0) - t0
+    sx = np.where(ax < 0, -ax - 1, np.where(ax >= W, 2 * W - 1 - ax, ax))
+    out = band[sy][:, sx]
+    # Where there's floor: below the baseboard, but not the planter.
+    planter = np.zeros((ROOM_H, ROOM_W), bool)
+    planter[oy : oy + H, ox : ox + W] = ~floor & (np.arange(H)[:, None] >= BASEBOARD[1])
+    is_floor = (ay[:, None] >= BASEBOARD[1]) & ~planter
+    dy, dx = SHADOW_OFFSET
+    cast = np.zeros_like(planter)
+    cast[dy:, dx:] = planter[:-dy, :-dx]
+    reach = ndimage.distance_transform_edt(~cast)
+    shade = 1 - SHADOW_DEPTH * np.clip(1 - reach / SHADOW_REACH, 0, 1) ** 1.5
+    for y, x in zip(*np.nonzero(is_floor & (shade < 1))):
+        h, light, sat = colorsys.rgb_to_hls(*out[y, x])
+        out[y, x] = colorsys.hls_to_rgb(h, light * shade[y, x], sat)
+    out[~is_floor] = 0
+    return (out * 255).round().astype(int)
+
+
+def refloor(bp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The painting with its floor walnut, and the room's floor (see
+    `floor_of`)."""
+    floor = floor_mask(bp)
+    room = floor_of(bp, floor)
+    ox, oy = -ROOM_ORIGIN[0], -ROOM_ORIGIN[1]
+    out = bp.copy()
+    out[floor] = room[oy : oy + H, ox : ox + W][floor]
+    return out, room
+
+
+def room_around(art: np.ndarray, above: np.ndarray, floor: np.ndarray) -> np.ndarray:
+    """The room round the art: the wall above it and beside it down to the
+    baseboard, the baseboard run on from the art's edge, and [floor] (the
+    room's floor, locked to the palette) below that."""
     out = np.zeros((ROOM_H, ROOM_W, 4), np.uint8)
-    last = border_at(art, H - 1)
-    shift = {sy: [round(last[i] - border_at(art, sy)[i]) for i in (0, 1)] for sy in range(*TATAMI_ROWS)}
     ox, oy = -ROOM_ORIGIN[0], -ROOM_ORIGIN[1]
     wall = art[WALL_AT[1], WALL_AT[0]]
-    t0, t1 = TATAMI_ROWS
-    s0, span = TATAMI_SPAN
     for y in range(ROOM_H):
         ay = y - oy
         for x in range(ROOM_W):
@@ -874,12 +975,8 @@ def room_around(art: np.ndarray, above: np.ndarray) -> np.ndarray:
             elif ay < BASEBOARD[1]:
                 out[y, x] = art[ay, 0 if ax < 0 else W - 1]
             else:
-                sy = t0 + (ay - t0) % (t1 - t0)
-                if inside_x:
-                    sx = min(W - 1, max(0, ax - shift[sy][0 if ax < W // 2 else 1]))
-                else:
-                    sx = s0 + (ax - s0) % span
-                out[y, x] = art[sy, sx]
+                out[y, x, :3] = floor[y, x]
+                out[y, x, 3] = 255
     return out
 
 
@@ -938,6 +1035,7 @@ def preview(out_dir: Path, art, n, response, shade, far, ramps, clouds) -> None:
 def main() -> None:
     write = "--write" in sys.argv
     above, bp = grow_window(snap())
+    bp, room_floor = refloor(bp)
     inside = inside_mask(bp)
     walls_list = wall_masks(bp, inside)
     walls = np.zeros((H, W), bool)
@@ -1004,7 +1102,7 @@ def main() -> None:
     if write:
         IMAGES.mkdir(parents=True, exist_ok=True)
         Image.fromarray(art).save(IMAGES / "terrarium.png", optimize=True)
-        Image.fromarray(room_around(art, lock(above.astype(np.uint8), np.array(room)))).save(IMAGES / "room.png", optimize=True)
+        Image.fromarray(room_around(art, lock(above.astype(np.uint8), np.array(room)), lock(room_floor.astype(np.uint8), np.array(room)))).save(IMAGES / "room.png", optimize=True)
         write_palette_dart(named, families)
         write_map(nodes, edges, occ)
         Image.fromarray(clouds).save(IMAGES / "terrarium_clouds.png", optimize=True)
