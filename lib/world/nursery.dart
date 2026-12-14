@@ -1,3 +1,5 @@
+import 'package:characters/characters.dart';
+
 import 'critters.dart';
 import 'stats.dart';
 
@@ -22,7 +24,30 @@ class Nursling {
     this.arrivedAt,
     this.stats = const Stats(),
     this.jumpedAt,
+    this.name,
   });
+
+  /// What the player named it as it hatched (`critter_names.dart`); null
+  /// for one not named yet (an egg, or a bug from before names), which
+  /// goes by its kind's name.
+  final String? name;
+
+  /// The most characters a name may have.
+  static const nameMost = 24;
+
+  /// [raw] as a name: trimmed, at most [nameMost] characters; null if
+  /// that leaves nothing.
+  static String? cleanName(String raw) {
+    final trimmed = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (trimmed.isEmpty) return null;
+    final chars = trimmed.characters;
+    return chars.length <= nameMost
+        ? trimmed
+        : chars.take(nameMost).toString().trim();
+  }
+
+  /// Named [name] ([cleanName]); one that's blank keeps the old name.
+  Nursling named(String name) => _with(name: cleanName(name) ?? this.name);
 
   /// Its stats ([Stats]): a new kid's are low, and they only fill.
   final Stats stats;
@@ -107,8 +132,13 @@ class Nursling {
 
   /// Hatched at [now]: at the stage after its egg, hungry, growing from
   /// here.
-  Nursling hatched(DateTime now) =>
-      Nursling(kind, stage: 1, checkedAt: now, arrivedAt: arrivedAt ?? now);
+  Nursling hatched(DateTime now) => Nursling(
+    kind,
+    stage: 1,
+    checkedAt: now,
+    arrivedAt: arrivedAt ?? now,
+    name: name,
+  );
 
   /// How long a feeding lasts when it isn't given its stage's sip.
   static const bellyTime = Duration(hours: 8);
@@ -226,6 +256,7 @@ class Nursling {
     DateTime? checkedAt,
     Stats? stats,
     DateTime? jumpedAt,
+    String? name,
   }) => Nursling(
     kind,
     stage: stage ?? this.stage,
@@ -236,6 +267,7 @@ class Nursling {
     arrivedAt: arrivedAt,
     stats: stats ?? this.stats,
     jumpedAt: jumpedAt ?? this.jumpedAt,
+    name: name ?? this.name,
   );
 
   static Nursling? _fromJson(Object? json) {
@@ -267,6 +299,11 @@ class Nursling {
       // read is none.
       stats: Stats.fromJson(json['stats']),
       jumpedAt: _time(json['jumpedAt']),
+      // A name it can't read is none: it goes by its kind's.
+      name: switch (json['name']) {
+        final String n => cleanName(n),
+        _ => null,
+      },
     );
   }
 
@@ -283,6 +320,7 @@ class Nursling {
     if (arrivedAt case final t?) 'arrivedAt': t.toUtc().toIso8601String(),
     'stats': stats.toJson(),
     if (jumpedAt case final t?) 'jumpedAt': t.toUtc().toIso8601String(),
+    'name': ?name,
   };
 }
 
@@ -335,6 +373,7 @@ class Nursery {
           arrivedAt: c.arrivedAt,
           stats: c.stats,
           jumpedAt: c.jumpedAt,
+          name: c.name,
         ),
   ]);
 }

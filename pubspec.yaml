@@ -34,6 +34,7 @@ dependencies:
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
+  characters: ^1.4.0
   flame: ^1.38.2
   flutter_riverpod: ^3.5.0
   shared_preferences: ^2.5.6

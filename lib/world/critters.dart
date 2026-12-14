@@ -547,7 +547,12 @@ class CritterType {
     required this.stages,
     this.eats = const [],
     this.price,
+    this.names = const [],
   }) : name = name ?? id;
+
+  /// Names offered for one as it hatches (the manifest's `names`;
+  /// `critter_names.dart`), each leaning on what the bug is like.
+  final List<String> names;
 
   /// What one costs in the shop, in dewdrops (the manifest's `price`):
   /// it arrives as its first stage (an egg, if it [hatches]). Null if it
@@ -584,6 +589,7 @@ class CritterType {
       name: map['name'] as String?,
       stages: stages,
       eats: [for (final e in map['eats'] as List? ?? const []) e! as String],
+      names: [for (final n in map['names'] as List? ?? const []) n! as String],
       price: switch (map['price']) {
         final int p when p >= 0 => p,
         null => null,

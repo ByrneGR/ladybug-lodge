@@ -13,6 +13,7 @@ import 'color_toast.dart';
 import 'dev_simulator.dart';
 import 'field_book_view.dart';
 import 'frame_stats.dart';
+import 'name_sheet.dart';
 import 'pixel_sprite.dart';
 import 'save/save_store.dart';
 import 'scene/offscreen.dart';
@@ -271,6 +272,42 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// The bug whose card is open, or null.
   CritterSprite? _cardBug;
 
+  /// Bugs waiting to be named, the one being named first: each just
+  /// hatched, or (`false`) asked to be renamed from its card.
+  final _naming = <(CritterSprite, bool)>[];
+
+  /// Whether the naming sheet is up (not while a crossed-off moment plays).
+  bool get _namingOpen => _naming.isNotEmpty && _crossing.isEmpty;
+
+  /// [bug] came out of its egg, named already: the sheet asks the player
+  /// to keep its name or give their own.
+  void _hatched(CritterSprite bug) {
+    if (!mounted) return;
+    _closeCard();
+    setState(() {
+      _trayOpen = false;
+      _naming.add((bug, true));
+    });
+  }
+
+  /// Renames [bug], from its card.
+  void _renameFromCard(CritterSprite bug) {
+    _closeCard();
+    setState(() => _naming.add((bug, false)));
+  }
+
+  /// The sheet's done with the first bug waiting: named [name], or closed
+  /// (null), keeping the name it had.
+  void _named(String? name) {
+    if (_naming.isEmpty) return;
+    final (bug, hatched) = _naming.first;
+    if (name != null && game.rename(bug, name)) {
+      HapticFeedback.lightImpact();
+      if (hatched) _showNote('Hello, ${game.nameOf(bug)}!');
+    }
+    setState(() => _naming.removeAt(0));
+  }
+
   /// Whether a plant's or a bug's card is open.
   bool get _cardOpen => _cardPlot != null || _cardBug != null;
 
@@ -299,7 +336,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   void _statFilled(CritterSprite bug, Stat stat) {
     HapticFeedback.mediumImpact();
-    _showNote('${bug.type.name} is ${stat.more}!');
+    _showNote('${game.nameOf(bug)} is ${stat.more}!');
   }
 
   /// Feeds the bug whose card is open, from its card.
@@ -895,6 +932,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onStatFilled = _statFilled
       ..onThingBuilt = _thingBuilt
       ..onCrossedOff = _crossedOff
+      ..onHatched = _hatched
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
       // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations
@@ -1097,7 +1135,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     child: ColorToast(key: ValueKey(_paintedCount), text: text),
                   ),
                 ),
-            if (_stress == null && !_trayOpen && !_cardOpen && !_bookOpen)
+            if (_stress == null &&
+                !_trayOpen &&
+                !_cardOpen &&
+                !_bookOpen &&
+                !_namingOpen)
               Positioned(
                 left: 16,
                 right: 16,
@@ -1171,6 +1213,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 bottom: 0,
                 child: _BugCard(
                   bug: bug,
+                  name: game.nameOf(bug),
+                  onRename: game.canName(bug)
+                      ? () => _renameFromCard(bug)
+                      : null,
                   nursling: game.nurslingOf(bug),
                   food: [
                     for (final id in bug.type.eats)
@@ -1220,6 +1266,27 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   onDone: () => setState(() => _crossing.removeAt(0)),
                 ),
               ),
+            if (_namingOpen) ...[
+              // Taps on the jar wait till it's named.
+              const Positioned.fill(
+                child: AbsorbPointer(child: SizedBox.expand()),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: NameSheet(
+                  key: ObjectKey(_naming.first),
+                  kindName: _naming.first.$1.type.name,
+                  initial: game.nameOf(_naming.first.$1),
+                  hatched: _naming.first.$2,
+                  another: (current) =>
+                      game.suggestNameFor(_naming.first.$1, except: current),
+                  onName: _named,
+                  onClose: () => _named(null),
+                ),
+              ),
+            ],
             if (_stress != null)
               Positioned(
                 left: 0,
@@ -1658,6 +1725,8 @@ class _PlantCard extends StatelessWidget {
 class _BugCard extends StatelessWidget {
   const _BugCard({
     required this.bug,
+    required this.name,
+    this.onRename,
     required this.nursling,
     required this.food,
     required this.now,
@@ -1670,6 +1739,12 @@ class _BugCard extends StatelessWidget {
     required this.onClose,
   });
   final CritterSprite bug;
+
+  /// What it's called (`TerrariumGame.nameOf`): its name, or its kind's.
+  final String name;
+
+  /// Renames it; null if it can't be named (an egg, a bug not raised).
+  final VoidCallback? onRename;
 
   /// Whether a plant it eats has a bite to give (`TerrariumGame.
   /// nothingToEat`), for its note.
@@ -1711,9 +1786,9 @@ class _BugCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
+              Flexible(
                 child: Text(
-                  type.name,
+                  name,
                   style: const TextStyle(
                     color: _Cozy.text,
                     fontSize: 17,
@@ -1721,6 +1796,18 @@ class _BugCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onRename case final rename?)
+                IconButton(
+                  tooltip: 'Rename',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: rename,
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    color: _Cozy.soft,
+                    size: 18,
+                  ),
+                ),
+              const Spacer(),
               IconButton(
                 tooltip: 'Close',
                 onPressed: onClose,
@@ -1729,7 +1816,10 @@ class _BugCard extends StatelessWidget {
             ],
           ),
           Text(
-            '${stageLabel(bug.stage)} · Stage $at of $of',
+            [
+              if (name != type.name) type.name,
+              '${stageLabel(bug.stage)} · Stage $at of $of',
+            ].join(' · '),
             style: const TextStyle(color: _Cozy.soft, fontSize: 14),
           ),
           const SizedBox(height: 6),

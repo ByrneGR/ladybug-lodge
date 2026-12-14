@@ -14,6 +14,7 @@ import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/bounce.dart';
 import '../world/build_visit.dart';
+import '../world/critter_names.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/field_book.dart';
@@ -973,6 +974,14 @@ class TerrariumGame extends FlameGame {
             stage: content.critter(n.kind).stages[n.stage].name,
           ),
       ];
+      // A bug out of its egg from before names is given one.
+      for (final (i, n) in raised.indexed) {
+        final type = content.critter(n.kind);
+        if (n.name != null || n.isEggIn(type)) continue;
+        raised[i] = n.named(
+          suggestName(type, taken: _takenNames(raised), random: _nameRandom),
+        );
+      }
       _nurslings.addAll(raised);
     } else {
       _nurslings.addAll([for (final _ in critters) null]);
@@ -1732,7 +1741,18 @@ class TerrariumGame extends FlameGame {
     critter.growTo(next, slot, animate: !reduceMotion);
     _hatching.remove(critter);
     final i = critterSprites.indexOf(critter);
-    if (_nurslings[i] case final n?) _nurslings[i] = n.hatched(gardenTime);
+    if (_nurslings[i] case final n?) {
+      _nurslings[i] = n
+          .hatched(gardenTime)
+          .named(
+            n.name ??
+                suggestName(
+                  type,
+                  taken: _takenNames(_nurslings),
+                  random: _nameRandom,
+                ),
+          );
+    }
     _earn(Earning.hatch, critter.at);
     if (_nurslings[i] != null && type.firstAfterEgg >= type.stages.length - 1) {
       _crossOff(BookPage.bug(type));
@@ -1742,7 +1762,57 @@ class TerrariumGame extends FlameGame {
       if (!identical(c, critter)) c.wander.notice(critter.at);
     }
     if (nursery case final n?) onNurseryChanged?.call(n);
+    if (_nurslings[i] != null) onHatched?.call(critter);
   }
+
+  /// Called as a bug being raised comes out of its egg ([_hatch]), named
+  /// already ([suggestName]), so the screen can ask the player to keep the
+  /// name or give their own ([rename]).
+  void Function(CritterSprite critter)? onHatched;
+
+  /// Where suggested names come from: its own, like [ambientRandom], so
+  /// naming never shifts the critters' choices.
+  late final _nameRandom = ambientRandom(21);
+
+  /// The names the jar's bugs go by now, but [except]'s.
+  List<String> _takenNames(Iterable<Nursling?> nurslings, {Nursling? except}) =>
+      [
+        for (final n in nurslings)
+          if (n != null && !identical(n, except)) ?n.name,
+      ];
+
+  /// What [critter] goes by: its name, or its kind's if it has none (an
+  /// egg, or a critter that isn't being raised).
+  String nameOf(CritterSprite critter) =>
+      nurslingOf(critter)?.name ?? critter.type.name;
+
+  /// A name for [critter] other than [except], and the jar's other bugs'
+  /// ([suggestName]): the naming sheet's "another name".
+  String suggestNameFor(CritterSprite critter, {String? except}) {
+    final n = nurslingOf(critter);
+    return suggestName(
+      critter.type,
+      taken: _takenNames(_nurslings, except: n),
+      except: except,
+      random: _nameRandom,
+    );
+  }
+
+  /// Names [critter] [name] (`Nursling.named`: trimmed, and a blank one
+  /// changes nothing) and saves the nursery. Returns whether it took.
+  bool rename(CritterSprite critter, String name) {
+    final i = critterSprites.indexOf(critter);
+    if (i < 0) return false;
+    final n = _nurslings[i];
+    if (n == null || Nursling.cleanName(name) == null) return false;
+    _nurslings[i] = n.named(name);
+    if (nursery case final saved?) onNurseryChanged?.call(saved);
+    return true;
+  }
+
+  /// Whether [critter] can be named: it's being raised and out of its egg.
+  bool canName(CritterSprite critter) =>
+      nurslingOf(critter) != null && critter.egg == null;
 
   /// Whether [critter] can take a sip of nectar now: it's a baby being
   /// raised ([sipsNectar]), its last sip has run out ([Nursling.full]),

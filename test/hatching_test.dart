@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/critter_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/egg_rock.dart';
@@ -150,10 +151,12 @@ void main() {
   group('in the jar', () {
     late FakeClock clock;
     late List<Nursery> saved;
+    late List<CritterSprite> hatchedBugs;
 
     TerrariumGame jar([Nursery? nursery]) {
       clock = FakeClock(arrived);
       saved = [];
+      hatchedBugs = [];
       return TerrariumGame(
         content: testContent,
         plants: grownMushroom,
@@ -161,7 +164,7 @@ void main() {
         now: clock.call,
         random: math.Random(3),
         onNurseryChanged: saved.add,
-      );
+      )..onHatched = hatchedBugs.add;
     }
 
     testWithGame<TerrariumGame>(
@@ -206,6 +209,17 @@ void main() {
         expect(c.wander.cheering, isNotNull);
         expect(game.isHungry(c), isTrue);
         expect(saved.last.critters.single.stage, 1);
+        // It comes out named, from its kind's names, and the screen hears.
+        expect(hatchedBugs, [c]);
+        final name = saved.last.critters.single.name;
+        expect(ladybug.names, contains(name));
+        expect(game.nameOf(c), name);
+        // The player can give it their own.
+        expect(game.rename(c, '  Sir   Wiggles '), isTrue);
+        expect(game.nameOf(c), 'Sir Wiggles');
+        expect(saved.last.critters.single.name, 'Sir Wiggles');
+        expect(game.rename(c, '   '), isFalse, reason: 'never blank');
+        expect(game.nameOf(c), 'Sir Wiggles');
       },
     );
 
@@ -238,6 +252,8 @@ void main() {
         expect(c.stage.name, 'grown');
         expect(c.wander.canFly, isTrue);
         expect(saved.last.critters.single.stage, 2);
+        // Hatched before names, it was given one as the jar opened.
+        expect(ladybug.names, contains(saved.last.critters.single.name));
       },
     );
   });
