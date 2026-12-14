@@ -306,4 +306,23 @@ void main() {
       expect(PlantSprite.pop, isNotEmpty);
     },
   );
+
+  testWithGame<TerrariumGame>(
+    'taps on the screen place a thing through the view too',
+    jar,
+    (game) async {
+      await game.ready();
+      final kind = game.content.thing('trampoline')!;
+      final plot = game.openSpotsFor(kind).first;
+      final fit = game.fit!;
+      final screen = (footOf(game, plot) - fit.cameraTopLeft) * fit.zoom;
+      game.startPlanting(kind.id);
+      await game.ready();
+      expect(game.placing, kind);
+      expect((await game.plantTap(screen)).kind, PlantingTapKind.picked);
+      expect((await game.plantTap(screen)).kind, PlantingTapKind.planted);
+      expect(game.trampoline!.thing.plot, plot);
+      expect(game.placing, isNull);
+    },
+  );
 }

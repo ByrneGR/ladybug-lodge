@@ -287,8 +287,8 @@ class TerrariumGame extends FlameGame {
 
   /// The planting the rake was taken out for ([rakeFor]): the kind being
   /// planted and the covered plot to clear for it; null otherwise.
-  ({PlantType type, String plot})? get rakingFor => _rakingFor;
-  ({PlantType type, String plot})? _rakingFor;
+  ({Placeable type, String plot})? get rakingFor => _rakingFor;
+  ({Placeable type, String plot})? _rakingFor;
 
   /// Called when the rake hands back to planting ([rakeFor]), with the
   /// plot it cleared, now picked.
@@ -303,7 +303,7 @@ class TerrariumGame extends FlameGame {
   /// put away and planting comes back with [plot] picked
   /// ([onBackToPlanting]). Whether it did.
   bool rakeFor(String plot) {
-    final type = planting;
+    final type = _guide?.type;
     if (type == null || !coveredPlots.contains(plot)) return false;
     stopPlanting();
     if (!startRaking()) return false;
@@ -1737,7 +1737,7 @@ class TerrariumGame extends FlameGame {
   /// A tap at [screenPoint] while planting ([plantingTapAt]).
   Future<PlantingTap> plantTap(ui.Offset screenPoint) async {
     final f = fit;
-    if (f == null || planting == null) return const PlantingTap.missed();
+    if (f == null || _guide == null) return const PlantingTap.missed();
     return plantingTapAt(f.toArt(screenPoint));
   }
 
