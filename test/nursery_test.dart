@@ -120,9 +120,13 @@ void main() {
         t = t.add(Nursling.bellyTime);
         c = c.checked(t);
       }
-      expect(c.stageIn(ladybug), ladybug.stages.length - 1);
-      final grown = c.grownIn(ladybug);
+      // It waits at its stage, ready, until it's tapped.
+      expect(c.stageIn(ladybug), 0);
+      expect(c.readyToGrow(ladybug), isTrue);
+      final grown = c.grownUp(ladybug);
       expect(grown.stage, ladybug.stages.length - 1);
+      expect(grown.readyToGrow(ladybug), isFalse);
+      expect(grown.grownUp(ladybug).stage, grown.stage);
 
       // A grown one saved with less fed time stays grown.
       final odd = Nursling('ladybug', stage: 1, checkedAt: arrived);

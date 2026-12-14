@@ -135,10 +135,13 @@ void main() {
         final c = game.critterSprites.single;
         expect(game.book!.has('bug:ladybug'), isFalse);
         clock.wind(const Duration(minutes: 2));
-        for (var i = 0; i < 200 && c.stage.name != 'grown'; i++) {
+        // It glows, ready, and waits for a tap; tapped once it's on the
+        // ground and not busy, it grows up.
+        for (var i = 0; i < 200 && !game.growUp(c); i++) {
           game.update(TerrariumGame.growCheckEvery);
           await game.growing;
         }
+        await game.grewUp;
         expect(c.stage.name, 'grown');
         expect(moments, ['bug:ladybug']);
         expect(saved, hasLength(1));
@@ -146,8 +149,8 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a bug that grew up while the jar was closed is crossed off out loud; '
-      'one already grown, quietly',
+      'a bug ready to grow up while the jar was closed waits for a tap; '
+      'one already grown is crossed off quietly',
       () => jar(
         growing: true,
         nursery: Nursery([
@@ -169,7 +172,9 @@ void main() {
       (game) async {
         await game.ready();
         expect(game.book!.has('bug:ladybug'), isTrue);
-        expect(moments, ['bug:ladybug'], reason: 'the first one grew up');
+        expect(moments, isEmpty);
+        expect(game.critterSprites.first.stage.name, 'young');
+        expect(game.critterSprites.first.ready, isTrue);
       },
     );
 

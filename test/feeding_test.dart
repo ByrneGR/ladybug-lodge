@@ -172,7 +172,8 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a ladybug fed long enough while the jar was shut opens grown',
+      'a ladybug fed long enough while the jar was shut opens ready, '
+      'glowing for a tap',
       () => jar(
         Nursery([
           Nursling(
@@ -186,11 +187,11 @@ void main() {
       (game) async {
         await game.ready();
         final c = game.critterSprites.single;
-        expect(c.stage.name, 'grown');
-        expect(c.popping, isFalse, reason: 'no pop for growth while away');
-        expect(c.wander.canFly, isTrue);
-        expect(saved.single.critters.single.stage, 1);
-        expect(game.hungerBubbles.single.showing, isFalse);
+        expect(c.stage.name, 'young');
+        expect(c.ready, isTrue);
+        expect(game.readyToGrow(c), isTrue);
+        expect(game.canEat(c), isFalse, reason: 'it has had its fill');
+        expect(saved.single.critters.single.stage, 0);
       },
     );
 
@@ -229,11 +230,20 @@ void main() {
         final oldSlot = c.slot;
         expect(c.stage.name, 'young');
         clock.wind(const Duration(minutes: 2));
-        // Wherever it is, it grows once it's on the ground and not busy.
-        for (var i = 0; i < 200 && c.stage.name != 'grown'; i++) {
+        game.update(TerrariumGame.growCheckEvery);
+        await game.growing;
+        await Future<void>.delayed(Duration.zero);
+        expect(c.stage.name, 'young', reason: 'it waits for a tap');
+        expect(c.ready, isTrue);
+        expect(c.shining, isTrue);
+        // It glows, ready, and waits for a tap; tapped once it's on the
+        // ground and not busy, it grows up.
+        for (var i = 0; i < 200 && !game.growUp(c); i++) {
           game.update(TerrariumGame.growCheckEvery);
           await game.growing;
         }
+        await game.grewUp;
+        expect(c.ready, isFalse);
         expect(c.stage.name, 'grown');
         expect(c.slot, isNot(same(oldSlot)));
         expect(c.wander.canFly, isTrue);

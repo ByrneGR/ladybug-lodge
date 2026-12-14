@@ -334,6 +334,16 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What it says as a thing's placed and the carpenter ant comes.
   static const builderHint = 'A carpenter ant is coming to build it';
 
+  void _grewUp(CritterSprite bug) {
+    HapticFeedback.heavyImpact();
+    _showNote('${bug.type.name} grew up!');
+  }
+
+  /// Grows up the bug whose card is open, from its card.
+  void _growFromCard(CritterSprite bug) {
+    if (game.growUp(bug)) _closeCard();
+  }
+
   void _statFilled(CritterSprite bug, Stat stat) {
     HapticFeedback.mediumImpact();
     _showNote('${game.nameOf(bug)} is ${stat.more}!');
@@ -861,6 +871,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       // A bug cheers, and (once it's out of its egg) shows its card.
       final bug = game.critterAtScreen(at);
       if (bug != null) {
+        // One glowing, ready to grow up, grows up.
+        if (game.readyToGrow(bug)) {
+          if (!game.growUp(bug)) _showNote('Wait till it lands');
+          return;
+        }
         game.tapAt(at);
         if (bug.egg == null) _openBugCard(bug);
         return;
@@ -951,6 +966,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onSowSurprise = _sowSurprised
       ..onEarned = _earned
       ..onStatFilled = _statFilled
+      ..onGrewUp = _grewUp
       ..onThingBuilt = _thingBuilt
       ..onCrossedOff = _crossedOff
       ..onHatched = _hatched
@@ -1248,6 +1264,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   things: game.content.things,
                   building: game.beingBuilt?.kind,
                   canFeed: game.canEat(bug) && game.hasNectar,
+                  canGrow: game.readyToGrow(bug),
+                  onGrow: () => _growFromCard(bug),
                   foodReady: !game.nothingToEat(bug),
                   onFeed: () => _feedFromCard(bug),
                   onClose: _closeCard,
@@ -1755,6 +1773,8 @@ class _BugCard extends StatelessWidget {
     this.things = const [],
     this.building,
     required this.canFeed,
+    this.canGrow = false,
+    this.onGrow,
     this.foodReady = true,
     required this.onFeed,
     required this.onClose,
@@ -1783,6 +1803,10 @@ class _BugCard extends StatelessWidget {
   final ThingKind? building;
   final bool canFeed;
   final VoidCallback onFeed;
+
+  /// Whether it's ready to grow up, glowing: a Grow up button.
+  final bool canGrow;
+  final VoidCallback? onGrow;
   final VoidCallback onClose;
 
   @override
@@ -1862,6 +1886,11 @@ class _BugCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(left: 8, right: 8),
                   child: _FeedButton(onTap: onFeed),
+                ),
+              if (canGrow && onGrow != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8, right: 8),
+                  child: _FeedButton(onTap: onGrow!, label: 'Grow up'),
                 ),
             ],
           ),
@@ -2014,8 +2043,11 @@ class _SipSlots extends StatelessWidget {
 
 /// Feeds a bug nectar from its card, like the plant card's [_WaterButton].
 class _FeedButton extends StatelessWidget {
-  const _FeedButton({required this.onTap});
+  const _FeedButton({required this.onTap, this.label});
   final VoidCallback onTap;
+
+  /// Its words in place of "Feed", with no icon ("Grow up").
+  final String? label;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -2024,16 +2056,18 @@ class _FeedButton extends StatelessWidget {
     child: InkWell(
       customBorder: const StadiumBorder(),
       onTap: onTap,
-      child: const Padding(
-        padding: EdgeInsets.fromLTRB(12, 8, 18, 8),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(label == null ? 12 : 18, 8, 18, 8),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PixelIcon(PixelIcon.feedTool, height: 24),
-            SizedBox(width: 8),
+            if (label == null) ...const [
+              PixelIcon(PixelIcon.feedTool, height: 24),
+              SizedBox(width: 8),
+            ],
             Text(
-              'Feed',
-              style: TextStyle(
+              label ?? 'Feed',
+              style: const TextStyle(
                 color: _Cozy.text,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,

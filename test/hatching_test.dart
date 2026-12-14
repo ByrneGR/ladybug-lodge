@@ -245,10 +245,13 @@ void main() {
         expect(c.stage.name, 'baby');
         expect(c.egg, isNull);
         clock.wind(const Duration(minutes: 2));
-        for (var i = 0; i < 200 && c.stage.name != 'grown'; i++) {
+        // It glows, ready, and waits for a tap; tapped once it's on the
+        // ground and not busy, it grows up.
+        for (var i = 0; i < 200 && !game.growUp(c); i++) {
           game.update(TerrariumGame.growCheckEvery);
           await game.growing;
         }
+        await game.grewUp;
         expect(c.stage.name, 'grown');
         expect(c.wander.canFly, isTrue);
         expect(saved.last.critters.single.stage, 2);

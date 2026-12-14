@@ -325,9 +325,13 @@ class CritterSprite extends PositionComponent
   /// [glowBright] (steady at bright with Reduce Motion).
   bool glowing = false;
 
-  /// Whether it glows now: picked out to feed, or an egg ready to hatch
-  /// (so it's plain it wants a tap).
-  bool get shining => glowing || (egg?.ready ?? false);
+  /// Whether it's ready to grow into its next stage, waiting for a tap
+  /// (`TerrariumGame.growUp`), so it glows.
+  bool ready = false;
+
+  /// Whether it glows now: picked out to feed, an egg ready to hatch or a
+  /// bug ready to grow up (so it's plain it wants a tap).
+  bool get shining => glowing || ready || (egg?.ready ?? false);
 
   static const glowColor = Palette.cream3;
   static const glowPulse = 1.6;

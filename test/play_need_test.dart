@@ -65,6 +65,7 @@ void main() {
       // Fed long enough but not happy enough: it waits.
       final fed = baby(fedFor: const Duration(minutes: 9));
       expect(fed.stageIn(ladybug), 1);
+      expect(fed.readyToGrow(ladybug), isFalse);
       // Two blocks short.
       expect(fed.needsIn(ladybug), {Stat.happy: 2});
       expect(bugNote(ladybug, fed, arrived), 'Fed · Needs to be happier');
@@ -72,7 +73,11 @@ void main() {
         fedFor: const Duration(minutes: 9),
         stats: const Stats(happy: 3),
       );
-      expect(happy.stageIn(ladybug), 2);
+      // Happy enough: it's ready, and grows up when it's tapped.
+      expect(happy.stageIn(ladybug), 1);
+      expect(happy.readyToGrow(ladybug), isTrue);
+      expect(bugNote(ladybug, happy, arrived), 'Ready to grow up!');
+      expect(happy.grownUp(ladybug).stageIn(ladybug), 2);
     });
   });
 

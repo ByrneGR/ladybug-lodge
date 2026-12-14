@@ -991,17 +991,16 @@ class TerrariumGame extends FlameGame {
         return n.playedAway(since, opened, thing.fills, thing.rest);
       }
 
+      // A bug ready to grow up while the jar was closed waits for a tap.
       final raised = [
-        for (final n in settled.critters)
-          away(n).checked(opened).grownIn(content.critter(n.kind)),
+        for (final n in settled.critters) away(n).checked(opened),
       ];
-      // A kind already grown up when the jar closed is crossed off
-      // quietly; one that grew up while it was closed, out loud.
-      for (final (i, n) in raised.indexed) {
+      // A kind already grown up (a save from before the book) is crossed
+      // off quietly.
+      for (final n in raised) {
         final type = content.critter(n.kind);
         if (n.stage < type.stages.length - 1) continue;
-        final before = settled.critters[i].stage >= type.stages.length - 1;
-        _crossOff(BookPage.bug(type), quietly: before);
+        _crossOff(BookPage.bug(type), quietly: true);
       }
       _critters = [
         for (final (i, n) in raised.indexed)
@@ -1060,7 +1059,7 @@ class TerrariumGame extends FlameGame {
     ]);
     _grazeAway(opened);
     if (nursery case final n?) onNurseryChanged?.call(n);
-    _readyEggs(opened);
+    _readyCritters(opened);
     _payAway();
 
     world.add(WateringGuide());
@@ -1524,7 +1523,7 @@ class TerrariumGame extends FlameGame {
       );
     }
     _showOvergrowth(at);
-    await _growCritters(at);
+    _growCritters(at);
     _sendJumpers(at);
     _sendGrazers(at);
   }
@@ -1575,51 +1574,87 @@ class TerrariumGame extends FlameGame {
   /// the next opening plays only what it grows after this.
   void plantShowed(PlantSprite sprite) => onGardenChanged?.call(gardenNow);
 
-  /// Brings each nursling up to [at] ([Nursling.checked]); one fed long
-  /// enough grows into its next stage ([CritterSprite.growTo]) once it's
-  /// on the ground and not busy ([CritterSprite.canGrow]), and critters
-  /// near it turn to look. Saves the nursery if anything grew.
-  Future<void> _growCritters(DateTime at) async {
-    var grew = false;
+  /// Brings each nursling up to [at] ([Nursling.checked]). One fed long
+  /// enough for its next stage, with its stats met, doesn't grow by
+  /// itself: it glows ([CritterSprite.ready]) until it's tapped
+  /// ([growUp]), as v1's bugs did, and what it grows into starts loading.
+  void _growCritters(DateTime at) {
+    for (var i = 0; i < _nurslings.length; i++) {
+      _nurslings[i] = _nurslings[i]?.checked(at);
+    }
+    _readyCritters(at);
+  }
+
+  /// Whether [critter] is being raised and ready to grow up, glowing for
+  /// a tap ([Nursling.readyToGrow]).
+  bool readyToGrow(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    if (i < 0) return false;
+    final n = _nurslings[i]?.checked(gardenTime);
+    return n?.readyToGrow(critter.type) ?? false;
+  }
+
+  /// Called when a bug grows up a stage ([growUp]): the screen's haptic
+  /// and note.
+  void Function(CritterSprite bug)? onGrewUp;
+
+  /// The last bug to grow up ([growUp]): done once it's in its new stage
+  /// and the nursery is saved.
+  Future<void> grewUp = Future.value();
+
+  /// A tap on [critter], [readyToGrow]: it grows into its next stage
+  /// ([CritterSprite.growTo]) with a pop (not with Reduce Motion), hops
+  /// for joy, critters near it turn to look, it pays and the nursery is
+  /// saved ([onNurseryChanged], [onGrewUp]). Grown up into a grazer, it
+  /// arrives full. Returns whether it grew: not in the air or mid-move
+  /// ([CritterSprite.canGrow]).
+  bool growUp(CritterSprite critter) {
+    if (!readyToGrow(critter) || !critter.canGrow) return false;
+    final i = critterSprites.indexOf(critter);
+    final type = critter.type;
+    final up = _nurslings[i]!.checked(gardenTime).grownUp(type);
+    _nurslings[i] = up;
+    critter.ready = false;
+    final stage = up.stageIn(type);
+    final next = type.stages[stage];
+    if (Grazing.grazes(type, next)) _nurslings[i] = up.ate(gardenTime);
+    grewUp = _grewUp(critter, next, last: stage >= type.stages.length - 1);
+    return true;
+  }
+
+  Future<void> _grewUp(
+    CritterSprite critter,
+    CritterStage next, {
+    required bool last,
+  }) async {
+    final slot = (await _critterBatch(next)).add();
+    critter.growTo(next, slot, animate: !reduceMotion);
+    critter.wander.cheer(toward: critter.wander.facing);
+    _earn(Earning.critterGrew, critter.at);
+    if (last) _crossOff(BookPage.bug(critter.type));
+    for (final c in critterSprites) {
+      if (!identical(c, critter)) c.wander.notice(critter.at);
+    }
+    if (nursery case final n?) onNurseryChanged?.call(n);
+    onGrewUp?.call(critter);
+  }
+
+  /// Marks each egg that has waited long enough at [at] ready to hatch
+  /// ([Nursling.readyToHatch]: it glows and rocks more) and each bug ready
+  /// to grow up ([Nursling.readyToGrow]: it glows), and starts loading
+  /// what each comes out or grows into, so it does at once.
+  void _readyCritters(DateTime at) {
     for (var i = 0; i < _nurslings.length; i++) {
       final n = _nurslings[i];
       if (n == null) continue;
       final sprite = critterSprites[i];
-      final checked = n.checked(at);
-      final stage = checked.stageIn(sprite.type);
-      _nurslings[i] = checked;
-      if (checked.isEggIn(sprite.type)) continue;
-      if (stage <= n.stage || !sprite.canGrow) continue;
-      final next = sprite.type.stages[stage];
-      final slot = (await _critterBatch(next)).add();
-      sprite.growTo(next, slot, animate: !reduceMotion);
-      _nurslings[i] = checked.grownIn(sprite.type);
-      // Grown up, it arrives full: hungry for a bite of a plant later.
-      if (Grazing.grazes(sprite.type, next)) {
-        _nurslings[i] = _nurslings[i]!.ate(at);
-      }
-      grew = true;
-      _earn(Earning.critterGrew, sprite.at);
-      if (stage >= sprite.type.stages.length - 1) {
-        _crossOff(BookPage.bug(sprite.type));
-      }
-      for (final c in critterSprites) {
-        if (!identical(c, sprite)) c.wander.notice(sprite.at);
-      }
-    }
-    if (grew) onNurseryChanged?.call(nursery!);
-    _readyEggs(at);
-  }
-
-  /// Marks each egg that has waited long enough at [at] ready to hatch
-  /// ([Nursling.readyToHatch]: it glows and rocks more), and starts
-  /// loading what it hatches into, so it comes out at once.
-  void _readyEggs(DateTime at) {
-    for (var i = 0; i < _nurslings.length; i++) {
-      final n = _nurslings[i];
-      final egg = critterSprites[i].egg;
-      if (n == null || egg == null) continue;
-      final type = critterSprites[i].type;
+      final type = sprite.type;
+      // A bug ready to grow up glows for its tap, and what it grows into
+      // starts loading.
+      sprite.ready = n.checked(at).readyToGrow(type);
+      if (sprite.ready) _critterBatch(type.stages[n.stageIn(type) + 1]);
+      final egg = sprite.egg;
+      if (egg == null) continue;
       egg.ready = n.readyToHatch(type, at);
       if (egg.ready) _critterBatch(type.stages[type.firstAfterEgg]);
     }
@@ -2155,7 +2190,7 @@ class TerrariumGame extends FlameGame {
       if (!identical(c, sprite)) c.wander.notice(sprite.at);
     }
     onNurseryChanged?.call(nursery!);
-    _readyEggs(now);
+    _readyCritters(now);
     return null;
   }
 
@@ -3047,6 +3082,7 @@ class TerrariumGame extends FlameGame {
       tapEgg(critter);
       return true;
     }
+    if (readyToGrow(critter)) return growUp(critter);
     return critter.tap(at);
   }
 

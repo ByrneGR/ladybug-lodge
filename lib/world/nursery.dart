@@ -5,9 +5,10 @@ import 'stats.dart';
 
 /// A critter being raised, as saved: which kind, the furthest stage it has
 /// reached, and its belly. It grows only while fed: [fedFor] counts the
-/// time it has spent with something in its belly since it arrived, and
-/// its stage is that much growing ([stageIn]). A hungry critter just
-/// waits; nothing is ever lost.
+/// time it has spent with something in its belly since it arrived; once
+/// that's enough for its next stage it's [readyToGrow], and grows up when
+/// it's tapped ([grownUp]). A hungry critter just waits; nothing is ever
+/// lost.
 ///
 /// A kind that [CritterType.hatches] arrives as an egg: it isn't fed, and
 /// once it's waited its egg's `growTime` since [arrivedAt] it's
@@ -209,20 +210,27 @@ class Nursling {
     return (done, (into - done * sip.inMicroseconds) / sip.inMicroseconds);
   }
 
-  /// The stage of [type] it's at: as far as its fed time has grown it
-  /// ([CritterType.stageAt]), never below the furthest it reached. An egg
-  /// stays an egg until it [hatched].
+  /// The stage of [type] it's at: the furthest it has grown up to
+  /// ([grownUp]). An egg stays an egg until it [hatched].
   int stageIn(CritterType type) {
     if (isEggIn(type)) return 0;
-    final byFood = type.stageAt(fedFor);
-    final last = type.stages.length - 1;
-    // Each stage up needs its stats as well as the fed time.
-    var at = stage.clamp(0, last);
-    while (at < byFood && at < last && stats.meets(type.stages[at].needs)) {
-      at++;
-    }
-    return at;
+    return stage.clamp(0, type.stages.length - 1);
   }
+
+  /// Whether it's ready to grow into its next stage of [type]: fed long
+  /// enough ([CritterType.stageAt]) with its stage's stats met. It waits,
+  /// glowing, until it's tapped ([grownUp]), as v1's bugs did.
+  bool readyToGrow(CritterType type) {
+    if (isEggIn(type)) return false;
+    final at = stageIn(type);
+    if (at >= type.stages.length - 1) return false;
+    return type.stageAt(fedFor) > at && stats.meets(type.stages[at].needs);
+  }
+
+  /// Grown up into its next stage of [type], if it's [readyToGrow]; one
+  /// stage at a time.
+  Nursling grownUp(CritterType type) =>
+      readyToGrow(type) ? _with(stage: stageIn(type) + 1) : this;
 
   /// The stats it still needs to grow out of the stage it's at in [type]:
   /// none if it has them (or it's grown).
@@ -244,9 +252,6 @@ class Nursling {
     final left = need - fedFor;
     return left.isNegative ? Duration.zero : left;
   }
-
-  /// With its [stage] set to the one it has grown to in [type].
-  Nursling grownIn(CritterType type) => _with(stage: stageIn(type));
 
   Nursling _with({
     int? stage,
