@@ -18,7 +18,6 @@ import 'garden_test.dart' show FakeClock, planted;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  // Seeded, so the rake spills ([Rake.spillAfter]) the same each run.
   // Two pieces on r4c2's patch, and one further along its row.
   final plot = TerrariumMap.planter.bed.plot('r4c2');
   final row = plot.foot.dy;
@@ -92,28 +91,78 @@ void main() {
     },
   );
 
+  /// Rakes the jar's litter left along its row into one pile.
+  void pileUp(TerrariumGame game) {
+    game.startRaking();
+    drag(game, ui.Offset(plot.patch.right + 24, row), ui.Offset(80, row));
+    for (var i = 0; i < 30; i++) {
+      game.update(1 / 60);
+    }
+  }
+
   testWithGame<TerrariumGame>(
-    'a drag along a row pulls the litter off the side, and bare moss pays',
+    'a drag along a row pulls the litter together into a glowing pile',
     jar,
     (game) async {
       await game.ready();
-      final before = game.debrisSprites.length;
-      game.startRaking();
-      final steps = drag(
-        game,
-        ui.Offset(plot.patch.right + 24, row),
-        ui.Offset(-10, row),
-      );
-      expect(steps.fold(0, (n, s) => n + s.swept), greaterThan(0));
-      expect(onPlot(game), isEmpty);
-      expect(game.debrisSprites.length, lessThan(before));
-      expect(
-        game.debrisSprites.length,
-        game.litter.pieces.length,
-        reason: 'a sprite per piece left',
-      );
+      var piled = 0;
+      game.onPiled = () => piled++;
+      game.update(0);
+      expect(game.pileGlow.at, isNull);
+      pileUp(game);
+      expect(game.litter.pieces, hasLength(3), reason: 'nothing leaves');
+      expect(game.litter.pile, hasLength(3));
+      expect(game.pileGlow.at, isNotNull);
+      expect(piled, 1);
+      expect(game.debrisSprites, hasLength(3));
     },
   );
+
+  for (final reduce in [false, true]) {
+    testWithGame<TerrariumGame>(
+      'a stroke into the glowing pile sweeps the whole of it off the jar'
+      '${reduce ? ' (at once, with Reduce Motion)' : ''}',
+      jar,
+      (game) async {
+        await game.ready();
+        game.reduceMotion = reduce;
+        var swept = 0;
+        game.onPileSwept = () => swept++;
+        pileUp(game);
+        final mid = game.pileGlow.at!;
+        drag(
+          game,
+          mid - const ui.Offset(0, 30 - Rake.lift),
+          mid + const ui.Offset(0, 20),
+          frames: 30,
+        );
+        expect(swept, 1);
+        expect(game.litter.pieces, isEmpty);
+        expect(game.debrisSprites, isEmpty);
+        expect(game.pileGlow.at, isNull);
+        expect(game.gardenNow.litter.pieces, isEmpty);
+        expect(game.raking, isTrue, reason: 'the screen puts it away');
+        final flying = game.world.children.query<DebrisSprite>().where(
+          (s) => s.launched,
+        );
+        if (reduce) {
+          expect(flying, isEmpty);
+          expect(game.pileGlow.bursting, isNull);
+          return;
+        }
+        expect(flying, hasLength(3));
+        expect(game.pileGlow.bursting, isNotNull);
+        for (var i = 0; i < 90; i++) {
+          game.update(1 / 60);
+        }
+        expect(
+          game.world.children.query<DebrisSprite>().where((s) => s.launched),
+          isEmpty,
+          reason: 'up and off the jar in a second and a half',
+        );
+      },
+    );
+  }
 
   testWithGame<TerrariumGame>(
     'the rake is drawn only while the finger is down',
@@ -141,7 +190,7 @@ void main() {
         ui.Offset(plot.patch.right + 24, plot.foot.dy),
         ui.Offset(0, plot.foot.dy),
       );
-      expect(steps.every((s) => s.swept == 0), isTrue);
+      expect(steps.every((s) => s.swept.isEmpty), isTrue);
       expect(onPlot(game), hasLength(2));
     },
   );
@@ -166,49 +215,6 @@ void main() {
     // Half a plot wide: two strokes clear one.
     expect(Rake.reach * 2 + 1, greaterThanOrEqualTo(MossBed.plotWidth / 2));
   });
-
-  testWithGame<TerrariumGame>(
-    'a flick launches the heap skimming off the side',
-    jar,
-    (game) async {
-      await game.ready();
-      final plot = game.map.bed.plot('r4c2');
-      final row = plot.foot.dy;
-      game.startRaking();
-      final from = ui.Offset(plot.patch.right + 24, row);
-      final to = ui.Offset(plot.patch.left - 20, row);
-      game.rakeStart(screen(game, from));
-      // Quick: about 400 art pixels a second.
-      for (var i = 1; i <= 10; i++) {
-        game.update(1 / 60);
-        game.rakeMove(screen(game, ui.Offset.lerp(from, to, i / 10)!));
-      }
-      expect(game.rake.held, isNotEmpty);
-      final held = game.rake.held.toSet();
-      final r = game.rakeEnd();
-      expect(r.launched.map((l) => l.debris.id).toSet(), held);
-      final flying = game.world.children.query<DebrisSprite>().where(
-        (s) => s.launched,
-      );
-      expect(flying, hasLength(held.length));
-      expect(game.debrisSprites.keys.toSet().intersection(held), isEmpty);
-      final start = flying.first.at;
-      for (var i = 0; i < 6; i++) {
-        game.update(1 / 60);
-      }
-      final moved = flying.first.at - start;
-      expect(moved.dx, lessThan(-40), reason: 'fast and away');
-      expect(moved.dy.abs(), lessThan(moved.dx.abs() / 4), reason: 'flat');
-      for (var i = 0; i < 40; i++) {
-        game.update(1 / 60);
-      }
-      expect(
-        game.world.children.query<DebrisSprite>().where((s) => s.launched),
-        isEmpty,
-        reason: 'off the screen in well under a second',
-      );
-    },
-  );
 
   test('whichever of its eight ways it pulls, the rake\'s handle runs that '
       'way from its head, lit along its top, the moss showing between its '

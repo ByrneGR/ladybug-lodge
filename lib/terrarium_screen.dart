@@ -317,14 +317,16 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   bool get _raking => game.raking;
 
-  /// What the hint says while raking.
-  static const rakeHint = 'Pull the litter off the edges';
+  /// What the hint says while raking: first gathering, then once it's
+  /// all in a glowing pile.
+  static const rakeHint = 'Pull the leaves into a pile';
+  static const sweepHint = 'Sweep the pile away!';
 
   /// What the Rake button says when the moss is bare.
   static const nothingToRake = 'Nothing to rake right now';
 
-  /// What it says when the last piece is swept off.
-  static const allRaked = 'All raked';
+  /// What it says when the pile is swept off.
+  static const allRaked = 'Swept away!';
 
   /// The Rake button: takes the rake out, if there's anything to rake.
   void _startRaking() {
@@ -332,7 +334,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _noteReset?.cancel();
     setState(() {
       _note = null;
-      _hint = rakeHint;
+      _hint = game.litter.pile == null ? rakeHint : sweepHint;
     });
   }
 
@@ -342,29 +344,29 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() => _hint = null);
   }
 
-  /// A pull of the rake: the finger feels it comb and catch. Once the
-  /// moss is bare the rake is put away.
+  /// A pull of the rake: the finger feels it comb and catch.
   void _rakeStep(RakeStep step) {
-    if (step.swept > 0) {
-      HapticFeedback.lightImpact();
-    } else if (step.tick) {
-      HapticFeedback.selectionClick();
-    }
-    if (step.swept > 0 && !game.anyToRake) {
-      HapticFeedback.mediumImpact();
-      _stopRaking();
-      _showNote(allRaked);
-    }
+    if (step.tick) HapticFeedback.selectionClick();
   }
 
-  /// The finger lifts off the rake: a hard flick that launched the heap
-  /// off the side lands with a thump.
-  void _rakeLifted() {
-    final r = game.rakeEnd();
-    if (r.launched.isEmpty) return;
-    HapticFeedback.heavyImpact();
-    _rakeStep(RakeStep(swept: r.launched.length));
+  /// The litter's all in one pile, glowing: a firm tap, and the hint says
+  /// to sweep it.
+  void _piled() {
+    HapticFeedback.mediumImpact();
+    if (mounted && _raking) setState(() => _hint = sweepHint);
   }
+
+  /// The glowing pile was swept off: a heavy thump, and the rake is put
+  /// away.
+  void _pileSwept() {
+    HapticFeedback.heavyImpact();
+    if (!mounted) return;
+    if (_raking) _stopRaking();
+    _showNote(allRaked);
+  }
+
+  /// The finger lifts off the rake.
+  void _rakeLifted() => game.rakeEnd();
 
   void _openTray() => setState(() {
     _trayOpen = true;
@@ -743,6 +745,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   void _configure() {
     game
+      ..onPiled = _piled
+      ..onPileSwept = _pileSwept
       ..onSowStrike = _sowStruck
       ..onSowDone = _sowDone
       ..onSprout = HapticFeedback.mediumImpact

@@ -118,14 +118,31 @@ void main() {
       }
     });
 
-    test('a long absence catches up, but never past the most', () {
-      var t = start;
-      final litter = Litter(now: () => t, random: math.Random(4));
-      t = start.add(const Duration(days: 30));
-      litter.drift();
-      expect(litter.pieces.length, lessThanOrEqualTo(Litter.most));
-      expect(litter.pieces.length, greaterThan(Litter.perDrift.most));
-      expect(litter.next.isAfter(t), isTrue, reason: 'a whole wait from now');
+    test(
+      'a drift comes only onto bare moss; a long absence brings just one',
+      () {
+        var t = start;
+        final litter = Litter(now: () => t, random: math.Random(4));
+        t = start.add(const Duration(days: 30));
+        final first = litter.drift();
+        expect(first.length, greaterThanOrEqualTo(Litter.pileOf));
+        expect(litter.pieces, hasLength(first.length));
+        expect(litter.next.isAfter(t), isTrue, reason: 'a whole wait from now');
+        t = litter.next.add(const Duration(minutes: 1));
+        expect(litter.drift(), isEmpty, reason: 'the moss isn\'t bare');
+        expect(litter.pieces, hasLength(first.length));
+      },
+    );
+
+    test('a drift is always enough for a pile, scattered apart', () {
+      for (var seed = 0; seed < 20; seed++) {
+        var t = start;
+        final litter = Litter(now: () => t, random: math.Random(seed));
+        t = litter.next;
+        final landed = litter.drift();
+        expect(landed.length, greaterThanOrEqualTo(Litter.pileOf));
+        expect(litter.pile, isNull, reason: 'scattered: there\'s raking to do');
+      }
     });
 
     test('planting sweeps what lies on the plot', () {
@@ -145,7 +162,7 @@ void main() {
   });
 
   group('the rake', () {
-    test('pushes a piece along; over an edge it\'s swept off', () {
+    test('pushes a piece along, but never off the moss', () {
       final litter = Litter(random: math.Random(6));
       final d = litter.add((
         kind: 'leaf',
@@ -153,10 +170,12 @@ void main() {
         look: 0,
         flip: false,
       ));
-      expect(litter.push(d.id, const Offset(100, 420)), isFalse);
+      litter.push(d.id, const Offset(100, 420));
       expect(litter.piece(d.id)!.at, const Offset(100, 420));
-      expect(litter.push(d.id, const Offset(-10, 420)), isTrue);
-      expect(litter.pieces, isEmpty);
+      litter.push(d.id, const Offset(-10, 420));
+      final p = litter.piece(d.id)!.at;
+      expect(MossEdges.contains(p), isTrue);
+      expect(p.dx, MossEdges.leftAt(420) + Litter.edgeKeep);
     });
   });
 

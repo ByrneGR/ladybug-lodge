@@ -48,9 +48,7 @@ void main() {
 
   setUp(() {
     litter = littered();
-    // Never spills ([Rake.spillAfter]): these pull long strokes to see
-    // where everything goes ([spilling] has its own).
-    rake = Rake(litter, random: _NeverSpill());
+    rake = Rake(litter);
     now = 0;
   });
 
@@ -75,25 +73,39 @@ void main() {
   }
 
   /// Lets the rake go and lets everything slide to a stop.
-  RakeStep letGo() {
-    rake.release(launch: false);
-    var swept = 0;
+  void letGo() {
+    rake.release();
     for (var i = 0; i < 600 && rake.sliding; i++) {
-      swept += rake.update(1 / 60).swept;
+      rake.update(1 / 60);
     }
     expect(rake.sliding, isFalse);
-    return RakeStep(swept: swept);
   }
 
-  test('a pull along a plot\'s foot sweeps its litter off the side', () {
+  /// Whether [p] lies within a few pixels of the moss's left side.
+  bool byLeftSide(Offset p) =>
+      p.dx - MossEdges.leftAt(p.dy) <= Litter.edgeKeep + 1;
+
+  test('a pull along a plot\'s foot pulls its litter to the side, never '
+      'off', () {
+    final count = litter.pieces.length;
     final start = Offset(plot.patch.right + 20, row);
     rake.start(start, now);
-    final steps = pull(start, Offset(-8, row));
+    final caught = <int>{};
+    for (final s in pull(start, Offset(-8, row))) {
+      expect(s.swept, isEmpty);
+      caught.addAll(rake.held);
+    }
     expect(rake.direction, Rake.left, reason: 'pulling left');
     settle();
     expect(rake.head, Offset(-8 + Rake.lift, row));
     expect(on(plot), isEmpty);
-    expect(steps.fold(0, (n, s) => n + s.swept), greaterThanOrEqualTo(perPlot));
+    expect(caught.length, greaterThanOrEqualTo(perPlot));
+    expect(litter.pieces, hasLength(count), reason: 'nothing leaves');
+    for (final id in caught) {
+      final p = litter.piece(id)!.at;
+      expect(MossEdges.contains(p), isTrue);
+      expect(byLeftSide(p), isTrue, reason: '$p');
+    }
   });
 
   test('it only catches what\'s on its row', () {
@@ -187,39 +199,25 @@ void main() {
     pull(start, Offset(plot.patch.left - 4, row), speed: 40);
     final held = [for (final id in rake.held) litter.piece(id)!.at];
     expect(held, isNotEmpty);
-    expect(letGo().swept, 0);
+    letGo();
     expect(
       litter.pieces.where((d) => held.contains(d.at)),
       hasLength(held.length),
     );
   });
 
-  test('flicked, it slides on, and off the side if it gets there', () {
+  test('flicked, it slides on, stopping at the side', () {
     final start = Offset(plot.patch.right + 20, row);
     rake.start(start, now);
     pull(start, Offset(plot.patch.left - Rake.lift, row), speed: 300);
     expect(rake.held, isNotEmpty);
     expect(rake.speed, greaterThan(Rake.flickSpeed), reason: 'along its way');
-    final held = rake.held.length;
-    expect(letGo().swept, held);
+    final held = rake.held.toList();
+    letGo();
     expect(on(plot), isEmpty);
-  });
-
-  test('left by a side, it slides off', () {
-    final start = Offset(plot.patch.right + 20, row);
-    rake.start(start, now);
-    final edge = MossEdges.leftAt(row);
-    // Pulling left, its head is right of the finger: it stops just short
-    // of the side, and what it holds a little nearer.
-    pull(start, Offset(edge - Rake.lift + 9, row), speed: 40);
-    settle();
-    expect(rake.held, isNotEmpty);
-    for (final id in rake.held) {
-      expect(litter.piece(id)!.at.dx - edge, lessThan(Rake.edgeZone));
+    for (final id in held) {
+      expect(byLeftSide(litter.piece(id)!.at), isTrue);
     }
-    final held = rake.held.length;
-    expect(held, greaterThan(0));
-    expect(letGo().swept, held);
   });
 
   test('the finger ticks closer together the more it carries', () {
@@ -228,42 +226,6 @@ void main() {
     rake.start(const Offset(300, 500), now);
     final steps = pull(const Offset(300, 500), const Offset(160, 500));
     expect(steps.where((s) => s.tick), isNotEmpty, reason: 'combing');
-  });
-
-  test('a hard flick launches what it holds off the side at once', () {
-    final start = Offset(plot.patch.right + 20, row);
-    rake.start(start, now);
-    pull(start, Offset(plot.patch.left - Rake.lift, row), speed: 400);
-    final held = rake.held.length;
-    expect(held, greaterThan(0));
-    expect(rake.speed, greaterThan(Rake.launchSpeed));
-    final r = rake.release();
-    expect(r.launched, hasLength(held));
-    expect(
-      r.launched.every((l) => l.velocity.dx < 0 && l.velocity.dy == 0),
-      isTrue,
-      reason: 'leftward',
-    );
-    expect(rake.sliding, isFalse, reason: 'gone, not sliding');
-    expect(on(plot), isEmpty);
-  });
-
-  test('even a little flick launches what it holds', () {
-    final start = Offset(plot.patch.right + 20, row);
-    rake.start(start, now);
-    pull(start, Offset(110, row), speed: 150);
-    final held = rake.held.length;
-    expect(held, greaterThan(0));
-    expect(rake.release().launched, hasLength(held));
-  });
-
-  test('with Reduce Motion a hard flick only slides', () {
-    final start = Offset(plot.patch.right + 20, row);
-    rake.start(start, now);
-    pull(start, Offset(110, row), speed: 400);
-    final r = rake.release(launch: false);
-    expect(r.launched, isEmpty);
-    expect(rake.sliding, isTrue);
   });
 
   test('its tines comb furrows the way it pulls, that fluff back up', () {
@@ -325,20 +287,20 @@ void main() {
       expect(rake.head, Offset(x, 560 + Rake.lift), reason: 'trails below');
     });
 
-    test('pulls down a plot sweep its litter off the front', () {
+    test('pulls down a plot pull its litter to the front', () {
       // Its litter spreads across the plot: a pull down each part of it.
-      final steps = <RakeStep>[];
       for (var cx = plot.patch.left + 6; cx < plot.patch.right; cx += 12) {
         final start = Offset(cx, plot.patch.top - 20);
         rake.start(start, now);
-        steps.addAll(pull(start, Offset(cx, MossEdges.front + Rake.lift + 4)));
-        rake.release(launch: false);
+        pull(start, Offset(cx, MossEdges.front + Rake.lift + 4));
+        rake.release();
       }
       expect(on(plot), isEmpty);
-      expect(
-        steps.fold(0, (n, s) => n + s.swept),
-        greaterThanOrEqualTo(perPlot),
-      );
+      final front = [
+        for (final d in litter.pieces)
+          if (MossEdges.front - d.at.dy <= Litter.edgeKeep + 1) d,
+      ];
+      expect(front.length, greaterThanOrEqualTo(perPlot));
     });
 
     test('it only catches what\'s in its column', () {
@@ -362,24 +324,6 @@ void main() {
       for (final id in rake.held) {
         final d = litter.piece(id)!;
         expect((d.at.dy - rake.head!.dy).abs(), lessThanOrEqualTo(Rake.reach));
-      }
-    });
-
-    test('a hard flick up launches what it holds up', () {
-      final start = Offset(x, plot.patch.bottom + 20);
-      rake.start(start, now);
-      pull(start, Offset(x, MossEdges.back + 60), speed: 400);
-      expect(rake.held, isNotEmpty);
-      final held = rake.held.length;
-      final r = rake.release();
-      expect(r.launched, hasLength(held));
-      expect(
-        r.launched.every((l) => l.velocity.dy < 0 && l.velocity.dx == 0),
-        isTrue,
-      );
-      expect(held, greaterThan(0));
-      for (final l in r.launched) {
-        expect(litter.piece(l.debris.id), isNull, reason: 'gone at once');
       }
     });
 
@@ -435,11 +379,11 @@ void main() {
       expect(h.dy, closeTo(560 - lean, 1e-6));
     });
 
-    test('it catches what\'s on its line and sweeps it off a corner', () {
+    test('it catches what\'s on its line and pulls it into a corner', () {
       // From the middle of the jar to past its front left corner, through
       // a plot's litter: what it meets on its way goes with it.
       litter = littered([plot]);
-      rake = Rake(litter, random: _NeverSpill());
+      rake = Rake(litter);
       final p = on(plot).first.at;
       final to = Offset(
         MossEdges.leftAt(MossEdges.front) - 30,
@@ -457,7 +401,9 @@ void main() {
       expect(rake.direction, Rake.directionOf(to - from));
       expect(Rake.isDiagonal(rake.direction), isTrue);
       for (final id in near) {
-        expect(litter.piece(id), isNull, reason: 'swept off');
+        final p = litter.piece(id)!.at;
+        expect(MossEdges.front - p.dy, lessThanOrEqualTo(Litter.edgeKeep + 1));
+        expect(byLeftSide(p), isTrue, reason: 'in the corner');
       }
     });
 
@@ -485,87 +431,6 @@ void main() {
       expect(rake.direction, Rake.upLeft);
       expect(rake.turnedAt, isNotNull);
     });
-
-    test('a hard flick launches what it holds off its way', () {
-      final p = plot.patch.center;
-      const way = Offset(-math.sqrt1_2, math.sqrt1_2);
-      final from = p - way * 30;
-      rake.start(from, now);
-      pull(from, p + way * 50, speed: 400);
-      expect(rake.held, isNotEmpty);
-      final r = rake.release();
-      expect(r.launched, isNotEmpty);
-      for (final l in r.launched) {
-        final v = l.velocity / l.velocity.distance;
-        expect((v - way).distance, lessThan(1e-6));
-      }
-    });
-  });
-
-  group('spilling', () {
-    // Two plots side by side on the same row: a heap of four.
-    final right =
-        bed.plots
-            .where((p) => p.foot.dy == row && p.foot.dx > plot.foot.dx)
-            .toList()
-          ..sort((a, b) => a.foot.dx.compareTo(b.foot.dx));
-
-    Rake seeded(int seed) => Rake(litter, random: math.Random(seed));
-
-    test('a short stroke spills nothing', () {
-      for (var seed = 0; seed < 20; seed++) {
-        litter = littered();
-        rake = seeded(seed);
-        final start = Offset(plot.patch.right + 4, row);
-        rake.start(start, now);
-        final steps = pull(start, start - const Offset(Rake.spillAfter, 0));
-        expect(steps.expand((s) => s.spilled), isEmpty, reason: 'seed $seed');
-      }
-    });
-
-    test('a long stroke with a heap spills some back over its tines, '
-        'behind its head or out past an end, on the moss', () {
-      expect(right, isNotEmpty, reason: 'another plot on the row');
-      var spills = 0;
-      for (var seed = 0; seed < 20; seed++) {
-        litter = littered();
-        rake = seeded(seed);
-        final start = Offset(right.last.patch.right + 20, row);
-        rake.start(start, now);
-        final steps = pull(start, Offset(plot.patch.left - 10, row));
-        for (final s in steps) {
-          for (final id in s.spilled) {
-            spills++;
-            expect(rake.held, isNot(contains(id)));
-            final d = litter.piece(id)!;
-            expect(MossEdges.contains(d.at), isTrue);
-          }
-        }
-        expect(rake.held.length, greaterThanOrEqualTo(Rake.spillKeep));
-      }
-      expect(spills, greaterThan(20), reason: 'about a few a stroke');
-    });
-
-    test('what spilled stays put as the stroke goes on', () {
-      litter = littered();
-      rake = seeded(3);
-      final start = Offset(right.last.patch.right + 20, row);
-      rake.start(start, now);
-      final spilled = <int, Offset>{};
-      final from = start, to = Offset(plot.patch.left - 10, row);
-      const frames = 240;
-      for (var i = 1; i <= frames; i++) {
-        now += 1 / 60;
-        final s = rake.move(Offset.lerp(from, to, i / frames)!, now);
-        for (final id in s.spilled) {
-          spilled[id] = litter.piece(id)!.at;
-        }
-      }
-      expect(spilled, isNotEmpty);
-      for (final MapEntry(key: id, value: at) in spilled.entries) {
-        expect(litter.piece(id)!.at, at, reason: 'not caught again');
-      }
-    });
   });
 
   group('drag', () {
@@ -590,20 +455,74 @@ void main() {
       if (rake.held.isEmpty) expect(rake.drag, 0);
     });
   });
+
+  group('piling', () {
+    /// Three pieces scattered a little up and down, on the open moss.
+    Litter scattered() {
+      final l = Litter(random: math.Random(1));
+      for (final (x, y) in const [
+        (150.0, 444.0),
+        (175.0, 456.0),
+        (200.0, 450.0),
+      ]) {
+        l.add((kind: 'leaf', at: Offset(x, y), look: 0, flip: false));
+      }
+      return l;
+    }
+
+    test('pulled together, they draw in to the middle and make a pile', () {
+      litter = scattered();
+      rake = Rake(litter);
+      expect(litter.pile, isNull, reason: 'scattered');
+      rake.start(const Offset(230, 450), now);
+      final steps = pull(const Offset(230, 450), const Offset(120, 450));
+      expect(steps.every((s) => s.swept.isEmpty), isTrue);
+      expect(rake.held, hasLength(3));
+      expect(litter.pile, hasLength(3));
+      final mid = Litter.pileMiddle(litter.pieces);
+      for (final d in litter.pieces) {
+        expect((d.at.dy - 450).abs(), lessThan(2), reason: 'drawn in');
+        expect((d.at - mid).distance, lessThanOrEqualTo(Litter.pileReach));
+      }
+    });
+
+    test('the stroke that piles them doesn\'t sweep; the next one sweeps the '
+        'whole pile its way', () {
+      litter = scattered();
+      rake = Rake(litter);
+      rake.start(const Offset(230, 450), now);
+      pull(const Offset(230, 450), const Offset(120, 450));
+      settle();
+      rake.release();
+      expect(litter.pile, isNotNull);
+      final mid = Litter.pileMiddle(litter.pieces);
+      // A fresh stroke down through it.
+      // Its head trails [Rake.lift] behind the finger: it starts 30 above.
+      final from = mid - const Offset(0, 30 - Rake.lift);
+      rake.start(from, now);
+      final steps = pull(from, from + const Offset(0, 40));
+      final swept = steps.where((s) => s.swept.isNotEmpty).toList();
+      expect(swept, hasLength(1));
+      expect(swept.single.swept, hasLength(3));
+      expect(swept.single.way, Rake.wayOf(Rake.down));
+      expect(litter.pieces, isEmpty);
+      expect(rake.held, isEmpty);
+    });
+
+    test('a few pieces apart are no pile, nor fewer than three', () {
+      litter = scattered();
+      expect(litter.pile, isNull);
+      expect(litter.sweep(), isEmpty, reason: 'only a pile goes');
+      final two = Litter(random: math.Random(1))
+        ..add((kind: 'leaf', at: const Offset(150, 450), look: 0, flip: false))
+        ..add((kind: 'twig', at: const Offset(152, 450), look: 0, flip: false));
+      expect(two.pile, isNull);
+    });
+  });
 }
 
 /// How far [p] lies from the line through [from] going [way] (a unit step).
 double _offLine(Offset p, Offset from, Offset way) {
   final d = p - from;
   return (d.dx * -way.dy + d.dy * way.dx).abs();
-}
-
-/// Never spills: every roll is as high as it goes.
-class _NeverSpill implements math.Random {
-  @override
-  double nextDouble() => 0.999999;
-  @override
-  bool nextBool() => false;
-  @override
-  int nextInt(int max) => max - 1;
 }

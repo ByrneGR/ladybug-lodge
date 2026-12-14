@@ -70,13 +70,16 @@ class LitterState {
 
 /// The debris on the moss, for the rake. It has nothing to do with the
 /// plants: every so often ([every], a random wait each time, on the
-/// calendar, so playing fast never means more raking) a few pieces
-/// ([perDrift]) drift in through the window and land on the open moss
-/// ([drift]), but never past [most] on the moss at once, so it never gets
-/// messy. While the jar is closed the drifts keep coming (caught up as it
-/// opens, still never past [most]). Planting sweeps what lies on the plot
-/// ([plantedOn]); otherwise it waits to be raked off ([push]). [now] is
-/// its clock (the game's calendar, so the debug clock moves it too).
+/// calendar, so playing fast never means more raking) a drift of a few
+/// pieces ([perDrift], never fewer than [pileOf]) comes in through the
+/// window and lands scattered on the open moss ([drift]), but only onto
+/// bare moss: while any is still lying there, the next drift waits. While
+/// the jar is closed it keeps time, so one drift is waiting when it opens.
+/// The rake pulls the pieces together ([push], never off the moss); once
+/// they're all in one [pile] it glows, and one stroke sweeps the whole pile
+/// off ([sweep]). Planting sweeps what lies on the plot ([plantedOn]).
+/// [now] is its clock (the game's calendar, so the debug clock moves it
+/// too).
 class Litter {
   Litter({
     this.now = DateTime.now,
@@ -108,14 +111,23 @@ class Litter {
   );
 
   /// How many pieces a drift brings: between these, at random.
-  static const perDrift = (fewest: 1, most: 3);
+  static const perDrift = (fewest: 3, most: 5);
 
-  /// The most pieces on the moss at once: a drift lands only what fits.
-  static const most = 6;
+  /// The fewest pieces that make a pile ([pile]): a drift always brings
+  /// at least this many.
+  static const pileOf = 3;
 
-  /// How far apart pieces lie at least, and in from the moss's sides, in
-  /// art pixels.
-  static const apart = 10.0, margin = 8.0;
+  /// How close to the pile's middle every piece must lie for it to be a
+  /// pile, in art pixels: about a piece wide.
+  static const pileReach = 9.0;
+
+  /// How far apart a drift's pieces land at least (scattered, so there's
+  /// gathering to do), and how far in from the moss's sides, in art
+  /// pixels.
+  static const apart = 24.0, margin = 12.0;
+
+  /// How far in from the moss's sides the rake leaves what it pushes there.
+  static const edgeKeep = 3.0;
 
   /// How many spots it tries for a piece before giving up on it.
   static const tries = 24;
@@ -167,19 +179,56 @@ class Litter {
     return d;
   }
 
-  /// Moves piece [id] to [to], as the rake pushes it. Over the moss's edge
-  /// ([MossEdges.sweptOff]) it's swept off and gone. Returns whether it
-  /// was.
-  bool push(int id, Offset to) {
+  /// Moves piece [id] toward [to], as the rake pushes it, but never off
+  /// the moss: pushed against its edge it stops [edgeKeep] in. Only a
+  /// whole [pile] leaves the moss ([sweep]).
+  void push(int id, Offset to) {
     final piece = _pieces[id];
-    if (piece == null) return false;
+    if (piece == null) return;
+    final at = keptOn(to);
+    if (at == piece.at) return;
     _changes++;
-    if (MossEdges.sweptOff(to)) {
-      _pieces.remove(id);
-      return true;
+    _pieces[id] = piece.movedTo(at);
+  }
+
+  /// [p], held [edgeKeep] inside the moss's edges.
+  static Offset keptOn(Offset p) {
+    final y = p.dy.clamp(MossEdges.back + edgeKeep, MossEdges.front - edgeKeep);
+    final x = p.dx.clamp(
+      MossEdges.leftAt(y) + edgeKeep,
+      MossEdges.rightAt(y) - edgeKeep,
+    );
+    return Offset(x, y);
+  }
+
+  /// The pieces on the moss, if they're gathered into one pile: at least
+  /// [pileOf] of them, every one within [pileReach] of their middle. Null
+  /// otherwise.
+  List<Debris>? get pile {
+    final all = pieces.toList();
+    if (all.length < pileOf) return null;
+    final mid = pileMiddle(all);
+    if (all.any((d) => (d.at - mid).distance > pileReach)) return null;
+    return all;
+  }
+
+  /// The middle of [pieces].
+  static Offset pileMiddle(Iterable<Debris> pieces) {
+    var sum = Offset.zero;
+    for (final d in pieces) {
+      sum += d.at;
     }
-    _pieces[id] = piece.movedTo(to);
-    return false;
+    return sum / pieces.length.toDouble();
+  }
+
+  /// Sweeps the whole [pile] off the moss at once. Returns the pieces, or
+  /// an empty list if they aren't in one pile.
+  List<Debris> sweep() {
+    final swept = pile;
+    if (swept == null) return const [];
+    _pieces.clear();
+    _changes++;
+    return swept;
   }
 
   /// Something was planted on [patch]: the debris lying on it goes.
@@ -189,35 +238,31 @@ class Litter {
     if (_pieces.length != before) _changes++;
   }
 
-  /// Lays every drift due by now ([every] apart) on the open moss, where
-  /// [keepOff] allows (not under a plant or a prop), never past [most] on
-  /// the moss. Returns the pieces that landed. Caught up after a long
-  /// absence, it lays at most [most] drifts and waits a whole [every] from
-  /// now.
+  /// Lays the drift due by now, if the moss is bare: [perDrift] pieces
+  /// scattered on the open moss where [keepOff] allows (not under a plant
+  /// or a prop), [apart] from each other. Returns the pieces that landed
+  /// (none if it isn't due, the moss isn't bare, or fewer than [pileOf]
+  /// found room: then it tries again after another wait). The next comes
+  /// a whole wait after this one, or after now if it was long overdue.
   List<Debris> drift({bool Function(Offset)? keepOff}) {
     final at = now();
-    final landed = <Debris>[];
-    var drifts = 0;
-    while (!_next.isAfter(at)) {
-      if (drifts++ >= most) {
-        _next = at.add(_wait());
-        break;
-      }
-      final (:fewest, most: upTo) = perDrift;
-      final n = fewest + _random.nextInt(upTo - fewest + 1);
-      for (var i = 0; i < n && _pieces.length < most; i++) {
-        final piece = _place(keepOff);
-        if (piece != null) landed.add(add(piece));
-      }
-      _next = _next.add(_wait());
+    if (_next.isAfter(at) || _pieces.isNotEmpty) return const [];
+    final (:fewest, :most) = perDrift;
+    final n = fewest + _random.nextInt(most - fewest + 1);
+    final spots = <LyingPiece>[];
+    for (var i = 0; i < n; i++) {
+      if (_place(keepOff, spots) case final p?) spots.add(p);
     }
-    return landed;
+    _next = _next.add(_wait());
+    if (_next.isBefore(at)) _next = at.add(_wait());
+    if (spots.length < pileOf) return const [];
+    return [for (final p in spots) add(p)];
   }
 
   /// A random spot on the open moss ([margin] in from its sides) that
-  /// [keepOff] allows and that's [apart] from every piece, with a random
-  /// kind and look; null if none will do.
-  LyingPiece? _place(bool Function(Offset)? keepOff) {
+  /// [keepOff] allows and that's [apart] from every one of [others], with
+  /// a random kind and look; null if none will do.
+  LyingPiece? _place(bool Function(Offset)? keepOff, List<LyingPiece> others) {
     final kind = kinds[_random.nextInt(kinds.length)];
     final look = _random.nextInt(looks), flip = _random.nextBool();
     final depth = MossEdges.front - MossEdges.back - 2 * margin;
@@ -231,7 +276,7 @@ class Litter {
       );
       if (!MossEdges.contains(at)) continue;
       if (keepOff?.call(at) ?? false) continue;
-      if (pieces.any((d) => (d.at - at).distance < apart)) continue;
+      if (others.any((o) => (o.at - at).distance < apart)) continue;
       return (kind: kind, at: at, look: look, flip: flip);
     }
     return null;

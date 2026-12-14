@@ -432,6 +432,8 @@ void main() {
         content: testContent,
         now: FakeClock(planted).call,
         random: math.Random(2),
+        // No litter drifting in to look at instead.
+        withLitter: false,
         // Watered before the jar opened: its nub grows into a button
         // within the hour.
         plants: [

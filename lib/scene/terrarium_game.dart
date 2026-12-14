@@ -49,6 +49,7 @@ import 'map_debug.dart';
 import 'occluders.dart';
 import 'offscreen.dart';
 import 'palette_index.dart';
+import 'pile_glow.dart';
 import 'planting_guide.dart';
 import 'pixel_fit.dart';
 import 'plant_sprite.dart';
@@ -246,7 +247,7 @@ class TerrariumGame extends FlameGame {
   /// Puts the rake away; what it flicked still slides to a stop.
   void stopRaking() {
     if (!isLoaded) return;
-    rake.release(launch: false);
+    rake.release();
     _raking = false;
   }
 
@@ -281,41 +282,75 @@ class TerrariumGame extends FlameGame {
     return step;
   }
 
-  /// The finger lifts: a quick pull flicks what the rake holds on, and a
-  /// flick launches it skimming off the screen (not with Reduce Motion).
-  RakeRelease rakeEnd() {
-    if (!_raking) return RakeRelease.none;
-    final r = rake.release(launch: !reduceMotion);
-    final rand = random ?? math.Random();
-    for (final (:debris, :velocity) in r.launched) {
-      final sprite = debrisSprites.remove(debris.id);
-      sprite?.launch(
-        DebrisSprite.flingOf(velocity, rand.nextDouble(), rand.nextDouble()),
-      );
-    }
-    _raked(RakeStep(swept: r.launched.length));
-    return r;
+  /// The finger lifts: a quick pull flicks what the rake holds on.
+  void rakeEnd() {
+    if (_raking) rake.release();
   }
 
-  /// Shows what [step] moved. The last piece swept off leaves the moss
-  /// bare: that pays ([Earning.raked]) and the garden is saved.
+  /// Called when the rake has pulled all the litter into one pile, which
+  /// glows ([pileGlow]): the screen's haptic and hint.
+  void Function()? onPiled;
+
+  /// Called when the glowing pile is swept off: the screen's haptic, and
+  /// the rake put away.
+  void Function()? onPileSwept;
+
+  /// The glow round the litter once it's all in one pile.
+  late final PileGlow pileGlow;
+
+  /// Whether the litter was in one pile at the last look.
+  bool _piled = false;
+
+  /// Shows what [step] moved. A pile swept off flies off the jar
+  /// ([_sweptPile]).
   RakeStep _raked(RakeStep step) {
+    if (step.swept.isNotEmpty) _sweptPile(step.swept, step.way!);
     if (litter.changes != _litterSeen) _syncDebris();
-    if (!reduceMotion) {
-      for (final id in step.spilled) {
-        debrisSprites[id]?.tumble();
+    return step;
+  }
+
+  /// The glowing pile [pieces] was swept off the moss its [way]: each
+  /// piece whooshes up and out of the jar one just after another
+  /// ([DebrisSprite.sweepOff]), the glow bursts, the view thumps, critters
+  /// near cheer, it pays ([Earning.raked]) and the garden is saved. With
+  /// Reduce Motion the pieces are just gone.
+  void _sweptPile(List<Debris> pieces, ui.Offset way) {
+    final mid = Litter.pileMiddle(pieces);
+    for (final (i, d) in pieces.indexed) {
+      final sprite = debrisSprites.remove(d.id);
+      if (sprite == null) continue;
+      if (reduceMotion) {
+        sprite.removeFromParent();
+      } else {
+        sprite.sweepOff(way, n: i, of: pieces.length, delay: i * sweepStagger);
       }
     }
-    if (step.swept > 0 && litter.pieces.isEmpty) {
-      final y = (MossEdges.back + MossEdges.front) / 2;
-      _earn(
-        Earning.raked,
-        ui.Offset((MossEdges.leftAt(y) + MossEdges.rightAt(y)) / 2, y),
-      );
-      _litterSaved = litter.changes;
-      onGardenChanged?.call(gardenNow);
+    pileGlow
+      ..at = null
+      ..burst(mid);
+    _piled = false;
+    thump(pixels: 3);
+    for (final c in critterSprites) {
+      if ((c.at - mid).distance <= Wander.noticeRange) c.tap(mid);
     }
-    return step;
+    _earn(Earning.raked, mid);
+    _litterSaved = litter.changes;
+    onGardenChanged?.call(gardenNow);
+    onPileSwept?.call();
+  }
+
+  /// How far apart a swept pile's pieces set off, in seconds.
+  static const sweepStagger = 0.035;
+
+  /// Has [pileGlow] follow the pile, flaring as it forms ([onPiled]).
+  void _glowPile() {
+    final pile = litter.pile;
+    pileGlow.at = pile == null ? null : Litter.pileMiddle(pile);
+    if (pile != null && !_piled) {
+      pileGlow.flare();
+      onPiled?.call();
+    }
+    _piled = pile != null;
   }
 
   /// Each piece of debris on the moss's sprite, by its id.
@@ -663,9 +698,6 @@ class TerrariumGame extends FlameGame {
     );
     rake = Rake(
       litter,
-      // Its own, so its spills don't shift the critters' choices; seeded
-      // when they are.
-      random: random == null ? null : math.Random(1),
       combs: (p) =>
           MossEdges.contains(p) && !map.occluders.any((o) => o.contains(p)),
     );
@@ -676,7 +708,11 @@ class TerrariumGame extends FlameGame {
       shareOf: (id) => debrisSprites[id]?.shadowShare ?? 1,
     );
     rakeFurrows = RakeFurrows(rake, () => _clockSeconds);
-    world.addAll([RakeSprite(), rakeFlecks = RakeFlecks(random: random)]);
+    world.addAll([
+      RakeSprite(),
+      rakeFlecks = RakeFlecks(random: random),
+      pileGlow = PileGlow(),
+    ]);
     if (withLitter) {
       for (final kind in content.debris) {
         await _debrisBatch(kind);
@@ -869,8 +905,9 @@ class TerrariumGame extends FlameGame {
   /// debris as it lies now, if anything moved it.
   void _updateLitter(double dt) {
     _drift(animate: true);
-    lastSlide = _raked(rake.update(dt));
+    _raked(rake.update(dt));
     if (litter.changes != _litterSeen) _syncDebris();
+    _glowPile();
     rake.fluff(_clockSeconds);
     _dragPile(dt);
     _saveLitterIfMoved();
@@ -928,9 +965,6 @@ class TerrariumGame extends FlameGame {
 
   /// The scene's seconds, for things that change over time.
   double get seconds => _clockSeconds;
-
-  /// What the rake's flicked debris did this frame, sliding on.
-  RakeStep lastSlide = RakeStep.none;
 
   /// [Litter.changes] when the debris's sprites were last synced.
   int _litterSeen = -1;

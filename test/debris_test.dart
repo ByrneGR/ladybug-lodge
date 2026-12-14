@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
+import 'package:little_critters/art/terrarium_art.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/scene/debris_sprite.dart';
@@ -102,16 +103,17 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a piece raked off is gone from the save, and the next drift is kept',
+    'a piece pushed along is saved where it lies, and the next drift kept',
     jar,
     (game) async {
       await game.ready();
       final first = game.litter.pieces.first;
-      game.litter.push(first.id, ui.Offset(-10, first.at.dy));
+      final to = first.at + const ui.Offset(-12, 0);
+      game.litter.push(first.id, to);
       game.update(0);
-      expect(game.debrisSprites, hasLength(lying.pieces.length - 1));
+      expect(game.debrisSprites[first.id]!.debris.at, to);
       final saved = game.gardenNow.litter;
-      expect(saved.pieces, hasLength(lying.pieces.length - 1));
+      expect(saved.pieces.map((p) => p.at), contains(to));
       expect(saved.next, lying.next);
     },
   );
@@ -187,16 +189,25 @@ void main() {
     },
   );
 
-  test('a launch skims off flat and fast, fanned a little', () {
-    // A gentle flick to the left still goes at least flingMin.
-    final v = DebrisSprite.flingOf(const ui.Offset(-130, 0), 0.5, 0.5);
-    expect(v.dx, lessThan(-DebrisSprite.flingMin * 0.9));
-    expect(v.dy, lessThan(0), reason: 'a little pop up');
-    expect(v.dy.abs(), lessThan(v.dx.abs() / 10), reason: 'mostly flat');
-    final a = DebrisSprite.flingOf(const ui.Offset(-130, 0), 0.5, 0);
-    final b = DebrisSprite.flingOf(const ui.Offset(-130, 0), 0.5, 1);
-    expect(a.dy, isNot(b.dy), reason: 'fanned out');
-    expect(DebrisSprite.flingOf(ui.Offset.zero, 0.5, 0.5), ui.Offset.zero);
+  test('swept off, a piece crouches back, then whooshes up and out of the '
+      'jar its way, swirling', () {
+    const from = ui.Offset(170, 450), way = ui.Offset(1, 0);
+    final back = DebrisSprite.sweptAt(from, way, DebrisSprite.windup);
+    expect(back.dx, lessThan(from.dx), reason: 'winds up against the sweep');
+    var last = back;
+    var rose = 0.0;
+    for (var t = DebrisSprite.windup + 0.05; t < 1; t += 0.05) {
+      final p = DebrisSprite.sweptAt(from, way, t);
+      expect(p.dx, greaterThan(last.dx), reason: 'its way, faster and faster');
+      rose = from.dy - p.dy;
+      last = p;
+    }
+    expect(rose, greaterThan(200), reason: 'up and off the jar');
+    final out = ui.Offset.zero & TerrariumArt.size;
+    expect(out.contains(DebrisSprite.sweptAt(from, way, 1.2)), isFalse);
+    // Swept straight down toward the front, it still flies up and away.
+    final down = DebrisSprite.sweptAt(from, const ui.Offset(0, 1), 1.2);
+    expect(down.dy, lessThan(0), reason: 'up past the top of the art');
   });
 
   group('falling in', () {

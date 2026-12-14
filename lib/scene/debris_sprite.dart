@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 
+import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/debris.dart';
 import 'depth.dart';
@@ -45,8 +46,8 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     _follow();
   }
 
-  /// Where it's drawn: where it lies (or, launched, where it's flying, or
-  /// falling in, or hopping over the rake's tines).
+  /// Where it's drawn: where it lies (or, swept off, where it's flying, or
+  /// falling in).
   ui.Offset get at => _flying ?? debris.at + _shift - ui.Offset(_sway, _drop);
 
   /// A leaf's or frond's flutter down ([fallIn], [DebrisFall.flutter]):
@@ -70,10 +71,6 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   /// A fluttering piece settles onto the moss: a pixel's hop over
   /// [settleTime].
   static const settleTime = 0.18;
-
-  /// How long a piece spilling back over the rake's tines takes to hop
-  /// over them ([tumble]), and how high it hops.
-  static const tumbleTime = 0.28, tumbleHeight = 3.0;
 
   /// Called once a falling piece lands on the moss, where it lies.
   void Function(ui.Offset at)? onLanded;
@@ -130,14 +127,6 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     );
     _hopping = null;
     _stepFall(0);
-  }
-
-  /// It spilled back over the rake's tines to where it lies: it hops up
-  /// [tumbleHeight] and down in a half sine over [tumbleTime], on whole
-  /// art pixels, without swaying.
-  void tumble() {
-    if (_fall != null) return;
-    _hop(tumbleHeight, tumbleTime);
   }
 
   void _hop(double height, double time) {
@@ -219,69 +208,110 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     if (_flying == null) updateDepth();
   }
 
-  /// How fast launched debris falls, in art pixels a second each second:
-  /// hardly at all, so it skims off flat and fast like an air hockey puck
-  /// rather than arcing down.
-  static const gravity = 30.0;
+  /// Swept off in a glowing pile ([sweepOff]): it waits [delay] seconds
+  /// (the pile's pieces go one just after another), crouches back against
+  /// the sweep for [windup] seconds, then whooshes off: always up and out
+  /// of the jar, and off to the side as far as the sweep went sideways
+  /// (a sweep straight up or down sends it straight up). Starting at
+  /// [sweepSpeed] sideways and [sweepLift] up, it speeds up [sweepPull]
+  /// sideways and [sweepRise] up each second, swirling ([swirl], at
+  /// [swirlRate]), turning over every [spinEvery] seconds and trailing
+  /// glinting pixels ([trailLength]). The pile's pieces fan out sideways
+  /// up to [sweepFan] of the sweep's speed, and each goes [sweepVary]
+  /// faster or slower. Gone once it's off the art, or
+  /// after [flightLife].
+  static const windup = 0.12, windupBack = 3.0;
+  static const sweepSpeed = 140.0, sweepLift = 160.0;
+  static const sweepPull = 520.0, sweepRise = 620.0;
+  static const swirl = 5.0, swirlRate = 16.0, spinEvery = 0.05;
+  static const sweepFan = 0.6, sweepVary = 0.15;
+  static const trailLength = 7, flightLife = 2.5;
 
-  /// How long a launched piece flies before it's gone, in seconds, if it
-  /// hasn't left the jar's art by then.
-  static const flightLife = 4.0;
-
-  /// A launch goes [flingBoost] times as fast as the flick, and at least
-  /// [flingMin] (art pixels a second), so even a little flick sends the
-  /// heap shooting off the screen.
-  static const flingBoost = 2.2, flingMin = 520.0;
-
-  /// How far a launched heap fans out (radians either side of its way),
-  /// and the little pop up off the moss it starts with (art pixels a
-  /// second, up).
-  static const flingSpread = 0.12, flingPop = 24.0;
-
-  /// The velocity a piece flicked at [flick] (the rake's way times its
-  /// speed) is launched at, given [r] and [s], each 0 to 1: boosted, fanned
-  /// out a little and popped up off the moss.
-  static ui.Offset flingOf(ui.Offset flick, double r, double s) {
-    if (flick.distance == 0) return ui.Offset.zero;
-    final speed =
-        math.max(flick.distance * flingBoost, flingMin) * (0.9 + 0.2 * r);
-    final angle = flick.direction + (s * 2 - 1) * flingSpread;
-    return ui.Offset.fromDirection(angle, speed) +
-        ui.Offset(0, -flingPop * (0.5 + r));
-  }
-
+  /// The pile it was swept off with: its way, the stagger and spread.
+  _Sweep? _sweep;
   ui.Offset? _flying;
-  ui.Offset _velocity = ui.Offset.zero;
-  double _flown = 0;
+  final _trail = <ui.Offset>[];
 
-  /// Whether it's been launched off the moss ([launch]).
-  bool get launched => _flying != null;
+  /// Whether it's been swept off the moss ([sweepOff]).
+  bool get launched => _sweep != null;
 
-  /// Launches it off the moss at [velocity] (art pixels a second): it
-  /// skims off over everything on the ground and away, then it's
-  /// removed. Its piece is already gone from the litter.
-  void launch(ui.Offset velocity) {
+  /// Its piece was swept off the moss in a glowing pile, [way] a unit
+  /// step: it flies off ([windup], then whooshing up and out). [n] and
+  /// [of] say which piece of the pile it is, to fan them out; [delay]
+  /// staggers them.
+  void sweepOff(ui.Offset way, {int n = 0, int of = 1, double delay = 0}) {
+    final r = math.Random(debris.id * 7919 + 31);
+    final fan = of <= 1 ? 0.0 : (n / (of - 1) * 2 - 1) * sweepFan;
+    _sweep = _Sweep(
+      from: at,
+      way: way,
+      fan: fan,
+      t: -delay,
+      pace: 1 + (r.nextDouble() * 2 - 1) * sweepVary,
+      phase: r.nextDouble() * 2 * math.pi,
+    );
+    _fall = null;
+    _hopping = null;
+    _drop = _sway = 0;
     _flying = at;
-    _velocity = velocity;
-    _flown = 0;
     priority = Depth.guide - 2;
     _follow();
+  }
+
+  /// Where the swept piece is [t] seconds into its flight (after the
+  /// wait), from where it lay.
+  static ui.Offset sweptAt(
+    ui.Offset from,
+    ui.Offset way,
+    double t, {
+    double pace = 1,
+    double phase = 0,
+    double fan = 0,
+  }) {
+    if (t <= 0) return from;
+    if (t < windup) {
+      final k = math.sin(t / windup * math.pi / 2);
+      return from - way * (windupBack * k);
+    }
+    final f = (t - windup) * pace;
+    final side = way.dx + fan;
+    final v0 = ui.Offset(side * sweepSpeed, -sweepLift);
+    final a = ui.Offset(side * sweepPull, -sweepRise);
+    final across = ui.Offset.fromDirection(v0.direction + math.pi / 2);
+    final wobble =
+        swirl * math.min(1.0, f * 3) * math.sin(f * swirlRate + phase);
+    return from - way * windupBack + v0 * f + a * (f * f / 2) + across * wobble;
+  }
+
+  void _stepSweep(double dt) {
+    final s = _sweep;
+    if (s == null) return;
+    s.t += dt;
+    if (s.t <= 0) return;
+    _trail.add(_flying!);
+    if (_trail.length > trailLength) _trail.removeAt(0);
+    _flying = sweptAt(
+      s.from,
+      s.way,
+      s.t,
+      pace: s.pace,
+      phase: s.phase,
+      fan: s.fan,
+    );
+    final flown = s.t - windup;
+    _flipped = flown > 0 && (flown / spinEvery).floor().isOdd;
+    _follow();
+    final bounds = ui.Offset.zero & TerrariumArt.size;
+    if (s.t >= flightLife || !bounds.inflate(40).contains(_flying!)) {
+      removeFromParent();
+    }
   }
 
   @override
   void update(double dt) {
     _stepFall(dt);
     _stepHop(dt);
-    final p = _flying;
-    if (p == null) return;
-    _flown += dt;
-    _flying = p + _velocity * dt;
-    _velocity = _velocity.translate(0, gravity * dt);
-    _follow();
-    final bounds = ui.Offset.zero & TerrariumArt.size;
-    if (_flown >= flightLife || !bounds.inflate(20).contains(_flying!)) {
-      removeFromParent();
-    }
+    _stepSweep(dt);
   }
 
   @override
@@ -289,7 +319,23 @@ class DebrisSprite extends PositionComponent with DepthSorted {
 
   @override
   void render(ui.Canvas canvas) {
-    if (!waiting) slot.render(canvas);
+    if (waiting) return;
+    if (_trail.isNotEmpty) {
+      // Its trail of glints, faint at the tail, on whole coarse pixels.
+      const c = TerrariumArt.coarse * 1.0;
+      final paint = ui.Paint()..isAntiAlias = false;
+      final origin = ui.Offset(position.x, position.y);
+      for (final (i, p) in _trail.indexed) {
+        final k = (i + 1) / (_trail.length + 1);
+        paint.color = (i.isEven ? Palette.cream3 : Palette.cream2).withValues(
+          alpha: 0.85 * k,
+        );
+        final x = TerrariumArt.snapCoarse(p.dx) - origin.dx;
+        final y = TerrariumArt.snapCoarse(p.dy) - origin.dy;
+        canvas.drawRect(ui.Rect.fromLTWH(x, y, c, c), paint);
+      }
+    }
+    slot.render(canvas);
   }
 
   @override
@@ -318,4 +364,22 @@ class _Fall {
   double t;
   final double time, height, sway, drift;
   final int swings, phase;
+}
+
+/// A piece's flight off the moss, swept off in a pile
+/// ([DebrisSprite.sweepOff]): where it lay, its way, how far in ([t],
+/// seconds; below 0 while it waits), its pace and swirl.
+class _Sweep {
+  _Sweep({
+    required this.from,
+    required this.way,
+    required this.fan,
+    required this.t,
+    required this.pace,
+    required this.phase,
+  });
+
+  final ui.Offset from, way;
+  double t;
+  final double fan, pace, phase;
 }
