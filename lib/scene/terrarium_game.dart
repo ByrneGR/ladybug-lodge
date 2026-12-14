@@ -18,6 +18,7 @@ import '../world/critter_names.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/field_book.dart';
+import '../world/gathering.dart';
 import '../world/litter.dart';
 import '../world/rake.dart';
 import '../world/saw.dart';
@@ -33,6 +34,7 @@ import '../world/terrarium_map.dart';
 import '../world/things.dart';
 import '../world/wander.dart';
 import 'critter_sprite.dart';
+import 'debris_heap.dart';
 import 'debris_sprite.dart';
 import 'carpenter_ant.dart';
 import 'depth.dart';
@@ -525,10 +527,43 @@ class TerrariumGame extends FlameGame {
   /// How far apart a swept pile's pieces set off, in seconds.
   static const sweepStagger = 0.035;
 
-  /// Has [pileGlow] follow the pile, flaring as it forms ([onPiled]).
+  /// The pile as the rake gathers it, piece by piece.
+  final gathering = Gathering();
+
+  /// Called when pieces join the forming pile, with how many it holds
+  /// now: the screen's haptic, firmer as it grows.
+  void Function(int inPile)? onPileGrew;
+
+  /// Has [pileGlow] follow the pile as it gathers ([gathering]): it shows
+  /// from two pieces together and grows with each that joins (each hops
+  /// and flashes, [DebrisSprite.joinPile], and the glow springs bigger,
+  /// [PileGlow.gulp]), while the pieces still loose glow to be brought to
+  /// it ([DebrisSprite.beckoning]). The whole litter in one pile flares
+  /// ([onPiled]).
   void _glowPile() {
+    final pieces = litter.pieces.toList();
+    final joined = gathering.update(pieces);
     final pile = litter.pile;
-    pileGlow.at = pile == null ? null : Litter.pileMiddle(pile);
+    final members = gathering.members;
+    pileGlow
+      ..whole = pile != null
+      ..share = pieces.isEmpty ? 0 : members.length / pieces.length
+      ..at = pile != null
+          ? Litter.pileMiddle(pile)
+          : gathering.middleOf(pieces);
+    for (final id in joined) {
+      debrisSprites[id]?.joinPile();
+    }
+    if (joined.isNotEmpty) {
+      pileGlow.gulp();
+      onPileGrew?.call(members.length);
+    }
+    for (final MapEntry(key: id, value: sprite) in debrisSprites.entries) {
+      sprite
+        ..reduceMotion = reduceMotion
+        ..beckoning =
+            pile == null && gathering.forming && !members.contains(id);
+    }
     if (pile != null && !_piled) {
       pileGlow.flare();
       onPiled?.call();
@@ -907,6 +942,8 @@ class TerrariumGame extends FlameGame {
     }
     _syncDebris();
     _drift(animate: false);
+    // What's already lying together at load is the pile, without a pop.
+    gathering.update(litter.pieces);
     _litterSaved = litter.changes;
     // A kind already seen grown (a save from before the book) is crossed
     // off quietly; one that grew up while away is crossed off as it's
@@ -1074,14 +1111,17 @@ class TerrariumGame extends FlameGame {
   void _syncDebris() {
     _litterSeen = litter.changes;
     final pieces = {for (final d in litter.pieces) d.id: d};
+    final moved = <int>{};
     for (final id in debrisSprites.keys.toList()) {
       final piece = pieces[id];
       if (piece == null) {
         debrisSprites.remove(id)!.removeFromParent();
       } else if (piece.at != debrisSprites[id]!.debris.at) {
         debrisSprites[id]!.moveTo(piece);
+        moved.add(id);
       }
     }
+    final added = <int>[];
     for (final d in pieces.values) {
       if (debrisSprites.containsKey(d.id)) continue;
       final kind = content.debrisKind(d.kind);
@@ -1090,6 +1130,39 @@ class TerrariumGame extends FlameGame {
       final sprite = DebrisSprite(debris: d, kind: kind, slot: batch.add());
       debrisSprites[d.id] = sprite;
       world.add(sprite);
+      added.add(d.id);
+    }
+    _heapDebris(moved, added);
+  }
+
+  /// The debris's ids bottom first: the order the pieces came to rest in,
+  /// so what the rake moves lands on top of what it's pulled onto
+  /// ([DebrisHeap]).
+  final heapOrder = <int>[];
+
+  /// Heaps the debris up where it lies on each other ([DebrisHeap]): the
+  /// pieces just [moved] go on top (in the order they were), then those
+  /// just [added]. Each climbs to its height, or is there at once with
+  /// Reduce Motion or when it's only just been laid.
+  void _heapDebris(Set<int> moved, List<int> added) {
+    final kept = [
+      for (final id in heapOrder)
+        if (debrisSprites.containsKey(id)) id,
+    ];
+    heapOrder
+      ..clear()
+      ..addAll(kept.where((id) => !moved.contains(id)))
+      ..addAll(kept.where(moved.contains))
+      ..addAll(added);
+    final heap = DebrisHeap.of([
+      for (final id in heapOrder) (id, debrisSprites[id]!.debris.at),
+    ]);
+    for (final id in heapOrder) {
+      debrisSprites[id]!.heapAt(
+        heap.lifts[id]!,
+        heap.rows[id]!,
+        now: reduceMotion || added.contains(id),
+      );
     }
   }
 

@@ -8,6 +8,7 @@ import '../art/terrarium_art.dart';
 import '../world/debris.dart';
 import 'depth.dart';
 import 'scene_light.dart';
+import 'pixel_glow.dart';
 import 'sprite_batch.dart';
 
 /// A piece of debris lying on the moss ([Debris]), lit in its kind's
@@ -48,7 +49,50 @@ class DebrisSprite extends PositionComponent with DepthSorted {
 
   /// Where it's drawn: where it lies (or, swept off, where it's flying, or
   /// falling in).
-  ui.Offset get at => _flying ?? debris.at + _shift - ui.Offset(_sway, _drop);
+  ui.Offset get at =>
+      _flying ?? debris.at + _shift - ui.Offset(_sway, _drop + _heaped);
+
+  /// How high it lies on the pieces under it ([DebrisHeap]), whole art
+  /// pixels: it climbs toward it (or settles down off it) a pixel at a
+  /// time at [climbSpeed], so pulling pieces together visibly heaps them
+  /// up. [heapAt] sets where it's going.
+  double get heaped => _heaped;
+  double _heaped = 0, _heapTo = 0, _climb = 0;
+
+  /// The row it sorts by in a heap ([DebrisHeap.rows]): in front of what
+  /// it lies on. Null: its own.
+  double? _heapRow;
+
+  /// How fast it climbs onto a heap or settles off one, art pixels a
+  /// second.
+  static const climbSpeed = 30.0;
+
+  /// It lies [lift] art pixels up on a heap, sorting by [row]; [now] puts
+  /// it there at once (Reduce Motion, or nothing to see).
+  void heapAt(double lift, double row, {bool now = false}) {
+    _heapTo = lift;
+    if (now) _heaped = lift;
+    if (row != _heapRow) {
+      _heapRow = row;
+      if (_flying == null) updateDepth();
+    }
+    _follow();
+  }
+
+  void _stepHeap(double dt) {
+    if (_heaped == _heapTo) {
+      _climb = 0;
+      return;
+    }
+    _climb += dt * climbSpeed;
+    if (_climb < 1) return;
+    final by = _climb.floorToDouble();
+    _climb -= by;
+    _heaped = _heaped < _heapTo
+        ? math.min(_heapTo, _heaped + by)
+        : math.max(_heapTo, _heaped - by);
+    _follow();
+  }
 
   /// A leaf's or frond's flutter down ([fallIn], [DebrisFall.flutter]):
   /// from [flutterHeight] art pixels up, over [flutterTime] seconds (each
@@ -192,6 +236,103 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   /// Whether it's drawn turned over from how it lies, mid-flutter.
   bool? _flipped;
 
+  /// Whether it glows, still loose while a pile forms, saying "bring me
+  /// to it": a soft outline a pixel out in [glowColor], glowing in and out
+  /// over [glowPulse] seconds between [glowFaint] and [glowBright] (steady
+  /// with Reduce Motion, [reduceMotion]).
+  bool beckoning = false;
+
+  /// Whether motion is reduced (the game's), so the glow holds still and
+  /// joining doesn't hop.
+  bool reduceMotion = false;
+
+  static const glowColor = Palette.cream3;
+  static const glowPulse = 1.2, glowFaint = 0.35, glowBright = 0.85;
+  double _glowTime = 0;
+
+  /// It just joined the pile ([joinPile]): how long ago, while it shows.
+  double? _joined;
+
+  /// Joining the pile, it hops [joinHop] art pixels over [joinTime]
+  /// seconds and flashes cream, fading over [flashFor].
+  static const joinHop = 4.0, joinTime = 0.26, flashFor = 0.4;
+
+  /// It's just been brought onto the pile: a hop (not with Reduce Motion)
+  /// and a flash of its outline.
+  void joinPile() {
+    _joined = 0;
+    if (!reduceMotion && _fall == null && _sweep == null) {
+      _hop(joinHop, joinTime);
+    }
+  }
+
+  /// Whether it's flashing from joining the pile.
+  bool get justJoined => _joined != null;
+
+  /// How opaque its outline is now: a fading flash as it joins, or its
+  /// beckoning glow.
+  double get glow {
+    var a = 0.0;
+    if (beckoning) {
+      a = reduceMotion
+          ? glowBright
+          : glowFaint +
+                (glowBright - glowFaint) *
+                    (1 - math.cos(2 * math.pi * _glowTime / glowPulse)) /
+                    2;
+    }
+    if (_joined case final t?) a = math.max(a, 1 - t / flashFor);
+    return a;
+  }
+
+  static const _around = [
+    ui.Offset(-1, 0),
+    ui.Offset(1, 0),
+    ui.Offset(0, -1),
+    ui.Offset(0, 1),
+  ];
+
+  /// How wide the soft pool of light under a beckoning piece is (art
+  /// pixels from its middle).
+  static const poolReach = 9.0;
+
+  /// Its silhouette moved a pixel each way, filled with [glowColor] at
+  /// [glow]: its outline, once it's drawn over; beckoning, a soft pool of
+  /// light on the moss under it too.
+  void _renderGlow(ui.Canvas canvas) {
+    final a = glow;
+    if (a <= 0) return;
+    if (beckoning) {
+      // On the moss under it, on the jar's coarse grid.
+      canvas
+        ..save()
+        ..translate(-position.x, -position.y);
+      PixelOval.of(poolReach).draw(
+        canvas,
+        debris.at + _shift,
+        fill: Palette.cream2.withValues(alpha: a * 0.35),
+        rim: glowColor.withValues(alpha: a),
+      );
+      canvas.restore();
+    }
+    canvas.saveLayer(
+      (ui.Offset.zero & ui.Size(size.x, size.y)).inflate(1),
+      ui.Paint()
+        ..colorFilter = ui.ColorFilter.mode(
+          glowColor.withValues(alpha: a),
+          ui.BlendMode.srcIn,
+        ),
+    );
+    for (final d in _around) {
+      canvas
+        ..save()
+        ..translate(d.dx, d.dy);
+      slot.render(canvas);
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+
   /// Its canvas's top-left in the jar, on whole art pixels.
   ui.Offset get topLeft {
     final p = at - kind.middle;
@@ -254,6 +395,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     _hopping = null;
     _drop = _sway = 0;
     _flying = at;
+    _heaped = _heapTo = 0;
     priority = Depth.guide - 2;
     _follow();
   }
@@ -312,10 +454,13 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     _stepFall(dt);
     _stepHop(dt);
     _stepSweep(dt);
+    _stepHeap(dt);
+    _glowTime = beckoning ? _glowTime + dt : 0;
+    if (_joined case final t?) _joined = t + dt >= flashFor ? null : t + dt;
   }
 
   @override
-  double get footY => debris.at.dy - 1 / 16;
+  double get footY => (_heapRow ?? debris.at.dy) - 1 / 16;
 
   @override
   void render(ui.Canvas canvas) {
@@ -335,6 +480,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
         canvas.drawRect(ui.Rect.fromLTWH(x, y, c, c), paint);
       }
     }
+    if (_sweep == null) _renderGlow(canvas);
     slot.render(canvas);
   }
 

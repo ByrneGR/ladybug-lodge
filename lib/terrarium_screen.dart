@@ -408,6 +408,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   static const rakeHint = 'Pull the leaves into a pile';
   static const sweepHint = 'Sweep the pile away!';
 
+  /// What the hint says once a pile has started.
+  static const gatherHint = 'Bring the rest to the pile';
+
   /// What the Rake button says when the moss is bare.
   static const nothingToRake = 'Nothing to rake right now';
 
@@ -420,7 +423,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _noteReset?.cancel();
     setState(() {
       _note = null;
-      _hint = game.litter.pile == null ? rakeHint : sweepHint;
+      _hint = game.litter.pile != null
+          ? sweepHint
+          : game.gathering.forming
+          ? gatherHint
+          : rakeHint;
     });
   }
 
@@ -433,6 +440,19 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// A pull of the rake: the finger feels it comb and catch.
   void _rakeStep(RakeStep step) {
     if (step.tick) HapticFeedback.selectionClick();
+  }
+
+  /// Pieces joined the forming pile, which holds [inPile] now: a tap,
+  /// firmer as it grows, and the hint says to bring the rest.
+  void _pileGrew(int inPile) {
+    if (inPile <= 2) {
+      HapticFeedback.lightImpact();
+    } else {
+      HapticFeedback.mediumImpact();
+    }
+    if (mounted && _raking && game.litter.pile == null) {
+      setState(() => _hint = gatherHint);
+    }
   }
 
   /// The litter's all in one pile, glowing: a firm tap, and the hint says
@@ -921,6 +941,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   void _configure() {
     game
+      ..onPileGrew = _pileGrew
       ..onPiled = _piled
       ..onPileSwept = _pileSwept
       ..onSnipped = _snipped

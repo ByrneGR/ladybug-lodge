@@ -118,6 +118,57 @@ void main() {
     },
   );
 
+  testWithGame<TerrariumGame>(
+    'two pulled together start a glowing pile; the loose one glows to be '
+    'brought, and pops as it joins',
+    jar,
+    (game) async {
+      await game.ready();
+      final grew = <int>[];
+      game.onPileGrew = grew.add;
+      game.update(0);
+      expect(game.pileGlow.at, isNull);
+      expect(game.debrisSprites.values.where((s) => s.beckoning), isEmpty);
+      game.startRaking();
+      drag(
+        game,
+        ui.Offset(plot.patch.right + 24, row),
+        ui.Offset(plot.foot.dx - 30, row),
+      );
+      game.update(1 / 60);
+      expect(game.gathering.members, hasLength(2));
+      expect(grew, [2]);
+      expect(game.pileGlow.at, isNotNull);
+      expect(game.pileGlow.whole, isFalse);
+      final loose = game.debrisSprites.values.where((s) => s.beckoning);
+      expect(loose.single.debris.kind, 'frond');
+      pileUp(game);
+      expect(grew.last, 3);
+      expect(game.pileGlow.whole, isTrue);
+      expect(game.debrisSprites.values.where((s) => s.beckoning), isEmpty);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'scattered litter lies flat; raked together, it heaps up',
+    jar,
+    (game) async {
+      await game.ready();
+      game.update(0);
+      expect(game.debrisSprites.values.map((s) => s.heaped), everyElement(0));
+      pileUp(game);
+      final sprites = [
+        for (final id in game.heapOrder) game.debrisSprites[id]!,
+      ];
+      final top = sprites.last;
+      expect(top.heaped, greaterThan(0), reason: 'it climbed onto the heap');
+      expect(top.at.dy, lessThan(top.debris.at.dy), reason: 'drawn up');
+      for (final under in sprites.take(sprites.length - 1)) {
+        expect(top.priority, greaterThanOrEqualTo(under.priority));
+      }
+    },
+  );
+
   for (final reduce in [false, true]) {
     testWithGame<TerrariumGame>(
       'a stroke into the glowing pile sweeps the whole of it off the jar'
