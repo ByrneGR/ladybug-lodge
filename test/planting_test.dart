@@ -321,7 +321,7 @@ void main() {
       expect(game.placing, kind);
       expect((await game.plantTap(screen)).kind, PlantingTapKind.picked);
       expect((await game.plantTap(screen)).kind, PlantingTapKind.planted);
-      expect(game.trampoline!.thing.plot, plot);
+      expect(game.beingBuilt!.thing.plot, plot);
       expect(game.placing, isNull);
     },
   );

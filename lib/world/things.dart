@@ -10,7 +10,9 @@ import 'stats.dart';
 /// `assets/content/things/`: its canvas ([size], [foot] where it stands on
 /// its plot), its [shadow], its [frames] side by side on its sheet, where
 /// a bug's feet land on it ([bounce]), the stat a go on it fills
-/// ([fills]) and how long a bug rests between goes ([rest]).
+/// ([fills]), how long a bug rests between goes ([rest]) and how long the
+/// carpenter ant takes to build it ([buildTime]), through its
+/// [buildFrames].
 class ThingKind implements Placeable {
   const ThingKind({
     required this.id,
@@ -22,6 +24,7 @@ class ThingKind implements Placeable {
     required this.bounce,
     required this.fills,
     required this.rest,
+    this.buildTime = Duration.zero,
     this.price,
   });
 
@@ -43,6 +46,9 @@ class ThingKind implements Placeable {
       bounce: json.offset('bounce'),
       fills: fills,
       rest: Duration(seconds: (json.number('restMinutes') * 60).round()),
+      buildTime: Duration(
+        seconds: (json.number('buildMinutes', 0) * 60).round(),
+      ),
       price: switch (map['price']) {
         final num p => p.round(),
         _ => null,
@@ -80,6 +86,25 @@ class ThingKind implements Placeable {
   /// How long a bug rests between goes on it.
   final Duration rest;
 
+  /// How long the carpenter ant takes to build it, in the garden's time
+  /// (its manifest's `buildMinutes`; none, it's ready at once).
+  final Duration buildTime;
+
+  /// Its frames while it's being built, first to last (`build0`, ...):
+  /// its makings in a pile, then more and more of it.
+  List<String> get buildFrames => [
+    for (final f in frames)
+      if (f.startsWith('build')) f,
+  ];
+
+  /// Its frame [share] of the way through being built: its build frames
+  /// in equal parts, then `rest`.
+  String buildFrameAt(double share) {
+    final b = buildFrames;
+    if (share >= 1 || b.isEmpty) return 'rest';
+    return b[(share.clamp(0.0, 1.0) * b.length).floor().clamp(0, b.length - 1)];
+  }
+
   /// What it costs in dewdrops; null, free.
   final int? price;
 
@@ -107,21 +132,113 @@ class ThingKind implements Placeable {
   Offset get patchFoot => const Offset(26, 6);
 }
 
-/// A thing in the jar: its kind (by id) on the plot called [plot], as saved
-/// in the garden's `things`.
+/// A thing in the jar: its kind (by id) on the plot called [plot], placed
+/// at [placedAt] (in the garden's time; null, built long ago, as things
+/// saved before building were), as saved in the garden's `things`. The
+/// carpenter ant builds it over its kind's [ThingKind.buildTime] from
+/// then; till it's [builtAt], no bug can use it.
 class Thing {
-  const Thing(this.kind, {required this.plot});
+  const Thing(this.kind, {required this.plot, this.placedAt});
 
   final String kind;
   final String plot;
+  final DateTime? placedAt;
 
-  /// The saved thing, or null if it can't be read.
+  /// When it's built: [placedAt] plus [kind]'s build time.
+  DateTime? readyAt(ThingKind kind) => placedAt?.add(kind.buildTime);
+
+  /// Whether it's built at [now].
+  bool builtAt(ThingKind kind, DateTime now) {
+    final ready = readyAt(kind);
+    return ready == null || !now.isBefore(ready);
+  }
+
+  /// How far through being built it is at [now], 0 to 1.
+  double buildShare(ThingKind kind, DateTime now) {
+    final at = placedAt;
+    if (at == null || kind.buildTime <= Duration.zero) return 1;
+    final done =
+        now.difference(at).inMilliseconds / kind.buildTime.inMilliseconds;
+    return done.clamp(0.0, 1.0);
+  }
+
+  /// How long it has left to be built at [now] (none once built).
+  Duration buildLeft(ThingKind kind, DateTime now) {
+    final ready = readyAt(kind);
+    if (ready == null || !now.isBefore(ready)) return Duration.zero;
+    return ready.difference(now);
+  }
+
+  /// The saved thing, or null if it can't be read. A [placedAt] it can't
+  /// read is none: it's built.
   static Thing? fromJson(Object? json) {
     if (json is! Map) return null;
     final kind = json['kind'], plot = json['plot'];
     if (kind is! String || plot is! String) return null;
-    return Thing(kind, plot: plot);
+    final placed = switch (json['placedAt']) {
+      final String s => DateTime.tryParse(s)?.toUtc(),
+      _ => null,
+    };
+    return Thing(kind, plot: plot, placedAt: placed);
   }
 
-  Map<String, Object?> toJson() => {'kind': kind, 'plot': plot};
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'plot': plot,
+    if (placedAt case final at?) 'placedAt': at.toUtc().toIso8601String(),
+  };
+}
+
+/// A kind of visitor: someone who comes into the jar to do a job and goes
+/// again, not raised there (the carpenter ant, who builds things). Read
+/// from its manifest in `assets/content/visitors/`: its canvas ([size],
+/// [foot] where it stands, the same facing either way), its [shadow], its
+/// [frames], a row facing right then a row facing left, and how fast it
+/// walks ([speed], pixels a second).
+class VisitorKind {
+  const VisitorKind({
+    required this.id,
+    required this.name,
+    required this.size,
+    required this.foot,
+    required this.shadow,
+    required this.frames,
+    required this.speed,
+  });
+
+  factory VisitorKind.fromJson(Map<String, Object?> map) {
+    final json = Json(map);
+    final frames = [for (final f in json.list('frames')) f! as String];
+    if (frames.isEmpty || frames.first != 'rest') {
+      throw FormatException('frames must start with rest: $frames');
+    }
+    return VisitorKind(
+      id: json.string('id'),
+      name: json.string('name'),
+      size: json.size('size'),
+      foot: json.offset('foot'),
+      shadow: FootShadow.fromJson(json.object('shadow').map),
+      frames: frames,
+      speed: json.number('speed'),
+    );
+  }
+
+  final String id;
+  final String name;
+  final Size size;
+  final Offset foot;
+  final FootShadow shadow;
+  final List<String> frames;
+  final double speed;
+
+  /// Its frame [name]'s cell on its sheet, facing left if [left] (the
+  /// first, `rest`, if it has none called that).
+  int cellOf(String name, {bool left = false}) =>
+      frames.indexOf(name).clamp(0, frames.length - 1) +
+      (left ? frames.length : 0);
+
+  String get sheet => 'visitors/$id.png';
+  String get normal => 'visitors/${id}_normal.png';
+  String get occlusion => 'visitors/${id}_occlusion.png';
+  String get haze => 'visitors/${id}_haze.png';
 }

@@ -45,6 +45,38 @@ BACK_LEGS, BACK_FOOT = (15, 35), 17
 # How far into the oval the sag reaches (a share of its radius).
 SAG = 0.55
 
+# The build frames (`build0` to `build3`, the manifest's `build.frames`),
+# and how far across the leaf is stretched in the last (a share of its
+# radius from its middle: past it, the leaf's still rolled up).
+BUILD = ["build0", "build1", "build2", "build3"]
+HALF = 0.1
+
+# The makings, in a pile where it'll stand: twigs (from, to, row) and a
+# rolled leaf and petals on them, as (x, y, color) runs.
+TWIGS = [(9, 30, 21), (14, 37, 19), (20, 42, 22), (12, 26, 17)]
+ROLL = [(29, 16, 8, "fern3", "fern4", "fern5")]
+PETALS = [(36, 18), (39, 19), (8, 19)]
+
+
+def pile(put) -> None:
+    """The trampoline's makings in a pile: twigs laid across each other, a
+    rolled leaf and a few petals on top."""
+    for x0, x1, y in TWIGS:
+        for x in range(x0, x1):
+            put(x, y, "bark7", "leg")
+            put(x, y + 1, "bark4", "leg")
+        put(x1 - 1, y, "bark9", "leg")
+    for x0, y, w, dark, mid, lit in ROLL:
+        for x in range(x0, x0 + w):
+            put(x, y - 1, lit, "top")
+            put(x, y, mid, "top")
+            put(x, y + 1, dark, "top")
+        put(x0 - 1, y, mid, "top")
+        put(x0 + w, y, dark, "top")
+    for x, y in PETALS:
+        for dx, dy, name in ((0, 0, "rose8"), (1, 0, "rose6"), (0, 1, "rose6"), (1, 1, "rose3")):
+            put(x + dx, y + dy, name, "rim")
+
 
 def oval(x: int, y: int) -> float:
     """How far pixel (x, y)'s middle is out from the top's middle, 1 on
@@ -52,8 +84,11 @@ def oval(x: int, y: int) -> float:
     return math.hypot((x + 0.5 - CX) / RX, (y + 0.5 - CY) / RY)
 
 
-def draw(sag: bool) -> tuple[list[list[str]], list[list[str]]]:
-    """One frame: each pixel's palette name ("" clear) and its part."""
+def draw(sag: bool, build: int | None = None) -> tuple[list[list[str]], list[list[str]]]:
+    """One frame: each pixel's palette name ("" clear) and its part. With
+    [build], a stage of the carpenter ant building it (`BUILD`): 0 its
+    makings in a pile, 1 its legs up, 2 its hoop on them, 3 the leaf half
+    stretched over it."""
     color = [["" for _ in range(W)] for _ in range(H)]
     part = [["none" for _ in range(W)] for _ in range(H)]
 
@@ -74,9 +109,17 @@ def draw(sag: bool) -> tuple[list[list[str]], list[list[str]]]:
         ]:
             put(x + dx, foot + dy, name, "pom")
 
+    if build == 0:
+        pile(put)
+        return outlined(color, part)
+
     # The back legs first: the drum covers their tops.
     for x in BACK_LEGS:
         leg(x, int(CY), BACK_FOOT)
+    if build == 1:
+        for x in FRONT_LEGS:
+            leg(x, int(CY + RY) + 1, FRONT_FOOT)
+        return outlined(color, part)
 
     # The skirt: the padded hoop's side, under its front.
     for y in range(H):
@@ -89,6 +132,8 @@ def draw(sag: bool) -> tuple[list[list[str]], list[list[str]]]:
         for x in range(W):
             r = oval(x, y)
             if r > 1:
+                continue
+            if build is not None and r <= RIM and (build < 3 or x + 0.5 > CX + RX * HALF):
                 continue
             if r > RIM:
                 lit = (x + 0.5 - CX) / RX + (y + 0.5 - CY) / RY < -0.2
@@ -104,15 +149,33 @@ def draw(sag: bool) -> tuple[list[list[str]], list[list[str]]]:
 
     # The midrib along it; the sag bends it down a row in the middle.
     for x in range(int(CX - RX * 0.78), int(CX + RX * 0.78)):
+        if build is not None and (build < 3 or x + 0.5 > CX + RX * HALF):
+            continue
         y = int(CY) + (1 if sag and abs(x + 0.5 - CX) < RX * SAG * 0.8 else 0)
         put(x, y, "fern5", "top")
+
+    # Half on, the rest of the leaf is rolled up at its edge.
+    if build == 3:
+        x = int(CX + RX * HALF)
+        for y in range(H):
+            if oval(x, y) <= RIM:
+                put(x, y, "fern5" if y < CY else "fern3", "top")
+                put(x + 1, y, "fern2", "top")
 
     # The front legs, from under the skirt down to their pompoms.
     for x in FRONT_LEGS:
         top = next(y for y in range(int(CY), H) if part[y][x] in ("none",) and y > CY + RY)
         leg(x, top, FRONT_FOOT)
 
-    # An outline all round, in the bark's darkest.
+    return outlined(color, part)
+
+
+def outlined(color: list[list[str]], part: list[list[str]]) -> tuple[list[list[str]], list[list[str]]]:
+    """[color] and [part] with an outline all round, in the bark's darkest."""
+    def put(x: int, y: int, name: str, what: str) -> None:
+        color[y][x] = name
+        part[y][x] = what
+
     solid = [[color[y][x] != "" for x in range(W)] for y in range(H)]
     for y in range(H):
         for x in range(W):
@@ -131,7 +194,8 @@ def main() -> None:
     sheet = Image.new("RGBA", (W * len(frames), H), (0, 0, 0, 0))
     parts = Image.new("L", (W * len(frames), H), 0)
     for i, frame in enumerate(frames):
-        color, part = draw(sag=frame == "sag")
+        build = BUILD.index(frame) if frame in BUILD else None
+        color, part = draw(sag=frame == "sag", build=build)
         for y in range(H):
             for x in range(W):
                 if color[y][x]:

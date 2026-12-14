@@ -4,14 +4,19 @@ import 'package:flame/components.dart';
 
 import '../world/things.dart';
 import 'depth.dart';
+import 'plant_sprite.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
+import 'terrarium_game.dart';
 
 /// A thing standing on its plot ([Thing]: the trampoline), lit in its
 /// kind's [SpriteBatch] like a plant, on whole art pixels, hazed by the
 /// row it stands on and sorted by it. Its frame follows what's on it: the
-/// trampoline's leaf sags as a bug lands ([sag]).
-class ThingSprite extends PositionComponent with DepthSorted {
+/// trampoline's leaf sags as a bug lands ([sag]). While the carpenter ant
+/// builds it, it shows its build frames ([building]), and once built it
+/// pops ([pop], as a plant does).
+class ThingSprite extends PositionComponent
+    with DepthSorted, HasGameReference<TerrariumGame> {
   ThingSprite({
     required this.thing,
     required this.kind,
@@ -55,13 +60,61 @@ class ThingSprite extends PositionComponent with DepthSorted {
     _show();
   }
 
-  void _show() => slot.cell = kind.cellOf(_sag ? 'sag' : 'rest');
+  /// The build frame it shows while being built (`build0`, ...), or null
+  /// once it's built.
+  String? get building => _building;
+  String? _building;
+  set building(String? to) {
+    if (to == _building) return;
+    _building = to;
+    _show();
+  }
+
+  void _show() => slot.cell = kind.cellOf(_building ?? (_sag ? 'sag' : 'rest'));
+
+  double? _popTime;
+
+  /// Whether it's popping, just built.
+  bool get popping => _popTime != null;
+
+  /// Pops, just built: a squash and stretch about its foot
+  /// (`PlantSprite.pop`).
+  void pop() => _popTime = 0;
+
+  @override
+  void update(double dt) {
+    final t = _popTime;
+    if (t == null) return;
+    final next = t + dt;
+    _popTime =
+        next >= PlantSprite.pop.length * PlantSprite.popFrame ||
+            game.reduceMotion
+        ? null
+        : next;
+  }
 
   @override
   double get footY => foot.dy;
 
   @override
-  void render(ui.Canvas canvas) => slot.render(canvas);
+  void render(ui.Canvas canvas) {
+    final t = _popTime;
+    if (t == null) return slot.render(canvas);
+    final k = PlantSprite.squashAt(PlantSprite.pop, t, PlantSprite.popFrame);
+    final r = PlantSprite.popRect(
+      size: kind.size,
+      footOnCanvas: kind.foot,
+      foot: foot,
+      k: k,
+      scale: game.fit?.scale ?? 1,
+    );
+    canvas
+      ..save()
+      ..translate(r.left - x, r.top - y)
+      ..scale(r.width / width, r.height / height);
+    slot.render(canvas);
+    canvas.restore();
+  }
 
   @override
   void onRemove() {

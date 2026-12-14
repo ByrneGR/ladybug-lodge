@@ -18,7 +18,9 @@ class ContentRegistry {
     required List<CritterType> critters,
     List<DebrisKind> debris = const [],
     List<ThingKind> things = const [],
-  }) : _debris = {for (final d in debris) d.id: d},
+    List<VisitorKind> visitors = const [],
+  }) : _visitors = {for (final v in visitors) v.id: v},
+       _debris = {for (final d in debris) d.id: d},
        _things = {for (final t in things) t.id: t},
        _patches = {for (final p in patches) p.id: p},
        _plants = {for (final p in plants) p.id: p},
@@ -28,6 +30,7 @@ class ContentRegistry {
     _unique('critter', critters.map((c) => c.id), _critters.length);
     _unique('debris kind', debris.map((d) => d.id), _debris.length);
     _unique('thing', things.map((t) => t.id), _things.length);
+    _unique('visitor', visitors.map((v) => v.id), _visitors.length);
     for (final t in things) {
       if (_plants.containsKey(t.id)) {
         throw FormatException('a thing and a plant share an id: ${t.id}');
@@ -42,6 +45,7 @@ class ContentRegistry {
   static const critterDir = '$root/critters/';
   static const debrisDir = '$root/debris/';
   static const thingDir = '$root/things/';
+  static const visitorDir = '$root/visitors/';
 
   /// The registry from manifests by path (`assets/content/<kind>/<id>.json`)
   /// and their text. Throws a [FormatException] naming the file if one is
@@ -94,6 +98,10 @@ class ContentRegistry {
         for (final p in paths.where((p) => p.startsWith(thingDir)))
           parse(p, ThingKind.fromJson),
       ],
+      visitors: [
+        for (final p in paths.where((p) => p.startsWith(visitorDir)))
+          parse(p, VisitorKind.fromJson),
+      ],
     );
   }
 
@@ -117,12 +125,18 @@ class ContentRegistry {
   final Map<String, CritterType> _critters;
   final Map<String, DebrisKind> _debris;
   final Map<String, ThingKind> _things;
+  final Map<String, VisitorKind> _visitors;
 
   Iterable<SoilPatch> get patches => _patches.values;
   Iterable<PlantType> get plants => _plants.values;
   Iterable<CritterType> get critters => _critters.values;
   Iterable<DebrisKind> get debris => _debris.values;
   Iterable<ThingKind> get things => _things.values;
+
+  Iterable<VisitorKind> get visitors => _visitors.values;
+
+  /// The visitor called [id], or null if there's none.
+  VisitorKind? visitor(String id) => _visitors[id];
 
   /// The kind of thing called [id], or null if there's none.
   ThingKind? thing(String id) => _things[id];

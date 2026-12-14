@@ -13,6 +13,7 @@ import '../content/content.dart';
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/bounce.dart';
+import '../world/build_visit.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/litter.dart';
@@ -30,6 +31,7 @@ import '../world/things.dart';
 import '../world/wander.dart';
 import 'critter_sprite.dart';
 import 'debris_sprite.dart';
+import 'carpenter_ant.dart';
 import 'depth.dart';
 import 'hunger_bubble.dart';
 import 'nectar_treat.dart';
@@ -544,6 +546,9 @@ class TerrariumGame extends FlameGame {
 
   /// The things standing on plots ([ThingSprite]: the trampoline).
   final thingSprites = <ThingSprite>[];
+
+  /// The carpenter ants in the jar, each building a thing ([BuildVisit]).
+  final carpenterAnts = <CarpenterAnt>[];
   final soilPatches = <SoilPatchSprite>[];
   final critterSprites = <CritterSprite>[];
   final critterShadows = <CritterShadow>[];
@@ -683,7 +688,7 @@ class TerrariumGame extends FlameGame {
     world.addAll([for (final i in order) soilPatches[i]]);
     world.addAll([for (final i in order) plantSprites[i]]);
     for (final t in garden.things) {
-      await _addThing(t, animate: false);
+      await _addThing(t, animate: false, arrive: false);
     }
     world.addAll([
       for (final s in plantSprites)
@@ -738,14 +743,26 @@ class TerrariumGame extends FlameGame {
       ];
       // While the jar was closed, a bug with a trampoline kept having goes
       // on it (`Nursling.playedAway`), if it was out of its egg.
-      final thing = garden.things
-          .map((t) => content.thing(t.kind))
-          .nonNulls
+      // Only from when it was built, if it's built yet.
+      final placed = garden.things
+          .map((t) => (t, content.thing(t.kind)))
+          .where((p) => p.$2 != null)
           .firstOrNull;
-      Nursling away(Nursling n) =>
-          thing == null || n.isEggIn(content.critter(n.kind))
-          ? n
-          : n.playedAway(n.checkedAt, opened, thing.fills, thing.rest);
+      ThingKind? thing;
+      DateTime? ready;
+      if (placed case (final t, final k?)) {
+        thing = k;
+        ready = t.readyAt(k);
+      }
+      Nursling away(Nursling n) {
+        if (thing == null || n.isEggIn(content.critter(n.kind))) return n;
+        if (ready != null && !ready.isBefore(opened)) return n;
+        final since = ready != null && ready.isAfter(n.checkedAt)
+            ? ready
+            : n.checkedAt;
+        return n.playedAway(since, opened, thing.fills, thing.rest);
+      }
+
       final raised = [
         for (final n in settled.critters)
           away(n).checked(opened).grownIn(content.critter(n.kind)),
@@ -1324,14 +1341,48 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The thing a bug jumps on (the trampoline), or null if the jar has
-  /// none.
-  ThingSprite? get trampoline => thingSprites.firstOrNull;
+  /// none built yet.
+  ThingSprite? get trampoline =>
+      thingSprites.where((t) => t.building == null).firstOrNull;
+
+  /// A thing the carpenter ant is still building, or null.
+  ThingSprite? get beingBuilt =>
+      thingSprites.where((t) => t.building != null).firstOrNull;
+
+  /// Called when the carpenter ant finishes building a thing.
+  void Function(ThingKind kind)? onThingBuilt;
+
+  /// Each frame: a thing being built shows how far along it is (its
+  /// kind's build frames); once it's built it pops (not with Reduce
+  /// Motion), its carpenter ant cheers and goes, critters near it turn to
+  /// look and the screen hears of it ([onThingBuilt]). Ants that have gone
+  /// are let go.
+  void _updateBuilding() {
+    carpenterAnts.removeWhere((a) => a.visit.done);
+    final at = gardenTime;
+    for (final t in thingSprites) {
+      if (t.building == null) continue;
+      if (!t.thing.builtAt(t.kind, at)) {
+        t.building = t.kind.buildFrameAt(t.thing.buildShare(t.kind, at));
+        continue;
+      }
+      t.building = null;
+      if (!reduceMotion) t.pop();
+      for (final a in carpenterAnts) {
+        if (a.thing == t.thing) a.visit.finish();
+      }
+      for (final c in critterSprites) {
+        c.wander.notice(t.foot);
+      }
+      onThingBuilt?.call(t.kind);
+    }
+  }
 
   /// Whether a bug being raised needs a stat that a thing the jar doesn't
   /// have yet fills, and there's room and dew for one: the nudge points
   /// at the shop.
   bool get wantsAThing {
-    if (!isLoaded || trampoline != null) return false;
+    if (!isLoaded || thingSprites.isNotEmpty) return false;
     for (final (i, n) in _nurslings.indexed) {
       if (n == null || n.isEggIn(critterSprites[i].type)) continue;
       final needs = n.needsIn(critterSprites[i].type).keys;
@@ -1958,13 +2009,24 @@ class TerrariumGame extends FlameGame {
     stopPlanting();
     if (map.bed.plotOrNull(plot) case final p?) litter.plantedOn(p.patch);
     _syncDebris();
-    await _addThing(Thing(kind.id, plot: plot), animate: !reduceMotion);
+    await _addThing(
+      Thing(kind.id, plot: plot, placedAt: gardenTime),
+      animate: !reduceMotion,
+      arrive: true,
+    );
     onGardenChanged?.call(gardenNow);
     await _redrawGround();
     return null;
   }
 
-  Future<void> _addThing(Thing thing, {required bool animate}) async {
+  /// Adds [thing] on its plot. If it's still being built, a carpenter ant
+  /// comes to build it ([_sendAnt]): walking in over the rim if it
+  /// [arrive]s (just placed), already at it hammering if not (at load).
+  Future<void> _addThing(
+    Thing thing, {
+    required bool animate,
+    required bool arrive,
+  }) async {
     final kind = content.thing(thing.kind);
     if (kind == null) return;
     final foot = map.bed.footOf(thing.plot);
@@ -1974,14 +2036,91 @@ class TerrariumGame extends FlameGame {
       foot: foot,
       slot: (await _thingBatch(kind)).add(),
     );
+    final at = gardenTime;
+    if (!thing.builtAt(kind, at)) {
+      sprite.building = kind.buildFrameAt(thing.buildShare(kind, at));
+    }
     thingSprites.add(sprite);
     world.add(sprite);
+    if (sprite.building != null) await _sendAnt(sprite, arrive: arrive);
     if (animate) {
       for (final c in critterSprites) {
         c.wander.notice(foot);
       }
     }
   }
+
+  /// The visitor who builds things.
+  static const builderId = 'carpenter_ant';
+
+  /// How far below the moss's front row the carpenter ant comes into
+  /// view, climbing over the planter's rim, art pixels.
+  static const rimDrop = 44.0;
+
+  /// How far to the side of a thing's foot the carpenter ant stands to
+  /// build it: its hammer comes down on the thing.
+  static const builderStands = 30.0;
+
+  /// Sends a carpenter ant to build [thing]: in over the planter's front
+  /// rim (at the front row's nearer corner, [rimDrop] below), along the
+  /// paths to the thing's left eating spot (its right, if it has none),
+  /// then to [builderStands] beside it; already there if not [arrive].
+  Future<void> _sendAnt(ThingSprite thing, {required bool arrive}) async {
+    final kind = content.visitor(builderId);
+    if (kind == null) return;
+    final site = thing.foot;
+    final spotLeft = map.spotNode(thing.thing.plot, PlantSide.left);
+    final spot = spotLeft ?? map.spotNode(thing.thing.plot, PlantSide.right);
+    final side = spotLeft != null ? -1.0 : 1.0;
+    final stand = ui.Offset(
+      site.dx + side * builderStands,
+      spot?.at.dy ?? site.dy + 2,
+    );
+    // In at a front corner, the nearer one, so it walks across to it.
+    final front = map.nodes.map((n) => n.at.dy).reduce(math.max);
+    final row = map.nodes.where((n) => n.at.dy >= front - 1).toList()
+      ..sort((a, b) => a.at.dx.compareTo(b.at.dx));
+    final entry =
+        (site.dx - row.first.at.dx).abs() <= (row.last.at.dx - site.dx).abs()
+        ? row.first
+        : row.last;
+    final route = spot == null ? null : map.route(entry.id, spot.id);
+    final way = [
+      entry.at + const ui.Offset(0, rimDrop),
+      ...route == null ? [entry.at] : map.pathOf(route),
+      stand,
+    ];
+    final ant = CarpenterAnt(
+      kind: kind,
+      thing: thing.thing,
+      visit: BuildVisit(
+        way: way,
+        site: site,
+        speed: kind.speed,
+        there: !arrive,
+        still: reduceMotion,
+      ),
+      slot: (await _visitorBatch(kind)).add(),
+    );
+    carpenterAnts.add(ant);
+    world.add(ant);
+  }
+
+  /// A visitor's frames, a row facing right then a row facing left.
+  Future<SpriteBatch> _visitorBatch(VisitorKind kind) =>
+      _batch('visitor:${kind.id}', () async {
+        final colors = await images.load(kind.sheet);
+        return SpriteSheet(
+          colors: colors,
+          index: await PaletteIndex.of(colors),
+          normal: await images.load(kind.normal),
+          occlusion: await images.load(kind.occlusion),
+          haze: await images.load(kind.haze),
+          cell: kind.size,
+          columns: kind.frames.length,
+          footRow: kind.foot.dy,
+        );
+      });
 
   /// A kind of thing's frames, side by side.
   Future<SpriteBatch> _thingBatch(ThingKind kind) =>
@@ -2708,6 +2847,7 @@ class TerrariumGame extends FlameGame {
     if (isLoaded) {
       _updateLitter(dt);
       _updateHatching();
+      _updateBuilding();
       _updateJumping();
       _updateGrazing();
     }
@@ -2736,6 +2876,8 @@ class TerrariumGame extends FlameGame {
       dt,
       casts: [
         ...critterShadows,
+        for (final a in carpenterAnts)
+          if (a.shadow.isMounted) a.shadow,
         if (litter.pieces.isNotEmpty) debrisShadows,
         if (rake.furrows.isNotEmpty) rakeFurrows,
       ],

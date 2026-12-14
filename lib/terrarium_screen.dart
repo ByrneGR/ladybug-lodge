@@ -248,6 +248,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// A bug's stat went up a block: a moment's note, and a happy tap.
+  /// The carpenter ant has finished building [kind].
+  void _thingBuilt(ThingKind kind) {
+    HapticFeedback.mediumImpact();
+    _showNote("${kind.name}'s ready!");
+  }
+
+  /// What it says as a thing's placed and the carpenter ant comes.
+  static const builderHint = 'A carpenter ant is coming to build it';
+
   void _statFilled(CritterSprite bug, Stat stat) {
     HapticFeedback.mediumImpact();
     _showNote('${bug.type.name} is ${stat.more}!');
@@ -688,6 +697,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     switch (tap.kind) {
       case PlantingTapKind.planted:
         setState(() => _hint = _sowing ? _sowHint : null);
+        if (!_sowing && game.beingBuilt != null) _showNote(builderHint);
       case PlantingTapKind.picked:
       case PlantingTapKind.missed:
         setState(() => _hint = _steadyHint);
@@ -753,6 +763,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onSowSurprise = _sowSurprised
       ..onEarned = _earned
       ..onStatFilled = _statFilled
+      ..onThingBuilt = _thingBuilt
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
       // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations
@@ -1016,6 +1027,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   now: game.gardenTime,
                   thing: game.trampoline?.kind,
                   things: game.content.things,
+                  building: game.beingBuilt?.kind,
                   canFeed: game.canEat(bug) && game.hasNectar,
                   foodReady: !game.nothingToEat(bug),
                   onFeed: () => _feedFromCard(bug),
@@ -1461,6 +1473,7 @@ class _BugCard extends StatelessWidget {
     required this.now,
     this.thing,
     this.things = const [],
+    this.building,
     required this.canFeed,
     this.foodReady = true,
     required this.onFeed,
@@ -1479,6 +1492,9 @@ class _BugCard extends StatelessWidget {
   /// every kind there is, for its stats' notes ([statNote]).
   final ThingKind? thing;
   final Iterable<ThingKind> things;
+
+  /// The thing the carpenter ant is building, if any.
+  final ThingKind? building;
   final bool canFeed;
   final VoidCallback onFeed;
   final VoidCallback onClose;
@@ -1564,7 +1580,7 @@ class _BugCard extends StatelessWidget {
                 stat: stat,
                 blocks: n.stats.blocks(stat),
                 need: bug.stage.needs[stat],
-                note: statNote(stat, n, thing, things, now),
+                note: statNote(stat, n, thing, things, now, building: building),
               ),
           ],
           if (food.isNotEmpty) ...[

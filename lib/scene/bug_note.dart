@@ -59,16 +59,22 @@ String bugNote(
 
 /// What a bug's card says beside one of its stats at [now], given the
 /// thing in the jar that fills it ([thing], or null if there's none, and
-/// [kinds], every thing there is): "Full", "Plays again in 2m", "Ready to
-/// play", "Wants a trampoline"; "" if nothing fills it yet.
+/// [kinds], every thing there is, and the one the carpenter ant is
+/// building, [building]): "Full", "Plays again in 2m", "Ready to play",
+/// "Trampoline's being built", "Wants a trampoline"; "" if nothing fills it
+/// yet.
 String statNote(
   Stat stat,
   Nursling nursling,
   ThingKind? thing,
   Iterable<ThingKind> kinds,
-  DateTime now,
-) {
+  DateTime now, {
+  ThingKind? building,
+}) {
   if (nursling.stats.full(stat)) return 'Full';
+  if (thing == null && building != null && building.fills == stat) {
+    return "${building.name}'s being built";
+  }
   if (thing != null && thing.fills == stat) {
     final left = nursling.restLeft(now, thing.rest);
     return left > Duration.zero

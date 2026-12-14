@@ -55,6 +55,16 @@ void main() {
         expect(File('assets/images/$f').existsSync(), isTrue, reason: f);
       }
     }
+    for (final visitor in testContent.visitors) {
+      for (final f in [
+        visitor.sheet,
+        visitor.normal,
+        visitor.occlusion,
+        visitor.haze,
+      ]) {
+        expect(File('assets/images/$f').existsSync(), isTrue, reason: f);
+      }
+    }
     for (final critter in testContent.critters) {
       for (final stage in critter.stages) {
         for (final facing in Facing.values) {

@@ -126,7 +126,7 @@ void main() {
   group('the trampoline', () {
     test('is a thing that fills Happy, free, and the shop says so', () {
       expect(trampoline.fills, Stat.happy);
-      expect(trampoline.frames, ['rest', 'sag']);
+      expect(trampoline.frames.take(2), ['rest', 'sag']);
       expect(trampoline.price, isNull);
       expect(trampoline.bounceHeight, greaterThan(0));
       expect(trampoline.rest, const Duration(minutes: 3));
@@ -282,10 +282,14 @@ void main() {
         expect(game.wantsAThing, isTrue);
         final plot = game.openSpotsFor(trampoline).first;
         expect(await game.placeOn(trampoline, plot), isNull);
-        expect(game.trampoline!.thing.plot, plot);
         expect(game.takenPlots, contains(plot));
         expect(game.wantsAThing, isFalse);
         expect(gardens.last.things.single.plot, plot);
+        // Nobody jumps on it till the carpenter ant has built it.
+        expect(game.trampoline, isNull);
+        clock.wind(trampoline.buildTime);
+        game.update(1 / 30);
+        expect(game.trampoline!.thing.plot, plot);
 
         var bounced = false, sagged = false;
         for (var t = 0.0; t < 120; t += 1 / 30) {
