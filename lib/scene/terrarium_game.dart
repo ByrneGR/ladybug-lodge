@@ -18,6 +18,7 @@ import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/litter.dart';
 import '../world/rake.dart';
+import '../world/saw.dart';
 import '../world/garden.dart';
 import '../world/moss_bed.dart';
 import '../world/grazing.dart';
@@ -52,6 +53,7 @@ import 'occluders.dart';
 import 'offscreen.dart';
 import 'palette_index.dart';
 import 'pile_glow.dart';
+import 'cut_guide.dart';
 import 'planting_guide.dart';
 import 'pixel_fit.dart';
 import 'plant_sprite.dart';
@@ -191,20 +193,170 @@ class TerrariumGame extends FlameGame {
   /// [animate] (and not with Reduce Motion), and the garden is saved.
   void _drift({required bool animate}) {
     if (!withLitter || litter.next.isAfter(calendarTime)) return;
-    final taken = [
-      for (final id in takenPlots) ?map.bed.plotOrNull(id)?.patch.inflate(2),
-    ];
-    final landed = litter.drift(
-      keepOff: (p) =>
-          taken.any((r) => r.contains(p)) ||
-          map.occluders.any((o) => o.contains(p)),
-    );
+    final landed = litter.drift(keepOff: _keepOff());
     if (landed.isNotEmpty) {
       _syncDebris();
       if (animate) _fallIn([for (final d in landed) d.id]);
     }
     _litterSaved = litter.changes;
     onGardenChanged?.call(gardenNow);
+  }
+
+  /// Where litter mustn't land: on what's planted's patches, or a prop.
+  bool Function(ui.Offset) _keepOff() {
+    final taken = [
+      for (final id in takenPlots) ?map.bed.plotOrNull(id)?.patch.inflate(2),
+    ];
+    return (p) =>
+        taken.any((r) => r.contains(p)) ||
+        map.occluders.any((o) => o.contains(p));
+  }
+
+  // --- the shears ---
+
+  /// The shears ([Saw]): while they're out ([trimming]), a finger sawing
+  /// back and forth across a whole dried piece's cut line saws it off.
+  final saw = Saw();
+
+  /// Whether the shears are out: a drag saws ([sawStart]).
+  bool get trimming => _trimming;
+  bool _trimming = false;
+
+  /// Whether any plant has a whole dried piece to saw off.
+  bool get anyToTrim =>
+      isLoaded && plantSprites.any((s) => s.toTrim.isNotEmpty);
+
+  /// Takes the shears out, if there's anything to trim. Whether it did.
+  bool startTrimming() {
+    if (!anyToTrim) return false;
+    _trimming = true;
+    return true;
+  }
+
+  /// Puts the shears away.
+  void stopTrimming() {
+    _trimming = false;
+    _sawAt = null;
+  }
+
+  /// Every whole dried piece's cut line, in art pixels.
+  List<CutLine> get cutLines => [
+    for (final s in plantSprites)
+      if (s.type.overgrowth case final over?)
+        for (final p in s.toTrim)
+          (
+            plot: s.plant.plot,
+            piece: p,
+            from: s.foot - s.type.foot + over.pieces[p].from,
+            to: s.foot - s.type.foot + over.pieces[p].to,
+          ),
+  ];
+
+  /// Where the finger was last, sawing.
+  ui.Offset? _sawAt;
+
+  /// The finger touches the jar at [screenPoint] with the shears out.
+  void sawStart(ui.Offset screenPoint) {
+    final f = fit;
+    if (!_trimming || f == null) return;
+    _sawAt = f.toArt(screenPoint);
+  }
+
+  /// The finger saws on to [screenPoint]: every line it crossed takes a
+  /// stroke (its piece shakes, a few specks fly), and any sawn through
+  /// is cut ([_snip]). What it did ([SawStep]).
+  SawStep sawMove(ui.Offset screenPoint) {
+    final f = fit, from = _sawAt;
+    if (!_trimming || f == null || from == null) {
+      return (cuts: const <CutLine>[], strokes: 0);
+    }
+    final to = f.toArt(screenPoint);
+    if ((to - from).distance < Saw.leastMove) {
+      return (cuts: const <CutLine>[], strokes: 0);
+    }
+    _sawAt = to;
+    final lines = cutLines;
+    saw.keepOnly(lines);
+    final step = saw.move(from, to, _clockSeconds, lines);
+    for (final line in lines) {
+      if (saw.strokedAt(line) != _clockSeconds) continue;
+      plantOnPlot(line.plot)?.shake(line.piece, saw.sideOf(line));
+      cutGuide.dust(
+        (line.from + line.to) / 2,
+        saw.sideOf(line),
+        random ?? math.Random(),
+      );
+    }
+    for (final line in step.cuts) {
+      final s = plantOnPlot(line.plot);
+      if (s != null) _snip(s, line.piece);
+    }
+    return step;
+  }
+
+  /// The finger lifts off the shears.
+  void sawEnd() => _sawAt = null;
+
+  /// Whether a tap at [screenPoint] lands near a cut line.
+  bool nearCut(ui.Offset screenPoint) {
+    final f = fit;
+    if (!_trimming || f == null) return false;
+    return Saw.near(f.toArt(screenPoint), cutLines);
+  }
+
+  /// The shears' cut lines, drawn while they're out.
+  late final CutGuide cutGuide;
+
+  /// Called when a piece is sawn off [plant]: the screen's haptic and
+  /// note ([tidy]: it was the plant's last).
+  void Function(PlantSprite plant, {required bool tidy})? onSnipped;
+
+  /// Saws piece [piece] off [sprite] (`Overgrowing.trimmed`): it drops
+  /// and fades ([PlantSprite.snip]) as bits of its kind's clipping debris
+  /// flutter down onto the moss in front ([Litter.scatter], for the
+  /// rake), critters nearby turn to look, it pays ([Earning.trimmed]) and
+  /// the garden is saved.
+  void _snip(PlantSprite sprite, int piece) {
+    final over = sprite.type.overgrowth;
+    if (over == null) return;
+    final at = gardenTime;
+    final plant = sprite.plant;
+    if (!plant.toTrim(sprite.type, at).contains(piece)) {
+      // Drawn whole but not yet, by the garden's clock: it waits.
+      return;
+    }
+    final trimmed = plant.trimmed(sprite.type, piece, at);
+    sprite.snip(piece, trimmed, animate: !reduceMotion);
+    final topLeft = sprite.foot - sprite.type.foot;
+    final cut = topLeft + over.pieces[piece].middle;
+    if (withLitter) {
+      final landed = litter.scatter(
+        over.clipping,
+        ui.Offset(cut.dx, sprite.foot.dy + 8),
+        over.bits,
+        keepOff: _keepOff(),
+      );
+      if (landed.isNotEmpty) {
+        _syncDebris();
+        _fallIn([for (final d in landed) d.id]);
+      }
+      _litterSaved = litter.changes;
+    }
+    for (final c in critterSprites) {
+      c.wander.notice(sprite.foot);
+    }
+    _earn(Earning.trimmed, cut);
+    onGardenChanged?.call(gardenNow);
+    final tidy = sprite.toTrim.isEmpty;
+    if (!anyToTrim) _trimming = false;
+    onSnipped?.call(sprite, tidy: tidy);
+  }
+
+  /// Shows each plant's overgrowth at [at] (`Overgrowing.overgrowthAt`).
+  void _showOvergrowth(DateTime at) {
+    for (final s in plantSprites) {
+      s.showOvergrowth(s.plant.overgrowthAt(s.type, at));
+    }
   }
 
   /// [Litter.changes] as last saved, to save again once the rake moves it.
@@ -717,6 +869,7 @@ class TerrariumGame extends FlameGame {
       RakeSprite(),
       rakeFlecks = RakeFlecks(random: random),
       pileGlow = PileGlow(),
+      cutGuide = CutGuide(),
     ]);
     if (withLitter) {
       for (final kind in content.debris) {
@@ -727,6 +880,7 @@ class TerrariumGame extends FlameGame {
     _drift(animate: false);
     _litterSaved = litter.changes;
     dampen(opened);
+    _showOvergrowth(opened);
     _reveal(opened);
     onGardenChanged?.call(gardenNow);
 
@@ -1243,6 +1397,7 @@ class TerrariumGame extends FlameGame {
         animate: !reduceMotion,
       );
     }
+    _showOvergrowth(at);
     await _growCritters(at);
     _sendJumpers(at);
     _sendGrazers(at);

@@ -178,7 +178,10 @@ enum Earning {
   critterGrew(12),
 
   /// The moss raked bare.
-  raked(2);
+  raked(2),
+
+  /// A dried piece of a plant's overgrowth sawn off.
+  trimmed(2);
 
   const Earning(this.dew);
 

@@ -15,7 +15,10 @@ its plot:
   the rest cut away, `without`);
 - grown: the painting's clump, shrunk (below); and bitten, its outer
   leaves notched (`carve`, from the manifest's `bites.sites`), each look
-  `fittonia_grown_bitten_<left>_<right>.png`.
+  `fittonia_grown_bitten_<left>_<right>.png`; and overgrown, old leaves
+  browned (the manifest's `overgrowth`; `art/pipeline/overgrowth.py`), each
+  an overlay drying in from its tip, `fittonia_grown_over_<piece>_<k>.png`,
+  to saw off with the shears.
 
 The sprout and pair are drawn here leaf by leaf (`Leaf`: a rounded oval
 from its stalk, lit on the side toward the sun, its midrib and side veins
@@ -66,6 +69,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "art/pipeline"))
 from content import bitten_looks, grow_frames  # noqa: E402
+from overgrowth import creeping, dried, safe  # noqa: E402
 
 PALETTE = ROOT / "art/palette/palette.json"
 REFERENCE = HERE / "fittonia_reference.webp"
@@ -509,6 +513,25 @@ def bitten(grown: np.ndarray, left: int, right: int, pal) -> np.ndarray:
     return carve(grown, circles, pal)
 
 
+def overgrowth(grown: np.ndarray, pal) -> dict[str, np.ndarray]:
+    """Its overgrowth (the manifest's `overgrowth`; `art/pipeline/
+    overgrowth.py`): each piece, an old leaf of the grown plant, browned
+    and drying in from its tip, `grown_over_<piece>_<k>`, k of its
+    `frames`."""
+    over = MANIFEST.get("overgrowth")
+    if not over:
+        return {}
+    own, dist = owners(grown, pal), along(grown)
+    keep = safe(grown, [bitten(grown, l, r, pal) for l, r in bitten_looks(MANIFEST)])
+    out = {}
+    for piece in over["pieces"]:
+        name = piece["name"]
+        looks = creeping(dried(grown, (own == name) & keep, OUTLINE), dist, over["frames"])
+        for k, look in enumerate(looks, 1):
+            out[f"grown_over_{name}_{k}"] = look
+    return out
+
+
 def main() -> None:
     pal = palette()
     big = Path(sys.argv[sys.argv.index("--big") + 1]) if "--big" in sys.argv else None
@@ -518,6 +541,7 @@ def main() -> None:
     stages = {"sprout": young_plant(pal, 0.0), "pair": pair, "mound": mound, "grown": grown}
     for l, r in bitten_looks(MANIFEST):
         stages[f"grown_bitten_{l}_{r}"] = bitten(grown, l, r, pal)
+    stages |= overgrowth(grown, pal)
     between = {
         "sprout": lambda t: young_plant(pal, t),
         "pair": lambda t: mounding(pair, mound, t, pal),

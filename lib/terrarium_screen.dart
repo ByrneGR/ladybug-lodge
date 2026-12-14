@@ -31,6 +31,7 @@ import 'world/moss_bed.dart';
 import 'world/nursery.dart';
 import 'world/plants.dart';
 import 'world/rake.dart';
+import 'world/saw.dart';
 import 'world/sowing.dart';
 import 'world/stats.dart';
 import 'world/things.dart';
@@ -377,6 +378,81 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// The finger lifts off the rake.
   void _rakeLifted() => game.rakeEnd();
 
+  bool get _trimming => game.trimming;
+
+  /// What the hint says while the shears are out.
+  static const trimHint = 'Saw across a dotted line';
+
+  /// What the Shears button says with nothing overgrown.
+  static const nothingToTrim = 'Nothing needs a trim right now';
+
+  /// The Shears button: takes the shears out, if anything's overgrown.
+  void _startTrimming() {
+    if (!game.startTrimming()) return _showNote(nothingToTrim);
+    _noteReset?.cancel();
+    setState(() {
+      _note = null;
+      _hint = trimHint;
+    });
+  }
+
+  void _stopTrimming() {
+    game.stopTrimming();
+    _hintReset?.cancel();
+    setState(() => _hint = null);
+  }
+
+  /// What the move sawing this drag has done: strokes given and pieces cut.
+  int _sawStrokes = 0, _sawCuts = 0;
+
+  void _sawStart(Offset at) {
+    _sawStrokes = _sawCuts = 0;
+    game.sawStart(at);
+  }
+
+  /// A move of the shears: a click for each stroke across a line.
+  void _sawStep(SawStep step) {
+    _sawStrokes += step.strokes;
+    if (step.strokes > 0) HapticFeedback.selectionClick();
+  }
+
+  /// The finger lifts off the shears: one pass across a line only starts
+  /// the cut, so it says to keep going.
+  void _sawLifted() {
+    game.sawEnd();
+    if (!_trimming || _sawCuts > 0 || _sawStrokes == 0) return;
+    _flashHint('Keep sawing back and forth', trimHint);
+  }
+
+  /// A piece is sawn off [plant]: a firm tap, and a note: "Snip!", or
+  /// once it's tidy, so; once nothing's left, the shears are put away.
+  void _snipped(PlantSprite plant, {required bool tidy}) {
+    HapticFeedback.mediumImpact();
+    _sawCuts++;
+    if (!mounted) return;
+    final left = game.cutLines.length;
+    if (left == 0) {
+      _stopTrimming();
+      return _showNote(
+        game.anyToRake ? 'All trimmed! Rake up the clippings' : 'All trimmed!',
+      );
+    }
+    _flashHint(
+      tidy ? '${plant.type.name} · All tidy · $left to go' : 'Snip!',
+      trimHint,
+    );
+  }
+
+  /// Shows [note] in the hint for a moment, then [back] while the shears
+  /// are still out.
+  void _flashHint(String note, String back) {
+    _hintReset?.cancel();
+    setState(() => _hint = note);
+    _hintReset = Timer(const Duration(seconds: 2), () {
+      if (mounted && _trimming) setState(() => _hint = back);
+    });
+  }
+
   void _openTray() => setState(() {
     _trayOpen = true;
     _shopAll = false;
@@ -534,6 +610,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_painting) return JarTool.paint;
     if (_feeding) return JarTool.feed;
     if (_raking) return JarTool.rake;
+    if (_trimming) return JarTool.shears;
     return null;
   }
 
@@ -544,6 +621,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     JarTool.water => game.isLoaded && game.anyToWater,
     JarTool.feed => game.isLoaded && game.anyoneHasRoom && game.hasNectar,
     JarTool.rake => game.anyToRake,
+    JarTool.shears => game.anyToTrim,
   };
 
   /// A tap on [tool]'s button: puts it away if it's out; otherwise puts
@@ -557,6 +635,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_painting) _stopPainting();
     if (_feeding) _cancelFeeding();
     if (_raking) _stopRaking();
+    if (_trimming) _stopTrimming();
     if (was == tool) return;
     switch (tool) {
       case JarTool.plant:
@@ -569,6 +648,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         _startFeeding();
       case JarTool.rake:
         _startRaking();
+      case JarTool.shears:
+        _startTrimming();
     }
   }
 
@@ -582,6 +663,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       return TerrariumScreen.paintingHint(painted: _painted != null);
     }
     if (_raking) return _hint ?? rakeHint;
+    if (_trimming) return _hint ?? trimHint;
     return _feedHint ?? _note;
   }
 
@@ -638,6 +720,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       hungry: game.anyoneHungry && game.hasNectar,
       toWater: game.anyToWater,
       toRake: game.anyToRake,
+      toTrim: game.anyToTrim,
       plants: game.plants.length,
       painted: _paintedOnce,
       canBuy: game.content.plants.any((p) => game.canAfford(p.price)),
@@ -650,6 +733,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// critter there cheers.
   Future<void> _tap(Offset at) async {
     if (_raking) return;
+    if (_trimming) {
+      // The shears saw back and forth; a tap on a line says how.
+      if (game.nearCut(at)) {
+        _flashHint('Saw back and forth across it', trimHint);
+      }
+      return;
+    }
     if (_sowing) return _sowTap(at);
     if (_watering) return _waterTap(at);
     if (_feeding) {
@@ -757,6 +847,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     game
       ..onPiled = _piled
       ..onPileSwept = _pileSwept
+      ..onSnipped = _snipped
       ..onSowStrike = _sowStruck
       ..onSowDone = _sowDone
       ..onSprout = HapticFeedback.mediumImpact
@@ -874,15 +965,28 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (d) => _tap(d.localPosition),
-              // While the rake is out, a drag pulls it.
+              // While the rake is out, a drag pulls it; while the
+              // shears are, a drag saws.
               onPanStart: _raking
                   ? (d) => game.rakeStart(d.localPosition)
+                  : _trimming
+                  ? (d) => _sawStart(d.localPosition)
                   : null,
               onPanUpdate: _raking
                   ? (d) => _rakeStep(game.rakeMove(d.localPosition))
+                  : _trimming
+                  ? (d) => _sawStep(game.sawMove(d.localPosition))
                   : null,
-              onPanEnd: _raking ? (_) => _rakeLifted() : null,
-              onPanCancel: _raking ? _rakeLifted : null,
+              onPanEnd: _raking
+                  ? (_) => _rakeLifted()
+                  : _trimming
+                  ? (_) => _sawLifted()
+                  : null,
+              onPanCancel: _raking
+                  ? _rakeLifted
+                  : _trimming
+                  ? _sawLifted
+                  : null,
               child: GameWidget(key: ObjectKey(game), game: game),
             ),
             if (kDebugMode)
@@ -1323,6 +1427,11 @@ class PixelIcon extends StatelessWidget {
   );
   static const rakeTool = (
     asset: 'assets/images/icons/tool_rake.png',
+    width: 20,
+    height: 20,
+  );
+  static const shearsTool = (
+    asset: 'assets/images/icons/tool_shears.png',
     width: 20,
     height: 20,
   );
@@ -2161,7 +2270,8 @@ class _ShopTile extends StatelessWidget {
 /// The jar's tools, one round icon button each on [_ToolBar].
 /// The tool to pulse on the bar when the player has been idle a while
 /// ([_TerrariumScreenState.nudgeAfter]), so there's always a next thing:
-/// a hungry bug first, then a dry plant, then litter, then a thing a bug
+/// a hungry bug first, then a dry plant, then litter, then an overgrown
+/// plant ([toTrim]), then a thing a bug
 /// wants (the trampoline: [wantsThing]), then a second plant, then trying
 /// a color once, then a third plant, the plants only once the bank can
 /// buy one ([canBuy]). Null for none.
@@ -2169,6 +2279,7 @@ JarTool? toolToNudge({
   required bool hungry,
   required bool toWater,
   required bool toRake,
+  bool toTrim = false,
   required int plants,
   required bool painted,
   bool canBuy = true,
@@ -2177,6 +2288,7 @@ JarTool? toolToNudge({
   if (hungry) return JarTool.feed;
   if (toWater) return JarTool.water;
   if (toRake) return JarTool.rake;
+  if (toTrim) return JarTool.shears;
   if (wantsThing) return JarTool.plant;
   if (plants < 2 && canBuy) return JarTool.plant;
   if (!painted) return JarTool.paint;
@@ -2189,7 +2301,8 @@ enum JarTool {
   water('Water', PixelIcon.waterTool),
   paint('Paint', PixelIcon.paintTool),
   feed('Feed', PixelIcon.feedTool),
-  rake('Rake', PixelIcon.rakeTool);
+  rake('Rake', PixelIcon.rakeTool),
+  shears('Shears', PixelIcon.shearsTool);
 
   const JarTool(this.label, this.icon);
 

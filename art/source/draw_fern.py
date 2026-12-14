@@ -25,7 +25,10 @@ come from it, so they're the same plant:
 - grown: the snapped fern;
 - grown, bitten: its outer fronds' tips notched (`carve`, from the
   manifest's `bites.sites`), each look `fern_grown_bitten_<left>_<right>.png`;
-- overgrown: its two big side fronds browned (the palette's bark and dirt,
+- grown, overgrown: its back and low fronds browned (the manifest's
+  `overgrowth`; `art/pipeline/overgrowth.py`), each an overlay drying in from its tip,
+  `fern_grown_over_<piece>_<k>.png`, to saw off with the shears;
+- overgrown (old, unused: `draw_debris.py` takes its colors): its two big side fronds browned (the palette's bark and dirt,
   shade for shade, `DRY`) and sagging, with dead leaflets on the soil
   (`FALLEN`), to trim and rake.
 
@@ -65,6 +68,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "art/pipeline"))
 from content import bitten_looks, grow_frames  # noqa: E402
+from overgrowth import creeping, dried, safe  # noqa: E402
 
 SOURCE = ROOT / "art/source"
 MANIFEST = json.loads((ROOT / "assets/content/plants/fern.json").read_text())
@@ -562,6 +566,24 @@ def bitten(grown: np.ndarray, left: int, right: int) -> np.ndarray:
     return carve(grown, circles)
 
 
+def overgrowth(grown: np.ndarray) -> dict[str, np.ndarray]:
+    """Its overgrowth (the manifest's `overgrowth`, `art/pipeline/
+    overgrowth.py`): each piece, a frond of the grown fern, browned and
+    drying in from its tip, `grown_over_<piece>_<k>`, k of its `frames`."""
+    over = MANIFEST.get("overgrowth")
+    if not over:
+        return {}
+    own, dist = owners(grown), along(grown)
+    keep = safe(grown, [bitten(grown, l, r) for l, r in bitten_looks(MANIFEST)])
+    out = {}
+    for piece in over["pieces"]:
+        name = piece["name"]
+        looks = creeping(dried(grown, (own == name) & keep, FERN[0]), dist, over["frames"])
+        for k, look in enumerate(looks, 1):
+            out[f"grown_over_{name}_{k}"] = look
+    return out
+
+
 def main() -> None:
     big = Path(sys.argv[sys.argv.index("--big") + 1]) if "--big" in sys.argv else None
     grown = snap()
@@ -577,6 +599,7 @@ def main() -> None:
     }
     for l, r in bitten_looks(MANIFEST):
         stages[f"grown_bitten_{l}_{r}"] = bitten(place(grown), l, r)
+    stages |= overgrowth(place(grown))
     between = {
         "curl": rising,
         "fiddlehead": crook,

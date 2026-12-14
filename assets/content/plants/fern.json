@@ -2,7 +2,7 @@
   "id": "fern",
   "price": 20,
   "name": "Fern",
-  "about": "A lush Boston fern, the starter plant: a curl in the soil that stands up as a fiddlehead, unrolls into a crook, opens its first fronds and grows into a clump of arching fronds as wide as the log, a fiddlehead always in its middle. Made by art/source/draw_fern.py from a painting snapped to the game's pixels. Foliage: build_plants.py reads it as one leafy dome. Its overgrown look (fern_overgrown.png: two fronds browned, dead leaflets on the soil) waits for trimming. Each stage's growHours is how long its soil has to be wet to reach the next; one watering (waterings: 1) grows it a whole stage, so the player sees a whole stage of frames grow at once. growFrames: each stage but the last is drawn that many frames toward the next (fern_<stage>_g<k>.png), so it's seen growing.",
+  "about": "A lush Boston fern, the starter plant: a curl in the soil that stands up as a fiddlehead, unrolls into a crook, opens its first fronds and grows into a clump of arching fronds as wide as the log, a fiddlehead always in its middle. Made by art/source/draw_fern.py from a painting snapped to the game's pixels. Foliage: build_plants.py reads it as one leafy dome. Grown, its back and low fronds dry out now and then (overgrowth, below), for the shears. Each stage's growHours is how long its soil has to be wet to reach the next; one watering (waterings: 1) grows it a whole stage, so the player sees a whole stage of frames grow at once. growFrames: each stage but the last is drawn that many frames toward the next (fern_<stage>_g<k>.png), so it's seen growing.",
   "shape": "foliage",
   "wetHours": 4,
   "growFrames": 48,
@@ -70,6 +70,19 @@
     "sites": [
       [[3, 31, 8.5]],
       [[10, 21, 8]]
+    ]
+  },
+  "overgrowth": {
+    "about": "Grown, now and then a few of its old fronds dry out, after v1's overgrowth: tidyMinutes of garden time after it's grown or last trimmed (give or take a fifth, by its plot), one or two of its pieces brown from the tip in over the last half of that, and once they're whole the shears saw each off across its cut (x1, y1, x2, y2 in the canvas's pixels). Each falls to the moss as bits of the clipping debris for the rake. Each piece is one of its own fronds browned in place by draw_fern.py (art/pipeline/overgrowth.py), frames overlays drying in from its tip, <last>_over_<piece>_<k>.",
+    "tidyMinutes": 20,
+    "frames": 8,
+    "clipping": "frond",
+    "bits": 3,
+    "pieces": [
+      {"name": "back_left", "cut": [35, 19, 45, 13]},
+      {"name": "back_right", "cut": [59, 12, 69, 18]},
+      {"name": "low_left", "cut": [6, 43, 18, 39]},
+      {"name": "low_right", "cut": [83, 39, 92, 47]}
     ]
   },
   "patch": "soil_patch"

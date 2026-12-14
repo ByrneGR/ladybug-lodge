@@ -37,7 +37,10 @@ def plant_looks() -> list[dict]:
     `tones`), then its last stage bitten (`bitten_looks`), named and
     sourced `<last>_bitten_<left>_<right>`, with the last stage's tones and
     its `bitten` pair, then each stage but the last part way grown toward
-    the next (`grow_frames`), `<stage>_g<k>` with the stage's tones. Each also carries its kind's `shape` (how
+    the next (`grow_frames`), `<stage>_g<k>` with the stage's tones, then
+    each piece of its overgrowth (`overgrowth_looks`), `<last>_over_<piece>_<k>`
+    with the last stage's tones and its source as `under` (an overlay,
+    lit as part of the grown plant). Each also carries its kind's `shape` (how
     `build_plants.py` reads its parts: "toadstool", the default, or
     "foliage") and `foot`."""
     out = []
@@ -63,7 +66,27 @@ def plant_looks() -> list[dict]:
                     "tones": stage.get("tones", {}),
                     **kind,
                 })
+        stem = last["source"].rsplit(".", 1)[0]
+        for piece, k in overgrowth_looks(m):
+            out.append({
+                "name": f"{last['name']}_over_{piece}_{k}",
+                "source": f"{stem}_over_{piece}_{k}.png",
+                "tones": last.get("tones", {}),
+                "under": last["source"],
+                **kind,
+            })
     return out
+
+
+def overgrowth_looks(plant: dict) -> list[tuple[str, int]]:
+    """A plant's overgrowth looks, as (piece, k), in the order its sheet
+    holds them after its grow frames (`PlantType.looks`): each piece of
+    its `overgrowth`, drying in over its `frames`, k from 1 (just its tip)
+    to `frames` (whole). None if it doesn't overgrow."""
+    over = plant.get("overgrowth")
+    if not over:
+        return []
+    return [(p["name"], k) for p in over["pieces"] for k in range(1, over["frames"] + 1)]
 
 
 def critter_stages() -> list[dict]:

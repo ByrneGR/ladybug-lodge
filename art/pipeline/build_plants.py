@@ -31,6 +31,10 @@ pink veins (coral, rose, blush) are all frond, and the whole plant is one low,
 broad dome over its leaves (FROND_ROUND, FROND_TOP), its top facing up; its
 outline is `fern0` (`bark3` on a dried frond, `nerve0` on a fittonia), as above.
 
+An overgrowth overlay (`<last>_over_<piece>_<k>`, `content.plant_looks`'
+`under`) is read and lit as part of the grown plant under it, then cut back
+to its own pixels, so its normals are the plant's dome's.
+
 Each stage also gets:
 - `<name>_occlusion.png`: contact shadows in `lighting.py`'s
   occlusion format (light-ramp steps darker, over SHADE_MAX): the top of
@@ -94,6 +98,8 @@ PLANTS = {s["name"]: SOURCE / s["source"] for s in plant_looks()}
 TONES = {s["name"]: s.get("tones", {}) for s in plant_looks()}
 # How each stage's parts are read (its kind's `shape`), and its foot.
 SHAPES = {s["name"]: s["shape"] for s in plant_looks()}
+# An overgrowth overlay's plant under it: it's lit as part of it.
+UNDER = {s["name"]: SOURCE / s["under"] for s in plant_looks() if "under" in s}
 FEET = {s["name"]: s["foot"] for s in plant_looks()}
 
 # Soil patches: the canvas (w, h) and the oval of earth on it (its middle
@@ -544,13 +550,26 @@ def main() -> None:
     print(f"wrote {OUT_RAMPS.relative_to(ROOT)}")
     for name, path in PLANTS.items():
         rgba, names = load(path)
+        over = None
+        if name in UNDER:
+            # An overlay: its shape is the plant's with it on, cut back to it.
+            over = rgba[..., 3] > 0
+            under, under_names = load(UNDER[name])
+            rgba = np.where(over[..., None], rgba, under)
+            names = np.where(over, names, under_names)
         part, line = parts(names, SHAPES[name])
         n, response = normals(part, line)
         rgba = tone(rgba, TONES.get(name, {}))
+        if over is not None:
+            rgba[~over] = 0
+            response = np.where(over, response, 0)
         Image.fromarray(rgba).save(OUT / f"{name}.png", optimize=True)
         encode(n, response).save(OUT / f"{name}_normal.png", optimize=True)
-        encode_gray(occlusion(part, line, FEET[name]) / SHADE_MAX).save(OUT / f"{name}_occlusion.png", optimize=True)
-        encode_gray(haze_share(part, line)).save(OUT / f"{name}_haze.png", optimize=True)
+        occ, haze = occlusion(part, line, FEET[name]) / SHADE_MAX, haze_share(part, line)
+        if over is not None:
+            occ, haze = np.where(over, occ, 0), np.where(over, haze, 0)
+        encode_gray(occ).save(OUT / f"{name}_occlusion.png", optimize=True)
+        encode_gray(haze).save(OUT / f"{name}_haze.png", optimize=True)
         print(f"wrote assets/images/plants/{name}.png and its normal, occlusion and haze maps")
         if out_dir:
             preview(name, rgba, part, line, n, response, out_dir)

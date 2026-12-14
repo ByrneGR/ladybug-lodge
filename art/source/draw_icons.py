@@ -2,7 +2,7 @@
 
     python art/source/draw_icons.py [--preview <dir>]
 
-Each tool on the jar's button bar (plant, water, paint, feed) is an icon
+Each tool on the jar's button bar (plant, water, paint, feed, rake, shears) is an icon
 of `SIZE` art pixels, built from simple shapes (`Icon.fill`), shaded with
 the light from the upper left like the jar, and outlined in `OUTLINE` all
 round (`Icon.outline`). All four share one canvas, so the bar scales them
@@ -262,7 +262,36 @@ def rake() -> Icon:
     return icon
 
 
-ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed, "rake": rake}
+def shears() -> Icon:
+    """Garden snips, after v1's shears: two pale steel blades open in a V
+    from a brass pivot, up to the right, and two rosy loop grips down to
+    the left."""
+    icon = Icon()
+    pivot = (9.5, 10.5)
+    blades = [(18.0, 1.5), (18.5, 8.0)]  # each blade's tip
+    loops = [((3.5, 11.5), (5.8, 11.2)), ((8.0, 16.5), (8.4, 14.0))]  # ring middle, where its shank meets it
+
+    def lit(x: float, y: float, a, b) -> bool:
+        # The side of the line a to b toward the upper left.
+        return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) < 0
+
+    for tip in blades:
+        def blade(x, y, q=tip):
+            t = max(0.0, min(1.0, ((x - pivot[0]) * (q[0] - pivot[0]) + (y - pivot[1]) * (q[1] - pivot[1]))
+                             / ((q[0] - pivot[0]) ** 2 + (q[1] - pivot[1]) ** 2)))
+            return seg_dist(x, y, pivot, q) <= 1.5 - 1.0 * t
+        icon.fill(blade, lambda x, y, q=tip: "cream3" if lit(x + 0.5, y + 0.5, pivot, q) else "cream1")
+    for (cx, cy), joint in loops:
+        icon.fill(lambda x, y, c=(cx, cy): 1.2 <= math.hypot(x - c[0], y - c[1]) <= 2.5,
+                  lambda x, y, c=(cx, cy): "rose8" if (x + 0.5 - c[0]) + (y + 0.5 - c[1]) < 0 else "rose5")
+        icon.fill(lambda x, y, q=joint: seg_dist(x, y, pivot, q) <= 0.8,
+                  lambda x, y: "rose5")
+    icon.grid(["G"], {"G": "glow3"}, at=(9, 10))
+    icon.outline()
+    return icon
+
+
+ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed, "rake": rake, "shears": shears}
 
 
 def main() -> None:

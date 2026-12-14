@@ -4,9 +4,11 @@ import 'dart:ui';
 import '../art/palette.dart';
 import '../content/content.dart';
 import 'moss_bed.dart';
+import 'overgrowth.dart';
 import 'sowing.dart';
 
 export 'moss_bed.dart' show PlantSide;
+export 'overgrowth.dart';
 
 /// One stage of a plant's growth: its sprite and the maps the light shader
 /// reads, as image files under `assets/images/` (written by
@@ -350,6 +352,7 @@ class PlantType implements Placeable {
     this.bites,
     this.growFrames = 1,
     this.price,
+    this.overgrowth,
   }) : name = name ?? id;
 
   /// What its seeds cost in the shop, in dewdrops (the manifest's
@@ -401,8 +404,14 @@ class PlantType implements Placeable {
           : PlantBites.fromJson(json.object('bites').map),
       growFrames: math.max(1, (map['growFrames'] as num?)?.round() ?? 1),
       price: _priceOf(map['price']),
+      overgrowth: map['overgrowth'] == null
+          ? null
+          : PlantOvergrowth.fromJson(json.object('overgrowth').map),
     );
   }
+
+  /// How it overgrows once grown, or null if it doesn't.
+  final PlantOvergrowth? overgrowth;
 
   /// How it's eaten once grown, or null if it isn't.
   final PlantBites? bites;
@@ -414,7 +423,8 @@ class PlantType implements Placeable {
   /// Every look its sheet holds, in order: its [stages], then its last
   /// stage bitten ([PlantBites.looks]), each `<last>_bitten_<left>_<right>`,
   /// then each stage but the last part way grown ([growFrames]), each
-  /// `<stage>_g<frame>` (`content.plant_looks`).
+  /// `<stage>_g<frame>`, then each piece of its [overgrowth] drying in,
+  /// `<last>_over_<piece>_<k>` (`content.plant_looks`).
   List<PlantStage> get looks {
     final last = stages.last;
     final file = last.sprite;
@@ -433,6 +443,9 @@ class PlantType implements Placeable {
             shadow: stage.shadow,
             growTime: stage.growTime,
           ),
+      for (final piece in overgrowth?.pieces ?? const <OvergrowthPiece>[])
+        for (var k = 1; k <= overgrowth!.frames; k++)
+          PlantStage.named('${name}_over_${piece.name}_$k'),
     ];
   }
 
@@ -445,7 +458,21 @@ class PlantType implements Placeable {
 
   /// How many looks its sheet holds a color ([looks]).
   int get lookCount =>
+      _overgrowthAt + (overgrowth?.pieces.length ?? 0) * _overFrames;
+
+  /// Where its overgrowth's looks start in a color's row.
+  int get _overgrowthAt =>
       stages.length + _bittenCount + (stages.length - 1) * (growFrames - 1);
+
+  int get _overFrames => overgrowth?.frames ?? 0;
+
+  /// Its batch's cell for piece [piece] of its [overgrowth] in [color],
+  /// look [k] of its frames (1, just its tip, to `frames`, whole).
+  int pieceCellOf(int piece, int k, int color) =>
+      colorIndex(color) * lookCount +
+      _overgrowthAt +
+      piece * _overFrames +
+      (k.clamp(1, _overFrames) - 1);
 
   /// Which look a plant at [stage] with [bitten] shows: its stage, or
   /// grown with bites out of it, its bitten look; [frame] of its
@@ -663,8 +690,66 @@ class Plant {
     this.regrowth = Duration.zero,
     this.sowing,
     this.seen,
+    this.tidyAt,
+    this.snipped = const {},
   });
   final String type;
+
+  /// When it was last trimmed all the way, or (kept once watered grown)
+  /// when it grew up; null to work it out ([grownAt]). Its overgrowth
+  /// dries out a while after (`Overgrowing.overgrowthAt`).
+  final DateTime? tidyAt;
+
+  /// The pieces of its overgrowth sawn off so far this time, by index
+  /// (`Overgrowing.trimmed`); none once it's tidy again.
+  final Set<int> snipped;
+
+  /// When its wet growth reached its last stage, or null if it hasn't (as
+  /// of its last watering's step). One saved grown before it was ever
+  /// watered grown counts from its last watering, or its planting.
+  DateTime? grownAt(PlantType type) {
+    if (isSeed) return null;
+    final full = type.growthTo(type.stages.length - 1);
+    if (growth >= full) return wateredAt ?? plantedAt;
+    final at = wateredAt;
+    if (at == null || type.stepEnd(growth) < full) return null;
+    return at.add(full - growth);
+  }
+
+  /// It, tidy from [now]: nothing of its overgrowth left.
+  Plant tidied(DateTime now) => Plant(
+    type,
+    plot: plot,
+    stage: stage,
+    plantedAt: plantedAt,
+    color: color,
+    growth: growth,
+    wateredAt: wateredAt,
+    bites: bites,
+    bitesAt: bitesAt,
+    regrowth: regrowth,
+    sowing: sowing,
+    seen: seen,
+    tidyAt: now,
+  );
+
+  /// It with [pieces] of its overgrowth sawn off, tidy since [tidyAt].
+  Plant withSnipped(Set<int> pieces, {DateTime? tidyAt}) => Plant(
+    type,
+    plot: plot,
+    stage: stage,
+    plantedAt: plantedAt,
+    color: color,
+    growth: growth,
+    wateredAt: wateredAt,
+    bites: bites,
+    bitesAt: bitesAt,
+    regrowth: regrowth,
+    sowing: sowing,
+    seen: seen,
+    tidyAt: tidyAt ?? this.tidyAt,
+    snipped: pieces,
+  );
 
   /// How much of its wet growth the player has seen it grow, or null for
   /// the start of its [stage]. Growth it did while the jar was closed is
@@ -833,6 +918,9 @@ class Plant {
   Plant watered(PlantType type, DateTime now) {
     final r = _regrown(type, now);
     return _with(
+      // When it grew up, kept, so watering it grown doesn't reset its
+      // overgrowth.
+      tidyAt: tidyAt ?? grownAt(type),
       sowing: null,
       growth: growthAt(type, now),
       wateredAt: now,
@@ -950,6 +1038,7 @@ class Plant {
     Duration? regrowth,
     required int? sowing,
     Duration? seen,
+    DateTime? tidyAt,
   }) => Plant(
     type,
     plot: plot ?? this.plot,
@@ -963,6 +1052,8 @@ class Plant {
     regrowth: regrowth ?? this.regrowth,
     sowing: sowing,
     seen: seen ?? this.seen,
+    tidyAt: tidyAt ?? this.tidyAt,
+    snipped: snipped,
   );
 }
 

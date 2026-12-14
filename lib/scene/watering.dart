@@ -108,12 +108,17 @@ class WateringTap {
 /// grown", "Wet · Water again in 40m", "Needs water", or on the last
 /// watering of a stage, "Needs water · Last one!". Grown with bites out of
 /// it: "Nibbled · Needs water", or while they grow back, "Wet · Growing
-/// back 2 bites".
+/// back 2 bites"; overgrown (`Overgrowing.overgrown`), "Overgrown · Needs
+/// a trim".
 String soilNote(PlantType type, Plant plant, DateTime now) {
   if (plant.isSeed) return plant.sown ? 'Seed · Needs water' : 'Half sown';
   final steps = plant.wateringSteps(type, now);
   if (steps == null) {
-    if (!plant.needsRegrowing(type, now)) return 'All grown';
+    if (!plant.needsRegrowing(type, now)) {
+      return plant.overgrown(type, now)
+          ? 'Overgrown · Needs a trim'
+          : 'All grown';
+    }
     if (plant.dryIn(type, now) == null) return 'Nibbled · Needs water';
     final n = plant.bittenAt(type, now).total;
     return 'Wet · Growing back $n ${n == 1 ? 'bite' : 'bites'}';

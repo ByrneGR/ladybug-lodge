@@ -4,6 +4,7 @@ import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flame/components.dart';
 
+import '../art/palette.dart';
 import '../world/plants.dart';
 import 'depth.dart';
 import 'scene_light.dart';
@@ -46,6 +47,13 @@ import 'terrarium_game.dart';
 /// Grown, it shows the bites out of it ([bitten]): its kind's bitten look
 /// ([PlantType.lookOf]). Bitten ([eat]) or growing one back ([showBites]),
 /// it pops too.
+///
+/// Grown, it shows its overgrowth ([showOvergrowth], `Overgrowing`): each
+/// dried piece is a slot of its own in its kind's batch, drawn over it
+/// (leaning and popping with it) in the look of how far it's dried; a
+/// whole one wears a soft outline ([glow]) that says "trim me", brighter
+/// with the shears out. A saw stroke shakes a piece ([shake]); sawn off
+/// ([snip]), it drops toward the moss and fades.
 class PlantSprite extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   PlantSprite({
@@ -154,6 +162,7 @@ class PlantSprite extends PositionComponent
       _bitten,
       f.stage == stage ? f.frame : 0,
     );
+    _showPieces();
   }
 
   /// Shows [now] (the bites out of it, as `Plant.bittenAt` says), popping
@@ -196,10 +205,196 @@ class PlantSprite extends PositionComponent
   void _place() {
     final topLeft = _foot - type.foot;
     position = Vector2(topLeft.dx, topLeft.dy);
-    slot
-      ..offset = topLeft
-      ..depth = hazeDepth;
+    for (final s in [slot, ..._pieces.values]) {
+      s
+        ..offset = topLeft
+        ..depth = hazeDepth;
+    }
     updateDepth();
+  }
+
+  // --- overgrowth ---
+
+  /// Its dried pieces' slots, by index into its kind's
+  /// [PlantOvergrowth.pieces], and how far each is dried (above 0, 1
+  /// whole).
+  final _pieces = <int, SpriteSlot>{};
+  final _dried = <int, double>{};
+
+  /// Its pieces drying or dried, and how far ([showOvergrowth]).
+  Map<int, double> get dried => Map.unmodifiable(_dried);
+
+  /// Its whole dried pieces, ready to saw off, by index.
+  List<int> get toTrim => [
+    for (final MapEntry(key: p, value: g) in _dried.entries)
+      if (g >= 1) p,
+  ]..sort();
+
+  /// Shows [pieces] (`Overgrowing.overgrowthAt`): each dried piece in the
+  /// look of how far it's dried. None until it's drawn grown, or while a
+  /// seed.
+  void showOvergrowth(Map<int, double> pieces) {
+    final over = type.overgrowth;
+    final grown = stage >= type.stages.length - 1 && !_plant.isSeed;
+    final now = over == null || !grown ? const <int, double>{} : pieces;
+    for (final gone
+        in _pieces.keys.where((p) => !now.containsKey(p)).toList()) {
+      _pieces.remove(gone)!.remove();
+      _dried.remove(gone);
+    }
+    for (final MapEntry(key: p, value: g) in now.entries) {
+      if (p < 0 || p >= over!.pieces.length) continue;
+      _pieces[p] ??= slot.batch.add();
+      _dried[p] = g;
+    }
+    _showPieces();
+    _place();
+  }
+
+  void _showPieces() {
+    final over = type.overgrowth;
+    if (over == null) return;
+    for (final MapEntry(key: p, value: s) in _pieces.entries) {
+      s.cell = type.pieceCellOf(p, over.frameOf(_dried[p] ?? 0), color);
+    }
+  }
+
+  /// When each piece was last shaken by a saw stroke, and which way.
+  final _shakes = <int, ({double t, int side})>{};
+
+  /// How long a saw stroke shakes a piece, and how far (art pixels).
+  static const shakeTime = 0.16, shakeReach = 1.0;
+
+  /// A saw stroke went across piece [piece] toward [side] (-1 or 1): it
+  /// shakes a pixel that way and back (not with Reduce Motion).
+  void shake(int piece, int side) {
+    if (game.reduceMotion || !_pieces.containsKey(piece)) return;
+    _shakes[piece] = (t: 0, side: side == 0 ? 1 : side);
+  }
+
+  ui.Offset _shakeOf(int piece) {
+    final k = _shakes[piece];
+    if (k == null) return ui.Offset.zero;
+    final step = (k.t / shakeTime * 4).floor();
+    final dx = step.isEven ? k.side * shakeReach : 0.0;
+    return ui.Offset(dx, 0);
+  }
+
+  /// Pieces sawn off, falling: their slots, seconds since, and their
+  /// shake when cut.
+  final _falling = <({SpriteSlot slot, double t, int piece})>[];
+
+  /// How long a sawn-off piece takes to drop and fade, and how fast it
+  /// falls (art pixels a second squared).
+  static const fallTime = 0.5, fallGravity = 160.0;
+
+  /// Piece [piece] is sawn off: it's [trimmed] (the plant with it gone,
+  /// `Overgrowing.trimmed`); the piece drops and fades if [animate].
+  void snip(int piece, Plant trimmed, {bool animate = true}) {
+    _plant = trimmed.copyWith(stage: math.max(trimmed.stage, stage));
+    final s = _pieces.remove(piece);
+    _dried.remove(piece);
+    _shakes.remove(piece);
+    if (s == null) return;
+    if (animate) {
+      _falling.add((slot: s, t: 0, piece: piece));
+    } else {
+      s.remove();
+    }
+  }
+
+  /// It, shown as [plant] (the same plant, its overgrowth or anything
+  /// else saved changed).
+  void becomes(Plant plant) {
+    assert(plant.plot == _plant.plot && plant.type == _plant.type);
+    _plant = plant.copyWith(stage: math.max(plant.stage, stage));
+  }
+
+  /// The soft outline round a whole dried piece: [glowColor], breathing
+  /// between [glowLow] and [glowHigh] over [glowBreath] seconds; brighter
+  /// with the shears out ([glowOut]); steady with Reduce Motion.
+  static const glowColor = Palette.blush1;
+  static const glowBreath = 2.4;
+  static const glowLow = 0.3, glowHigh = 0.5;
+  static const glowOut = (low: 0.6, high: 0.9);
+
+  double _glowTime = 0;
+
+  /// How opaque the outline round its whole pieces is now.
+  double get glow {
+    final (lo, hi) = game.trimming
+        ? (glowOut.low, glowOut.high)
+        : (glowLow, glowHigh);
+    if (game.reduceMotion) return hi;
+    final k = (1 - math.cos(2 * math.pi * _glowTime / glowBreath)) / 2;
+    return lo + (hi - lo) * k;
+  }
+
+  static const _around = [
+    ui.Offset(-1, 0),
+    ui.Offset(1, 0),
+    ui.Offset(0, -1),
+    ui.Offset(0, 1),
+  ];
+
+  /// Draws its pieces over it with [draw] (a slot, shifted): the outline
+  /// round the whole ones, then every piece, then those falling.
+  void _renderPieces(
+    ui.Canvas canvas,
+    void Function(SpriteSlot slot, ui.Offset shift) draw,
+  ) {
+    final whole = toTrim;
+    final a = glow;
+    if (whole.isNotEmpty && a > 0) {
+      canvas.saveLayer(
+        (ui.Offset.zero & type.size).inflate(2),
+        ui.Paint()
+          ..colorFilter = ui.ColorFilter.mode(
+            glowColor.withValues(alpha: a),
+            ui.BlendMode.srcIn,
+          ),
+      );
+      for (final p in whole) {
+        for (final d in _around) {
+          draw(_pieces[p]!, d + _shakeOf(p));
+        }
+      }
+      canvas.restore();
+    }
+    for (final MapEntry(key: p, value: s) in _pieces.entries) {
+      draw(s, _shakeOf(p));
+    }
+    for (final f in _falling) {
+      final drop = (0.5 * fallGravity * f.t * f.t).roundToDouble();
+      final fade = (1 - f.t / fallTime).clamp(0.0, 1.0);
+      canvas.saveLayer(
+        null,
+        ui.Paint()..color = ui.Color.fromRGBO(0, 0, 0, fade),
+      );
+      draw(f.slot, ui.Offset(0, drop));
+      canvas.restore();
+    }
+  }
+
+  void _updatePieces(double dt) {
+    _glowTime += dt;
+    for (final p in _shakes.keys.toList()) {
+      final k = _shakes[p]!;
+      if (k.t + dt >= shakeTime) {
+        _shakes.remove(p);
+      } else {
+        _shakes[p] = (t: k.t + dt, side: k.side);
+      }
+    }
+    for (var i = _falling.length - 1; i >= 0; i--) {
+      final f = _falling[i];
+      if (f.t + dt >= fallTime || game.reduceMotion) {
+        f.slot.remove();
+        _falling.removeAt(i);
+      } else {
+        _falling[i] = (slot: f.slot, t: f.t + dt, piece: f.piece);
+      }
+    }
   }
 
   /// Where it's lit, in its kind's batch.
@@ -409,6 +604,7 @@ class PlantSprite extends PositionComponent
   @override
   void update(double dt) {
     _sway(dt);
+    _updatePieces(dt);
     if (gliding && !_plant.isSeed && !sprouting) _glide(dt);
     final s = _sproutTime;
     if (s != null) {
@@ -426,7 +622,14 @@ class PlantSprite extends PositionComponent
     if (_plant.isSeed || hiddenSprouting) return;
     final s = _sproutTime;
     final k = (s == null ? null : Sprouting.riseAt(s)) ?? popFrameNow;
-    if (k == null) return _renderLeaning(canvas);
+    if (k == null) {
+      _renderLeaning(canvas, slot, ui.Offset.zero);
+      _renderPieces(
+        canvas,
+        (slot, shift) => _renderLeaning(canvas, slot, shift),
+      );
+      return;
+    }
     final r = popRect(
       size: type.size,
       footOnCanvas: type.foot,
@@ -439,20 +642,30 @@ class PlantSprite extends PositionComponent
       ..translate(r.left - x, r.top - y)
       ..scale(r.width / width, r.height / height);
     slot.render(canvas);
+    _renderPieces(canvas, (slot, shift) {
+      canvas
+        ..save()
+        ..translate(shift.dx, shift.dy);
+      slot.render(canvas);
+      canvas.restore();
+    });
     canvas.restore();
   }
 
-  /// Draws it leaning with the breeze ([lean]): its rows slid aside in
-  /// bands, each by its [leanOfRow], so it bends from its foot.
-  void _renderLeaning(ui.Canvas canvas) {
+  /// Draws [slot] (it, or a piece of its overgrowth), [shift] aside,
+  /// leaning with the breeze ([lean]): its rows slid aside in bands, each
+  /// by its [leanOfRow], so it bends from its foot.
+  void _renderLeaning(ui.Canvas canvas, SpriteSlot slot, ui.Offset shift) {
     final scale = game.fit?.scale ?? 1;
     final footRow = type.foot.dy;
     if (leanOfRow(row: 0, footRow: footRow, lean: _lean, scale: scale) == 0) {
-      return slot.render(canvas);
+      if (shift == ui.Offset.zero) return slot.render(canvas);
+      final all = ui.Offset.zero & type.size;
+      return slot.batch.renderPart(canvas, slot, all, all.shift(shift));
     }
     final w = type.size.width, rows = type.size.height.toInt();
     var start = 0;
-    var shift = leanOfRow(row: 0, footRow: footRow, lean: _lean, scale: scale);
+    var aside = leanOfRow(row: 0, footRow: footRow, lean: _lean, scale: scale);
     for (var r = 1; r <= rows; r++) {
       final next = r == rows
           ? double.nan
@@ -462,22 +675,30 @@ class PlantSprite extends PositionComponent
               lean: _lean,
               scale: scale,
             );
-      if (next == shift) continue;
+      if (next == aside) continue;
       final part = ui.Rect.fromLTWH(0, start.toDouble(), w, (r - start) * 1.0);
       slot.batch.renderPart(
         canvas,
         slot,
         part,
-        part.shift(ui.Offset(shift, 0)),
+        part.shift(ui.Offset(aside, 0) + shift),
       );
       start = r;
-      shift = next;
+      aside = next;
     }
   }
 
   @override
   void onRemove() {
     slot.remove();
+    for (final s in _pieces.values) {
+      s.remove();
+    }
+    for (final f in _falling) {
+      f.slot.remove();
+    }
+    _pieces.clear();
+    _falling.clear();
     super.onRemove();
   }
 }

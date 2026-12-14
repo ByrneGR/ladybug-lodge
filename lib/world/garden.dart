@@ -96,6 +96,16 @@ class Garden {
       _ => Bitten.none,
     };
     final regrowth = json['regrowth'], seen = json['seen'];
+    // Overgrowth it can't read is worked out again: it's tidy from when
+    // it grew up, nothing sawn off.
+    final (_, tidyAt) = _time(json['tidyAt']);
+    final snipped = switch (json['snipped']) {
+      final List list => {
+        for (final i in list)
+          if (i is int && i >= 0) i,
+      },
+      _ => const <int>{},
+    };
     return Plant(
       kind,
       plot: plot,
@@ -112,6 +122,8 @@ class Garden {
       sowing: Sowing.read(json['sowing']),
       // Growth it can't read as seen is from the start of its stage.
       seen: seen is int && seen >= 0 ? Duration(seconds: seen) : null,
+      tidyAt: tidyAt,
+      snipped: snipped,
     );
   }
 
@@ -147,6 +159,8 @@ class Garden {
             if (p.bitesAt case final t?) 'bitesAt': t.toUtc().toIso8601String(),
             if (p.regrowth > Duration.zero) 'regrowth': p.regrowth.inSeconds,
           },
+          if (p.tidyAt case final t?) 'tidyAt': t.toUtc().toIso8601String(),
+          if (p.snipped.isNotEmpty) 'snipped': (p.snipped.toList()..sort()),
         },
     ],
   };
@@ -155,7 +169,8 @@ class Garden {
   /// is dropped, a stage past its kind's last is its last, a color its
   /// kind doesn't come in is its first, its wet growth is at least what
   /// its stage took (a plant saved before watering keeps what it grew,
-  /// from there), its bites are within its kind's (none for a kind that
+  /// from there), its bites (and the pieces of its overgrowth sawn off)
+  /// are within its kind's (none for a kind that
   /// isn't eaten), and a plant
   /// whose plot is taken (or too low for it) moves to the nearest open one
   /// ([MossBed.nearestSpot]; [MossBed.findSpot] if its plot is gone), or
@@ -185,17 +200,23 @@ class Garden {
       taken.add(plot);
       final stage = p.stage.clamp(0, type.stages.length - 1);
       final floor = type.growthTo(stage);
+      final pieces = type.overgrowth?.pieces.length ?? 0;
       out.add(
-        p.copyWith(
-          plot: plot,
-          stage: stage,
-          color: type.colorIndex(p.color),
-          growth: p.growth < floor ? floor : p.growth,
-          bites: switch (type.bites) {
-            final b? => p.bites.clamp(b.perSide),
-            null => Bitten.none,
-          },
-        ),
+        p
+            .withSnipped({
+              for (final i in p.snipped)
+                if (i < pieces) i,
+            })
+            .copyWith(
+              plot: plot,
+              stage: stage,
+              color: type.colorIndex(p.color),
+              growth: p.growth < floor ? floor : p.growth,
+              bites: switch (type.bites) {
+                final b? => p.bites.clamp(b.perSide),
+                null => Bitten.none,
+              },
+            ),
       );
     }
     final kept = <Thing>[];
