@@ -69,9 +69,12 @@ abstract final class TerrariumArt {
     lapIn: 1.6,
     lapOut: 3.2,
     lapReach: (3, 5),
+    lapRoll: 0.012,
     foamKeepOut: [Rect.fromLTRB(176, 64, 206, 74)],
-    glints: 6,
-    glintLife: (0.7, 1.6),
+    glintEvery: (0.5, 2.2),
+    glintsMost: 3,
+    glintLife: (0.25, 0.6),
+    sparkleShare: 0.2,
     glintFrom: 7,
     boatEvery: (20, 50),
     boatSpeed: (1.6, 2.6),
@@ -82,10 +85,11 @@ abstract final class TerrariumArt {
   /// top-left), and how it flashes ([LighthouseLamp]).
   static const lamp = LampFlash(
     at: Offset(260, 58),
-    every: 5.5,
-    rise: 0.12,
-    hold: 0.22,
-    fade: 0.4,
+    every: 9,
+    rise: 0.15,
+    hold: 0.2,
+    fade: 0.5,
+    rays: 1,
   );
 
   /// The far birds crossing the view, over the sea.
@@ -243,9 +247,12 @@ class SeaSky {
     required this.lapIn,
     required this.lapOut,
     required this.lapReach,
+    required this.lapRoll,
     required this.foamKeepOut,
-    required this.glints,
+    required this.glintEvery,
+    required this.glintsMost,
     required this.glintLife,
+    required this.sparkleShare,
     required this.glintFrom,
     required this.boatEvery,
     required this.boatSpeed,
@@ -269,14 +276,24 @@ class SeaSky {
   /// art pixels: each wave anywhere in this range.
   final (double, double) lapReach;
 
+  /// Seconds a wave takes to roll one art pixel along the shore, left to
+  /// right: so the foam runs along the beach and round the island rather
+  /// than every shore flashing white at once.
+  final double lapRoll;
+
   /// Where no foam laps: the headland's far tip, a speck of sand on the
   /// horizon that a wave would ring in white.
   final List<Rect> foamKeepOut;
 
-  /// How many sun glints twinkle on the water at once, how long each
-  /// lasts, and how far out from the shore they keep (art pixels).
-  final int glints;
+  /// Sun glints on the water: one every [glintEvery] seconds (anywhere in
+  /// that range), never more than [glintsMost] at once, each a brief
+  /// twinkle of [glintLife]. Most are only a paler blue; [sparkleShare] of
+  /// them flash white with a pixel's flare either side at their peak. They
+  /// keep [glintFrom] art pixels out from the shore.
+  final (double, double) glintEvery;
+  final int glintsMost;
   final (double, double) glintLife;
+  final double sparkleShare;
   final double glintFrom;
 
   /// Seconds between one boat and the next, and how fast one sails (art
@@ -299,6 +316,7 @@ class LampFlash {
     required this.rise,
     required this.hold,
     required this.fade,
+    required this.rays,
   });
 
   /// The lantern's middle: a coarse pixel's top-left.
@@ -307,4 +325,8 @@ class LampFlash {
   final double rise;
   final double hold;
   final double fade;
+
+  /// How many coarse pixels its ray reaches out either side at its
+  /// brightest: little, by day.
+  final int rays;
 }

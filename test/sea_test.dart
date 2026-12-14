@@ -61,14 +61,16 @@ void main() {
     test('rushes in, draws back and rests, never past its reach', () {
       final lap = ShoreLap(math.Random(1));
       final sea = TerrariumArt.sea;
+      const x = 150.0;
       var most = 0.0;
       var rested = false;
       for (var t = 0.0; t < sea.lapEvery * 4; t += 0.05) {
         lap.update(0.05);
-        most = math.max(most, lap.reach);
-        expect(lap.reach, lessThanOrEqualTo(sea.lapReach.$2));
-        if (lap.time > sea.lapIn + sea.lapOut) {
-          expect(lap.reach, 0);
+        final reach = lap.reachAt(x);
+        most = math.max(most, reach);
+        expect(reach, lessThanOrEqualTo(sea.lapReach.$2));
+        if (lap.phaseAt(x) > sea.lapIn + sea.lapOut) {
+          expect(reach, 0);
           rested = true;
         }
       }
@@ -76,12 +78,43 @@ void main() {
       expect(rested, isTrue);
     });
 
+    test('rolls along the shore rather than lapping it all at once', () {
+      final lap = ShoreLap(math.Random(1));
+      final area = TerrariumArt.sea.area;
+      var split = false;
+      for (var t = 0.0; t < TerrariumArt.sea.lapEvery; t += 0.1) {
+        lap.update(0.1);
+        final left = lap.reachAt(area.left + 60) > 0;
+        final right = lap.reachAt(area.right - 10) > 0;
+        if (left != right) split = true;
+      }
+      expect(split, isTrue);
+    });
+
     test('foams only the shore, its leading edge outermost', () {
       final lap = ShoreLap(math.Random(1))..update(TerrariumArt.sea.lapIn);
-      const near = (at: ui.Offset(100, 80), shore: 1);
-      const far = (at: ui.Offset(200, 80), shore: 30);
+      final x = TerrariumArt.sea.area.left;
+      final near = (at: ui.Offset(x, 80), shore: 1);
+      final far = (at: ui.Offset(x, 80), shore: 30);
       expect(lap.foamAt(near).$1, isTrue);
       expect(lap.foamAt(far).$1, isFalse);
+    });
+  });
+
+  group('a glint', () {
+    test('twinkles up and back; only a sparkle flashes white', () {
+      for (final sparkle in [false, true]) {
+        final g = SeaGlint(at: ui.Offset.zero, life: 0.5, sparkle: sparkle);
+        final stages = <int>[];
+        while (!g.done) {
+          stages.add(g.stage);
+          g.update(0.01);
+        }
+        expect(stages.first, 1);
+        expect(stages.last, 1);
+        expect(stages.contains(3), sparkle);
+        expect(g.stage, 0);
+      }
     });
   });
 
@@ -151,11 +184,17 @@ void main() {
         var boats = 0;
         var sailing = false;
         var lit = 0;
+        var glinting = 0;
+        var white = 0;
         for (var t = 0.0; t < 180; t += 0.05) {
           game.sea.update(0.05);
           game.lamp.update(0.05);
           if (game.lamp.stage > 0) lit++;
-          for (final g in game.sea.glints) {
+          final glints = game.sea.glints;
+          expect(glints.length, lessThanOrEqualTo(TerrariumArt.sea.glintsMost));
+          if (glints.isNotEmpty) glinting++;
+          if (glints.any((g) => g.stage == 3)) white++;
+          for (final g in glints) {
             expect(
               cells[g.at],
               greaterThanOrEqualTo(TerrariumArt.sea.glintFrom),
@@ -165,7 +204,11 @@ void main() {
           if (now && !sailing) boats++;
           sailing = now;
         }
-        expect(game.sea.glints, hasLength(TerrariumArt.sea.glints));
+        const frames = 180 / 0.05;
+        expect(glinting, greaterThan(frames / 10), reason: 'it twinkles');
+        expect(glinting, lessThan(frames / 2), reason: 'now and then');
+        expect(white, greaterThan(0));
+        expect(white, lessThan(frames / 50), reason: 'white only briefly');
         expect(boats, greaterThanOrEqualTo(1));
         expect(lit, greaterThan(0));
         expect(lit, lessThan(180 / 0.05 / 4), reason: 'a flash, not a glow');
@@ -194,6 +237,7 @@ void main() {
       sea.foamEdge,
       sea.glint,
       sea.glintDim,
+      sea.glintPeak,
       sea.sail,
       sea.sailShade,
       sea.hull,

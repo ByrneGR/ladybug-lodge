@@ -86,6 +86,7 @@ class SeaColors {
     required this.foamEdge,
     required this.glint,
     required this.glintDim,
+    required this.glintPeak,
     required this.sail,
     required this.sailShade,
     required this.hull,
@@ -97,9 +98,11 @@ class SeaColors {
   final Color foam;
   final Color foamEdge;
 
-  /// The sun glinting on the water: its brightest, and as it comes and goes.
+  /// The sun glinting on the water: a glint's pale blue, a step paler
+  /// than the sea as it comes and goes, and a sparkle's white peak.
   final Color glint;
   final Color glintDim;
+  final Color glintPeak;
 
   /// A far sailboat: its sail's lit and shaded sides and its hull.
   final Color sail;
@@ -113,9 +116,10 @@ class SeaColors {
   /// The painting's midday: the painted foam's pale blues and whites.
   static const day = SeaColors(
     foam: Palette.room110,
-    foamEdge: Palette.room117,
-    glint: Palette.room117,
-    glintDim: Palette.room110,
+    foamEdge: Palette.room115,
+    glint: Palette.room110,
+    glintDim: Palette.room97,
+    glintPeak: Palette.room117,
     sail: Palette.cream3,
     sailShade: Palette.cream1,
     hull: Palette.wood6,

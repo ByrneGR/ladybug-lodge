@@ -37,43 +37,50 @@ List<SeaCell> seaCellsOf(Uint8List rgba, int width) {
 }
 
 /// The waves lapping up the shore: one every [SeaSky.lapEvery], rushing in
-/// to its reach, drawing back and resting.
+/// to its reach, drawing back and resting. Each rolls along the shore
+/// from left to right ([SeaSky.lapRoll]), so the foam runs along the beach
+/// and round the island rather than all of it at once.
 class ShoreLap {
-  ShoreLap(this._random) {
-    _reach = _nextReach();
-  }
+  ShoreLap(math.Random random) : _seed = random.nextInt(1 << 20);
 
-  final math.Random _random;
+  final int _seed;
 
-  /// Seconds into this wave.
+  /// Seconds the sea has been lapping.
   double time = 0;
-  late double _reach;
 
-  double _nextReach() {
-    final (lo, hi) = TerrariumArt.sea.lapReach;
-    return lo + _random.nextDouble() * (hi - lo);
-  }
+  void update(double dt) => time += dt;
 
-  void update(double dt) {
-    time += dt;
-    final every = TerrariumArt.sea.lapEvery;
-    while (time >= every) {
-      time -= every;
-      _reach = _nextReach();
-    }
-  }
-
-  /// How far out from the shore the foam is now (art pixels): out fast,
-  /// easing to its reach, then back slower, easing in and out.
-  double get reach {
+  /// Seconds into its wave the shore at [x] is now: later to the right.
+  double phaseAt(double x) {
     final sea = TerrariumArt.sea;
-    if (time < sea.lapIn) {
-      final t = time / sea.lapIn;
-      return _reach * (1 - (1 - t) * (1 - t));
+    final local = time - (x - sea.area.left) * sea.lapRoll;
+    return local - (local / sea.lapEvery).floor() * sea.lapEvery;
+  }
+
+  /// How far the wave reaching [x] now comes up (art pixels), each wave
+  /// its own, anywhere in [SeaSky.lapReach].
+  double _reachOf(double x) {
+    final sea = TerrariumArt.sea;
+    final local = time - (x - sea.area.left) * sea.lapRoll;
+    final wave = (local / sea.lapEvery).floor();
+    final h = ((wave + _seed) * 2654435761) & 0xffff;
+    final (lo, hi) = sea.lapReach;
+    return lo + h / 0xffff * (hi - lo);
+  }
+
+  /// How far out from the shore the foam is now at [x] (art pixels): out
+  /// fast, easing to its reach, then back slower, easing in and out.
+  double reachAt(double x) {
+    final sea = TerrariumArt.sea;
+    final t = phaseAt(x);
+    final most = _reachOf(x);
+    if (t < sea.lapIn) {
+      final p = t / sea.lapIn;
+      return most * (1 - (1 - p) * (1 - p));
     }
-    final back = (time - sea.lapIn) / sea.lapOut;
+    final back = (t - sea.lapIn) / sea.lapOut;
     if (back >= 1) return 0;
-    return _reach * (0.5 + 0.5 * math.cos(math.pi * back));
+    return most * (0.5 + 0.5 * math.cos(math.pi * back));
   }
 
   /// A cell's ragged offset, so the foam's edge isn't a smooth line: the
@@ -87,7 +94,7 @@ class ShoreLap {
   /// edge: a thin line of white out where the wave has reached, a pale
   /// trail a pixel behind it, and the painted shore inside that.
   (bool foam, bool edge) foamAt(SeaCell cell) {
-    final r = reach;
+    final r = reachAt(cell.at.dx);
     if (r <= 0) return (false, false);
     final d = cell.shore + jitterOf(cell.at);
     const c = TerrariumArt.coarse;
@@ -96,35 +103,29 @@ class ShoreLap {
   }
 }
 
-/// A sun glint on the water: a coarse pixel that brightens, flares a
-/// pixel either side and fades.
+/// A sun glint on the water: a coarse pixel that twinkles up a paler blue
+/// and back. A [sparkle] flashes white at its peak, with a pixel's flare
+/// either side.
 class SeaGlint {
-  SeaGlint({required this.at, required this.life, this.delay = 0});
+  SeaGlint({required this.at, required this.life, this.sparkle = false});
 
   final ui.Offset at;
   final double life;
-
-  /// Seconds before it shows.
-  double delay;
+  final bool sparkle;
   double time = 0;
 
   bool get done => time >= life;
 
-  void update(double dt) {
-    if (delay > 0) {
-      delay -= dt;
-      if (delay > 0) return;
-      dt = -delay;
-      delay = 0;
-    }
-    time += dt;
-  }
+  void update(double dt) => time += dt;
 
-  /// 0: not showing; 1: dim; 2: bright, flaring a pixel either side.
+  /// 0: not showing; 1: a little paler than the sea; 2: pale; 3: white,
+  /// flaring a pixel either side (a sparkle's peak).
   int get stage {
-    if (delay > 0 || done) return 0;
+    if (done) return 0;
     final p = time / life;
-    return p < 0.3 || p >= 0.7 ? 1 : 2;
+    if (p < 0.3 || p >= 0.75) return 1;
+    if (sparkle && p >= 0.4 && p < 0.6) return 3;
+    return 2;
   }
 }
 
@@ -175,8 +176,8 @@ class Sailboat {
 }
 
 /// What moves on the sea through the window: waves lapping foam up the
-/// beach and round the island's rocks ([ShoreLap]), sun glints twinkling
-/// on the open water ([SeaGlint]) and now and then a far sailboat on the
+/// beach and round the island's rocks ([ShoreLap]), a sun glint
+/// twinkling on the open water now and then ([SeaGlint]) and now and then a far sailboat on the
 /// horizon ([Sailboat]), every 20 to 50 seconds.
 ///
 /// All on whole coarse pixels in the view's own palette colors
@@ -204,9 +205,7 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
             !TerrariumArt.sea.foamKeepOut.any((k) => k.contains(c.at)))
           c,
     ];
-    for (var i = 0; i < TerrariumArt.sea.glints; i++) {
-      glints.add(_newGlint(delay: _random.nextDouble() * 1.5));
-    }
+    _nextGlint = _between(TerrariumArt.sea.glintEvery);
     _wait = _between(TerrariumArt.sea.boatEvery);
   }
 
@@ -223,7 +222,12 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
   final math.Random _random;
 
   late final ShoreLap lap;
+
+  /// The glints twinkling now.
   final glints = <SeaGlint>[];
+
+  /// Seconds until the next glint.
+  late double _nextGlint;
 
   /// The boat sailing now, if any.
   Sailboat? boat;
@@ -235,12 +239,16 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
   double _between((double, double) range) =>
       range.$1 + _random.nextDouble() * (range.$2 - range.$1);
 
-  SeaGlint _newGlint({double delay = 0}) {
-    final cell = _openWater[_random.nextInt(_openWater.length)];
+  /// A glint somewhere out at sea, likelier far out toward the horizon,
+  /// where the water's at a low angle and glitters most.
+  SeaGlint _newGlint() {
+    SeaCell pick() => _openWater[_random.nextInt(_openWater.length)];
+    final a = pick(), b = pick();
+    final sea = TerrariumArt.sea;
     return SeaGlint(
-      at: cell.at,
-      life: _between(TerrariumArt.sea.glintLife),
-      delay: delay,
+      at: (a.at.dy <= b.at.dy ? a : b).at,
+      life: _between(sea.glintLife),
+      sparkle: _random.nextDouble() < sea.sparkleShare,
     );
   }
 
@@ -251,11 +259,14 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
       return;
     }
     lap.update(dt);
-    for (var i = 0; i < glints.length; i++) {
-      glints[i].update(dt);
-      if (glints[i].done) {
-        glints[i] = _newGlint(delay: _random.nextDouble() * 0.8);
-      }
+    for (final g in glints) {
+      g.update(dt);
+    }
+    glints.removeWhere((g) => g.done);
+    _nextGlint -= dt;
+    if (_nextGlint <= 0) {
+      _nextGlint = _between(TerrariumArt.sea.glintEvery);
+      if (glints.length < TerrariumArt.sea.glintsMost) glints.add(_newGlint());
     }
     final current = boat;
     if (current != null) {
@@ -296,13 +307,16 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
       final (on, lead) = lap.foamAt(c);
       if (on) canvas.drawRect(c.at & _cell, lead ? edge : foam);
     }
-    final bright = _fill(colors.glint), dim = _fill(colors.glintDim);
+    final dim = _fill(colors.glintDim), pale = _fill(colors.glint);
+    final peak = _fill(colors.glintPeak);
     for (final g in glints) {
       switch (g.stage) {
         case 1:
           canvas.drawRect(g.at & _cell, dim);
         case 2:
-          canvas.drawRect(g.at & _cell, bright);
+          canvas.drawRect(g.at & _cell, pale);
+        case 3:
+          canvas.drawRect(g.at & _cell, peak);
           canvas.drawRect((g.at - const ui.Offset(_px, 0)) & _cell, dim);
           canvas.drawRect((g.at + const ui.Offset(_px, 0)) & _cell, dim);
       }
@@ -346,8 +360,8 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
 }
 
 /// The lighthouse's lamp flashing as its light turns
-/// ([TerrariumArt.lamp]): every few seconds its lantern lights up and
-/// throws a ray of a pixel or two out either side, then dims. On whole
+/// ([TerrariumArt.lamp]): every so often its lantern lights up and throws
+/// a short ray out either side ([LampFlash.rays]), then dims. On whole
 /// coarse pixels, in [SeaColors.lamp] and [SeaColors.lampRay]. With
 /// Reduce Motion it doesn't flash.
 class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
@@ -362,15 +376,18 @@ class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
     time = (time + dt) % TerrariumArt.lamp.every;
   }
 
-  /// How bright the flash is now: 0 dark, 1 the lantern lit, 2 a ray a
-  /// pixel either side, 3 two.
+  /// How bright the flash is now: 0 dark, 1 the lantern lit, and above
+  /// that a ray `stage - 1` pixels out either side, up to
+  /// [LampFlash.rays].
   int get stage {
     final l = TerrariumArt.lamp;
+    final top = l.rays + 1;
     final t = time;
-    if (t < l.rise) return 1 + (2 * t / l.rise).floor();
-    if (t < l.rise + l.hold) return 3;
+    if (t < l.rise) return 1 + (l.rays * t / l.rise).floor();
+    if (t < l.rise + l.hold) return top;
     if (t < l.rise + l.hold + l.fade) {
-      return 3 - (3 * (t - l.rise - l.hold) / l.fade).floor().clamp(0, 2);
+      final down = (top * (t - l.rise - l.hold) / l.fade).floor();
+      return top - down.clamp(0, l.rays);
     }
     return 0;
   }
