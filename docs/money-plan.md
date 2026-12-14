@@ -6,7 +6,16 @@ The game's one currency is the **dewdrop** (the design's word for money; "coins"
 
 Nothing is ever taken away: dew is only spent on what the player picks. Caring is never charged for (watering, feeding, raking and painting stay free).
 
-## What pays
+## The trickle
+
+Dew is always coming in, a lot faster while you're playing:
+
+- **While the jar is open:** one every **20 seconds** of real time (3 a minute, 180 an hour). It's real time, so the debug play speed doesn't change it, and a long frame (the app in the background) counts at most a second.
+- **While it's closed:** one every **10 minutes**, for up to **8 hours** away (48 at most), paid as the jar opens ("12 dewdrops gathered while you were away"). The time it's paid up to is saved (`paidUntil`), so it's never paid twice.
+
+So an evening's play is worth far more than a night away, but coming back always finds a little waiting.
+
+## What pays on top
 
 Small, frequent amounts for the everyday care, bigger ones for the moments. All in `Earnings` (`lib/world/wallet.dart`).
 
@@ -36,11 +45,11 @@ Prices are data: each manifest's `price` (dew); a kind with none isn't sold.
 
 ## How it paces the first session
 
-Against the timeline in `first-session-plan.md`:
+Against the timeline in `first-session-plan.md` (before the trickle, which adds about 3 a minute on top, so each comes about a minute sooner):
 
 - **By 2:30** (the fittonia): 5 to start, two fern waterings (2), the hatch (5), the first feeding (1), raking both plots beside the fern (4) and the fiddlehead (3) make 20. The fittonia is 15. ✓
 - **By 7:00** (the second fern): the 5 left, the fittonia's seed (1 + 2 sprouting), about five more waterings (5), the fittonia's pair (3) and the fern's crook (3) make about 19–21. The fern is 20. ✓
-- **After**: the baby growing up (12), stages on hour timers (3 each, 8 grown) and the daily raking (2–6) save toward the **second ladybug egg (60)** over the next day or two, the first long goal. A grown ladybug's food, the fittonia, is cheapest on purpose.
+- **After**: the trickle (3 a minute playing, up to 48 a night away), the baby growing up (12), stages on hour timers (3 each, 8 grown) and the daily raking (2–6) save toward the **second ladybug egg (60)**: about 20 minutes of play, or a night away and a little play. A grown ladybug's food, the fittonia, is cheapest on purpose.
 
 ## The pieces
 

@@ -379,10 +379,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   int _gainKey = 0;
 
   /// Something paid ([Earning]): it floats up into the bank.
-  void _earned(Earning earning, Offset at) {
+  void _earned(Earning earning, int dew, Offset at) {
     if (!mounted) return;
-    setState(() => _gains[_gainKey++] = earning.dew);
+    setState(() => _gains[_gainKey++] = dew);
+    if (earning == Earning.away) _showNote(awayNote(dew));
   }
+
+  /// What it says as the jar opens with dew that trickled in while away.
+  static String awayNote(int dew) =>
+      '$dew ${dew == 1 ? 'dewdrop' : 'dewdrops'} gathered while you were away';
 
   /// Buys an egg of [kind] from the shop: it arrives in the jar.
   Future<void> _buyEgg(CritterType kind) async {

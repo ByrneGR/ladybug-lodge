@@ -29,6 +29,28 @@ void main() {
       expect(w, const Wallet(9));
     });
 
+    test('trickles in while away, one every ten minutes, up to a cap', () {
+      final t = DateTime.utc(2026, 12, 13, 9);
+      final w = Wallet(4, paidUntil: t);
+      final hour = w.awayUntil(t.add(const Duration(minutes: 65)));
+      expect(hour.dew, 6);
+      expect(hour.wallet.dew, 10);
+      expect(
+        hour.wallet.paidUntil,
+        t.add(const Duration(hours: 1)),
+        reason: 'the five minutes over count toward the next',
+      );
+      final week = w.awayUntil(t.add(const Duration(days: 7)));
+      expect(week.dew, Wallet.awayMost.inMinutes ~/ Wallet.awayEvery.inMinutes);
+      expect(week.wallet.paidUntil, t.add(const Duration(days: 7)));
+      // A first opening, or a clock set back, pays nothing.
+      expect(const Wallet(4).awayUntil(t).dew, 0);
+      expect(const Wallet(4).awayUntil(t).wallet.paidUntil, t);
+      expect(w.awayUntil(t.subtract(const Duration(hours: 3))).dew, 0);
+      // It's saved.
+      expect(Wallet.fromJson(w.toJson()), w);
+    });
+
     test('earns, and spends only what it has', () {
       const w = Wallet(10);
       expect(w.earned(3), const Wallet(13));
@@ -86,7 +108,12 @@ void main() {
     late List<Wallet> saved;
     late List<Earning> earned;
 
-    TerrariumGame jar({int dew = 30, bool money = true, Nursery? nursery}) {
+    TerrariumGame jar({
+      int dew = 30,
+      bool money = true,
+      Nursery? nursery,
+      DateTime? paidUntil,
+    }) {
       clock = FakeClock(planted);
       saved = [];
       earned = [];
@@ -96,9 +123,9 @@ void main() {
         plants: [Plant('fern', plot: Garden.startingPlot, plantedAt: planted)],
         nursery: nursery,
         now: clock.call,
-        wallet: money ? Wallet(dew) : null,
+        wallet: money ? Wallet(dew, paidUntil: paidUntil) : null,
         onWalletChanged: saved.add,
-        onEarned: (e, _) => earned.add(e),
+        onEarned: (e, _, _) => earned.add(e),
       );
     }
 
@@ -109,8 +136,8 @@ void main() {
       game.startWatering();
       game.water(game.plantSprites.single);
       expect(earned, [Earning.water]);
-      expect(game.wallet, const Wallet(31));
-      expect(saved.last, const Wallet(31));
+      expect(game.wallet!.dew, 31);
+      expect(saved.last.dew, 31);
     });
 
     testWithGame<TerrariumGame>(
@@ -126,11 +153,44 @@ void main() {
           Wallet.needMore(fern.price! - 18),
         );
         expect(game.plants, hasLength(1), reason: 'nothing planted');
-        expect(game.wallet, const Wallet(18));
+        expect(game.wallet!.dew, 18);
         expect(await game.plantOn(fittonia, plot, sow: true), isNull);
         expect(game.plants, hasLength(2));
-        expect(game.wallet, Wallet(18 - fittonia.price!));
+        expect(game.wallet!.dew, 18 - fittonia.price!);
         expect(saved.last, game.wallet);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'opening pays what trickled in while away',
+      () => jar(
+        dew: 10,
+        paidUntil: planted.subtract(const Duration(minutes: 30)),
+      ),
+      (game) async {
+        await game.ready();
+        expect(earned, [Earning.away]);
+        expect(game.wallet!.dew, 13);
+        expect(saved.last.paidUntil, planted.toUtc());
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'while the jar is open a dewdrop trickles in every 20 seconds, at '
+      'any play speed',
+      () => jar(dew: 10)..playRate = 10,
+      (game) async {
+        await game.ready();
+        earned.clear();
+        for (var t = 0.0; t < 61; t += 0.5) {
+          game.update(0.5);
+        }
+        expect(earned, List.filled(3, Earning.trickle));
+        expect(game.wallet!.dew, 13);
+        // A long gap in frames (the app in the background) isn't paid as
+        // if open.
+        game.update(600);
+        expect(game.wallet!.dew, 13);
       },
     );
 
@@ -161,7 +221,7 @@ void main() {
         expect(game.critterSprites, hasLength(2));
         expect(game.critterSprites.last.egg, isNotNull, reason: 'an egg');
         expect(game.nursery!.critters, hasLength(2));
-        expect(game.wallet, Wallet(70 - ladybug.price!));
+        expect(game.wallet!.dew, 70 - ladybug.price!);
         final first = game.critterSprites.first.at;
         final egg = game.critterSprites.last.at;
         expect((egg - first).distance, greaterThan(40));

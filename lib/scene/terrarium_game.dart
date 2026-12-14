@@ -108,15 +108,47 @@ class TerrariumGame extends FlameGame {
 
   /// Called when something pays ([Earning]), with what and where in the
   /// jar (art pixels), for the screen to show.
-  void Function(Earning earning, ui.Offset at)? onEarned;
+  /// [dew] is how much it paid.
+  void Function(Earning earning, int dew, ui.Offset at)? onEarned;
 
-  /// Pays [earning] into the bank, if the jar has one.
-  void _earn(Earning earning, ui.Offset at) {
+  /// Pays [earning] into the bank, if the jar has one: [dew], if given,
+  /// else its own amount.
+  void _earn(Earning earning, ui.Offset at, {int? dew}) {
     final w = _wallet;
     if (w == null) return;
-    _wallet = w.earned(earning.dew);
+    final amount = dew ?? earning.dew;
+    _wallet = w.earned(amount);
     onWalletChanged?.call(_wallet!);
-    onEarned?.call(earning, at);
+    onEarned?.call(earning, amount, at);
+  }
+
+  /// Real seconds the jar has been open since the last dewdrop trickled
+  /// in ([Wallet.openEvery]).
+  double _trickleSeconds = 0;
+
+  /// Pays what trickled in while the jar was closed ([Wallet.awayUntil]),
+  /// as it opens.
+  void _payAway() {
+    final w = _wallet;
+    if (w == null) return;
+    final (:wallet, :dew) = w.awayUntil(now().toUtc());
+    _wallet = wallet;
+    onWalletChanged?.call(wallet);
+    if (dew > 0) onEarned?.call(Earning.away, dew, ui.Offset.zero);
+  }
+
+  /// A dewdrop every [Wallet.openEvery] of real time while the jar is
+  /// open (not sped up by the play rate; a long frame, as after the app
+  /// was in the background, counts at most a second).
+  void _trickle(double dt) {
+    if (_wallet == null) return;
+    _trickleSeconds += math.min(dt, 1.0);
+    final every = Wallet.openEvery.inMicroseconds / 1e6;
+    while (_trickleSeconds >= every) {
+      _trickleSeconds -= every;
+      _wallet = _wallet!.paidAt(now().toUtc());
+      _earn(Earning.trickle, ui.Offset.zero);
+    }
   }
 
   /// Whether the bank holds [price] (always, for a jar with no money).
@@ -787,6 +819,7 @@ class TerrariumGame extends FlameGame {
     ]);
     if (nursery case final n?) onNurseryChanged?.call(n);
     _readyEggs(opened);
+    _payAway();
 
     world.add(WateringGuide());
     world.addAll([
@@ -2336,6 +2369,7 @@ class TerrariumGame extends FlameGame {
   void update(double dt) {
     _clockSeconds += dt;
     if (isLoaded) _runClock(dt);
+    if (isLoaded) _trickle(dt);
     _updateThump(dt);
     super.update(dt);
     if (_feeding) _updateFeeding();
