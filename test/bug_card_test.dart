@@ -55,7 +55,7 @@ void main() {
       );
     });
 
-    test('a grown one is all grown up: it finds its own food', () {
+    test('a grown one finds its own food: a bite of a plant fills it', () {
       final up = Nursling(
         'ladybug',
         stage: 2,
@@ -63,8 +63,20 @@ void main() {
         arrivedAt: arrived,
       );
       expect(up.toGrowIn(ladybug), isNull);
-      expect(bugNote(ladybug, up, arrived), 'All grown up');
-      expect(bugNote(ladybug, up.fed(arrived), arrived), 'All grown up');
+      expect(bugNote(ladybug, up, arrived), 'Hungry · Off for a nibble');
+      expect(
+        bugNote(ladybug, up, arrived, food: 'Fittonia', foodReady: false),
+        'Hungry · Wants a grown fittonia',
+      );
+      final ate = up.ate(arrived);
+      expect(
+        bugNote(ladybug, ate, arrived.add(const Duration(hours: 1))),
+        'Full · Hungry again in 3h',
+      );
+      expect(
+        bugNote(ladybug, ate, arrived.add(Nursling.biteFill)),
+        'Hungry · Off for a nibble',
+      );
       expect(bugNote(ladybug, null, arrived), 'All grown up');
     });
 

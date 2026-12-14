@@ -5,8 +5,10 @@ import 'bounce.dart';
 import 'cheer.dart';
 import 'critters.dart';
 import 'flight.dart';
+import 'graze.dart';
 import 'hop_flutter.dart';
 import 'idle.dart';
+import 'moss_bed.dart';
 import 'terrarium_map.dart';
 
 /// A critter's life on the paths: it rests on a node a while (playing its
@@ -277,6 +279,25 @@ class Wander {
   /// how high its leaf is.
   ({Offset onto, double surface})? _jumpTo;
 
+  /// The bite it's going for ([graze]): the plant's foot, its plot and the
+  /// side it eats from; kept till the bite is taken ([takeBite]).
+  ({Offset plant, String plot, PlantSide side})? _grazeTo;
+
+  /// Its bite of a plant, while it lasts ([graze]).
+  Graze? get grazingNow => _graze;
+  Graze? _graze;
+
+  /// Whether it's on its way to take a bite of a plant, or taking it.
+  bool get grazing => _grazeTo != null || _graze != null;
+
+  /// The plot and side of the bite it's just chomped, once ([Graze.biteAt]):
+  /// the plant there loses a bite. Null otherwise.
+  ({String plot, PlantSide side})? takeBite() {
+    final g = _graze, to = _grazeTo;
+    if (g == null || to == null || !g.takeBite()) return null;
+    return (plot: to.plot, side: to.side);
+  }
+
   /// Whether it's on its way to the trampoline, or on it.
   bool get jumping => _jumpTo != null || _bounce != null;
 
@@ -432,6 +453,7 @@ class Wander {
           ? CritterPose.surprised
           : CritterPose.rest;
     }
+    if (_graze case final g?) return g.pose;
     if (_cheer case final c?) return c.pose;
     if (_flutter case final f?) return f.pose;
     if (_flight case final f?) return f.pose;
@@ -506,6 +528,15 @@ class Wander {
     if (_turnLeft > 0) {
       _turnLeft -= dt;
       if (_turnLeft <= turnTime / 2) _facing = _turnTo;
+      return;
+    }
+    if (_graze case final g?) {
+      g.update(dt);
+      if (g.done) {
+        _graze = null;
+        _grazeTo = null;
+        _restLeft = _between(restFor);
+      }
       return;
     }
     if (_cheer case final cheer?) {
@@ -663,7 +694,11 @@ class Wander {
   /// it's already beaming.
   /// Returns whether it did.
   bool cheer({required Facing toward}) {
-    if (flying || _flutter != null || _cheer != null || _bounce != null) {
+    if (flying ||
+        _flutter != null ||
+        _cheer != null ||
+        _bounce != null ||
+        _graze != null) {
       return false;
     }
     if (_turnLeft > 0) {
@@ -690,7 +725,11 @@ class Wander {
   /// (flying or fluttering), nor while it's already beaming. Returns
   /// whether it did.
   bool eat() {
-    if (flying || _flutter != null || _cheer != null || _bounce != null) {
+    if (flying ||
+        _flutter != null ||
+        _cheer != null ||
+        _bounce != null ||
+        _graze != null) {
       return false;
     }
     if (_turnLeft > 0) {
@@ -722,7 +761,8 @@ class Wander {
         flying ||
         _flutter != null ||
         _cheer != null ||
-        jumping) {
+        jumping ||
+        grazing) {
       return false;
     }
     if ((plant - _at).distance > noticeRange) return false;
@@ -793,6 +833,7 @@ class Wander {
       turning ||
       _cheer != null ||
       _bounce != null ||
+      _graze != null ||
       _noticeLeft > 0 ||
       holding;
 
@@ -939,6 +980,7 @@ class Wander {
     List<String> prefer = const [],
   }) {
     _visitStay = stay;
+    _grazeTo = null;
     final taken = claimed..remove(_node);
     final node =
         prefer.where((id) => !taken.contains(id)).firstOrNull ??
@@ -968,7 +1010,9 @@ class Wander {
   /// first free node of [from] (beside the hole, clear of the trowel's
   /// swing) if it can. Returns whether it could.
   bool watch(Offset at, {List<String> from = const []}) {
-    if (flying || _flutter != null || _cheer != null || jumping) return false;
+    if (flying || _flutter != null || _cheer != null || jumping || grazing) {
+      return false;
+    }
     _noticeLeft = 0;
     _noticeVisit = false;
     return visit(at, stay: watchFor, prefer: from);
@@ -1265,7 +1309,59 @@ class Wander {
       _startBounce(j.onto, j.surface);
       return;
     }
+    if (_grazeTo case final g?) {
+      _startGraze(g.plant);
+      return;
+    }
     if (_visit case final plant?) _lookAt(plant);
+  }
+
+  /// Goes to take a bite of the plant whose foot is [plant], on [plot],
+  /// from its [side]: walks to its eating spot [node] (`TerrariumMap.
+  /// spotNode`), faces the plant and takes a bite ([Graze]; [takeBite]
+  /// says when). Walks, never flies. Only from rest, on the ground and not
+  /// busy, like [jumpOn], and not if another critter has that spot
+  /// ([claimed]). Returns whether it went.
+  bool graze(
+    Offset plant, {
+    required String node,
+    required String plot,
+    required PlantSide side,
+  }) {
+    if (travelling ||
+        jumping ||
+        grazing ||
+        _flutter != null ||
+        _cheer != null ||
+        _turnLeft > 0 ||
+        _noticeLeft > 0 ||
+        _visitLeft > 0 ||
+        holding) {
+      return false;
+    }
+    if (node != _node && (claimed..remove(_node)).contains(node)) return false;
+    _endGlance();
+    _visit = null;
+    _grazeTo = (plant: plant, plot: plot, side: side);
+    if (node == _node) {
+      _startGraze(plant);
+      return true;
+    }
+    final route = map.route(_node, node);
+    if (route == null || route.length < 2) {
+      _grazeTo = null;
+      return false;
+    }
+    walkTo(node, pauses: false);
+    return true;
+  }
+
+  void _startGraze(Offset plant) {
+    _visit = null;
+    final want = plant.dx < _at.dx ? Facing.left : Facing.right;
+    if (want != _facing) _turn(want);
+    _graze = Graze();
+    idle.putOffSmile();
   }
 
   /// Goes for a go on the trampoline whose foot is [onto], its leaf
@@ -1285,6 +1381,7 @@ class Wander {
         holding) {
       return false;
     }
+    if (grazing) return false;
     final taken = claimed..remove(_node);
     final node =
         prefer.where((id) => !taken.contains(id)).firstOrNull ??

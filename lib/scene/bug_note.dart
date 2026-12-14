@@ -1,4 +1,5 @@
 import '../world/critters.dart';
+import '../world/grazing.dart';
 import '../world/nursery.dart';
 import '../world/stats.dart';
 import '../world/things.dart';
@@ -18,15 +19,34 @@ String stageLabel(CritterStage stage) => stage.name.isEmpty
 
 /// What a bug's card says about how it's doing at [now]: "Hungry · Needs
 /// nectar to grow", "Fed · Hungry again in 2m", "Fed · Needs to be
-/// happier", "All grown up". Grown bugs find their own food, so they're
-/// never hungry for nectar. [nursling] is null for a bug that isn't being
-/// raised.
-String bugNote(CritterType type, Nursling? nursling, DateTime now) {
+/// happier", "All grown up". Grown bugs find their own food, never nectar:
+/// one that grazes ([Grazing.grazes]) is "Full · Hungry again in 3h", or
+/// hungry, "Hungry · Off for a nibble" ([foodReady]: a plant it eats has a
+/// bite to give) or "Hungry · Wants a grown fittonia" ([food], the plant
+/// it eats). [nursling] is null for a bug that isn't being raised.
+String bugNote(
+  CritterType type,
+  Nursling? nursling,
+  DateTime now, {
+  String? food,
+  bool foodReady = true,
+}) {
   final n = nursling;
   if (n == null) return 'All grown up';
   final checked = n.checked(now);
   final left = checked.toGrowIn(type);
-  if (left == null) return 'All grown up';
+  if (left == null) {
+    final stage = type.stages[checked.stageIn(type)];
+    if (!Grazing.grazes(type, stage)) return 'All grown up';
+    final until = n.fedUntil;
+    if (until == null || n.hungry(now)) {
+      return foodReady || food == null
+          ? 'Hungry · Off for a nibble'
+          : 'Hungry · Wants a grown ${food.toLowerCase()}';
+    }
+    return 'Full · Hungry again in '
+        '${WateringTap.waitLabel(until.difference(now))}';
+  }
   if (left == Duration.zero) {
     final needs = checked.needsIn(type);
     if (needs.isNotEmpty) return 'Fed · Needs to be ${needs.keys.first.more}';

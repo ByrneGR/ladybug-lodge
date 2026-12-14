@@ -1,6 +1,6 @@
 # Nectar: babies are hand-fed, grown bugs graze
 
-*Built: the nectar jar (3 starting drops, a cap of 10, on the bank's pill), sips (the ladybug's baby takes 3), the Feed tool for babies only, and the card's sip slots. Next: grazing (with the fittonia's bites), then nectar picked from the grown fittonia. Not yet: the drop arcing from the jar into the mouth.*
+*Built: the nectar jar (3 starting drops, a cap of 10, on the bank's pill), sips (the ladybug's baby takes 3), the Feed tool for babies only, and the card's sip slots; grazing, with the fittonia's bites (grown bugs arrive full, walk to a grown fittonia when hungry and take a bite, and catch up while away), its card note and the leaf bubble. Next: nectar picked from the grown fittonia. Not yet: the drop arcing from the jar into the mouth.*
 
 Today the Feed button pours nectar from nowhere, so the garden and the nursery are two separate games. This plan ties them together. What you grow decides what you can raise. Raising a bug becomes two kinds of feeding, one for each half of its life:
 
@@ -116,8 +116,6 @@ Build order: 4 and 1 first (sips from the starting drops, so the first session w
 
 ## Things to decide
 
-- **Does grazing pay?** A grown bug eating could pay a dewdrop (or the player's watering of a nibbled plant already does: 1). Grazing that pays nothing is pure charm, which is fine, but the player can't make it happen, so paying for it isn't really rewarding care.
-- **Does a grown bug arrive full or hungry?** Full keeps the first session's finale about the flight. Hungry would send it to eat straight away, but at 9:00 nothing it eats is grown yet.
 - **Shared plants.** Two grown bugs that eat the fittonia take turns at one plant (the eating spots are its sides) and may eat it down quickly. With `perSide` 2 and a 4-hour belly, one fittonia feeds about one bug. That's a reason to plant more, which is fine, but it's worth checking in play.
 - **Does nibbling stop nectar?** A fittonia with bites out of it could still make nectar (simplest), or only once it's whole again. Simplest first.
 
@@ -126,6 +124,8 @@ Build order: 4 and 1 first (sips from the starting drops, so the first session w
 - Only babies eat nectar; grown bugs eat only grown plants, of the kinds in their `eats`.
 - Nectar is a second currency beside dewdrops, shown on the bank and capped at 10; it's spent on babies' sips.
 - Tapping a plant picks its drop if one is ready, and opens its card if not.
+- Grazing pays nothing: watering the nibbled plant already pays a dewdrop.
+- A grown bug arrives full, so the first session ends on its flight; it's hungry 4 hours of play later.
 - No new plants at this stage: nectar comes from the grown fittonia, and the first jar starts with the fern and 3 drops, no flower.
 
 ## Testing

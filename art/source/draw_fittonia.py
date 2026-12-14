@@ -13,7 +13,9 @@ its plot:
   up and back, one forward), four in a cross, their first side veins;
 - mound: the grown plant's six low leaves round its lime curl (`MOUND`,
   the rest cut away, `without`);
-- grown: the painting's clump, shrunk (below).
+- grown: the painting's clump, shrunk (below); and bitten, its outer
+  leaves notched (`carve`, from the manifest's `bites.sites`), each look
+  `fittonia_grown_bitten_<left>_<right>.png`.
 
 The sprout and pair are drawn here leaf by leaf (`Leaf`: a rounded oval
 from its stalk, lit on the side toward the sun, its midrib and side veins
@@ -63,7 +65,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "art/pipeline"))
-from content import grow_frames  # noqa: E402
+from content import bitten_looks, grow_frames  # noqa: E402
 
 PALETTE = ROOT / "art/palette/palette.json"
 REFERENCE = HERE / "fittonia_reference.webp"
@@ -457,6 +459,56 @@ def painted(pal: dict[str, np.ndarray]) -> np.ndarray:
     return canvas
 
 
+# Bites, grown (the manifest's `bites.sites`): each a few circles (x, y,
+# radius in the canvas's pixels) on its left side, mirrored for its right,
+# eaten in order: notches out of its outer leaves, low ones first, so its
+# curl stays whole.
+SITES = [[tuple(c) for c in site] for site in MANIFEST.get("bites", {}).get("sites", [])]
+
+
+def carve(img: np.ndarray, circles: list[tuple[float, float, float]], pal) -> np.ndarray:
+    """[img] with [circles] bitten out of its leaves: every pixel whose
+    middle is in one goes, then any left hanging by fewer than two sides,
+    and the cut's edge is outlined (`OUTLINE`), so it reads as a notch."""
+    out = img.copy()
+    solid = out[..., 3] > 0
+    ys, xs = np.mgrid[0:H, 0:W]
+    cut = np.zeros_like(solid)
+    for cx, cy, r in circles:
+        cut |= (xs + 0.5 - cx) ** 2 + (ys + 0.5 - cy) ** 2 <= r * r
+    cut &= solid
+    solid &= ~cut
+    while True:
+        n = sum(np.roll(solid, s, a) for s, a in ((1, 0), (-1, 0), (1, 1), (-1, 1)))
+        lone = solid & (n < 2)
+        if not lone.any():
+            break
+        solid &= ~lone
+        cut |= lone
+    # A crumb cut off from the plant goes too.
+    whole = pieces(img[..., 3] > 0)
+    for piece in pieces(solid):
+        if len(piece) < CRUMB and not any(len(p) == len(piece) and set(p) == set(piece) for p in whole):
+            for y, x in piece:
+                solid[y, x] = False
+                cut[y, x] = True
+    out[~solid] = 0
+    near = np.zeros_like(cut)
+    for s, a in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
+        near |= np.roll(cut, s, a)
+    rim = solid & near
+    out[rim, :3] = pal[OUTLINE]
+    return out
+
+
+def bitten(grown: np.ndarray, left: int, right: int, pal) -> np.ndarray:
+    """The grown plant with its first [left] bites taken from its left
+    side and [right] from its right ([SITES])."""
+    circles = [c for site in SITES[:left] for c in site]
+    circles += [(W - x, y, r) for site in SITES[:right] for x, y, r in site]
+    return carve(grown, circles, pal)
+
+
 def main() -> None:
     pal = palette()
     big = Path(sys.argv[sys.argv.index("--big") + 1]) if "--big" in sys.argv else None
@@ -464,6 +516,8 @@ def main() -> None:
     pair = young_plant(pal, 1.0)
     mound = without(grown, set(LEAVES_AT) - MOUND, pal)
     stages = {"sprout": young_plant(pal, 0.0), "pair": pair, "mound": mound, "grown": grown}
+    for l, r in bitten_looks(MANIFEST):
+        stages[f"grown_bitten_{l}_{r}"] = bitten(grown, l, r, pal)
     between = {
         "sprout": lambda t: young_plant(pal, t),
         "pair": lambda t: mounding(pair, mound, t, pal),

@@ -10,8 +10,10 @@ import 'critter_sprite.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
 
-/// A little bubble with a nectar drop over a hungry critter's head: its one
-/// need, so it's plain it's waiting for nectar (it isn't growing). Pixel
+/// A little bubble with a nectar drop over a hungry baby's head: its one
+/// need, so it's plain it's waiting for nectar (it isn't growing). Over a
+/// hungry grown bug with nothing to eat (`TerrariumGame.nothingToEat`) it
+/// holds a little leaf instead ([leaf]): it wants a grown plant. Pixel
 /// art on whole art pixels, in palette colors ([pixels]), over everything
 /// on the ground ([Depth.guide]) so it always reads. It bobs a pixel now
 /// and then ([bobEvery]; held still with Reduce Motion), and shows only
@@ -40,7 +42,24 @@ class HungerBubble extends PositionComponent
     '    o    ',
   ];
 
+  /// The bubble with a leaf in it: `L` the leaf, `l` its vein, `s` its
+  /// stalk.
+  static const leaf = [
+    ' ooooooo ',
+    'occccLLco',
+    'occcLLlco',
+    'occLLlLco',
+    'occLlLLco',
+    'ocsLLccco',
+    ' ooocooo ',
+    '   oco   ',
+    '    o    ',
+  ];
+
   static const colors = {
+    'L': Palette.nerve4,
+    'l': Palette.coral1,
+    's': Palette.nerve1,
     'o': Palette.ink0,
     'c': Palette.cream3,
     'g': Palette.glow3,
@@ -65,9 +84,12 @@ class HungerBubble extends PositionComponent
 
   double _time = 0;
 
+  /// Whether it holds a [leaf] now, not a drop.
+  bool get wantsLeaf => game.nothingToEat(critter);
+
   /// Whether it shows now.
   bool get showing {
-    if (!game.isHungry(critter)) return false;
+    if (!game.isHungry(critter) && !wantsLeaf) return false;
     final w = critter.wander;
     return !w.flying && w.fluttering == null && w.cheering == null;
   }
@@ -100,8 +122,9 @@ class HungerBubble extends PositionComponent
   void render(ui.Canvas canvas) {
     if (!showing) return;
     final paint = ui.Paint()..isAntiAlias = false;
+    final art = wantsLeaf ? leaf : pixels;
     for (var y = 0; y < rows; y++) {
-      final row = pixels[y];
+      final row = art[y];
       for (var x = 0; x < row.length; x++) {
         final color = colors[row[x]];
         if (color == null) continue;

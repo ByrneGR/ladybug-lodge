@@ -131,6 +131,18 @@ class Nursling {
   Nursling fed(DateTime now, {Duration lasts = bellyTime}) =>
       checked(now)._with(fedUntil: now.add(lasts), lasts: lasts);
 
+  /// How long a bite of a plant fills a grown bug ([ate]).
+  static const biteFill = Duration(hours: 4);
+
+  /// Grazed a bite of a plant at [at] (a grown bug: `Grazing`): brought up
+  /// to date, then its belly is full for [biteFill]. [at] may be in the
+  /// past (a bite while the jar was closed); it never counts fed time
+  /// twice.
+  Nursling ate(DateTime at) {
+    final now = at.isAfter(checkedAt) ? at : checkedAt;
+    return checked(now)._with(fedUntil: at.add(biteFill), lasts: biteFill);
+  }
+
   /// How full its belly is at [now], from 0 (empty) to 1 (just fed).
   double belly(DateTime now) {
     final until = fedUntil;

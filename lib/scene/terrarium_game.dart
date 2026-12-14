@@ -21,6 +21,7 @@ import '../world/overgrowth.dart';
 import '../world/rake.dart';
 import '../world/garden.dart';
 import '../world/moss_bed.dart';
+import '../world/grazing.dart';
 import '../world/nursery.dart';
 import '../world/wallet.dart';
 import '../world/plants.dart';
@@ -843,6 +844,7 @@ class TerrariumGame extends FlameGame {
       for (final (i, sprite) in critterSprites.indexed)
         if (_nurslings[i] != null) NectarTreat(critter: sprite),
     ]);
+    _grazeAway(opened);
     if (nursery case final n?) onNurseryChanged?.call(n);
     _readyEggs(opened);
     _payAway();
@@ -1302,6 +1304,7 @@ class TerrariumGame extends FlameGame {
     }
     await _growCritters(at);
     _sendJumpers(at);
+    _sendGrazers(at);
   }
 
   /// Plays the growth each plant did while the jar was closed, from where
@@ -1368,6 +1371,10 @@ class TerrariumGame extends FlameGame {
       final slot = (await _critterBatch(next)).add();
       sprite.growTo(next, slot, animate: !reduceMotion);
       _nurslings[i] = checked.grownIn(sprite.type);
+      // Grown up, it arrives full: hungry for a bite of a plant later.
+      if (Grazing.grazes(sprite.type, next)) {
+        _nurslings[i] = _nurslings[i]!.ate(at);
+      }
       grew = true;
       _earn(Earning.critterGrew, sprite.at);
       for (final c in critterSprites) {
@@ -1584,6 +1591,126 @@ class TerrariumGame extends FlameGame {
     if (!sipsNectar(critter)) return false;
     final i = critterSprites.indexOf(critter);
     return _nurslings[i]?.hungry(gardenTime) ?? false;
+  }
+
+  /// Whether [critter] is a grown bug being raised that grazes
+  /// ([Grazing.grazes]): it eats grown plants by itself, never nectar.
+  bool grazes(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    if (i < 0 || critter.egg != null) return false;
+    final n = _nurslings[i];
+    if (n == null) return false;
+    return Grazing.grazes(
+      critter.type,
+      critter.type.stages[n.stageIn(critter.type)],
+    );
+  }
+
+  /// Whether [critter] [grazes] and its belly is empty.
+  bool wantsABite(CritterSprite critter) {
+    if (!grazes(critter)) return false;
+    final i = critterSprites.indexOf(critter);
+    return _nurslings[i]!.hungry(gardenTime);
+  }
+
+  /// The grown plants [critter] eats with a bite left now, each with its
+  /// sprite and the sides it can be eaten from.
+  Iterable<(PlantSprite, PlantSide)> _bitesFor(CritterSprite critter) sync* {
+    final now = gardenTime;
+    for (final s in plantSprites) {
+      if (s.plant.isSeed || !Grazing.eats(critter.type, s.type.id)) continue;
+      for (final side in PlantSide.values) {
+        if (s.plant.bitesLeft(s.type, now, side) > 0) yield (s, side);
+      }
+    }
+  }
+
+  /// Whether [critter] [wantsABite] and nothing it eats has one to give
+  /// (no plant of its food is grown, or all are eaten down): it waits,
+  /// with a leaf in its bubble ([HungerBubble]).
+  bool nothingToEat(CritterSprite critter) =>
+      wantsABite(critter) && _bitesFor(critter).isEmpty;
+
+  /// Sends each grown bug that [wantsABite] off to the nearest bite of a
+  /// plant it eats (`Wander.graze`, from that plant's eating spot on the
+  /// side with a bite left, nearer side first), and not while a tool's out
+  /// that wants them still (feeding, sowing). Two never head for the same
+  /// spot (`Wander.claimed`).
+  void _sendGrazers(DateTime at) {
+    if (_feeding || sowing != null) return;
+    for (final c in critterSprites) {
+      if (!wantsABite(c) || c.wander.grazing) continue;
+      final options =
+          [
+            for (final (s, side) in _bitesFor(c))
+              if (map.spotNode(s.plant.plot, side) case final node?)
+                (s, side, node),
+          ]..sort(
+            (a, b) =>
+                (a.$3.at - c.at).distance.compareTo((b.$3.at - c.at).distance),
+          );
+      for (final (s, side, node) in options) {
+        if (c.wander.graze(
+          s.foot,
+          node: node.id,
+          plot: s.plant.plot,
+          side: side,
+        )) {
+          break;
+        }
+      }
+    }
+  }
+
+  /// Each frame: a bug that's just chomped (`Wander.takeBite`) takes a
+  /// bite out of the plant there, if it still has one on that side
+  /// ([bite]: it pops and the garden is saved); it's full for
+  /// [Nursling.biteFill], critters near turn to look, and the nursery is
+  /// saved.
+  void _updateGrazing() {
+    for (var i = 0; i < critterSprites.length; i++) {
+      final c = critterSprites[i];
+      final taken = c.wander.takeBite();
+      if (taken == null) continue;
+      final s = plantSprites
+          .where((p) => p.plant.plot == taken.plot && !p.plant.isSeed)
+          .firstOrNull;
+      final n = _nurslings[i];
+      if (s == null || n == null) continue;
+      if (s.plant.bitesLeft(s.type, gardenTime, taken.side) <= 0) continue;
+      bite(s, taken.side);
+      _nurslings[i] = n.ate(gardenTime);
+      for (final o in critterSprites) {
+        if (!identical(o, c)) o.wander.notice(s.foot);
+      }
+      onNurseryChanged?.call(nursery!);
+    }
+  }
+
+  /// At load: what the grown bugs ate while the jar was closed
+  /// ([Grazing.catchUp]), shown at once (no pop); the garden is saved if
+  /// anything was eaten.
+  void _grazeAway(DateTime now) {
+    if (_nurslings.every((n) => n == null)) return;
+    final result = Grazing.catchUp(
+      plants: [for (final s in plantSprites) s.plant],
+      nurslings: _nurslings,
+      critterAt: [for (final c in critterSprites) c.at],
+      plantType: content.plant,
+      critterType: content.critter,
+      footOf: (p) => map.bed.footOf(p.plot),
+      now: now,
+    );
+    if (result.bites == 0) return;
+    for (final (i, s) in plantSprites.indexed) {
+      if (!identical(result.plants[i], s.plant)) {
+        s.eat(result.plants[i], now, animate: false);
+      }
+    }
+    _nurslings
+      ..clear()
+      ..addAll(result.nurslings);
+    onGardenChanged?.call(gardenNow);
   }
 
   /// Whether the jar has nectar to feed (always, for a jar with no money).
@@ -2688,6 +2815,7 @@ class TerrariumGame extends FlameGame {
       _updateLitter(dt);
       _updateHatching();
       _updateJumping();
+      _updateGrazing();
     }
     // After the plants' own update, so a pop starts on this frame.
     _sinceGrowCheck += dt;

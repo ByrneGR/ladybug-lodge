@@ -1060,6 +1060,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   thing: game.trampoline?.kind,
                   things: game.content.things,
                   canFeed: game.canEat(bug) && game.hasNectar,
+                  foodReady: !game.nothingToEat(bug),
                   onFeed: () => _feedFromCard(bug),
                   onClose: _closeCard,
                 ),
@@ -1504,10 +1505,15 @@ class _BugCard extends StatelessWidget {
     this.thing,
     this.things = const [],
     required this.canFeed,
+    this.foodReady = true,
     required this.onFeed,
     required this.onClose,
   });
   final CritterSprite bug;
+
+  /// Whether a plant it eats has a bite to give (`TerrariumGame.
+  /// nothingToEat`), for its note.
+  final bool foodReady;
   final Nursling? nursling;
   final List<PlantType> food;
   final DateTime now;
@@ -1568,7 +1574,13 @@ class _BugCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  bugNote(type, nursling, now),
+                  bugNote(
+                    type,
+                    nursling,
+                    now,
+                    food: food.firstOrNull?.name,
+                    foodReady: foodReady,
+                  ),
                   style: const TextStyle(color: _Cozy.text, fontSize: 15),
                 ),
               ),
