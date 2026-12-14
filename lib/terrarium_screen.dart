@@ -674,9 +674,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// A heartbeat under the finger, firmer as the ring fills.
-  void _eggBeat(double fill) => fill < 0.6
-      ? HapticFeedback.lightImpact()
-      : HapticFeedback.mediumImpact();
+  void _eggBeat(double fill) =>
+      fill < 0.6 ? HapticFeedback.lightImpact() : HapticFeedback.mediumImpact();
 
   /// An egg warmed all the way once; the last time it hatches, and the
   /// name sheet says the rest.
@@ -1179,36 +1178,36 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               onPointerUp: _pointerUp,
               onPointerCancel: _pointerUp,
               child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              // A drag starts where the finger touched, not a pan's slop
-              // further on: the rake (or saw) lands under the finger, so a
-              // leaf lying right at a wall's foot is still caught.
-              dragStartBehavior: DragStartBehavior.down,
-              onTapUp: (d) => _tap(d.localPosition),
-              // While the rake is out, a drag pulls it; while the
-              // shears are, a drag saws.
-              onPanStart: _raking
-                  ? (d) => game.rakeStart(d.localPosition)
-                  : _trimming
-                  ? (d) => _sawStart(d.localPosition)
-                  : null,
-              onPanUpdate: _raking
-                  ? (d) => _rakeStep(game.rakeMove(d.localPosition))
-                  : _trimming
-                  ? (d) => _sawStep(game.sawMove(d.localPosition))
-                  : null,
-              onPanEnd: _raking
-                  ? (_) => _rakeLifted()
-                  : _trimming
-                  ? (_) => _sawLifted()
-                  : null,
-              onPanCancel: _raking
-                  ? _rakeLifted
-                  : _trimming
-                  ? _sawLifted
-                  : null,
-              child: GameWidget(key: ObjectKey(game), game: game),
-            ),
+                behavior: HitTestBehavior.opaque,
+                // A drag starts where the finger touched, not a pan's slop
+                // further on: the rake (or saw) lands under the finger, so a
+                // leaf lying right at a wall's foot is still caught.
+                dragStartBehavior: DragStartBehavior.down,
+                onTapUp: (d) => _tap(d.localPosition),
+                // While the rake is out, a drag pulls it; while the
+                // shears are, a drag saws.
+                onPanStart: _raking
+                    ? (d) => game.rakeStart(d.localPosition)
+                    : _trimming
+                    ? (d) => _sawStart(d.localPosition)
+                    : null,
+                onPanUpdate: _raking
+                    ? (d) => _rakeStep(game.rakeMove(d.localPosition))
+                    : _trimming
+                    ? (d) => _sawStep(game.sawMove(d.localPosition))
+                    : null,
+                onPanEnd: _raking
+                    ? (_) => _rakeLifted()
+                    : _trimming
+                    ? (_) => _sawLifted()
+                    : null,
+                onPanCancel: _raking
+                    ? _rakeLifted
+                    : _trimming
+                    ? _sawLifted
+                    : null,
+                child: GameWidget(key: ObjectKey(game), game: game),
+              ),
             ),
             if (kDebugMode)
               Positioned(
