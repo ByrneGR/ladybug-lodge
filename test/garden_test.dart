@@ -9,6 +9,7 @@ import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/garden_clock.dart';
+import 'package:little_critters/world/litter.dart';
 import 'package:little_critters/world/moss_bed.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrarium_map.dart';
@@ -68,21 +69,39 @@ void main() {
   final mushroom = testContent.plant('mushroom');
 
   group('Garden', () {
-    test('keeps which plots are raked clear, and till when', () {
-      final until = DateTime.utc(2026, 12, 6, 5);
-      final g = Garden(const [], cleared: {'r4c2': until});
+    test('keeps the litter and when the next drifts in', () {
+      final next = DateTime.utc(2026, 12, 6, 5);
+      final g = Garden(
+        const [],
+        litter: LitterState(
+          pieces: const [
+            (kind: 'leaf', at: ui.Offset(90, 400), look: 1, flip: true),
+          ],
+          next: next,
+        ),
+      );
       final back = Garden.fromJson(g.toJson())!;
-      expect(back.cleared, {'r4c2': until});
-      expect(back.settled(TerrariumMap.planter.bed, kindOf).cleared, {
-        'r4c2': until,
-      });
-      // None is left out; one it can't read is skipped.
-      expect(const Garden([]).toJson().containsKey('cleared'), isFalse);
-      final bad = Garden.fromJson({
+      expect(back.litter.next, next);
+      expect(back.litter.pieces.single.at, const ui.Offset(90, 400));
+      expect(
+        back.settled(TerrariumMap.planter.bed, kindOf).litter.pieces,
+        hasLength(1),
+      );
+      // None is left out.
+      expect(const Garden([]).toJson().containsKey('litter'), isFalse);
+      // A save from before litter drifted in keeps what the plants shed.
+      final old = Garden.fromJson({
         'plants': const [],
-        'cleared': {'r4c2': 'later'},
+        'overgrowth': {
+          'shed': {'r3c2': 1},
+          'debris': [
+            {'kind': 'twig', 'x': 120, 'y': 450, 'by': 'r3c2'},
+          ],
+        },
+        'cleared': {'r4c2': '2026-12-06T05:00:00.000Z'},
       })!;
-      expect(bad.cleared, isEmpty);
+      expect(old.litter.pieces.single.kind, 'twig');
+      expect(old.litter.next, isNull);
     });
 
     test('a first jar is one fern planted just now, at its start', () {

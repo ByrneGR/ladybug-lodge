@@ -19,12 +19,43 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   // Seeded, so the rake spills ([Rake.spillAfter]) the same each run.
+  // Two pieces on r4c2's patch, and one further along its row.
+  final plot = TerrariumMap.planter.bed.plot('r4c2');
+  final row = plot.foot.dy;
   TerrariumGame jar() => TerrariumGame(
     content: testContent,
     now: FakeClock(planted).call,
-    litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
+    litter: LitterState(
+      pieces: [
+        (
+          kind: 'leaf',
+          at: ui.Offset(plot.foot.dx - 10, row),
+          look: 0,
+          flip: false,
+        ),
+        (
+          kind: 'twig',
+          at: ui.Offset(plot.foot.dx + 10, row),
+          look: 1,
+          flip: false,
+        ),
+        (
+          kind: 'frond',
+          at: ui.Offset(plot.foot.dx - 50, row),
+          look: 0,
+          flip: true,
+        ),
+      ],
+      next: planted.add(const Duration(days: 1)),
+    ),
     random: math.Random(2),
   );
+
+  /// The pieces lying on [plot]'s patch.
+  List<Object> onPlot(TerrariumGame game) => [
+    for (final d in game.litter.pieces)
+      if (plot.patch.contains(d.at)) d,
+  ];
 
   ui.Offset screen(TerrariumGame game, ui.Offset art) =>
       game.fit!.artOrigin + art * game.fit!.zoom;
@@ -62,12 +93,10 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a drag along a plot pulls its litter off the side and clears it',
+    'a drag along a row pulls the litter off the side, and bare moss pays',
     jar,
     (game) async {
       await game.ready();
-      final plot = game.map.bed.plot('r4c2');
-      final row = plot.foot.dy;
       final before = game.debrisSprites.length;
       game.startRaking();
       final steps = drag(
@@ -75,9 +104,8 @@ void main() {
         ui.Offset(plot.patch.right + 24, row),
         ui.Offset(-10, row),
       );
-      expect(steps.expand((s) => s.cleared), contains(plot.id));
-      expect(game.litter.on(plot), isEmpty);
-      expect(game.coveredPlots, isNot(contains(plot.id)));
+      expect(steps.fold(0, (n, s) => n + s.swept), greaterThan(0));
+      expect(onPlot(game), isEmpty);
       expect(game.debrisSprites.length, lessThan(before));
       expect(
         game.debrisSprites.length,
@@ -108,14 +136,13 @@ void main() {
     jar,
     (game) async {
       await game.ready();
-      final plot = game.map.bed.plot('r4c2');
       final steps = drag(
         game,
         ui.Offset(plot.patch.right + 24, plot.foot.dy),
         ui.Offset(0, plot.foot.dy),
       );
-      expect(steps.every((s) => s.cleared.isEmpty && s.swept == 0), isTrue);
-      expect(game.litter.on(plot), hasLength(Litter.perPlot));
+      expect(steps.every((s) => s.swept == 0), isTrue);
+      expect(onPlot(game), hasLength(2));
     },
   );
 

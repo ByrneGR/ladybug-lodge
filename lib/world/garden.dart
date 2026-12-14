@@ -1,6 +1,5 @@
 import 'litter.dart';
 import 'moss_bed.dart';
-import 'overgrowth.dart';
 import 'plants.dart';
 import 'sowing.dart';
 import 'things.dart';
@@ -15,8 +14,7 @@ import 'things.dart';
 class Garden {
   const Garden(
     this.plants, {
-    this.overgrowth = Overgrowth.none,
-    this.cleared = const {},
+    this.litter = LitterState.none,
     this.things = const [],
   });
 
@@ -25,23 +23,15 @@ class Garden {
   /// The things standing on plots (the trampoline), saved under `things`.
   final List<Thing> things;
 
-  /// What the plants have shed onto the moss, saved under `overgrowth`.
-  final Overgrowth overgrowth;
-
-  /// The plots raked clear, and when each covers over again
-  /// ([PlotClearing]), saved under `cleared`.
-  final Map<String, DateTime> cleared;
+  /// The debris on the moss and when the next drifts in ([Litter]),
+  /// saved under `litter`.
+  final LitterState litter;
 
   /// The save's section for it (`SaveStore`).
   static const section = 'garden';
 
   /// Where the first plant goes: the middle of the center bed.
   static const startingPlot = 'r3c2';
-
-  /// Where a jar's first day's litter lies: the plots either side of
-  /// [startingPlot], so the first session's raking clears a plot to plant
-  /// beside it (`Litter.startingThen`).
-  static const startingLitter = {'r3c1', 'r3c3'};
 
   /// What a first jar grows: the fern. (The mushroom is shelved for now;
   /// to bring it back as the starter, put back:
@@ -66,8 +56,16 @@ class Garden {
     if (plants.isEmpty && list.isNotEmpty) return null;
     return Garden(
       plants,
-      overgrowth: Overgrowth.fromJson(json['overgrowth']),
-      cleared: PlotClearing.fromJson(json['cleared']),
+      litter: switch (json['litter']) {
+        final Map m => LitterState.fromJson(m),
+        // Saved before litter drifted in: what the plants had shed stays.
+        _ => switch (json['overgrowth']) {
+          final Map m => LitterState(
+            pieces: LitterState.piecesFrom(m['debris']),
+          ),
+          _ => LitterState.none,
+        },
+      },
       things: switch (json['things']) {
         final List list => [for (final t in list) ?Thing.fromJson(t)],
         _ => const [],
@@ -128,8 +126,7 @@ class Garden {
   };
 
   Map<String, Object?> toJson() => {
-    if (!overgrowth.isEmpty) 'overgrowth': overgrowth.toJson(),
-    if (cleared.isNotEmpty) 'cleared': PlotClearing(cleared).toJson(),
+    if (!litter.isEmpty) 'litter': litter.toJson(),
     if (things.isNotEmpty) 'things': [for (final t in things) t.toJson()],
     'plants': [
       for (final p in plants)
@@ -207,6 +204,6 @@ class Garden {
       if (bed.plotOrNull(t.plot) == null || !taken.add(t.plot)) continue;
       kept.add(t);
     }
-    return Garden(out, overgrowth: overgrowth, cleared: cleared, things: kept);
+    return Garden(out, litter: litter, things: kept);
   }
 }

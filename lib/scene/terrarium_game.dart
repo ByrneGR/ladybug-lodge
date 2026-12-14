@@ -5,8 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 import 'package:flame/game.dart';
-import 'package:flutter/foundation.dart'
-    show listEquals, mapEquals, visibleForTesting;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../content/content.dart';
@@ -17,7 +16,6 @@ import '../world/bounce.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/litter.dart';
-import '../world/overgrowth.dart';
 import '../world/rake.dart';
 import '../world/garden.dart';
 import '../world/moss_bed.dart';
@@ -83,9 +81,7 @@ class TerrariumGame extends FlameGame {
     this.onGardenChanged,
     this.onNurseryChanged,
     this.withLitter = true,
-    Overgrowth overgrowth = Overgrowth.none,
-    Map<String, DateTime> cleared = const {},
-    this.litterPlots,
+    LitterState litter = LitterState.none,
     Duration ahead = Duration.zero,
     this.playRate = 1,
     this.onClockChanged,
@@ -96,8 +92,7 @@ class TerrariumGame extends FlameGame {
        _ahead = ahead,
        _savedAhead = ahead,
        _givenPlants = plants,
-       _givenOvergrowth = overgrowth,
-       _givenCleared = cleared,
+       _givenLitter = litter,
        _givenCritters = critters,
        _givenNursery = nursery,
        _givenContent = content;
@@ -176,87 +171,56 @@ class TerrariumGame extends FlameGame {
   /// The things the jar was given (the saved garden's).
   final List<Thing> _givenThings;
 
-  /// What the plants had shed, as saved ([Overgrowth]).
-  final Overgrowth _givenOvergrowth;
-
-  /// The plots that get litter each day ([Litter.plotsFor]); null for a
-  /// few at random ([Litter.daily]).
-  final Set<String> Function(DateTime day)? litterPlots;
-
-  /// The plots raked clear, as saved ([Garden.cleared]).
-  final Map<String, DateTime> _givenCleared;
-
-  /// How many sheddings each plant has had, by plot ([Overgrowth.shed]).
-  Map<String, int> _shed = const {};
+  /// The litter as saved ([LitterState]).
+  final LitterState _givenLitter;
 
   /// The garden as it is now, to save ([onGardenChanged]): the plants,
-  /// what they've shed and which plots are raked clear.
+  /// the things and the litter.
   Garden get gardenNow => Garden(
     plants,
     things: [for (final t in thingSprites) t.thing],
-    overgrowth: withLitter
-        ? Overgrowth(shed: _shed, pieces: litter.shed)
-        : Overgrowth.none,
-    cleared: withLitter
-        ? {
-            for (final id in litter.clearing.plots)
-              id: litter.clearing.until(id)!,
-          }
-        : const {},
+    litter: withLitter ? litter.state : LitterState.none,
   );
 
-  /// Lays what the plants have shed since they were last caught up
-  /// ([Overgrowth.catchUp], at [gardenTime]); each new piece drops in if
-  /// [animate] (and not with Reduce Motion). Whether any landed or a
-  /// count changed, so the garden needs saving.
-  bool _shedCatchUp({required bool animate}) {
-    if (!withLitter) return false;
-    final r = Overgrowth.catchUp(
-      shed: _shed,
-      plants: plants,
-      kindOf: (id) => content.plants.where((t) => t.id == id).firstOrNull,
-      bed: map.bed,
-      lying: litter.pieces.toList(),
-      now: gardenTime,
-      blocked: (p) => map.occluders.any((o) => o.contains(p)),
-    );
-    final changed = !mapEquals(r.shed, _shed) || r.landed.isNotEmpty;
-    _shed = r.shed;
-    final added = [
-      for (final piece in r.landed)
-        if (content.debrisKind(piece.kind) != null) litter.addShed(piece).id,
+  /// Lays the litter due by now ([Litter.drift], on the calendar): off the
+  /// patches of what's planted and the props. Each new piece drops in if
+  /// [animate] (and not with Reduce Motion), and the garden is saved.
+  void _drift({required bool animate}) {
+    if (!withLitter || litter.next.isAfter(calendarTime)) return;
+    final taken = [
+      for (final id in takenPlots) ?map.bed.plotOrNull(id)?.patch.inflate(2),
     ];
-    if (added.isEmpty) return changed;
-    _syncDebris();
-    if (animate) _fallIn(added);
-    return changed;
-  }
-
-  /// The shed pieces as last saved, to save again once the rake moves them.
-  int? _shedSavedAt;
-
-  /// Saves the garden if the rake has moved or swept what the plants shed,
-  /// once it's still (not on every frame of a pull).
-  void _saveShedIfMoved() {
-    if (!withLitter || rake.finger != null || rake.sliding) return;
-    final changes = litter.changes;
-    if (changes == _shedSavedAt) return;
-    final before = _lastShed;
-    final now = litter.shed;
-    _shedSavedAt = changes;
-    _lastShed = now;
-    if (before == null || listEquals(before, now)) return;
+    final landed = litter.drift(
+      keepOff: (p) =>
+          taken.any((r) => r.contains(p)) ||
+          map.occluders.any((o) => o.contains(p)),
+    );
+    if (landed.isNotEmpty) {
+      _syncDebris();
+      if (animate) _fallIn([for (final d in landed) d.id]);
+    }
+    _litterSaved = litter.changes;
     onGardenChanged?.call(gardenNow);
   }
 
-  List<ShedPiece>? _lastShed;
+  /// [Litter.changes] as last saved, to save again once the rake moves it.
+  int? _litterSaved;
 
-  /// Whether the empty plots lie under litter for the rake ([litter]): not
-  /// in the stress test's jars.
+  /// Saves the garden if the rake has moved or swept the litter, once it's
+  /// still (not on every frame of a pull).
+  void _saveLitterIfMoved() {
+    if (!withLitter || rake.finger != null || rake.sliding) return;
+    if (litter.changes == _litterSaved) return;
+    _litterSaved = litter.changes;
+    onGardenChanged?.call(gardenNow);
+  }
+
+  /// Whether litter drifts onto the moss for the rake ([litter]): not in
+  /// the stress test's jars.
   final bool withLitter;
 
-  /// The debris on the moss and which plots it covers. Set at load: a few
-  /// empty plots covered each day, unless not [withLitter].
+  /// The debris on the moss. Set at load; it drifts in now and then
+  /// ([Litter.drift]), unless not [withLitter].
   late final Litter litter;
 
   /// The rake ([Rake]): it pulls the debris on the moss while it's out
@@ -283,54 +247,6 @@ class TerrariumGame extends FlameGame {
     if (!isLoaded) return;
     rake.release(launch: false);
     _raking = false;
-    _rakingFor = null;
-  }
-
-  /// The planting the rake was taken out for ([rakeFor]): the kind being
-  /// planted and the covered plot to clear for it; null otherwise.
-  ({Placeable type, String plot})? get rakingFor => _rakingFor;
-  ({Placeable type, String plot})? _rakingFor;
-
-  /// Called when the rake hands back to planting ([rakeFor]), with the
-  /// plot it cleared, now picked.
-  void Function(String plot)? onBackToPlanting;
-
-  /// Called when the plot picked to plant on goes back under litter (its
-  /// clear ran out), so the pick is dropped.
-  void Function()? onPickLost;
-
-  /// Puts planting aside and takes the rake out to clear the covered
-  /// [plot] for it. Once [plot] is clear and the finger is up, the rake is
-  /// put away and planting comes back with [plot] picked
-  /// ([onBackToPlanting]). Whether it did.
-  bool rakeFor(String plot) {
-    final type = _guide?.type;
-    if (type == null || !coveredPlots.contains(plot)) return false;
-    stopPlanting();
-    if (!startRaking()) return false;
-    _rakingFor = (type: type, plot: plot);
-    return true;
-  }
-
-  /// Hands back to planting once the plot [rakeFor] was for is clear and
-  /// the rake is still.
-  void _handBack() {
-    final job = _rakingFor;
-    if (job == null || rake.finger != null || rake.sliding) return;
-    if (coveredPlots.contains(job.plot)) return;
-    stopRaking();
-    startPlanting(job.type.id);
-    _guide?.picked = job.plot;
-    onBackToPlanting?.call(job.plot);
-  }
-
-  /// Drops the planting pick if its plot is covered again.
-  void _dropLostPick() {
-    final guide = _guide;
-    final pick = guide?.picked;
-    if (pick == null || !coveredPlots.contains(pick)) return;
-    guide!.picked = null;
-    onPickLost?.call();
   }
 
   /// The finger touches the moss at [screenPoint] with the rake out.
@@ -376,13 +292,12 @@ class TerrariumGame extends FlameGame {
         DebrisSprite.flingOf(velocity, rand.nextDouble(), rand.nextDouble()),
       );
     }
-    _raked(RakeStep(cleared: r.cleared));
+    _raked(RakeStep(swept: r.launched.length));
     return r;
   }
 
-  /// Shows what [step] moved, and has the critters near a plot it cleared
-  /// turn to look. A plot cleared is saved, so it stays clear the rest of
-  /// the day.
+  /// Shows what [step] moved. The last piece swept off leaves the moss
+  /// bare: that pays ([Earning.raked]) and the garden is saved.
   RakeStep _raked(RakeStep step) {
     if (litter.changes != _litterSeen) _syncDebris();
     if (!reduceMotion) {
@@ -390,13 +305,14 @@ class TerrariumGame extends FlameGame {
         debrisSprites[id]?.tumble();
       }
     }
-    if (step.cleared.isNotEmpty) onGardenChanged?.call(gardenNow);
-    for (final id in step.cleared) {
-      final foot = map.bed.footOf(id);
-      _earn(Earning.raked, foot);
-      for (final c in critterSprites) {
-        c.wander.notice(foot);
-      }
+    if (step.swept > 0 && litter.pieces.isEmpty) {
+      final y = (MossEdges.back + MossEdges.front) / 2;
+      _earn(
+        Earning.raked,
+        ui.Offset((MossEdges.leftAt(y) + MossEdges.rightAt(y)) / 2, y),
+      );
+      _litterSaved = litter.changes;
+      onGardenChanged?.call(gardenNow);
     }
     return step;
   }
@@ -718,24 +634,14 @@ class TerrariumGame extends FlameGame {
         if (s.plant.isSeed) SowingSprite(s),
     ]);
     litter = Litter(
-      map.bed,
-      taken: withLitter ? takenPlots : _allPlots,
       now: () => calendarTime,
-      cleared: withLitter ? _givenCleared : const {},
-      plotsFor:
-          litterPlots ??
-          switch (plants.map((p) => p.plantedAt).nonNulls.toList()) {
-            final times when times.isNotEmpty => Litter.startingThen(
-              map.bed,
-              times.reduce((a, b) => a.isBefore(b) ? a : b),
-              Garden.startingLitter,
-            ),
-            _ => null,
-          },
+      saved: withLitter ? _givenLitter : LitterState.none,
+      // Its own, so its drifts don't shift the critters' choices; seeded
+      // when they are.
+      random: random == null ? null : math.Random(2),
     );
     rake = Rake(
       litter,
-      () => _litterTaken,
       // Its own, so its spills don't shift the critters' choices; seeded
       // when they are.
       random: random == null ? null : math.Random(1),
@@ -756,18 +662,8 @@ class TerrariumGame extends FlameGame {
       }
     }
     _syncDebris();
-    if (withLitter) {
-      for (final piece in _givenOvergrowth.pieces) {
-        if (content.debrisKind(piece.kind) == null) continue;
-        if (!MossEdges.contains(piece.at)) continue;
-        litter.addShed(piece);
-      }
-      _shed = {for (final p in plants) p.plot: ?_givenOvergrowth.shed[p.plot]};
-      _shedCatchUp(animate: false);
-      _syncDebris();
-      _lastShed = litter.shed;
-      _shedSavedAt = litter.changes;
-    }
+    _drift(animate: false);
+    _litterSaved = litter.changes;
     dampen(opened);
     _reveal(opened);
     onGardenChanged?.call(gardenNow);
@@ -891,17 +787,6 @@ class TerrariumGame extends FlameGame {
         );
       });
 
-  /// Every plot: a jar without litter counts them all as planted, so none
-  /// is ever covered.
-  Set<String> get _allPlots => {for (final p in map.plots) p.id};
-
-  /// The plots that must be raked before planting ([Litter.covered]):
-  /// none in a jar without litter.
-  Set<String> get coveredPlots => litter.covered(_litterTaken);
-
-  /// The plots with plants on them, as the litter sees them.
-  Set<String> get _litterTaken => withLitter ? takenPlots : _allPlots;
-
   /// Gives each piece of debris on the moss a sprite where it lies, and
   /// takes away those of pieces that are gone. A kind with no manifest
   /// isn't drawn.
@@ -959,26 +844,15 @@ class TerrariumGame extends FlameGame {
     }
   }
 
-  /// Ends the raked plots' clears whose day is over ([Litter.update]):
-  /// each gets its litter back. Then shows the debris as it lies now, if
-  /// anything moved it; what's new (a new day's litter) falls in.
+  /// Lays a drift that's come due ([_drift]), falling in, then shows the
+  /// debris as it lies now, if anything moved it.
   void _updateLitter(double dt) {
-    final before = litter.changes;
-    if (litter.update(_litterTaken).isNotEmpty) {
-      onGardenChanged?.call(gardenNow);
-    }
-    if (litter.changes != before) {
-      final had = debrisSprites.keys.toSet();
-      _syncDebris();
-      _fallIn(debrisSprites.keys.where((id) => !had.contains(id)));
-    }
+    _drift(animate: true);
     lastSlide = _raked(rake.update(dt));
     if (litter.changes != _litterSeen) _syncDebris();
     rake.fluff(_clockSeconds);
     _dragPile(dt);
-    _handBack();
-    _dropLostPick();
-    _saveShedIfMoved();
+    _saveLitterIfMoved();
   }
 
   /// The debris's shadows on the moss, drawn into the art's contact
@@ -1289,11 +1163,6 @@ class TerrariumGame extends FlameGame {
     if (!isLoaded) return;
     final at = gardenTime;
     dampen(at);
-    if (_shedCatchUp(animate: true)) {
-      _lastShed = litter.shed;
-      _shedSavedAt = litter.changes;
-      onGardenChanged?.call(gardenNow);
-    }
     for (final sprite in plantSprites) {
       if (sprite.plant.isSeed) continue;
       sprite.growToward(sprite.plant.positionAt(sprite.type, at));
@@ -1975,9 +1844,7 @@ class TerrariumGame extends FlameGame {
     if (plot == picked && type is ThingKind) {
       final why = await placeOn(type, plot);
       if (why == null) return const PlantingTap.planted();
-      return coveredPlots.contains(plot)
-          ? PlantingTap.covered(plot, why)
-          : PlantingTap.no(why);
+      return PlantingTap.no(why);
     }
     if (plot == picked && type is PlantType) {
       final why = await plantOn(type, plot, sow: true);
@@ -1985,26 +1852,10 @@ class TerrariumGame extends FlameGame {
         if (plantOnPlot(plot) case final seed?) startSowing(seed);
         return const PlantingTap.planted();
       }
-      return coveredPlots.contains(plot)
-          ? PlantingTap.covered(plot, why)
-          : PlantingTap.no(why);
+      return PlantingTap.no(why);
     }
-    final covered = coveredPlots;
-    final growing = growingPlots;
-    final why = map.bed.whyNot(
-      type,
-      plot,
-      takenPlots,
-      covered: covered,
-      growing: growing,
-    );
-    if (why != null) {
-      // Too low, taken or crowded comes first; covered, it can be raked
-      // clear.
-      return map.bed.whyNot(type, plot, takenPlots, growing: growing) == null
-          ? PlantingTap.covered(plot, why)
-          : PlantingTap.no(why);
-    }
+    final why = map.bed.whyNot(type, plot, takenPlots, growing: growingPlots);
+    if (why != null) return PlantingTap.no(why);
     guide.picked = plot;
     return const PlantingTap.picked();
   }
@@ -2022,20 +1873,14 @@ class TerrariumGame extends FlameGame {
     bool sow = false,
   }) async {
     if (!isLoaded) return null;
-    final why = map.bed.whyNot(
-      type,
-      plot,
-      takenPlots,
-      covered: coveredPlots,
-      growing: growingPlots,
-    );
+    final why = map.bed.whyNot(type, plot, takenPlots, growing: growingPlots);
     if (why != null) return why;
     // A seed the player sows is bought as it's planted.
     if (sow && !_spend(type.price)) {
       return Wallet.needMore(_wallet!.shortOf(type.price!));
     }
     stopPlanting();
-    litter.planted(plot);
+    if (map.bed.plotOrNull(plot) case final p?) litter.plantedOn(p.patch);
     _syncDebris();
     await _addPlant(
       Plant(type.id, plot: plot, plantedAt: gardenTime, sowing: sow ? 0 : null),
@@ -2050,19 +1895,13 @@ class TerrariumGame extends FlameGame {
   /// ([MossBed.whyNot]).
   Future<String?> placeOn(ThingKind kind, String plot) async {
     if (!isLoaded) return null;
-    final why = map.bed.whyNot(
-      kind,
-      plot,
-      takenPlots,
-      covered: coveredPlots,
-      growing: growingPlots,
-    );
+    final why = map.bed.whyNot(kind, plot, takenPlots, growing: growingPlots);
     if (why != null) return why;
     if (!_spend(kind.price)) {
       return Wallet.needMore(_wallet!.shortOf(kind.price!));
     }
     stopPlanting();
-    litter.planted(plot);
+    if (map.bed.plotOrNull(plot) case final p?) litter.plantedOn(p.patch);
     _syncDebris();
     await _addThing(Thing(kind.id, plot: plot), animate: !reduceMotion);
     onGardenChanged?.call(gardenNow);

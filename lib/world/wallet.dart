@@ -177,7 +177,7 @@ enum Earning {
   /// A bug grown into its next stage.
   critterGrew(12),
 
-  /// A plot raked clear for the day.
+  /// The moss raked bare.
   raked(2);
 
   const Earning(this.dew);

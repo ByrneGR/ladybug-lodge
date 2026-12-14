@@ -110,13 +110,16 @@ void main() {
 
     test("pace the first session: the fittonia by 2:30, a second fern by "
         '7:00, and an egg is a longer goal', () {
-      // What the first ten minutes pay, as in docs/money-plan.md.
+      // What the first ten minutes pay, as in docs/money-plan.md, and the
+      // trickle while the jar is open. (No raking: the first litter drifts
+      // in after a wait of five minutes or more.)
+      int trickle(int seconds) => seconds ~/ Wallet.openEvery.inSeconds;
       final byFittonia =
           Wallet.startingDew +
+          trickle(150) +
           2 * Earning.water.dew +
           Earning.hatch.dew +
           Earning.feed.dew +
-          Garden.startingLitter.length * Earning.raked.dew +
           Earning.stage.dew;
       expect(byFittonia, greaterThanOrEqualTo(fittonia.price!));
       expect(
@@ -127,6 +130,7 @@ void main() {
       final bySecondFern =
           byFittonia -
           fittonia.price! +
+          trickle(420 - 150) +
           Earning.water.dew +
           Earning.sprout.dew +
           5 * Earning.water.dew +

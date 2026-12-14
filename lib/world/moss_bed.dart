@@ -53,8 +53,7 @@ class Plot {
       Offset(side == PlantSide.left ? -MossBed.eatReach : MossBed.eatReach, 2);
 
   /// Its soil patch: [MossBed.plotWidth] wide and a few rows deep about
-  /// its foot. A finger on it picks the plot ([MossBed.plotNear]); litter
-  /// on it covers the plot (`Litter`).
+  /// its foot. A finger on it picks the plot ([MossBed.plotNear]).
   Rect get patch => Rect.fromLTRB(
     foot.dx - MossBed.plotWidth / 2,
     foot.dy - 6,
@@ -138,27 +137,23 @@ class MossBed {
     return null;
   }
 
-  /// Whether [plant] fits on the plot called [id], none of [taken], not
-  /// [covered] in litter and not crowding what's [growing].
+  /// Whether [plant] fits on the plot called [id], none of [taken], and
+  /// not crowding what's [growing].
   bool canPlace(
     Footprint plant,
     String id,
     Set<String> taken, {
-    Set<String> covered = const {},
     Map<String, Footprint> growing = const {},
-  }) => whyNot(plant, id, taken, covered: covered, growing: growing) == null;
+  }) => whyNot(plant, id, taken, growing: growing) == null;
 
   /// Why [plant] can't go on the plot called [id], in a few words for the
-  /// player; null when it fits. A plot still [covered] in litter
-  /// (`Litter.covered`) must be raked first; that comes last, since raking
-  /// can fix it and nothing else here can. Given what's [growing] on each
+  /// player; null when it fits. Given what's [growing] on each
   /// plot, it mustn't hide a neighbor or be hidden by one ([crowding]);
   /// loading a save leaves that out, so a garden is never moved for it.
   String? whyNot(
     Footprint plant,
     String id,
     Set<String> taken, {
-    Set<String> covered = const {},
     Map<String, Footprint> growing = const {},
   }) {
     final p = plotOrNull(id);
@@ -166,7 +161,6 @@ class MossBed {
     if (taken.contains(id)) return 'Something is already here';
     if (plant.height > p.maxHeight) return 'Too tall for here';
     if (crowding(plant, id, growing) case final why?) return why;
-    if (covered.contains(id)) return 'Rake it clear first';
     return null;
   }
 
@@ -174,12 +168,10 @@ class MossBed {
   List<String> openSpots(
     Footprint plant,
     Set<String> taken, {
-    Set<String> covered = const {},
     Map<String, Footprint> growing = const {},
   }) => [
     for (final p in plots)
-      if (canPlace(plant, p.id, taken, covered: covered, growing: growing))
-        p.id,
+      if (canPlace(plant, p.id, taken, growing: growing)) p.id,
   ];
 
   /// Plots nothing has taken.

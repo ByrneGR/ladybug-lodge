@@ -26,8 +26,8 @@ import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/garden.dart';
 import 'world/garden_clock.dart';
+import 'world/litter.dart';
 import 'world/moss_bed.dart';
-import 'world/overgrowth.dart';
 import 'world/nursery.dart';
 import 'world/plants.dart';
 import 'world/rake.dart';
@@ -320,9 +320,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What the hint says while raking.
   static const rakeHint = 'Pull the litter off the edges';
 
-  /// What it says for a moment when a plot is raked clear.
-  static const clearedHint = 'Cleared for today!';
-
   /// What the Rake button says when the moss is bare.
   static const nothingToRake = 'Nothing to rake right now';
 
@@ -345,25 +342,16 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() => _hint = null);
   }
 
-  /// A pull of the rake: the finger feels it comb and catch, and a plot
-  /// it clears says so for a moment. Once the moss is bare the rake is put
-  /// away.
+  /// A pull of the rake: the finger feels it comb and catch. Once the
+  /// moss is bare the rake is put away.
   void _rakeStep(RakeStep step) {
     if (step.swept > 0) {
       HapticFeedback.lightImpact();
     } else if (step.tick) {
       HapticFeedback.selectionClick();
     }
-    if (step.cleared.isNotEmpty) {
+    if (step.swept > 0 && !game.anyToRake) {
       HapticFeedback.mediumImpact();
-      _hintReset?.cancel();
-      setState(() => _hint = clearedHint);
-      _hintReset = Timer(const Duration(seconds: 2), () {
-        if (mounted && _raking) setState(() => _hint = rakeHint);
-      });
-    }
-    // Raking for a planting, it hands back on its own once that's clear.
-    if (step.swept > 0 && !game.anyToRake && game.rakingFor == null) {
       _stopRaking();
       _showNote(allRaked);
     }
@@ -375,7 +363,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     final r = game.rakeEnd();
     if (r.launched.isEmpty) return;
     HapticFeedback.heavyImpact();
-    _rakeStep(RakeStep(swept: r.launched.length, cleared: r.cleared));
+    _rakeStep(RakeStep(swept: r.launched.length));
   }
 
   void _openTray() => setState(() {
@@ -706,39 +694,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         _hintReset = Timer(const Duration(seconds: 2), () {
           if (mounted && _planting) setState(() => _hint = _steadyHint);
         });
-      case PlantingTapKind.covered:
-        _rakeFor(tap.plot!, tap.why!);
     }
-  }
-
-  /// A covered plot was tapped while planting: says so ([why]) and takes
-  /// the rake out to clear it; planting comes back once it's clear
-  /// ([_backToPlanting]).
-  void _rakeFor(String plot, String why) {
-    if (!game.rakeFor(plot)) return;
-    _noteReset?.cancel();
-    setState(() {
-      _note = null;
-      _hint = why;
-    });
-    _hintReset = Timer(const Duration(seconds: 2), () {
-      if (mounted && _raking) setState(() => _hint = rakeHint);
-    });
-  }
-
-  /// The plot the rake was out for is clear: planting is back, with it
-  /// picked.
-  void _backToPlanting(String plot) {
-    if (!mounted) return;
-    _hintReset?.cancel();
-    setState(() => _hint = pickedHint);
-  }
-
-  /// The picked plot went back under litter: pick again.
-  void _pickLost() {
-    if (!mounted || !_planting) return;
-    _hintReset?.cancel();
-    setState(() => _hint = plantHint);
   }
 
   @override
@@ -787,8 +743,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   void _configure() {
     game
-      ..onBackToPlanting = _backToPlanting
-      ..onPickLost = _pickLost
       ..onSowStrike = _sowStruck
       ..onSowDone = _sowDone
       ..onSprout = HapticFeedback.mediumImpact
@@ -826,8 +780,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     return TerrariumGame(
       plants: garden?.plants,
       things: garden?.things ?? const [],
-      overgrowth: garden?.overgrowth ?? Overgrowth.none,
-      cleared: garden?.cleared ?? const {},
+      litter: garden?.litter ?? LitterState.none,
       nursery:
           Nursery.fromJson(store.read(Nursery.section)) ??
           Nursery.starting(DateTime.now()),

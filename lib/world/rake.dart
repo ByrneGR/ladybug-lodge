@@ -4,27 +4,19 @@ import 'dart:ui';
 import 'debris.dart';
 import 'litter.dart';
 
-/// What a move of the rake did: the pieces it swept off the moss, the
-/// plots that left bare (now clear), whether the finger should feel a
+/// What a move of the rake did: the pieces it swept off the moss, whether the finger should feel a
 /// tick ([Rake.tickSpacing]), and the pieces that spilled over its tines
 /// ([Rake.spillAfter]).
 class RakeStep {
-  const RakeStep({
-    this.swept = 0,
-    this.cleared = const [],
-    this.tick = false,
-    this.spilled = const [],
-  });
+  const RakeStep({this.swept = 0, this.tick = false, this.spilled = const []});
 
   final int swept;
-  final List<String> cleared;
   final bool tick;
   final List<int> spilled;
 
   /// This step and [other], one after the other.
   RakeStep then(RakeStep other) => RakeStep(
     swept: swept + other.swept,
-    cleared: [...cleared, ...other.cleared],
     tick: tick || other.tick,
     spilled: [...spilled, ...other.spilled],
   );
@@ -34,13 +26,11 @@ class RakeStep {
 
 /// What letting go of the rake did: on a hard flick, the pieces it
 /// launched off the edge ([Rake.launchSpeed]), already gone from the moss,
-/// with how fast each left (art pixels a second, along the rake's [way]),
-/// and the plots that left bare.
+/// with how fast each left (art pixels a second, along the rake's [way]).
 class RakeRelease {
-  const RakeRelease({this.launched = const [], this.cleared = const []});
+  const RakeRelease({this.launched = const []});
 
   final List<({Debris debris, Offset velocity})> launched;
-  final List<String> cleared;
 
   static const none = RakeRelease();
 }
@@ -71,20 +61,13 @@ typedef FurrowPoint = ({Offset head, double at, int direction});
 /// and a heap drags its head behind the finger ([dragMost]), so lifting
 /// and reaching again is the easy way. All in art pixels and seconds.
 class Rake {
-  Rake(
-    this.litter,
-    this.taken, {
-    bool Function(Offset)? combs,
-    math.Random? random,
-  }) : combs = combs ?? MossEdges.contains,
-       _random = random ?? math.Random();
+  Rake(this.litter, {bool Function(Offset)? combs, math.Random? random})
+    : combs = combs ?? MossEdges.contains,
+      _random = random ?? math.Random();
 
   final math.Random _random;
 
   final Litter litter;
-
-  /// The plots with plants on them, for [Litter.push].
-  final Set<String> Function() taken;
 
   /// Whether the tines comb the moss at a point: on the moss, and not on
   /// a prop (a rock or the log isn't combed).
@@ -235,9 +218,8 @@ class Rake {
 
   /// How far either side of its own line the head catches debris: the
   /// head's half-length, so it's half a plot wide
-  /// ([MossBed.plotWidth]). More than a plot's litter spreads across (one
-  /// stroke along its foot takes it all), so a fingertip a few points off
-  /// still catches it (an art pixel is a point or so on a phone).
+  /// ([MossBed.plotWidth]), so a fingertip a few points off still
+  /// catches it (an art pixel is a point or so on a phone).
   static const reach = 13.0;
 
   /// How far in front of the head the debris it carries sits.
@@ -287,7 +269,7 @@ class Rake {
   static const spillRate = 0.025;
 
   /// How many pieces it never spills: one drags along as far as you like,
-  /// but a plot's litter ([Litter.perPlot]) wants short pulls.
+  /// but more wants short pulls.
   static const spillKeep = 1;
 
   /// The share of spills that pop out past an end of its head, where
@@ -504,8 +486,6 @@ class Rake {
       }
     }
     var swept = 0;
-    final cleared = <String>[];
-    final taken = this.taken();
     for (final (k, id) in _held.toList().indexed) {
       final d = litter.piece(id);
       if (d == null) {
@@ -519,24 +499,17 @@ class Rake {
       final over = (_across(d.at) + across).clamp(c1 - reach, c1 + reach);
       final to = _point(along, over);
       if ((to - d.at).distance < 1e-9) continue;
-      final r = litter.push(id, to, taken);
-      cleared.addAll(r.cleared);
-      if (r.swept) {
+      if (litter.push(id, to)) {
         _held.remove(id);
         swept++;
       }
     }
-    final spilled = ahead > 0 ? _spill(ahead, a1, c1, taken) : const <int>[];
+    final spilled = ahead > 0 ? _spill(ahead, a1, c1) : const <int>[];
     _sinceTick += (h1 - h0).distance;
     final spacing = tickSpacing(_held.length);
     final tick = _sinceTick >= spacing;
     if (tick) _sinceTick %= spacing;
-    return RakeStep(
-      swept: swept,
-      cleared: cleared,
-      tick: tick,
-      spilled: spilled,
-    );
+    return RakeStep(swept: swept, tick: tick, spilled: spilled);
   }
 
   /// Past [spillAfter] in a stroke, pieces it holds past [spillKeep] roll
@@ -544,7 +517,7 @@ class Rake {
   /// (its head at [a1] along its way, [c1] across), or now and then pop
   /// out past an end. Never off the moss: one that would spill there
   /// stays held.
-  List<int> _spill(double ahead, double a1, double c1, Set<String> taken) {
+  List<int> _spill(double ahead, double a1, double c1) {
     _run += ahead;
     final past = _run - spillAfter;
     if (past <= 0 || _held.length <= spillKeep) return const [];
@@ -572,7 +545,7 @@ class Rake {
         );
       }
       if (MossEdges.sweptOff(to)) continue;
-      litter.push(id, to, taken);
+      litter.push(id, to);
       _held.remove(id);
       spilled.add(id);
     }
@@ -588,14 +561,11 @@ class Rake {
     final flick = _speed >= flickSpeed;
     final launching = launch && _speed >= launchSpeed;
     final launched = <({Debris debris, Offset velocity})>[];
-    final cleared = <String>[];
-    final taken = this.taken();
     for (final id in _held) {
       final d = litter.piece(id);
       if (d == null) continue;
       if (launching) {
-        final r = litter.push(id, d.at + way * 1e4, taken);
-        cleared.addAll(r.cleared);
+        litter.push(id, d.at + way * 1e4);
         launched.add((debris: d, velocity: way * _speed));
       } else if (flick) {
         _slides[id] = way * _speed;
@@ -607,7 +577,7 @@ class Rake {
     _finger = null;
     _movedAt = null;
     _speed = _run = _drag = 0;
-    return RakeRelease(launched: launched, cleared: cleared);
+    return RakeRelease(launched: launched);
   }
 
   /// Which way off the moss [d] lies within [edgeZone] of its edge, a unit
@@ -622,7 +592,7 @@ class Rake {
   }
 
   /// Slides what's sliding on by [dt] seconds, slowing it; returns what
-  /// that swept off and cleared.
+  /// that swept off.
   RakeStep update(double dt) => _catchUp(dt).then(_slide(dt));
 
   /// With the finger down, eases its [drag] by [dt] seconds: as it slows,
@@ -641,8 +611,6 @@ class Rake {
   RakeStep _slide(double dt) {
     if (_slides.isEmpty) return RakeStep.none;
     var swept = 0;
-    final cleared = <String>[];
-    final taken = this.taken();
     for (final id in _slides.keys.toList()) {
       final d = litter.piece(id);
       final v = _slides[id]!;
@@ -650,9 +618,7 @@ class Rake {
         _slides.remove(id);
         continue;
       }
-      final r = litter.push(id, d.at + v * dt, taken);
-      cleared.addAll(r.cleared);
-      if (r.swept) {
+      if (litter.push(id, d.at + v * dt)) {
         _slides.remove(id);
         swept++;
         continue;
@@ -667,6 +633,6 @@ class Rake {
       final off = _nearEdge(litter.piece(id)!);
       if (off != null) _slides[id] = off * slideOff;
     }
-    return RakeStep(swept: swept, cleared: cleared);
+    return RakeStep(swept: swept);
   }
 }

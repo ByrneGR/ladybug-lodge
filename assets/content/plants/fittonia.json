@@ -2,7 +2,6 @@
   "id": "fittonia",
   "price": 15,
   "name": "Fittonia",
-  "sheds": ["leaf"],
   "about": "A nerve plant: a low mound of round deep-green leaves netted with pink veins, a lime curl of new leaves in its middle. The fern's partner, short where it's tall, so it reads best in front of one. Made by art/source/draw_fittonia.py: two lime seed leaves on a short stem, then a second pair across them, then six low leaves round its curl, then its painting shrunk to the game's pixels, in its own nerve greens with coral, rose and blush veins. Foliage: build_plants.py reads it as one leafy dome. Each stage's growHours is how long its soil has to be wet to reach the next (a little quicker than the fern: it's thirsty); one watering (waterings: 1) grows it a whole stage, so the player sees a whole stage of frames grow at once. growFrames: each stage but the last is drawn that many frames toward the next (fittonia_<stage>_g<k>.png), so it's seen growing.",
   "shape": "foliage",
   "wetHours": 3,

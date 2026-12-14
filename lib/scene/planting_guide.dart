@@ -22,36 +22,16 @@ enum PlantingTapKind {
 
   /// It landed away from every plot.
   missed,
-
-  /// The plot it landed on is under litter: it can be raked clear first
-  /// ([PlantingTap.plot], `TerrariumGame.rakeFor`).
-  covered,
 }
 
 /// What a tap while planting did, and why not when it was refused.
 class PlantingTap {
-  const PlantingTap.picked()
-    : kind = PlantingTapKind.picked,
-      why = null,
-      plot = null;
-  const PlantingTap.planted()
-    : kind = PlantingTapKind.planted,
-      why = null,
-      plot = null;
-  const PlantingTap.missed()
-    : kind = PlantingTapKind.missed,
-      why = null,
-      plot = null;
-  const PlantingTap.no(String this.why)
-    : kind = PlantingTapKind.refused,
-      plot = null;
-  const PlantingTap.covered(String this.plot, String this.why)
-    : kind = PlantingTapKind.covered;
+  const PlantingTap.picked() : kind = PlantingTapKind.picked, why = null;
+  const PlantingTap.planted() : kind = PlantingTapKind.planted, why = null;
+  const PlantingTap.missed() : kind = PlantingTapKind.missed, why = null;
+  const PlantingTap.no(String this.why) : kind = PlantingTapKind.refused;
 
   final PlantingTapKind kind;
-
-  /// The covered plot it landed on.
-  final String? plot;
 
   /// A few words for the player when it was refused.
   final String? why;
@@ -101,19 +81,9 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
     _ghost = await game.images.load(type.ghostSprite);
   }
 
-  /// How opaque a covered plot's dashed rim is.
-  static const coveredRim = 0.55;
-
-  /// A clear plot with this many seconds or fewer left before it goes back
-  /// under litter (`PlotClearing.timeLeft`) is running low: its rim pulses
-  /// quicker, every [lowPulse] seconds, down to [lowDip] of its opacity (or
-  /// with Reduce Motion, holds at [lowDip]).
-  static const lowTime = 10.0, lowPulse = 0.7, lowDip = 0.35;
-
   /// How each plot of the bed looks now, by id, in the bed's order.
   Map<String, PlotLook> get looks {
     final taken = game.takenPlots;
-    final covered = game.coveredPlots;
     final growing = game.growingPlots;
     final bed = game.map.bed;
     return {
@@ -123,25 +93,10 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
             : type.height > p.maxHeight ||
                   bed.crowding(type, p.id, growing) != null
             ? PlotLook.tooTall
-            : covered.contains(p.id)
-            ? PlotLook.covered
             : p.id == picked
             ? PlotLook.picked
             : PlotLook.open,
     };
-  }
-
-  /// Whether the clear plot called [plot] is running low ([lowTime]).
-  bool runningLow(String plot) {
-    final left = game.litter.clearing.timeLeft(plot, game.calendarTime);
-    return left != null && left <= lowTime;
-  }
-
-  /// How much of its opacity a running-low plot's rim shows now.
-  double get lowShare {
-    if (game.reduceMotion) return lowDip;
-    final k = (1 + math.cos(2 * math.pi * _time / lowPulse)) / 2;
-    return lowDip + (1 - lowDip) * k;
   }
 
   /// The top-left of the soil patch on the plot called [plot], on the
@@ -214,12 +169,6 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
     return (fill, rim);
   }();
 
-  /// Every other pixel of the rim, for a covered plot.
-  late final List<ui.Offset> _dashed = [
-    for (final p in _oval.$2)
-      if ((p.dx + p.dy).toInt().isEven) p,
-  ];
-
   @override
   void update(double dt) => _time += dt;
 
@@ -242,20 +191,17 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
     final a = opacity;
     for (final MapEntry(key: id, value: look) in looks.entries) {
       final at = patchAt(id);
-      final low = runningLow(id) ? lowShare : 1.0;
       switch (look) {
         case PlotLook.taken:
           break;
         case PlotLook.tooTall:
           dots(at, rim, Palette.cream2.withValues(alpha: tooTallRim));
-        case PlotLook.covered:
-          dots(at, _dashed, Palette.cream2.withValues(alpha: coveredRim));
         case PlotLook.open:
           dots(at, fill, Palette.cream2.withValues(alpha: a * 0.45));
-          dots(at, rim, Palette.cream3.withValues(alpha: a * low));
+          dots(at, rim, Palette.cream3.withValues(alpha: a));
         case PlotLook.picked:
           dots(at, fill, Palette.cream1.withValues(alpha: 0.6));
-          dots(at, rim, Palette.cream3.withValues(alpha: low));
+          dots(at, rim, Palette.cream3);
       }
     }
     final pick = picked, ghost = _ghost;
@@ -286,9 +232,6 @@ enum PlotLook {
   /// Open, but too low for the plant, or it would hide a neighbor or be
   /// hidden by one (`MossBed.crowding`).
   tooTall,
-
-  /// Open and it fits, but under litter: rake it clear first.
-  covered,
 
   /// Picked to plant on.
   picked,

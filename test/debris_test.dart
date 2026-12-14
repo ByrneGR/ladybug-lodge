@@ -9,7 +9,6 @@ import 'package:little_critters/scene/debris_sprite.dart';
 import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/debris.dart';
-import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/litter.dart';
 
 import 'content_helper.dart';
@@ -18,19 +17,24 @@ import 'garden_test.dart' show FakeClock, planted;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  TerrariumGame jar({bool withLitter = true}) => TerrariumGame(
-    content: testContent,
-    now: FakeClock(planted).call,
-    litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
-    withLitter: withLitter,
+  /// A few pieces lying on the open moss, the next drift a day off.
+  final lying = LitterState(
+    pieces: const [
+      (kind: 'leaf', at: ui.Offset(80, 420), look: 0, flip: false),
+      (kind: 'twig', at: ui.Offset(200, 470), look: 1, flip: true),
+      (kind: 'frond', at: ui.Offset(260, 380), look: 0, flip: false),
+    ],
+    next: planted.add(const Duration(days: 1)),
   );
 
-  /// Sweeps every piece on [plot]'s patch off the moss's left side.
-  void sweep(TerrariumGame game, String plot) {
-    for (final d in game.litter.on(game.map.bed.plot(plot))) {
-      game.litter.push(d.id, ui.Offset(-10, d.at.dy), game.takenPlots);
-    }
-  }
+  TerrariumGame jar({bool withLitter = true, LitterState? litter}) =>
+      TerrariumGame(
+        content: testContent,
+        now: FakeClock(planted).call,
+        litter: litter ?? lying,
+        withLitter: withLitter,
+        random: math.Random(3),
+      );
 
   group('the kinds of debris', () {
     test('every kind litter lays has a manifest, with its looks', () {
@@ -67,15 +71,11 @@ void main() {
   });
 
   testWithGame<TerrariumGame>(
-    'a first jar\'s empty plots lie under litter, each piece drawn',
+    'the litter it was given is drawn, a piece each',
     jar,
     (game) async {
       await game.ready();
-      final empty = game.map.plots.length - 1;
-      expect(game.coveredPlots, hasLength(empty));
-      expect(game.debrisSprites, hasLength(empty * Litter.perPlot));
-      final mushroom = game.map.bed.plot(Garden.startingPlot);
-      expect(game.litter.on(mushroom), isEmpty);
+      expect(game.debrisSprites, hasLength(lying.pieces.length));
       // One batch per kind, a slot per piece.
       for (final kind in testContent.debris) {
         final batch = game.batches['debris:${kind.id}']!;
@@ -102,81 +102,75 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a raked plot stays clear, saved, the rest of the day; its litter comes '
-    'back at midnight',
+    'a piece raked off is gone from the save, and the next drift is kept',
     jar,
     (game) async {
       await game.ready();
-      const plot = 'r4c2';
-      final pieces = game.debrisSprites.length;
-      sweep(game, plot);
+      final first = game.litter.pieces.first;
+      game.litter.push(first.id, ui.Offset(-10, first.at.dy));
       game.update(0);
-      expect(game.debrisSprites, hasLength(pieces - Litter.perPlot));
-      final midnight = PlotClearing.nextDay(game.gardenTime);
-      expect(game.gardenNow.cleared, {plot: midnight});
-      expect(game.gardenNow.toJson()['cleared'], {
-        plot: midnight.toUtc().toIso8601String(),
-      });
-      await game.skipAhead(
-        midnight.difference(game.gardenTime) - const Duration(seconds: 1),
-      );
-      game.update(1);
-      expect(game.litter.clearing.isClear(plot), isTrue);
-      await game.skipAhead(const Duration(seconds: 1));
-      game.update(1);
-      expect(game.litter.clearing.isClear(plot), isFalse);
-      expect(game.gardenNow.cleared, isEmpty);
-      expect(game.debrisSprites.length, greaterThanOrEqualTo(pieces));
+      expect(game.debrisSprites, hasLength(lying.pieces.length - 1));
+      final saved = game.gardenNow.litter;
+      expect(saved.pieces, hasLength(lying.pieces.length - 1));
+      expect(saved.next, lying.next);
     },
   );
 
   testWithGame<TerrariumGame>(
-    'a plot raked clear and saved is still clear when the jar opens that day',
-    () => TerrariumGame(
-      content: testContent,
-      now: FakeClock(planted).call,
-      litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
-      cleared: {'r4c2': PlotClearing.nextDay(planted)},
+    'litter never stops a planting; planting sweeps what lies on the plot',
+    () => jar(
+      litter: LitterState(
+        pieces: [
+          (
+            kind: 'leaf',
+            at: TerrariumMap.planter.bed.plot('r4c3').patch.center,
+            look: 0,
+            flip: false,
+          ),
+        ],
+        next: planted.add(const Duration(days: 1)),
+      ),
     ),
     (game) async {
       await game.ready();
-      expect(game.litter.clearing.isClear('r4c2'), isTrue);
-      expect(game.coveredPlots, isNot(contains('r4c2')));
-      expect(game.litter.on(game.map.bed.plot('r4c2')), isEmpty);
+      expect(game.litter.pieces, hasLength(1));
+      expect(await game.plantOn(testContent.plant('fittonia'), 'r4c3'), isNull);
+      game.update(0);
+      expect(game.litter.pieces, isEmpty);
+      expect(game.debrisSprites, isEmpty);
     },
   );
 
   testWithGame<TerrariumGame>(
-    'a plot under litter is planted once raked, and stays bare',
-    jar,
+    'a new jar\'s first drift comes after a wait, off what\'s planted, '
+    'falling in one piece after another',
+    () => jar(litter: LitterState.none),
     (game) async {
       await game.ready();
-      // Not in front of the first plant (a fern on r3c2): a mushroom is
-      // taller and would hide it (`MossBed.crowding`).
-      const plot = 'r4c3';
-      final mushroom = testContent.plant('mushroom');
-      final pieces = game.debrisSprites.length;
-      expect(await game.plantOn(mushroom, plot), 'Rake it clear first');
-      expect(
-        game.litter.on(game.map.bed.plot(plot)),
-        hasLength(Litter.perPlot),
-      );
-      // Swept off the side, as a rake would.
-      for (final d in game.litter.on(game.map.bed.plot(plot))) {
-        game.litter.push(d.id, Offset(-100, d.at.dy), game.takenPlots);
-      }
       game.update(0);
-      expect(game.debrisSprites, hasLength(pieces - Litter.perPlot));
-      expect(await game.plantOn(mushroom, plot), isNull);
-      expect(game.litter.on(game.map.bed.plot(plot)), isEmpty);
-      for (var i = 0; i < 60; i++) {
-        game.update(1);
+      expect(game.litter.pieces, isEmpty, reason: 'not yet');
+      await game.skipAhead(Litter.every.most);
+      game.update(0);
+      final fresh = game.debrisSprites.values.toList();
+      expect(fresh, isNotEmpty);
+      final taken = [
+        for (final id in game.takenPlots) game.map.bed.plot(id).patch,
+      ];
+      for (final s in fresh) {
+        expect(taken.any((r) => r.contains(s.debris.at)), isFalse);
       }
-      expect(game.litter.on(game.map.bed.plot(plot)), isEmpty);
-      expect(
-        game.world.children.whereType<DebrisSprite>(),
-        hasLength(game.debrisSprites.length),
-      );
+      expect(fresh.every((s) => s.dropping), isTrue);
+      if (fresh.length > 1) {
+        expect(fresh.where((s) => s.waiting), isNotEmpty, reason: 'staggered');
+      }
+      final most =
+          fresh.length * TerrariumGame.fallStagger.$2 +
+          DebrisSprite.flutterTime.$2 +
+          1;
+      for (var i = 0; i < most * 60; i++) {
+        game.update(1 / 60);
+      }
+      expect(fresh.where((s) => s.dropping), isEmpty);
     },
   );
 
@@ -186,8 +180,10 @@ void main() {
     (game) async {
       await game.ready();
       expect(game.litter.pieces, isEmpty);
-      expect(game.coveredPlots, isEmpty);
       expect(game.batches.keys.where((k) => k.startsWith('debris:')), isEmpty);
+      await game.skipAhead(const Duration(days: 1));
+      game.update(0);
+      expect(game.litter.pieces, isEmpty, reason: 'nothing drifts in');
     },
   );
 
@@ -297,46 +293,14 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a new day\'s litter falls in one piece after another',
-      () => TerrariumGame(
-        content: testContent,
-        now: FakeClock(planted).call,
-        litterPlots: Litter.everyPlot(TerrariumMap.planter.bed),
-        random: math.Random(3),
-      ),
-      (game) async {
-        await game.ready();
-        final before = game.debrisSprites.keys.toSet();
-        await game.skipAhead(const Duration(days: 1));
-        game.update(0);
-        final fresh = [
-          for (final e in game.debrisSprites.entries)
-            if (!before.contains(e.key)) e.value,
-        ];
-        expect(fresh, isNotEmpty);
-        expect(fresh.every((s) => s.dropping), isTrue);
-        final waiting = fresh.where((s) => s.waiting).length;
-        expect(waiting, greaterThan(0), reason: 'staggered');
-        expect(waiting, lessThan(fresh.length), reason: 'one starts at once');
-        final most =
-            fresh.length * TerrariumGame.fallStagger.$2 +
-            DebrisSprite.flutterTime.$2 +
-            1;
-        for (var i = 0; i < most * 60; i++) {
-          game.update(1 / 60);
-        }
-        expect(fresh.where((s) => s.dropping), isEmpty);
-      },
-    );
-
-    testWithGame<TerrariumGame>(
-      'with Reduce Motion a new day\'s litter is just there',
-      jar,
+      'with Reduce Motion a drift is just there',
+      () => jar(litter: LitterState.none),
       (game) async {
         await game.ready();
         game.reduceMotion = true;
         await game.skipAhead(const Duration(days: 1));
         game.update(0);
+        expect(game.debrisSprites, isNotEmpty);
         expect(game.debrisSprites.values.where((s) => s.dropping), isEmpty);
       },
     );

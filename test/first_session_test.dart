@@ -6,7 +6,6 @@ import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/litter.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/plants.dart';
-import 'package:little_critters/world/terrarium_map.dart';
 
 import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock, kindOf, planted, soak;
@@ -15,7 +14,6 @@ import 'garden_test.dart' show FakeClock, kindOf, planted, soak;
 /// the first day's litter beside the fern, the nudge and the away hint.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const bed = TerrariumMap.planter;
 
   group('quick early stages', () {
     for (final id in ['fern', 'fittonia']) {
@@ -48,48 +46,22 @@ void main() {
     });
   });
 
-  group('the first day\'s litter', () {
-    test('lies beside the fern on the first day, at random after', () {
-      final plotsFor = Litter.startingThen(
-        bed.bed,
-        planted,
-        Garden.startingLitter,
+  testWithGame<TerrariumGame>(
+    'a first jar starts with bare moss: litter drifts in later, on its own',
+    () => TerrariumGame(
+      critters: const [],
+      content: testContent,
+      now: () => planted,
+    ),
+    (game) async {
+      await game.ready();
+      expect(game.litter.pieces, isEmpty);
+      expect(
+        game.litter.next.difference(planted),
+        greaterThanOrEqualTo(Litter.every.fewest),
       );
-      expect(plotsFor(Litter.dayOf(planted)), Garden.startingLitter);
-      final next = Litter.dayOf(planted.add(const Duration(days: 1)));
-      expect(plotsFor(next), Litter.daily(bed.bed, next));
-    });
-
-    test('leaves room to plant a fittonia beside the fern once raked', () {
-      final fittonia = kindOf('fittonia')!;
-      for (final id in Garden.startingLitter) {
-        expect(bed.bed.plots.any((p) => p.id == id), isTrue, reason: id);
-        expect(
-          bed.bed.whyNot(
-            fittonia,
-            id,
-            {Garden.startingPlot},
-            growing: {Garden.startingPlot: kindOf(Garden.startingKind)!},
-          ),
-          isNull,
-          reason: id,
-        );
-      }
-    });
-
-    testWithGame<TerrariumGame>(
-      'covers those plots in a first jar',
-      () => TerrariumGame(
-        critters: const [],
-        content: testContent,
-        now: () => planted,
-      ),
-      (game) async {
-        await game.ready();
-        expect(game.coveredPlots, Garden.startingLitter);
-      },
-    );
-  });
+    },
+  );
 
   test('the nudge picks a hungry bug, then water, litter, planting, paint', () {
     JarTool? pick({

@@ -348,7 +348,6 @@ class PlantType implements Placeable {
     this.colors = const [PlantColor(name: 'Natural')],
     this.wetTime = defaultWetTime,
     this.bites,
-    this.sheds = defaultSheds,
     this.growFrames = 1,
     this.price,
   }) : name = name ?? id;
@@ -362,13 +361,6 @@ class PlantType implements Placeable {
   /// `<stage>_g1` to `_g<growFrames - 1>`, that share of the way to the
   /// next. 1 for a kind drawn only at its stages.
   final int growFrames;
-
-  /// What a kind sheds when its manifest doesn't say (`sheds`).
-  static const defaultSheds = ['leaf', 'twig'];
-
-  /// The kinds of debris ([Litter.kinds]) it sheds onto the moss as it
-  /// grows (`Overgrowth`), for the rake.
-  final List<String> sheds;
 
   /// How long a watering keeps a kind's soil wet when its manifest doesn't
   /// say (`wetHours`).
@@ -407,9 +399,6 @@ class PlantType implements Placeable {
       bites: map['bites'] == null
           ? null
           : PlantBites.fromJson(json.object('bites').map),
-      sheds: map['sheds'] == null
-          ? defaultSheds
-          : [for (final s in json.list('sheds')) s! as String],
       growFrames: math.max(1, (map['growFrames'] as num?)?.round() ?? 1),
       price: _priceOf(map['price']),
     );
