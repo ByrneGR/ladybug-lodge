@@ -78,8 +78,8 @@ class LitterState {
 /// The rake pulls the pieces together ([push], never off the moss); once
 /// they're all in one [pile] it glows, and one stroke sweeps the whole pile
 /// off ([sweep]). Planting sweeps what lies on the plot ([plantedOn]).
-/// A piece of overgrowth sawn off a plant falls as a few bits of its
-/// kind's clipping debris near it ([scatter]), for the rake too.
+/// A piece of overgrowth sawn off a plant falls as itself, a look of its
+/// kind's clipping debris, in front of it ([clip]), for the rake too.
 /// [now] is its clock (the game's calendar, so the debug clock moves it
 /// too).
 class Litter {
@@ -261,44 +261,34 @@ class Litter {
     return [for (final p in spots) add(p)];
   }
 
-  /// How far apart the bits of one clipping land at least ([scatter]),
-  /// and the furthest from where it fell they may, in art pixels.
-  static const bitsApart = 7.0, bitsReach = 48.0;
+  /// How far a clipping lands at least from what's there ([clip]), and
+  /// the furthest from where it fell it may, in art pixels.
+  static const clipApart = 7.0, clipReach = 48.0;
 
-  /// Lays [count] bits of [kind] on the moss round [around] (a sawn-off
-  /// piece of overgrowth), [bitsApart] from each other and from what's
-  /// there, where [keepOff] allows (not on a plant's patch or a prop): as
-  /// near it as there's room, out to [bitsReach]. Returns the bits that
-  /// landed.
-  List<Debris> scatter(
+  /// Lays look [look] of [kind] (a sawn-off piece of overgrowth, as it was
+  /// on the plant: never mirrored) on the moss at [around], or as near it
+  /// as there's room, out to [clipReach]: [clipApart] from what's there,
+  /// where [keepOff] allows (not on a plant's patch or a prop). Returns
+  /// it, or null if there's no room.
+  Debris? clip(
     String kind,
-    Offset around,
-    int count, {
+    int look,
+    Offset around, {
     bool Function(Offset)? keepOff,
   }) {
-    final laid = <Debris>[];
-    for (var n = 0; n < count; n++) {
-      LyingPiece? spot;
-      for (var i = 0; i < tries * 4 && spot == null; i++) {
-        final r = 4 + bitsReach * i / (tries * 4);
-        final a = _random.nextDouble() * 2 * math.pi;
-        final at = Offset(
-          (around.dx + r * math.cos(a)).roundToDouble(),
-          (around.dy + r * math.sin(a) * 0.6).roundToDouble(),
-        );
-        if (!MossEdges.contains(at) || keptOn(at) != at) continue;
-        if (keepOff?.call(at) ?? false) continue;
-        if (pieces.any((d) => (d.at - at).distance < bitsApart)) continue;
-        spot = (
-          kind: kind,
-          at: at,
-          look: _random.nextInt(looks),
-          flip: _random.nextBool(),
-        );
-      }
-      if (spot != null) laid.add(add(spot));
+    for (var i = 0; i < tries * 4; i++) {
+      final r = i == 0 ? 0.0 : 2 + clipReach * i / (tries * 4);
+      final a = _random.nextDouble() * 2 * math.pi;
+      final at = Offset(
+        (around.dx + r * math.cos(a)).roundToDouble(),
+        (around.dy + r * math.sin(a) * 0.6).roundToDouble(),
+      );
+      if (!MossEdges.contains(at) || keptOn(at) != at) continue;
+      if (keepOff?.call(at) ?? false) continue;
+      if (pieces.any((d) => (d.at - at).distance < clipApart)) continue;
+      return add((kind: kind, at: at, look: look, flip: false));
     }
-    return laid;
+    return null;
   }
 
   /// A random spot on the open moss ([margin] in from its sides) that

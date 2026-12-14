@@ -310,13 +310,16 @@ class PlantSprite extends PositionComponent
     _plant = plant.copyWith(stage: math.max(plant.stage, stage));
   }
 
-  /// The soft outline round a whole dried piece: [glowColor], breathing
-  /// between [glowLow] and [glowHigh] over [glowBreath] seconds; brighter
-  /// with the shears out ([glowOut]); steady with Reduce Motion.
+  /// The soft halo round a whole dried piece, after v1's peach one that
+  /// quietly says "trim me": a pixel ring in [glowColor] and a fainter one
+  /// a pixel further out ([haloShare] as strong), breathing between
+  /// [glowLow] and [glowHigh] over [glowBreath] seconds; brighter with the
+  /// shears out ([glowOut]); steady with Reduce Motion.
   static const glowColor = Palette.blush1;
   static const glowBreath = 2.4;
-  static const glowLow = 0.3, glowHigh = 0.5;
-  static const glowOut = (low: 0.6, high: 0.9);
+  static const glowLow = 0.45, glowHigh = 0.7;
+  static const glowOut = (low: 0.7, high: 0.95);
+  static const haloShare = 0.4;
 
   double _glowTime = 0;
 
@@ -337,7 +340,19 @@ class PlantSprite extends PositionComponent
     ui.Offset(0, 1),
   ];
 
-  /// Draws its pieces over it with [draw] (a slot, shifted): the outline
+  /// A pixel further out: the halo's fainter ring.
+  static const _further = [
+    ui.Offset(-2, 0),
+    ui.Offset(2, 0),
+    ui.Offset(0, -2),
+    ui.Offset(0, 2),
+    ui.Offset(-1, -1),
+    ui.Offset(1, -1),
+    ui.Offset(-1, 1),
+    ui.Offset(1, 1),
+  ];
+
+  /// Draws its pieces over it with [draw] (a slot, shifted): the halo
   /// round the whole ones, then every piece, then those falling.
   void _renderPieces(
     ui.Canvas canvas,
@@ -346,20 +361,22 @@ class PlantSprite extends PositionComponent
     final whole = toTrim;
     final a = glow;
     if (whole.isNotEmpty && a > 0) {
-      canvas.saveLayer(
-        (ui.Offset.zero & type.size).inflate(2),
-        ui.Paint()
-          ..colorFilter = ui.ColorFilter.mode(
-            glowColor.withValues(alpha: a),
-            ui.BlendMode.srcIn,
-          ),
-      );
-      for (final p in whole) {
-        for (final d in _around) {
-          draw(_pieces[p]!, d + _shakeOf(p));
+      for (final (ring, alpha) in [(_further, a * haloShare), (_around, a)]) {
+        canvas.saveLayer(
+          (ui.Offset.zero & type.size).inflate(3),
+          ui.Paint()
+            ..colorFilter = ui.ColorFilter.mode(
+              glowColor.withValues(alpha: alpha),
+              ui.BlendMode.srcIn,
+            ),
+        );
+        for (final p in whole) {
+          for (final d in ring) {
+            draw(_pieces[p]!, d + _shakeOf(p));
+          }
         }
+        canvas.restore();
       }
-      canvas.restore();
     }
     for (final MapEntry(key: p, value: s) in _pieces.entries) {
       draw(s, _shakeOf(p));

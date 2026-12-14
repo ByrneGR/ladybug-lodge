@@ -38,12 +38,22 @@ void main() {
       plant.tidySince(fern)!.add(over.tidyTimeOn(plant.plot));
 
   group('the rules', () {
-    test('the fern and fittonia overgrow; their clippings are debris', () {
+    test('the fern and fittonia overgrow; each piece is a clipping', () {
       for (final id in ['fern', 'fittonia']) {
         final o = testContent.plant(id).overgrowth!;
         expect(o.pieces, isNotEmpty);
-        expect(Litter.kinds, contains(o.clipping));
-        expect(testContent.debrisKind(o.clipping), isNotNull);
+        expect(o.clipping, '${id}_clipping');
+        expect(Litter.kinds, isNot(contains(o.clipping)), reason: 'no drifts');
+        final clip = testContent.debrisKind(o.clipping)!;
+        expect(clip.looks, o.pieces.length, reason: 'a look a piece');
+        expect(clip.from, hasLength(o.pieces.length));
+        for (final (i, p) in o.pieces.indexed) {
+          expect(
+            (clip.from[i] - p.middle).distance,
+            lessThan(clip.size.longestSide),
+            reason: 'each falls from about where its cut is',
+          );
+        }
         final size = testContent.plant(id).size;
         for (final p in o.pieces) {
           for (final end in [p.from, p.to]) {
@@ -279,30 +289,29 @@ void main() {
     });
   });
 
-  test('a sawn-off piece\'s bits land near it on the open moss', () {
+  test('a sawn-off piece lands as itself in front, on the open moss', () {
     final litter = Litter(now: () => planted, random: math.Random(3));
     final plot = bed.bed.plot('r3c2');
-    final around = plot.foot + const ui.Offset(0, 8);
-    final bits = litter.scatter(
-      'frond',
+    final around = plot.foot + const ui.Offset(0, TerrariumGame.clipFront);
+    final first = litter.clip(
+      'fern_clipping',
+      2,
       around,
-      3,
       keepOff: (p) => plot.patch.contains(p),
+    )!;
+    expect(first.kind, 'fern_clipping');
+    expect(first.look, 2, reason: 'the piece it was');
+    expect(first.flip, isFalse, reason: 'as it was on the plant');
+    expect(first.at, around, reason: 'right there, with room');
+    final next = litter.clip('fern_clipping', 0, around)!;
+    expect(
+      (next.at - first.at).distance,
+      greaterThanOrEqualTo(Litter.clipApart),
     );
-    expect(bits, hasLength(3));
-    for (final b in bits) {
-      expect(b.kind, 'frond');
-      expect((b.at - around).distance, lessThanOrEqualTo(Litter.bitsReach + 4));
-      expect(plot.patch.contains(b.at), isFalse);
-      for (final o in bits) {
-        if (o != b) {
-          expect(
-            (o.at - b.at).distance,
-            greaterThanOrEqualTo(Litter.bitsApart),
-          );
-        }
-      }
-    }
+    expect(
+      (next.at - around).distance,
+      lessThanOrEqualTo(Litter.clipReach + 2),
+    );
   });
 
   test('the plant card says when it needs a trim', () {
@@ -391,10 +400,24 @@ void main() {
           snips++;
           tidied = tidy;
         };
+        expect(game.piecesToTrim, pieces.length, reason: 'the Shears\' count');
         expect(game.startTrimming(), isTrue);
-        for (final line in game.cutLines) {
+        for (final (i, line) in game.cutLines.indexed) {
           sawThrough(game, line);
+          if (i > 0) continue;
+          final falling = game.debrisSprites.values.single;
+          expect(falling.debris.look, line.piece);
+          expect(falling.dropping, isTrue, reason: 'it falls from the plant');
+          expect(falling.at.dy, lessThan(falling.debris.at.dy));
+          expect(
+            (falling.at -
+                    (sprite.foot - fern.foot + over.pieces[line.piece].middle))
+                .distance,
+            lessThan(16),
+            reason: 'from about where it was',
+          );
         }
+        expect(game.piecesToTrim, 0);
         expect(snips, pieces.length);
         expect(tidied, isTrue);
         expect(sprite.toTrim, isEmpty);
@@ -403,8 +426,16 @@ void main() {
         expect(sprite.plant.tidyAt, Plant.nextDayAfter(game.gardenTime));
         expect(
           game.litter.pieces.where((d) => d.kind == over.clipping),
-          hasLength(pieces.length * over.bits),
+          hasLength(pieces.length),
           reason: 'its clippings lie on the moss for the rake',
+        );
+        expect(
+          [
+            for (final d in game.litter.pieces)
+              if (d.kind == over.clipping) d.look,
+          ]..sort(),
+          pieces,
+          reason: 'each piece lies there as itself',
         );
         expect(game.wallet!.dew, dew + pieces.length * Earning.trimmed.dew);
         expect(game.gardenNow.plants.single.tidyAt, sprite.plant.tidyAt);

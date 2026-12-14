@@ -49,6 +49,7 @@ class DebrisKind {
     required this.middle,
     required this.looks,
     this.fall = DebrisFall.flutter,
+    this.from = const [],
   });
 
   factory DebrisKind.fromJson(Map<String, Object?> map) {
@@ -66,6 +67,13 @@ class DebrisKind {
         'drop' => DebrisFall.drop,
         final f => throw FormatException('no such "fall": $f'),
       },
+      from: [
+        for (final p in (map['from'] as List?) ?? const [])
+          switch (p) {
+            [final num x, final num y] => Offset(x.toDouble(), y.toDouble()),
+            _ => throw const FormatException('"from": not [x, y] pairs'),
+          },
+      ],
     );
   }
 
@@ -86,6 +94,12 @@ class DebrisKind {
   /// How it falls onto the moss when it first appears (the manifest's
   /// `fall`; `flutter` if none).
   final DebrisFall fall;
+
+  /// For a plant's clippings (`<plant>_clipping`, written by
+  /// `build_debris.py`): where each look's middle was on its plant's
+  /// canvas, so a sawn-off piece falls from where it was. Empty for the
+  /// rest.
+  final List<Offset> from;
 
   /// Its sheet and maps, as the pipeline writes them.
   String get sheet => 'debris/$id.png';

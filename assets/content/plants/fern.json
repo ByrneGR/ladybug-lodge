@@ -73,11 +73,10 @@
     ]
   },
   "overgrowth": {
-    "about": "Grown, now and then a few of its old fronds dry out, after v1's overgrowth: tidyMinutes of garden time after it's grown, or after the start of the day after it was last trimmed all the way, so once a day at most (give or take a fifth, by its plot), one or two of its pieces brown from the tip in over the last half of that, and once they're whole the shears saw each off across its cut (x1, y1, x2, y2 in the canvas's pixels). Each falls to the moss as bits of the clipping debris for the rake. Each piece is one of its own fronds browned in place by draw_fern.py (art/pipeline/overgrowth.py), frames overlays drying in from its tip, <last>_over_<piece>_<k>.",
+    "about": "Grown, now and then a few of its old fronds dry out, after v1's overgrowth: tidyMinutes of garden time after it's grown, or after the start of the day after it was last trimmed all the way, so once a day at most (give or take a fifth, by its plot), one or two of its pieces brown from the tip in over the last half of that, and once they're whole the shears saw each off across its cut (x1, y1, x2, y2 in the canvas's pixels). Each falls to the moss as itself, a look of its clipping debris (written by build_debris.py), for the rake. Each piece is one of its own fronds browned in place by draw_fern.py (art/pipeline/overgrowth.py), frames overlays drying in from its tip, <last>_over_<piece>_<k>.",
     "tidyMinutes": 15,
     "frames": 8,
-    "clipping": "frond",
-    "bits": 3,
+    "clipping": "fern_clipping",
     "pieces": [
       {"name": "back_left", "cut": [35, 19, 45, 13]},
       {"name": "back_right", "cut": [59, 12, 69, 18]},

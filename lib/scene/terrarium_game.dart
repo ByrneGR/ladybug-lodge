@@ -257,6 +257,11 @@ class TerrariumGame extends FlameGame {
   bool get anyToTrim =>
       isLoaded && plantSprites.any((s) => s.toTrim.isNotEmpty);
 
+  /// How many whole dried pieces there are to saw off: the count on the
+  /// Shears, after v1's.
+  int get piecesToTrim =>
+      isLoaded ? plantSprites.fold(0, (sum, s) => sum + s.toTrim.length) : 0;
+
   /// Takes the shears out, if there's anything to trim. Whether it did.
   bool startTrimming() {
     if (!anyToTrim) return false;
@@ -338,15 +343,20 @@ class TerrariumGame extends FlameGame {
   /// The shears' cut lines, drawn while they're out.
   late final CutGuide cutGuide;
 
+  /// How far in front of a plant's foot a piece sawn off it lands, in art
+  /// pixels: clear of its soil patch.
+  static const clipFront = 12.0;
+
   /// Called when a piece is sawn off [plant]: the screen's haptic and
   /// note ([tidy]: it was the plant's last).
   void Function(PlantSprite plant, {required bool tidy})? onSnipped;
 
-  /// Saws piece [piece] off [sprite] (`Overgrowing.trimmed`): it drops
-  /// and fades ([PlantSprite.snip]) as bits of its kind's clipping debris
-  /// flutter down onto the moss in front ([Litter.scatter], for the
-  /// rake), critters nearby turn to look, it pays ([Earning.trimmed]) and
-  /// the garden is saved.
+  /// Saws piece [piece] off [sprite] (`Overgrowing.trimmed`), after v1's:
+  /// the piece itself flutters down from where it was onto the moss in
+  /// front ([Litter.clip], its look of its kind's clipping debris, for
+  /// the rake; just there with Reduce Motion; with no room, it drops and
+  /// fades, [PlantSprite.snip]), critters nearby turn to look, it pays
+  /// ([Earning.trimmed]) and the garden is saved.
   void _snip(PlantSprite sprite, int piece) {
     final over = sprite.type.overgrowth;
     if (over == null) return;
@@ -357,22 +367,32 @@ class TerrariumGame extends FlameGame {
       return;
     }
     final trimmed = plant.trimmed(sprite.type, piece, at);
-    sprite.snip(piece, trimmed, animate: !reduceMotion);
     final topLeft = sprite.foot - sprite.type.foot;
     final cut = topLeft + over.pieces[piece].middle;
-    if (withLitter) {
-      final landed = litter.scatter(
-        over.clipping,
-        ui.Offset(cut.dx, sprite.foot.dy + 8),
-        over.bits,
-        keepOff: _keepOff(),
-      );
-      if (landed.isNotEmpty) {
-        _syncDebris();
-        _fallIn([for (final d in landed) d.id]);
+    final kind = content.debrisKind(over.clipping);
+    final was = kind != null && piece < kind.from.length
+        ? topLeft + kind.from[piece]
+        : cut;
+    final landed = withLitter && kind != null
+        ? litter.clip(
+            over.clipping,
+            piece,
+            ui.Offset(was.dx, sprite.foot.dy + clipFront),
+            keepOff: _keepOff(),
+          )
+        : null;
+    // The piece itself falls as its clipping; with nowhere to land it
+    // drops and fades.
+    sprite.snip(piece, trimmed, animate: !reduceMotion && landed == null);
+    if (landed != null) {
+      _syncDebris();
+      if (!reduceMotion) {
+        debrisSprites[landed.id]
+          ?..onLanded = _debrisLanded
+          ..fallIn(from: was);
       }
-      _litterSaved = litter.changes;
     }
+    if (withLitter) _litterSaved = litter.changes;
     for (final c in critterSprites) {
       c.wander.notice(sprite.foot);
     }

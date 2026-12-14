@@ -39,18 +39,18 @@ class OvergrowthPiece {
 /// [most] of its [pieces] have dried out ([grownOut]), browning in from
 /// the tip over the last [growIn] of that, one after another ([growthOf]).
 /// Once whole, the shears saw each off ([Overgrowing.trimmed]); it falls
-/// to the moss as [bits] pieces of the [clipping] debris, for the rake.
+/// to the moss as itself, its look of the [clipping] debris (one per
+/// piece, `build_debris.py`), for the rake.
 class PlantOvergrowth {
   const PlantOvergrowth({
     required this.tidyTime,
     required this.frames,
     required this.clipping,
     required this.pieces,
-    this.bits = 3,
   });
 
   /// From a manifest's `overgrowth`: `tidyMinutes`, `frames`, `clipping`
-  /// (a debris kind's id), `bits` and `pieces`.
+  /// (a debris kind's id, a look per piece) and `pieces`.
   factory PlantOvergrowth.fromJson(Map<String, Object?> map) {
     final json = Json(map);
     final minutes = json.number('tidyMinutes');
@@ -61,7 +61,6 @@ class PlantOvergrowth {
       tidyTime: Duration(seconds: (minutes * 60).round()),
       frames: frames,
       clipping: json.string('clipping'),
-      bits: json.number('bits', 3).round().clamp(1, 8),
       pieces: [
         for (final p in json.list('pieces'))
           OvergrowthPiece.fromJson(p! as Map<String, Object?>),
@@ -75,9 +74,9 @@ class PlantOvergrowth {
   /// How many looks each piece dries in over, the last whole.
   final int frames;
 
-  /// The debris kind a sawn-off piece falls as, and how many bits of it.
+  /// The debris kind a sawn-off piece falls as: its look is the piece's
+  /// index.
   final String clipping;
-  final int bits;
 
   final List<OvergrowthPiece> pieces;
 

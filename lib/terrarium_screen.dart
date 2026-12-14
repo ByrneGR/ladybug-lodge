@@ -730,6 +730,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     JarTool.shears => game.anyToTrim,
   };
 
+  /// How many things [tool] has waiting, for its button's badge: the
+  /// pieces to saw off, on the Shears.
+  int _count(JarTool tool) => switch (tool) {
+    JarTool.shears => game.piecesToTrim,
+    _ => 0,
+  };
+
   /// A tap on [tool]'s button: puts it away if it's out; otherwise puts
   /// away whatever is and takes [tool] out.
   void _toolTap(JarTool tool) {
@@ -1192,6 +1199,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                       lit: _activeTool,
                       nudge: _nudge,
                       ready: _ready,
+                      count: _count,
                       onTap: _toolTap,
                     ),
                   ],
@@ -2515,7 +2523,12 @@ class _ToolBar extends StatelessWidget {
     required this.nudge,
     required this.ready,
     required this.onTap,
+    this.count,
   });
+
+  /// How many things a tool has waiting, shown on its button (the pieces
+  /// to saw off, on the Shears), or null.
+  final int Function(JarTool)? count;
 
   /// The tool that's out, or null.
   final JarTool? lit;
@@ -2538,6 +2551,7 @@ class _ToolBar extends StatelessWidget {
           lit: tool == lit,
           nudged: tool == nudge,
           ready: ready(tool),
+          count: count?.call(tool) ?? 0,
           onTap: () => onTap(tool),
         ),
     ],
@@ -2630,9 +2644,13 @@ class _ToolButton extends StatelessWidget {
     this.nudged = false,
     required this.ready,
     required this.onTap,
+    this.count = 0,
   });
   final JarTool tool;
   final bool lit;
+
+  /// How many things it has waiting, in a little badge (none at 0).
+  final int count;
 
   /// Pulsing for attention ([_ToolBar.nudge]).
   final bool nudged;
@@ -2707,6 +2725,15 @@ class _ToolButton extends StatelessWidget {
                     ),
                   ),
                 ),
+                // A soft count in its corner, after v1's on the Shears, so
+                // it's plain how much is waiting without nagging. The x
+                // takes the corner while the tool's out.
+                if (count > 0 && !lit)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: IgnorePointer(child: _CountBadge(count)),
+                  ),
                 // The x takes its own taps: its middle is outside the
                 // round button's ink, so it would miss it. Its target is the
                 // button's corner (a Stack only hit-tests inside its size),
@@ -2740,6 +2767,37 @@ class _ToolButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The count on a tool's button ([_ToolButton.count]): a little disc in
+/// the overgrowth halo's pink ([PlantSprite.glowColor]), as v1's was in
+/// its peach, so it reads as the same thing.
+class _CountBadge extends StatelessWidget {
+  const _CountBadge(this.count);
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('toolCount'),
+    constraints: const BoxConstraints(minWidth: 20),
+    height: 20,
+    padding: const EdgeInsets.symmetric(horizontal: 5),
+    decoration: BoxDecoration(
+      color: PlantSprite.glowColor,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: _Cozy.edge, width: 2),
+    ),
+    alignment: Alignment.center,
+    child: Text(
+      '$count',
+      style: const TextStyle(
+        color: _Cozy.panel,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        height: 1,
+      ),
+    ),
+  );
 }
 
 /// The little x on a lit tool's button: tap it (or the button) to put the

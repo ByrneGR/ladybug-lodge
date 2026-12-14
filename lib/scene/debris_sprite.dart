@@ -105,6 +105,11 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   static const flutterSwings = (2, 3), flutterSway = (3.0, 5.0);
   static const flutterDrift = (5.0, 11.0);
 
+  /// A sawn-off piece's flutter down from the plant ([fallIn]'s `from`):
+  /// [fromTime] seconds for a fall of [flutterHeight]'s middle, in
+  /// proportion (less, the lower it starts), from at least [minFromHeight].
+  static const fromTime = (1.6, 2.0), minFromHeight = 6.0;
+
   /// A twig's drop ([DebrisFall.drop]): from [dropHeight], quickening
   /// over [dropTime], swaying [dropSway] at most; then it bounces once
   /// ([bounceHeight], over [bounceTime]).
@@ -150,23 +155,35 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   /// day's litter): after [delay] seconds (not shown until then) it falls
   /// onto where it lies as its kind falls ([DebrisKind.fall]), on whole
   /// art pixels, and calls [onLanded]. Its fall is its own, seeded by its
-  /// id, so pieces falling together don't fall alike.
-  void fallIn({double delay = 0}) {
+  /// id, so pieces falling together don't fall alike. Given [from] (a
+  /// sawn-off piece: where its middle was on the plant), it starts there,
+  /// drifting across to where it lies, quicker the lower it starts
+  /// ([fromTime] for [flutterHeight]'s middle).
+  void fallIn({double delay = 0, ui.Offset? from}) {
     final r = math.Random(debris.id * 7919 + 17);
     double pick((double, double) range) =>
         range.$1 + (range.$2 - range.$1) * r.nextDouble();
     final flutter = kind.fall == DebrisFall.flutter;
+    final height = from == null
+        ? pick(flutter ? flutterHeight : dropHeight)
+        : math.max(minFromHeight, debris.at.dy - from.dy).roundToDouble();
+    final typical = (flutterHeight.$1 + flutterHeight.$2) / 2;
+    final drift = from == null
+        ? (flutter ? pick(flutterDrift) : 0.0)
+        : (from.dx - debris.at.dx).roundToDouble();
     _fall = _Fall(
       flutter: flutter,
       t: -delay,
-      time: pick(flutter ? flutterTime : dropTime),
-      height: pick(flutter ? flutterHeight : dropHeight),
+      time: from == null
+          ? pick(flutter ? flutterTime : dropTime)
+          : math.max(0.8, pick(fromTime) * height / typical),
+      height: height,
       swings: flutter
           ? flutterSwings.$1 +
                 r.nextInt(flutterSwings.$2 - flutterSwings.$1 + 1)
           : 1,
       sway: flutter ? pick(flutterSway) : dropSway,
-      drift: flutter ? pick(flutterDrift) : 0,
+      drift: drift,
       phase: r.nextBool() ? 1 : -1,
     );
     _hopping = null;
