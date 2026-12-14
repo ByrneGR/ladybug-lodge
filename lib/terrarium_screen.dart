@@ -88,6 +88,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() => _crossing.add(page));
   }
 
+  /// A plant was drawn growing all the way up: a heavy tap, and a note
+  /// unless it's the first of its kind (the field book's moment follows).
+  void _grownUp(String name, {required bool firstTime}) {
+    if (!mounted) return;
+    HapticFeedback.heavyImpact();
+    if (!firstTime) _showNote(grownNote(name));
+  }
+
+  /// What the note says as a plant grows all the way up.
+  static String grownNote(String name) => '$name is all grown!';
+
   /// What the note says as a kind is crossed off, with Reduce Motion.
   static String crossedNote(String name) =>
       '$name crossed off in your field book!';
@@ -978,6 +989,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onThingBuilt = _thingBuilt
       ..onCrossedOff = _crossedOff
       ..onHatched = _hatched
+      ..onGrownUp = _grownUp
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
       // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations

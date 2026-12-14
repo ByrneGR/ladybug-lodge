@@ -7,6 +7,7 @@ import 'package:flame/components.dart';
 import '../art/palette.dart';
 import '../world/plants.dart';
 import 'depth.dart';
+import 'grown_finale.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
 import 'sprout_burst.dart';
@@ -133,6 +134,12 @@ class PlantSprite extends PositionComponent
     );
     final reduce = game.reduceMotion;
     var next = reduce ? _goal : math.min(_goal, _shown + pace * dt);
+    if (next >= stage + 1 && !reduce && stage + 1 == type.stages.length - 1) {
+      // Its last stage: it gathers itself and bursts into it ([Finale]).
+      _finaleTime = 0;
+      game.plantGrowingUp(this);
+      return;
+    }
     if (next >= stage + 1) {
       next = math.min(next, stage + 1.0);
       _shown = next;
@@ -171,7 +178,7 @@ class PlantSprite extends PositionComponent
     if (now == _bitten) return false;
     _bitten = now;
     _show();
-    _popTime = animate ? 0 : null;
+    _pop(animate);
     return true;
   }
 
@@ -441,6 +448,11 @@ class PlantSprite extends PositionComponent
 
   double? _popTime;
 
+  /// The pop it's popping: [pop], or the bigger [Finale.pop] as it bursts
+  /// into its grown look.
+  List<(double, double)> _popKeys = pop;
+  double _popStep = popFrame;
+
   /// Whether it's popping from growing.
   bool get popping => _popTime != null;
 
@@ -448,7 +460,38 @@ class PlantSprite extends PositionComponent
   (double, double)? get popFrameNow {
     final t = _popTime;
     if (t == null) return null;
-    return squashAt(pop, t, popFrame);
+    return squashAt(_popKeys, t, _popStep);
+  }
+
+  /// Seconds into its grown-up finale ([Finale]), or null when it isn't
+  /// having one: drawn reaching the end of its last-but-one stage, it
+  /// trembles, gathering itself, bursts into its grown look at
+  /// [Finale.burstAt] (`TerrariumGame.plantGrew`) and the finale ends at
+  /// [Finale.end] (`TerrariumGame.plantGrownUp`). Not with Reduce Motion.
+  double? get finaleTime => _finaleTime;
+  double? _finaleTime;
+
+  void _playFinale(double dt) {
+    final t = _finaleTime!;
+    final next = t + dt;
+    if (t < Finale.burstAt && next >= Finale.burstAt) {
+      _shown = math.max(_shown, stage + 1.0);
+      growTo(stage + 1);
+      _popKeys = Finale.pop;
+      _popStep = Finale.popFrame;
+      game.plantGrew(this);
+    }
+    if (next >= Finale.end || game.reduceMotion) {
+      if (t < Finale.burstAt) {
+        _shown = math.max(_shown, stage + 1.0);
+        growTo(stage + 1, animate: false);
+        game.plantGrew(this);
+      }
+      _finaleTime = null;
+      game.plantGrownUp(this);
+      return;
+    }
+    _finaleTime = next;
   }
 
   /// Where a squash and stretch through [keys] (widths and heights as
@@ -473,7 +516,7 @@ class PlantSprite extends PositionComponent
   /// Pops into the jar, just planted, if [animate] (not with Reduce
   /// Motion).
   void popIn({bool animate = true}) {
-    if (animate) _popTime = 0;
+    if (animate) _pop(true);
   }
 
   /// Sprouts from its seed, just watered, if [animate] (not with Reduce
@@ -518,8 +561,15 @@ class PlantSprite extends PositionComponent
     _shown = math.max(_shown, next.toDouble());
     _goal = math.max(_goal, _shown);
     _show();
-    _popTime = animate ? 0 : null;
+    _pop(animate);
     return true;
+  }
+
+  /// Starts a stage's pop if [animate].
+  void _pop(bool animate) {
+    _popTime = animate ? 0 : null;
+    _popKeys = pop;
+    _popStep = popFrame;
   }
 
   /// Puts it in its kind's next color (back to the first after the last),
@@ -528,7 +578,7 @@ class PlantSprite extends PositionComponent
     final next = (color + 1) % type.colors.length;
     _plant = _plant.copyWith(color: next);
     _show();
-    _popTime = animate ? 0 : null;
+    _pop(animate);
     return next;
   }
 
@@ -622,7 +672,11 @@ class PlantSprite extends PositionComponent
   void update(double dt) {
     _sway(dt);
     _updatePieces(dt);
-    if (gliding && !_plant.isSeed && !sprouting) _glide(dt);
+    if (_finaleTime != null) {
+      _playFinale(dt);
+    } else if (gliding && !_plant.isSeed && !sprouting) {
+      _glide(dt);
+    }
     final s = _sproutTime;
     if (s != null) {
       final next = s + dt;
@@ -631,7 +685,9 @@ class PlantSprite extends PositionComponent
     final t = _popTime;
     if (t == null) return;
     final next = t + dt;
-    _popTime = next >= pop.length * popFrame || game.reduceMotion ? null : next;
+    _popTime = next >= _popKeys.length * _popStep || game.reduceMotion
+        ? null
+        : next;
   }
 
   @override
@@ -640,10 +696,15 @@ class PlantSprite extends PositionComponent
     final s = _sproutTime;
     final k = (s == null ? null : Sprouting.riseAt(s)) ?? popFrameNow;
     if (k == null) {
-      _renderLeaning(canvas, slot, ui.Offset.zero);
+      final f = _finaleTime;
+      final tremble = ui.Offset(
+        f == null ? 0 : Finale.trembleAt(f).toDouble(),
+        0,
+      );
+      _renderLeaning(canvas, slot, tremble);
       _renderPieces(
         canvas,
-        (slot, shift) => _renderLeaning(canvas, slot, shift),
+        (slot, shift) => _renderLeaning(canvas, slot, shift + tremble),
       );
       return;
     }

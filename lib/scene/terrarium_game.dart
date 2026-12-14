@@ -42,6 +42,7 @@ import 'hunger_bubble.dart';
 import 'nectar_treat.dart';
 import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
+import 'grown_finale.dart';
 import 'layers/birds.dart';
 import 'layers/cloud_layer.dart';
 import 'layers/dust_motes.dart';
@@ -1569,8 +1570,9 @@ class TerrariumGame extends FlameGame {
   }
 
   /// Whether any plant is still to be drawn as grown as it is
-  /// ([PlantSprite.gliding]).
-  bool get revealing => plantSprites.any((s) => s.gliding);
+  /// ([PlantSprite.gliding]) or is having its grown-up finale.
+  bool get revealing =>
+      plantSprites.any((s) => s.gliding || s.finaleTime != null);
 
   /// [sprite] has just been drawn reaching a new stage
   /// ([PlantSprite.growTo]): its soil patch shows that stage, critters
@@ -1585,9 +1587,59 @@ class TerrariumGame extends FlameGame {
     }
     final grown = sprite.stage >= sprite.type.stages.length - 1;
     _earn(grown ? Earning.grown : Earning.stage, topOf(sprite));
-    if (grown) _crossOff(BookPage.plant(sprite.type));
+    if (grown) {
+      final page = BookPage.plant(sprite.type);
+      onGrownUp?.call(
+        sprite.type.name,
+        firstTime: _book != null && !_book!.has(page.id),
+      );
+      if (sprite.finaleTime != null) {
+        // Its finale's burst: the view thumps and the nearest cheer; it's
+        // crossed off as the finale ends ([plantGrownUp]).
+        thump(pixels: 3);
+        final near = [...critterSprites]
+          ..sort(
+            (a, b) => (a.at - sprite.foot).distance.compareTo(
+              (b.at - sprite.foot).distance,
+            ),
+          );
+        for (final c in near.take(Finale.cheerers)) {
+          if (c.egg == null) c.tap(sprite.foot);
+        }
+      } else {
+        _crossOff(page);
+      }
+    }
     onGardenChanged?.call(gardenNow);
     growing = growing.then((_) => _redrawGround());
+  }
+
+  /// Called as a plant is drawn reaching its last stage, with its kind's
+  /// name and whether it's the first of its kind grown (the field book's
+  /// moment follows): the screen's haptic and note.
+  void Function(String name, {required bool firstTime})? onGrownUp;
+
+  /// [sprite] has reached the end of its last-but-one stage and starts its
+  /// grown-up finale ([Finale], [GrownFinale]).
+  void plantGrowingUp(PlantSprite sprite) {
+    final last = sprite.type.stages.length - 1;
+    final top = _stageBounds[sprite.type.id]?[last].top ?? 0;
+    world.add(
+      GrownFinale(
+        sprite,
+        top: ui.Offset(
+          sprite.foot.dx,
+          sprite.foot.dy - sprite.type.foot.dy + top,
+        ),
+      ),
+    );
+  }
+
+  /// [sprite]'s grown-up finale is over: its kind is crossed off the field
+  /// book, if it's the first, and the book's moment plays.
+  void plantGrownUp(PlantSprite sprite) {
+    if (!plantSprites.contains(sprite)) return;
+    _crossOff(BookPage.plant(sprite.type));
   }
 
   /// [sprite] has been drawn as grown as it is: the garden is saved, so
