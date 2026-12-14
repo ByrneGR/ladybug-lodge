@@ -305,4 +305,29 @@ void main() {
     expect(RakeSprite.hopAt(RakeSprite.hopTime / 2), RakeSprite.hopHeight);
     expect(RakeSprite.hopAt(RakeSprite.hopTime), 0);
   });
+
+  testWithGame<TerrariumGame>(
+    'a leaf lying right at a wall\'s foot is caught, the rake laid on it',
+    () => TerrariumGame(
+      content: testContent,
+      now: FakeClock(planted).call,
+      litter: LitterState(
+        pieces: const [
+          // Just under the upper wall's face (its foot is row 429).
+          (kind: 'leaf', at: ui.Offset(192, 433), look: 0, flip: false),
+          (kind: 'leaf', at: ui.Offset(120, 480), look: 0, flip: false),
+          (kind: 'leaf', at: ui.Offset(260, 480), look: 0, flip: false),
+        ],
+        next: planted.add(const Duration(days: 1)),
+      ),
+      random: math.Random(2),
+    ),
+    (game) async {
+      await game.ready();
+      game.startRaking();
+      drag(game, const ui.Offset(192, 433), const ui.Offset(192, 500));
+      final leaf = game.litter.pieces.firstWhere((d) => d.id == 0);
+      expect(leaf.at.dy, greaterThan(470));
+    },
+  );
 }

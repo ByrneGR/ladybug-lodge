@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/main.dart';
 import 'package:little_critters/save/save_store.dart';
@@ -177,6 +178,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Tap a plant to change its color'), findsNothing);
     expect(find.text('Seeds'), findsOneWidget);
+  });
+
+  testWidgets('a drag on the jar starts where the finger touched', (
+    tester,
+  ) async {
+    await _openJar(tester);
+    final jar = tester
+        .widgetList<GestureDetector>(find.byType(GestureDetector))
+        .where(
+          (g) => g.behavior == HitTestBehavior.opaque && g.onTapUp != null,
+        );
+    expect(jar, isNotEmpty);
+    expect(jar.first.dragStartBehavior, DragStartBehavior.down);
   });
 }
 

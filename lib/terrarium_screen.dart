@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1088,6 +1089,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           children: [
             GestureDetector(
               behavior: HitTestBehavior.opaque,
+              // A drag starts where the finger touched, not a pan's slop
+              // further on: the rake (or saw) lands under the finger, so a
+              // leaf lying right at a wall's foot is still caught.
+              dragStartBehavior: DragStartBehavior.down,
               onTapUp: (d) => _tap(d.localPosition),
               // While the rake is out, a drag pulls it; while the
               // shears are, a drag saws.
