@@ -16,6 +16,7 @@ import '../world/bounce.dart';
 import '../world/build_visit.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
+import '../world/field_book.dart';
 import '../world/litter.dart';
 import '../world/rake.dart';
 import '../world/saw.dart';
@@ -94,6 +95,9 @@ class TerrariumGame extends FlameGame {
     this._wallet,
     this.onWalletChanged,
     this.onEarned,
+    this._book,
+    this.onBookChanged,
+    this.onCrossedOff,
   }) : _givenThings = things,
        _ahead = ahead,
        _savedAhead = ahead,
@@ -128,6 +132,30 @@ class TerrariumGame extends FlameGame {
     _wallet = w.earned(amount);
     onWalletChanged?.call(_wallet!);
     onEarned?.call(earning, amount, at);
+  }
+
+  /// The field book ([FieldBook]): each kind of plant and bug, crossed off
+  /// the first time one is grown all the way up. Null for a jar with no
+  /// book (the stress test's, most tests').
+  FieldBook? get book => _book;
+  FieldBook? _book;
+
+  /// Called with the book whenever a page is crossed off, to save it.
+  final void Function(FieldBook book)? onBookChanged;
+
+  /// Called when a page is crossed off as the player watches (a plant
+  /// drawn reaching its last stage, a bug growing up), for the screen's
+  /// moment. Not for pages crossed off quietly at load.
+  void Function(BookPage page)? onCrossedOff;
+
+  /// Crosses [page] off the book, if the jar has one and it isn't
+  /// already: saved, and the screen hears of it unless [quietly].
+  void _crossOff(BookPage page, {bool quietly = false}) {
+    final b = _book;
+    if (b == null || b.has(page.id)) return;
+    _book = b.crossOff(page.id, calendarTime);
+    onBookChanged?.call(_book!);
+    if (!quietly) onCrossedOff?.call(page);
   }
 
   /// Real seconds the jar has been open since the last dewdrop trickled
@@ -879,6 +907,14 @@ class TerrariumGame extends FlameGame {
     _syncDebris();
     _drift(animate: false);
     _litterSaved = litter.changes;
+    // A kind already seen grown (a save from before the book) is crossed
+    // off quietly; one that grew up while away is crossed off as it's
+    // drawn reaching it ([plantGrew]).
+    for (final s in plantSprites) {
+      if (!s.plant.isSeed && s.plant.stage >= s.type.stages.length - 1) {
+        _crossOff(BookPage.plant(s.type), quietly: true);
+      }
+    }
     dampen(opened);
     _showOvergrowth(opened);
     _reveal(opened);
@@ -921,6 +957,14 @@ class TerrariumGame extends FlameGame {
         for (final n in settled.critters)
           away(n).checked(opened).grownIn(content.critter(n.kind)),
       ];
+      // A kind already grown up when the jar closed is crossed off
+      // quietly; one that grew up while it was closed, out loud.
+      for (final (i, n) in raised.indexed) {
+        final type = content.critter(n.kind);
+        if (n.stage < type.stages.length - 1) continue;
+        final before = settled.critters[i].stage >= type.stages.length - 1;
+        _crossOff(BookPage.bug(type), quietly: before);
+      }
       _critters = [
         for (final (i, n) in raised.indexed)
           Critter(
@@ -1440,6 +1484,7 @@ class TerrariumGame extends FlameGame {
     }
     final grown = sprite.stage >= sprite.type.stages.length - 1;
     _earn(grown ? Earning.grown : Earning.stage, topOf(sprite));
+    if (grown) _crossOff(BookPage.plant(sprite.type));
     onGardenChanged?.call(gardenNow);
     growing = growing.then((_) => _redrawGround());
   }
@@ -1473,6 +1518,9 @@ class TerrariumGame extends FlameGame {
       }
       grew = true;
       _earn(Earning.critterGrew, sprite.at);
+      if (stage >= sprite.type.stages.length - 1) {
+        _crossOff(BookPage.bug(sprite.type));
+      }
       for (final c in critterSprites) {
         if (!identical(c, sprite)) c.wander.notice(sprite.at);
       }
@@ -1686,6 +1734,9 @@ class TerrariumGame extends FlameGame {
     final i = critterSprites.indexOf(critter);
     if (_nurslings[i] case final n?) _nurslings[i] = n.hatched(gardenTime);
     _earn(Earning.hatch, critter.at);
+    if (_nurslings[i] != null && type.firstAfterEgg >= type.stages.length - 1) {
+      _crossOff(BookPage.bug(type));
+    }
     critter.wander.cheer(toward: Facing.right);
     for (final c in critterSprites) {
       if (!identical(c, critter)) c.wander.notice(critter.at);

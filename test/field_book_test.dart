@@ -1,0 +1,210 @@
+import 'dart:math' as math;
+
+import 'package:flame_test/flame_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/field_book_view.dart';
+import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/world/field_book.dart';
+import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/nursery.dart';
+import 'package:little_critters/world/plants.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'content_helper.dart';
+import 'garden_test.dart' show FakeClock, soak;
+
+final opened = DateTime.utc(2026, 12, 13, 9);
+
+/// The field book: each kind crossed off the first time one is grown all
+/// the way up.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final fern = testContent.plant('fern');
+  final grownFern = fern.stages.length - 1;
+
+  group('the book', () {
+    test('crosses a page off once, and saves and reads it back', () {
+      final at = DateTime.utc(2026, 12, 13, 10);
+      final book = FieldBook.empty.crossOff('plant:fern', at);
+      expect(book.has('plant:fern'), isTrue);
+      expect(
+        book.crossOff('plant:fern', at.add(const Duration(days: 1))),
+        same(book),
+        reason: 'the first time stands',
+      );
+      final back = FieldBook.fromJson(book.toJson());
+      expect(back.crossedAt('plant:fern'), at);
+    });
+
+    test('reads what it can, and never throws', () {
+      expect(FieldBook.fromJson({}).crossed, isEmpty);
+      expect(FieldBook.fromJson({'crossed': 3}).crossed, isEmpty);
+      final book = FieldBook.fromJson({
+        'crossed': {'plant:fern': 'soon', 'bug:ladybug': '2026-12-13T09:00Z'},
+      });
+      expect(book.crossed.keys, ['bug:ladybug']);
+    });
+
+    test('has a page for every plant and bug there is', () {
+      final pages = BookPage.all(testContent.plants, testContent.critters);
+      expect(pages.map((p) => p.id).toSet(), hasLength(pages.length));
+      expect(pages.map((p) => p.id), contains('plant:fern'));
+      expect(pages.map((p) => p.id), contains('bug:ladybug'));
+    });
+  });
+
+  group('in the jar', () {
+    late FakeClock clock;
+    late List<FieldBook> saved;
+    late List<String> moments;
+
+    TerrariumGame jar({
+      List<Plant>? plants,
+      Nursery? nursery,
+      FieldBook book = FieldBook.empty,
+      bool growing = false,
+    }) {
+      clock = FakeClock(opened);
+      saved = [];
+      moments = [];
+      return TerrariumGame(
+        critters: const [],
+        content: growing ? growingContent : testContent,
+        plants: plants ?? const [],
+        nursery: nursery,
+        now: clock.call,
+        random: math.Random(3),
+        book: book,
+        onBookChanged: saved.add,
+      )..onCrossedOff = (page) => moments.add(page.id);
+    }
+
+    testWithGame<TerrariumGame>(
+      'a plant drawn reaching its last stage crosses its kind off, out loud',
+      () => jar(
+        plants: [
+          Plant(
+            'fern',
+            plot: Garden.startingPlot,
+            plantedAt: opened.subtract(const Duration(hours: 1)),
+            stage: grownFern - 1,
+            growth: fern.growthTo(grownFern - 1),
+          ),
+        ],
+      ),
+      (game) async {
+        await game.ready();
+        expect(game.book!.has('plant:fern'), isFalse);
+        await soak(game, clock);
+        expect(game.plantSprites.single.stage, grownFern);
+        expect(game.book!.has('plant:fern'), isTrue);
+        expect(saved.last.crossedAt('plant:fern'), clock.time);
+        expect(moments, ['plant:fern']);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a plant already seen grown is crossed off quietly at load',
+      () => jar(
+        plants: [Plant('fern', plot: Garden.startingPlot, stage: grownFern)],
+      ),
+      (game) async {
+        await game.ready();
+        expect(game.book!.has('plant:fern'), isTrue);
+        expect(moments, isEmpty);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a bug growing up crosses its kind off, once',
+      () => jar(
+        growing: true,
+        nursery: Nursery([
+          Nursling(
+            'ladybug',
+            fedFor:
+                growingContent.critter('ladybug').stages.first.growTime! -
+                const Duration(minutes: 1),
+            fedUntil: opened.add(const Duration(hours: 4)),
+            checkedAt: opened,
+          ),
+        ]),
+      ),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        expect(game.book!.has('bug:ladybug'), isFalse);
+        clock.wind(const Duration(minutes: 2));
+        for (var i = 0; i < 200 && c.stage.name != 'grown'; i++) {
+          game.update(TerrariumGame.growCheckEvery);
+          await game.growing;
+        }
+        expect(c.stage.name, 'grown');
+        expect(moments, ['bug:ladybug']);
+        expect(saved, hasLength(1));
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a bug that grew up while the jar was closed is crossed off out loud; '
+      'one already grown, quietly',
+      () => jar(
+        growing: true,
+        nursery: Nursery([
+          Nursling(
+            'ladybug',
+            fedFor: const Duration(days: 2),
+            fedUntil: opened,
+            checkedAt: opened,
+          ),
+          Nursling(
+            'ladybug',
+            stage: 1,
+            fedFor: const Duration(days: 2),
+            fedUntil: opened,
+            checkedAt: opened,
+          ),
+        ]),
+      ),
+      (game) async {
+        await game.ready();
+        expect(game.book!.has('bug:ladybug'), isTrue);
+        expect(moments, ['bug:ladybug'], reason: 'the first one grew up');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a jar with no book crosses nothing off',
+      () => TerrariumGame(
+        critters: const [],
+        content: testContent,
+        plants: [Plant('fern', plot: Garden.startingPlot, stage: grownFern)],
+      ),
+      (game) async {
+        await game.ready();
+        expect(game.book, isNull);
+      },
+    );
+  });
+
+  testWidgets('the open book crosses off what has been grown', (tester) async {
+    final pages = BookPage.all(testContent.plants, testContent.critters);
+    final book = FieldBook.empty.crossOff('plant:fern', opened);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: FieldBookSheet(book: book, pages: pages, onClose: () {}),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('1 of ${pages.length} crossed off'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Fern, crossed off ${crossedOnLabel(opened)}'),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Ladybug, not grown yet'), findsOneWidget);
+  });
+}

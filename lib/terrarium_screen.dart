@@ -11,7 +11,9 @@ import 'art/palette.dart';
 import 'bank.dart';
 import 'color_toast.dart';
 import 'dev_simulator.dart';
+import 'field_book_view.dart';
 import 'frame_stats.dart';
+import 'pixel_sprite.dart';
 import 'save/save_store.dart';
 import 'scene/offscreen.dart';
 import 'scene/bug_note.dart';
@@ -24,6 +26,7 @@ import 'scene/stress.dart';
 import 'scene/terrarium_game.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
+import 'world/field_book.dart';
 import 'world/garden.dart';
 import 'world/garden_clock.dart';
 import 'world/litter.dart';
@@ -60,6 +63,42 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// Whether the seed tray is open.
   bool _trayOpen = false;
+
+  /// Whether the field book is open.
+  bool _bookOpen = false;
+
+  /// The book's button, where a crossed-off moment flies to.
+  final _bookKey = GlobalKey();
+
+  /// Pages just crossed off, waiting their turn for their moment
+  /// ([CrossedOffMoment]), the one showing first.
+  final _crossing = <BookPage>[];
+
+  /// A kind was grown all the way up for the first time: a happy tap and
+  /// its moment, or with Reduce Motion a note.
+  void _crossedOff(BookPage page) {
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    if (game.reduceMotion) {
+      _showNote(crossedNote(page.name));
+      return;
+    }
+    setState(() => _crossing.add(page));
+  }
+
+  /// What the note says as a kind is crossed off, with Reduce Motion.
+  static String crossedNote(String name) =>
+      '$name crossed off in your field book!';
+
+  void _openBook() {
+    _closeCard();
+    setState(() {
+      _trayOpen = false;
+      _bookOpen = true;
+    });
+  }
+
+  void _closeBook() => setState(() => _bookOpen = false);
 
   /// While planting, what the hint at the bottom says.
   String? _hint;
@@ -855,6 +894,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onEarned = _earned
       ..onStatFilled = _statFilled
       ..onThingBuilt = _thingBuilt
+      ..onCrossedOff = _crossedOff
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
       // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations
@@ -902,6 +942,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       onGardenChanged: (garden) => store.write(Garden.section, garden.toJson()),
       onNurseryChanged: (nursery) =>
           store.write(Nursery.section, nursery.toJson()),
+      book: FieldBook.fromJson(store.read(FieldBook.section)),
+      onBookChanged: (book) => store.write(FieldBook.section, book.toJson()),
     );
   }
 
@@ -1038,6 +1080,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   onGainShown: (key) => setState(() => _gains.remove(key)),
                 ),
               ),
+            if (_stress == null && game.book != null)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 54,
+                left: 10,
+                child: BookButton(key: _bookKey, onTap: _openBook),
+              ),
             if (_painting)
               if (_painted case final text?)
                 Positioned(
@@ -1049,7 +1097,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     child: ColorToast(key: ValueKey(_paintedCount), text: text),
                   ),
                 ),
-            if (_stress == null && !_trayOpen && !_cardOpen)
+            if (_stress == null && !_trayOpen && !_cardOpen && !_bookOpen)
               Positioned(
                 left: 16,
                 right: 16,
@@ -1139,6 +1187,39 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 ),
               ),
             ],
+            if (_bookOpen)
+              if (game.book case final book?) ...[
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _closeBook,
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: FieldBookSheet(
+                    book: book,
+                    pages: game.isLoaded
+                        ? BookPage.all(
+                            game.content.plants,
+                            game.content.critters,
+                          )
+                        : const [],
+                    onClose: _closeBook,
+                  ),
+                ),
+              ],
+            if (_crossing.isNotEmpty)
+              Positioned.fill(
+                child: CrossedOffMoment(
+                  key: ValueKey(_crossing.first.id),
+                  page: _crossing.first,
+                  target: _bookKey,
+                  onDone: () => setState(() => _crossing.removeAt(0)),
+                ),
+              ),
             if (_stress != null)
               Positioned(
                 left: 0,
@@ -2079,7 +2160,7 @@ class _Shop extends StatelessWidget {
                   why: game.openSpotsFor(kind).isEmpty
                       ? 'No room left'
                       : whyNot(kind.price),
-                  picture: _Pixels(
+                  picture: PixelSprite(
                     asset: 'assets/images/${kind.stages.last.sprite}',
                     size: kind.size,
                   ),
@@ -2104,7 +2185,7 @@ class _Shop extends StatelessWidget {
                         : game.openSpotsFor(kind).isEmpty
                         ? 'No room left'
                         : whyNot(kind.price),
-                    picture: _Pixels(
+                    picture: PixelSprite(
                       asset: 'assets/images/${kind.sheet}',
                       size: kind.size,
                       frames: kind.frames.length,
@@ -2129,7 +2210,7 @@ class _Shop extends StatelessWidget {
                     why: game.roomForCritter
                         ? whyNot(kind.price)
                         : 'Jar is full',
-                    picture: _Pixels(
+                    picture: PixelSprite(
                       asset: 'assets/images/${kind.stages.first.look.sprite}',
                       size: kind.stages.first.size,
                       frames: kind.stages.first.poses.length,
@@ -2161,41 +2242,6 @@ class _ShopHeading extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// A sprite drawn crisp at about [zoom] logical pixels a pixel, as whole
-/// physical pixels; for a sheet, its first of [frames] side by side.
-class _Pixels extends StatelessWidget {
-  const _Pixels({required this.asset, required this.size, this.frames = 1});
-  final String asset;
-  final Size size;
-  final int frames;
-
-  /// About how many logical pixels one of its pixels is shown.
-  static const zoom = 1.5;
-
-  @override
-  Widget build(BuildContext context) {
-    final ratio = MediaQuery.devicePixelRatioOf(context);
-    final pixel = math.max(1, (zoom * ratio).round()) / ratio;
-    return SizedBox(
-      width: size.width * pixel,
-      height: size.height * pixel,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.topLeft,
-          maxWidth: size.width * pixel * frames,
-          child: Image.asset(
-            asset,
-            width: size.width * pixel * frames,
-            height: size.height * pixel,
-            fit: BoxFit.fill,
-            filterQuality: FilterQuality.none,
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// One thing in the shop: its picture, its name and its price, or why it
