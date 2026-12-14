@@ -44,14 +44,18 @@ void main() {
       );
     });
 
-    test('a fed baby grows up in what\'s left of its time', () {
-      final fed = hatched.fed(arrived);
-      final later = arrived.add(const Duration(minutes: 3));
-      expect(fed.checked(later).toGrowIn(ladybug), const Duration(minutes: 5));
-      expect(bugNote(ladybug, fed, later), 'Fed · Grows up in 5m');
+    test('a fed baby is hungry again once its sip runs out', () {
+      final fed = hatched.fed(arrived, lasts: baby.sipTime!);
+      final later = arrived.add(const Duration(minutes: 2));
+      expect(fed.checked(later).toGrowIn(ladybug), const Duration(minutes: 6));
+      expect(bugNote(ladybug, fed, later), 'Fed · Hungry again in 40s');
+      expect(
+        bugNote(ladybug, fed, arrived.add(baby.sipTime!)),
+        'Hungry · Needs nectar to grow',
+      );
     });
 
-    test('a grown one is all grown up, hungry or not', () {
+    test('a grown one is all grown up: it finds its own food', () {
       final up = Nursling(
         'ladybug',
         stage: 2,
@@ -59,7 +63,7 @@ void main() {
         arrivedAt: arrived,
       );
       expect(up.toGrowIn(ladybug), isNull);
-      expect(bugNote(ladybug, up, arrived), 'All grown up · Hungry');
+      expect(bugNote(ladybug, up, arrived), 'All grown up');
       expect(bugNote(ladybug, up.fed(arrived), arrived), 'All grown up');
       expect(bugNote(ladybug, null, arrived), 'All grown up');
     });

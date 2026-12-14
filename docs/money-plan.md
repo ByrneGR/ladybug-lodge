@@ -2,7 +2,9 @@
 
 *Built: the wallet, what pays, prices in the manifests, the shop, the balance on screen. Next: play it through in a fresh build and tune the numbers.*
 
-The game's one currency is the **dewdrop** (the design's word for money; "coins" in the request). Dew piles up in the bank as you care for the jar, and things in the shop cost it. It paces the milestones: a new plant or a new bug is something you save up for, so each one lands as a little goal rather than all at once.
+(Nectar is the second currency, shown beside the dew and spent hand-feeding babies: see `nectar-plan.md`.)
+
+The game's main currency is the **dewdrop** (the design's word for money; "coins" in the request). Dew piles up in the bank as you care for the jar, and things in the shop cost it. It paces the milestones: a new plant or a new bug is something you save up for, so each one lands as a little goal rather than all at once.
 
 Nothing is ever taken away: dew is only spent on what the player picks. Caring is never charged for (watering, feeding, raking and painting stay free).
 

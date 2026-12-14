@@ -347,12 +347,14 @@ class CritterStage {
     this.flight = CritterFlight.fly,
     this.growTime,
     this.needs = const {},
-  });
+    this.sips = 1,
+  }) : assert(sips >= 1);
 
   /// From a manifest's stage: its `name`, `sheet`, `size`, `foot`,
   /// `shadow`, `poses`, optionally `flight` ([CritterFlight]'s name: by
   /// default `fly` if it has the flight's poses, else `none`) and, on all
-  /// but the last, `growHours`. Its `poses` must be in [CritterPose] order,
+  /// but the last, `growHours` and optionally `sips` (1 if none; not on an
+  /// egg or the last). Its `poses` must be in [CritterPose] order,
   /// start with `rest`, and hold a whole walk cycle and a whole flight if
   /// any of either; fluttering or flying needs the flight's.
   factory CritterStage.fromJson(Map<String, Object?> map) {
@@ -405,6 +407,13 @@ class CritterStage {
       );
     }
     final hours = map['growHours'] as num?;
+    final sips = map['sips'] ?? 1;
+    if (sips is! int || sips < 1) {
+      throw FormatException('sips must be a whole number from 1: $sips');
+    }
+    if (map['sips'] != null && (hours == null || map['name'] == 'egg')) {
+      throw const FormatException('only a growing stage, not an egg, sips');
+    }
     return CritterStage(
       name: json.string('name'),
       look: CritterLook.named(json.string('sheet')),
@@ -418,6 +427,7 @@ class CritterStage {
           ? null
           : Duration(seconds: (hours * Duration.secondsPerHour).round()),
       needs: Stats.needsFromJson(map['needs']),
+      sips: sips,
     );
   }
 
@@ -468,6 +478,20 @@ class CritterStage {
   /// last. An egg's is how long it takes to be ready to hatch, from when
   /// it arrived.
   final Duration? growTime;
+
+  /// How many sips of nectar it takes to grow into the next stage (the
+  /// manifest's `sips`): each keeps it fed for [sipTime], then it's hungry
+  /// again, so a baby is hand-fed a few times a stage, the way a plant's
+  /// stage takes a few waterings.
+  final int sips;
+
+  /// How long one sip keeps it fed: its share of [growTime]. Null for an
+  /// egg or the last stage, which don't sip.
+  Duration? get sipTime => isEgg || growTime == null ? null : growTime! ~/ sips;
+
+  /// Whether it's fed nectar by hand (a stage that grows, out of its egg).
+  /// Grown bugs find their own food.
+  bool get sipsNectar => sipTime != null;
 
   /// Whether it gets about on foot (it has a walk cycle).
   bool get walks => poses.contains(CritterPose.walk0);

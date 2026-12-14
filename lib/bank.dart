@@ -45,22 +45,56 @@ class DewIcon extends StatelessWidget {
       opacity: faded ? 0.45 : 1,
       child: CustomPaint(
         size: Size(pixels.first.length * pixel, pixels.length * pixel),
-        painter: _DewPainter(pixel),
+        painter: _DropPainter(pixel, colors),
       ),
     );
   }
 }
 
-class _DewPainter extends CustomPainter {
-  _DewPainter(this.pixel);
+/// A drop of nectar, the babies' food, drawn like a [DewIcon] in golds.
+class NectarIcon extends StatelessWidget {
+  const NectarIcon({super.key, this.size = 18, this.faded = false});
+
+  /// About how tall it's drawn, in logical pixels.
+  final double size;
+
+  /// Drawn faint (an empty jar).
+  final bool faded;
+
+  /// The dewdrop's pixels ([DewIcon.pixels]) in nectar's golds.
+  static const colors = {
+    'o': Palette.wood0,
+    'd': Palette.glow2,
+    'm': Palette.glow3,
+    'w': Palette.cream3,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    const pixels = DewIcon.pixels;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final pixel = math.max(1, (size / pixels.length * ratio).round()) / ratio;
+    return Opacity(
+      opacity: faded ? 0.45 : 1,
+      child: CustomPaint(
+        size: Size(pixels.first.length * pixel, pixels.length * pixel),
+        painter: _DropPainter(pixel, colors),
+      ),
+    );
+  }
+}
+
+class _DropPainter extends CustomPainter {
+  _DropPainter(this.pixel, this.colors);
   final double pixel;
+  final Map<String, Color> colors;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..isAntiAlias = false;
     for (final (y, row) in DewIcon.pixels.indexed) {
       for (var x = 0; x < row.length; x++) {
-        final color = DewIcon.colors[row[x]];
+        final color = colors[row[x]];
         if (color == null) continue;
         canvas.drawRect(
           Rect.fromLTWH(x * pixel, y * pixel, pixel, pixel),
@@ -71,7 +105,8 @@ class _DewPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DewPainter old) => old.pixel != pixel;
+  bool shouldRepaint(_DropPainter old) =>
+      old.pixel != pixel || old.colors != colors;
 }
 
 /// A price: a dewdrop and how many, faint when the bank can't pay it.
@@ -98,13 +133,14 @@ class Price extends StatelessWidget {
   );
 }
 
-/// The bank at the top of the jar: a pill with a dewdrop and the balance.
-/// Each earning ([gains]) floats up beside it as "+3" and fades. Tapped,
-/// it opens the shop.
+/// The bank at the top of the jar: a pill with a dewdrop and the balance,
+/// and the nectar jar's drops beside it ([nectar]). Each earning ([gains])
+/// floats up beside it as "+3" and fades. Tapped, it opens the shop.
 class Bank extends StatelessWidget {
   const Bank({
     super.key,
     required this.dew,
+    this.nectar,
     required this.gains,
     required this.onTap,
     required this.onGainShown,
@@ -112,6 +148,9 @@ class Bank extends StatelessWidget {
 
   /// The balance.
   final int dew;
+
+  /// The drops of nectar in the jar, or null for none shown.
+  final int? nectar;
 
   /// Earnings still floating up, by a key of their own.
   final Map<int, int> gains;
@@ -129,7 +168,9 @@ class Bank extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     excludeSemantics: true,
-    label: '$dew ${dew == 1 ? 'dewdrop' : 'dewdrops'}. Open the shop',
+    label:
+        '$dew ${dew == 1 ? 'dewdrop' : 'dewdrops'}'
+        '${nectar == null ? '' : ', $nectar nectar'}. Open the shop',
     child: Stack(
       clipBehavior: Clip.none,
       children: [
@@ -162,6 +203,21 @@ class Bank extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (nectar case final n?) ...[
+                    const SizedBox(width: 12),
+                    NectarIcon(size: 20, faded: n == 0),
+                    const SizedBox(width: 6),
+                    Text(
+                      '$n',
+                      key: const ValueKey('bankNectar'),
+                      style: const TextStyle(
+                        color: Palette.cream3,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

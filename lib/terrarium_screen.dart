@@ -85,7 +85,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What it says when the bug tapped is in the air.
   static const airHint = 'Wait till it lands';
 
-  /// Starts feeding, or says nobody's hungry.
+  /// What it says when the bug tapped is grown: only babies are fed.
+  static const grownHint = 'Grown-ups find their own food';
+
+  /// What it says when the jar has no nectar left.
+  static const noNectarHint = 'Out of nectar';
+
+  /// Starts feeding, or says why not: nobody's hungry, or there's no
+  /// nectar.
   void _startFeeding() {
     if (!game.isLoaded) return;
     _feedHintReset?.cancel();
@@ -93,7 +100,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       setState(() => _feedHint = feedHint);
       return;
     }
-    _flashFeedHint(allFullHint, thenClose: true);
+    final why = game.anyoneHasRoom && !game.hasNectar
+        ? noNectarHint
+        : allFullHint;
+    _flashFeedHint(why, thenClose: true);
   }
 
   void _cancelFeeding() {
@@ -126,6 +136,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         _flashFeedHint(fullHint);
       case FeedTap.busy:
         _flashFeedHint(airHint);
+      case FeedTap.grown:
+        _flashFeedHint(grownHint);
+      case FeedTap.lastDrop:
+        _flashFeedHint(noNectarHint, thenClose: true);
     }
   }
 
@@ -529,7 +543,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   bool _ready(JarTool tool) => switch (tool) {
     JarTool.plant || JarTool.paint => true,
     JarTool.water => game.isLoaded && game.anyToWater,
-    JarTool.feed => game.isLoaded && game.anyoneHasRoom,
+    JarTool.feed => game.isLoaded && game.anyoneHasRoom && game.hasNectar,
     JarTool.rake => game.anyToRake,
   };
 
@@ -622,7 +636,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_activeTool != null || _cardPlot != null) return null;
     if (DateTime.now().difference(_touchedAt) < nudgeAfter) return null;
     return toolToNudge(
-      hungry: game.anyoneHungry,
+      hungry: game.anyoneHungry && game.hasNectar,
       toWater: game.anyToWater,
       toRake: game.anyToRake,
       plants: game.plants.length,
@@ -946,6 +960,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 left: 10,
                 child: Bank(
                   dew: game.wallet!.dew,
+                  nectar: game.wallet!.nectar,
                   gains: Map.of(_gains),
                   onTap: _openShop,
                   onGainShown: (key) => setState(() => _gains.remove(key)),
@@ -1044,7 +1059,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   now: game.gardenTime,
                   thing: game.trampoline?.kind,
                   things: game.content.things,
-                  canFeed: game.canEat(bug),
+                  canFeed: game.canEat(bug) && game.hasNectar,
                   onFeed: () => _feedFromCard(bug),
                   onClose: _closeCard,
                 ),
@@ -1564,6 +1579,15 @@ class _BugCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (nursling?.sipsIn(type, now) case (final done, final current)?)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: _SipSlots(
+                done: done,
+                needed: type.stages[nursling!.stageIn(type)].sips,
+                current: current,
+              ),
+            ),
           if (nursling case final n?) ...[
             const SizedBox(height: 10),
             for (final stat in Stat.values)
@@ -1652,6 +1676,52 @@ class _StatRow extends StatelessWidget {
           ),
         ],
       ),
+    ),
+  );
+}
+
+/// One nectar drop per sip a baby's stage takes, like the plant card's
+/// [_WateringSlots]: the sips done are whole drops, the one it's on fills
+/// from the bottom as it grows on it ([current]), and the rest are faint.
+class _SipSlots extends StatelessWidget {
+  const _SipSlots({
+    required this.done,
+    required this.needed,
+    required this.current,
+  });
+  final int done, needed;
+  final double current;
+
+  /// About how tall a drop is, in logical pixels.
+  static const height = 26.0;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Sip ${math.min(done + 1, needed)} of $needed',
+    child: Wrap(
+      spacing: 10,
+      children: [
+        for (var i = 0; i < needed; i++)
+          KeyedSubtree(
+            key: ValueKey('sip-slot-$i'),
+            child: i < done
+                ? const NectarIcon(size: height)
+                : Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      const NectarIcon(size: height, faded: true),
+                      if (i == done && current > 0)
+                        ClipRect(
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            heightFactor: current,
+                            child: const NectarIcon(size: height),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+      ],
     ),
   );
 }

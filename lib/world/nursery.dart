@@ -17,6 +17,7 @@ class Nursling {
     this.stage = 0,
     this.fedFor = Duration.zero,
     this.fedUntil,
+    this.lasts = bellyTime,
     required this.checkedAt,
     this.arrivedAt,
     this.stats = const Stats(),
@@ -82,6 +83,10 @@ class Nursling {
   /// When its belly empties; null if it has never been fed.
   final DateTime? fedUntil;
 
+  /// How long its last feeding fills it for ([fed]): its stage's
+  /// [CritterStage.sipTime] for a baby.
+  final Duration lasts;
+
   /// When [fedFor] was last brought up to date ([checked]).
   final DateTime checkedAt;
 
@@ -105,11 +110,8 @@ class Nursling {
   Nursling hatched(DateTime now) =>
       Nursling(kind, stage: 1, checkedAt: now, arrivedAt: arrivedAt ?? now);
 
-  /// How long one feeding of nectar lasts.
+  /// How long a feeding lasts when it isn't given its stage's sip.
   static const bellyTime = Duration(hours: 8);
-
-  /// How full its belly has to be for it not to want more.
-  static const fullShare = 0.75;
 
   /// Brought up to [now]: the time it was fed since [checkedAt] is added to
   /// [fedFor]. A clock set backwards adds nothing (it never shrinks); it
@@ -124,23 +126,46 @@ class Nursling {
     return _with(fedFor: fedFor + add, checkedAt: now);
   }
 
-  /// Fed nectar at [now]: brought up to date, then its belly is full.
-  Nursling fed(DateTime now) =>
-      checked(now)._with(fedUntil: now.add(bellyTime));
+  /// Fed nectar at [now]: brought up to date, then its belly is full for
+  /// [lasts] (a baby's [CritterStage.sipTime]).
+  Nursling fed(DateTime now, {Duration lasts = bellyTime}) =>
+      checked(now)._with(fedUntil: now.add(lasts), lasts: lasts);
 
   /// How full its belly is at [now], from 0 (empty) to 1 (just fed).
   double belly(DateTime now) {
     final until = fedUntil;
     if (until == null || !until.isAfter(now)) return 0;
     final left = until.difference(now).inMicroseconds;
-    return (left / bellyTime.inMicroseconds).clamp(0.0, 1.0);
+    return (left / lasts.inMicroseconds).clamp(0.0, 1.0);
   }
 
   /// Whether its belly is empty at [now] (so it isn't growing).
   bool hungry(DateTime now) => belly(now) == 0;
 
-  /// Whether it's too full for more at [now].
-  bool full(DateTime now) => belly(now) >= fullShare;
+  /// Whether it's too full for more at [now]: it takes a sip only once
+  /// the last has run out, so each stage takes its [CritterStage.sips].
+  bool full(DateTime now) => !hungry(now);
+
+  /// How far through its stage's sips it is at [now]: how many are done
+  /// and how far the one it's on has gone (0 to 1, from its fed time), as
+  /// the card's slots show them. Null for an egg or a stage that doesn't
+  /// sip.
+  (int, double)? sipsIn(CritterType type, DateTime now) {
+    if (isEggIn(type)) return null;
+    final at = stageIn(type);
+    final sip = type.stages[at].sipTime;
+    if (sip == null || sip == Duration.zero) return null;
+    var start = Duration.zero;
+    for (var i = type.firstAfterEgg; i < at; i++) {
+      start += type.stages[i].growTime!;
+    }
+    final into = (checked(now).fedFor - start).inMicroseconds;
+    if (into <= 0) return (0, 0.0);
+    final done = into ~/ sip.inMicroseconds;
+    final sips = type.stages[at].sips;
+    if (done >= sips) return (sips, 0.0);
+    return (done, (into - done * sip.inMicroseconds) / sip.inMicroseconds);
+  }
 
   /// The stage of [type] it's at: as far as its fed time has grown it
   /// ([CritterType.stageAt]), never below the furthest it reached. An egg
@@ -185,6 +210,7 @@ class Nursling {
     int? stage,
     Duration? fedFor,
     DateTime? fedUntil,
+    Duration? lasts,
     DateTime? checkedAt,
     Stats? stats,
     DateTime? jumpedAt,
@@ -193,6 +219,7 @@ class Nursling {
     stage: stage ?? this.stage,
     fedFor: fedFor ?? this.fedFor,
     fedUntil: fedUntil ?? this.fedUntil,
+    lasts: lasts ?? this.lasts,
     checkedAt: checkedAt ?? this.checkedAt,
     arrivedAt: arrivedAt,
     stats: stats ?? this.stats,
@@ -213,11 +240,15 @@ class Nursling {
     final arrived = json['arrivedAt'];
     final arrivedAt = arrived == null ? null : _time(arrived);
     if (arrived != null && arrivedAt == null) return null;
+    final lasts = json['lasts'];
     return Nursling(
       kind,
       stage: stage,
       fedFor: Duration(milliseconds: (fedFor * 1000).round()),
       fedUntil: fedUntil,
+      lasts: lasts is num && lasts > 0
+          ? Duration(milliseconds: (lasts * 1000).round())
+          : bellyTime,
       checkedAt: checked,
       arrivedAt: arrivedAt,
       // A bug saved before stats starts a new kid's; a last go it can't
@@ -235,6 +266,7 @@ class Nursling {
     'stage': stage,
     'fedFor': fedFor.inMilliseconds / 1000,
     if (fedUntil case final t?) 'fedUntil': t.toUtc().toIso8601String(),
+    if (lasts != bellyTime) 'lasts': lasts.inMilliseconds / 1000,
     'checkedAt': checkedAt.toUtc().toIso8601String(),
     if (arrivedAt case final t?) 'arrivedAt': t.toUtc().toIso8601String(),
     'stats': stats.toJson(),
@@ -286,6 +318,7 @@ class Nursery {
               : c.stage.clamp(0, type.stages.length - 1),
           fedFor: c.fedFor,
           fedUntil: c.fedUntil,
+          lasts: c.lasts,
           checkedAt: c.checkedAt,
           arrivedAt: c.arrivedAt,
           stats: c.stats,

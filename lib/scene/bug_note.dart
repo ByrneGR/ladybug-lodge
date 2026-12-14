@@ -17,22 +17,24 @@ String stageLabel(CritterStage stage) => stage.name.isEmpty
 }
 
 /// What a bug's card says about how it's doing at [now]: "Hungry · Needs
-/// nectar to grow", "Fed · Grows up in 40m", "Fed · Needs to be happier",
-/// "All grown up" (and "· Hungry" if so). [nursling] is null for a bug
-/// that isn't being raised.
+/// nectar to grow", "Fed · Hungry again in 2m", "Fed · Needs to be
+/// happier", "All grown up". Grown bugs find their own food, so they're
+/// never hungry for nectar. [nursling] is null for a bug that isn't being
+/// raised.
 String bugNote(CritterType type, Nursling? nursling, DateTime now) {
   final n = nursling;
   if (n == null) return 'All grown up';
-  final hungry = n.hungry(now);
   final checked = n.checked(now);
   final left = checked.toGrowIn(type);
-  if (left == null) return hungry ? 'All grown up · Hungry' : 'All grown up';
-  if (hungry) return 'Hungry · Needs nectar to grow';
-  final needs = checked.needsIn(type);
-  if (left == Duration.zero && needs.isNotEmpty) {
-    return 'Fed · Needs to be ${needs.keys.first.more}';
+  if (left == null) return 'All grown up';
+  if (left == Duration.zero) {
+    final needs = checked.needsIn(type);
+    if (needs.isNotEmpty) return 'Fed · Needs to be ${needs.keys.first.more}';
+    return 'Growing up';
   }
-  return 'Fed · Grows up in ${WateringTap.waitLabel(left)}';
+  final until = n.fedUntil;
+  if (n.hungry(now) || until == null) return 'Hungry · Needs nectar to grow';
+  return 'Fed · Hungry again in ${WateringTap.waitLabel(until.difference(now))}';
 }
 
 /// What a bug's card says beside one of its stats at [now], given the

@@ -15,8 +15,25 @@ void main() {
 
   group('the wallet', () {
     test('reads what it can, and never throws', () {
-      expect(Wallet.fromJson({'dew': 12}), const Wallet(12));
-      expect(Wallet.fromJson({'dew': 3.7}), const Wallet(3));
+      // Saved before the nectar jar: the starting drops, so a baby
+      // already in the jar can be fed.
+      expect(
+        Wallet.fromJson({'dew': 12}),
+        const Wallet(12, nectar: Wallet.startingNectar),
+      );
+      expect(
+        Wallet.fromJson({'dew': 3.7, 'nectar': 2}),
+        const Wallet(3, nectar: 2),
+      );
+      expect(Wallet.fromJson({'dew': 1, 'nectar': 0}), const Wallet(1));
+      expect(
+        Wallet.fromJson({'dew': 1, 'nectar': 99}),
+        const Wallet(1, nectar: Wallet.nectarMost),
+      );
+      expect(
+        Wallet.fromJson({'dew': 1, 'nectar': 'lots'}),
+        const Wallet(1, nectar: Wallet.startingNectar),
+      );
       for (final bad in [
         <String, Object?>{},
         {'dew': -1},
@@ -25,8 +42,24 @@ void main() {
       ]) {
         expect(Wallet.fromJson(bad), isNull, reason: '$bad');
       }
-      final w = Wallet.fromJson(const Wallet(9).toJson());
-      expect(w, const Wallet(9));
+      final w = Wallet.fromJson(const Wallet(9, nectar: 4).toJson());
+      expect(w, const Wallet(9, nectar: 4));
+    });
+
+    test('a first jar has a little nectar for its first baby\'s sips', () {
+      final type = testContent.critter('ladybug');
+      expect(Wallet.starting.nectar, Wallet.startingNectar);
+      expect(Wallet.startingNectar, greaterThanOrEqualTo(type.stages[1].sips));
+    });
+
+    test('nectar is a drop a sip, never below none or over the cap', () {
+      const w = Wallet(5, nectar: 1);
+      expect(w.sipped(), const Wallet(5));
+      expect(w.sipped()!.sipped(), isNull);
+      expect(w.withNectar(3), const Wallet(5, nectar: 4));
+      expect(w.withNectar(99).nectar, Wallet.nectarMost);
+      expect(w.earned(2).nectar, 1, reason: 'dew and nectar apart');
+      expect(w.spent(5), const Wallet(0, nectar: 1));
     });
 
     test('trickles in while away, one every ten minutes, up to a cap', () {

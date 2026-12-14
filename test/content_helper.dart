@@ -26,9 +26,9 @@ const youngMushroom = [Plant('mushroom', plot: Garden.startingPlot)];
 const grownMushroom = [Plant('mushroom', plot: Garden.startingPlot, stage: 3)];
 
 /// [testContent] with the ladybug in two stages and no egg: a young one
-/// that grows up after a day of being fed (it doesn't fly), then the grown
-/// one, both drawn as the grown ladybug. The ladybug is an egg and then
-/// grown for now; tests of growing up use this.
+/// that grows up after a day of being fed, in three sips (it doesn't
+/// fly), then the grown one, both drawn as the grown ladybug. The ladybug
+/// is an egg and then grown for now; tests of growing up use this.
 final growingContent = ContentRegistry.fromFiles(shelved: true, {
   for (final f in Directory(
     ContentRegistry.root,
@@ -43,7 +43,8 @@ String _twoStages(String manifest) {
   final json = jsonDecode(manifest) as Map<String, Object?>;
   final grown = (json['stages']! as List).last as Map<String, Object?>;
   json['stages'] = [
-    {...grown, 'name': 'young', 'flight': 'none', 'growHours': 24},
+    // Three sips of 8 hours each.
+    {...grown, 'name': 'young', 'flight': 'none', 'growHours': 24, 'sips': 3},
     grown,
   ];
   return jsonEncode(json);

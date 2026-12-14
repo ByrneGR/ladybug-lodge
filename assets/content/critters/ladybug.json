@@ -33,7 +33,8 @@
         "gulp", "munch", "munchDown", "yum"
       ],
       "growHours": 0.1333,
-      "needs": { "happy": 3 }
+      "needs": { "happy": 3 },
+      "sips": 3
     },
     {
       "name": "grown",

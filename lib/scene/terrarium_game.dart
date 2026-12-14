@@ -1556,23 +1556,38 @@ class TerrariumGame extends FlameGame {
     if (nursery case final n?) onNurseryChanged?.call(n);
   }
 
-  /// Whether [critter] can eat now: it's being raised, its belly isn't
-  /// full ([Nursling.full]), and it's on the ground.
+  /// Whether [critter] can take a sip of nectar now: it's a baby being
+  /// raised ([sipsNectar]), its last sip has run out ([Nursling.full]),
+  /// and it's on the ground. The jar's nectar is another matter
+  /// ([hasNectar]).
   bool canEat(CritterSprite critter) {
-    final i = critterSprites.indexOf(critter);
-    if (i < 0) return false;
-    final n = _nurslings[i];
-    if (n == null || n.full(gardenTime) || critter.egg != null) return false;
+    if (!sipsNectar(critter) || isFull(critter)) return false;
     return !critter.wander.flying && critter.wander.fluttering == null;
   }
 
-  /// Whether [critter] is being raised and its belly is empty.
-  bool isHungry(CritterSprite critter) {
+  /// Whether [critter] is a baby being raised, hand-fed nectar: out of its
+  /// egg, not yet grown ([CritterStage.sipsNectar]), with sips still to
+  /// take (one that's had them all and waits on its stats, `needsIn`,
+  /// wants no more). Grown bugs find their own food.
+  bool sipsNectar(CritterSprite critter) {
     final i = critterSprites.indexOf(critter);
-    if (i < 0) return false;
-    if (critter.egg != null) return false;
+    if (i < 0 || critter.egg != null) return false;
+    final n = _nurslings[i];
+    if (n == null) return false;
+    final type = critter.type;
+    if (!type.stages[n.stageIn(type)].sipsNectar) return false;
+    return n.checked(gardenTime).toGrowIn(type) != Duration.zero;
+  }
+
+  /// Whether [critter] is a baby being raised and its belly is empty.
+  bool isHungry(CritterSprite critter) {
+    if (!sipsNectar(critter)) return false;
+    final i = critterSprites.indexOf(critter);
     return _nurslings[i]?.hungry(gardenTime) ?? false;
   }
+
+  /// Whether the jar has nectar to feed (always, for a jar with no money).
+  bool get hasNectar => _wallet?.hasNectar ?? true;
 
   /// How many waterings the player has given since the jar opened.
   int wateredThisVisit = 0;
@@ -1608,23 +1623,24 @@ class TerrariumGame extends FlameGame {
     return _nurslings[i]?.full(gardenTime) ?? false;
   }
 
-  /// Whether anyone being raised has room for nectar ([Nursling.full]),
-  /// in the air or not.
-  bool get anyoneHasRoom {
-    final t = gardenTime;
-    return [
-      for (final (i, n) in _nurslings.indexed)
-        if (n != null && critterSprites[i].egg == null) n,
-    ].any((n) => !n.full(t));
-  }
+  /// Whether any baby wants a sip of nectar ([isHungry]), in the air or
+  /// not.
+  bool get anyoneHasRoom => isLoaded && critterSprites.any(isHungry);
 
-  /// Feeds [critter] nectar, if it [canEat]: its belly fills, it sips and
-  /// beams ([Wander.eat]), and the nursery is saved. Returns whether it
-  /// ate.
+  /// Feeds [critter] a sip of nectar, if it [canEat] and the jar
+  /// [hasNectar]: a drop is taken from the jar, its belly fills for its
+  /// stage's [CritterStage.sipTime], it sips and beams ([Wander.eat]),
+  /// and the nursery and bank are saved. Returns whether it ate.
   bool feed(CritterSprite critter) {
-    if (!canEat(critter)) return false;
+    if (!canEat(critter) || !hasNectar) return false;
+    if (_wallet case final w?) {
+      _wallet = w.sipped();
+      onWalletChanged?.call(_wallet!);
+    }
     final i = critterSprites.indexOf(critter);
-    _nurslings[i] = _nurslings[i]!.fed(gardenTime);
+    final n = _nurslings[i]!;
+    final sip = critter.type.stages[n.stageIn(critter.type)].sipTime!;
+    _nurslings[i] = n.fed(gardenTime, lasts: sip);
     critter.wander
       ..hold = false
       ..eat();
@@ -1697,10 +1713,10 @@ class TerrariumGame extends FlameGame {
   bool get feeding => _feeding;
   bool _feeding = false;
 
-  /// Starts feeding, if anyone has room for nectar. Returns whether it
-  /// started.
+  /// Starts feeding, if a baby wants nectar and the jar has some. Returns
+  /// whether it started.
   bool startFeeding() {
-    if (!isLoaded || !anyoneHasRoom) return false;
+    if (!isLoaded || !anyoneHasRoom || !hasNectar) return false;
     _feeding = true;
     _updateFeeding();
     return true;
@@ -1714,9 +1730,9 @@ class TerrariumGame extends FlameGame {
 
   /// Keeps the glows and holds in step with who [canEat] (one that lands
   /// mid-feeding starts glowing then); feeding stops by itself once
-  /// nobody has room left.
+  /// nobody has room left or the nectar runs out.
   void _updateFeeding() {
-    if (_feeding && !anyoneHasRoom) _feeding = false;
+    if (_feeding && (!anyoneHasRoom || !hasNectar)) _feeding = false;
     for (final c in critterSprites) {
       final want = _feeding && canEat(c);
       c.wander.hold = want;
@@ -1731,16 +1747,23 @@ class TerrariumGame extends FlameGame {
     return feedTapAt(f.toArt(screenPoint));
   }
 
-  /// A tap at [at] (art pixels) while feeding: a critter there that
-  /// [canEat] is fed; one that's full says so. Feeding stops once nobody
-  /// has room left.
+  /// A tap at [at] (art pixels) while feeding: a baby there that
+  /// [canEat] is fed; one that's full or grown says so. Feeding stops
+  /// once nobody has room left or the nectar runs out.
   FeedTap feedTapAt(ui.Offset at) {
     final c = critterAt(at);
     if (c == null) return FeedTap.missed;
+    if (c.egg != null) return FeedTap.missed;
+    if (!sipsNectar(c)) {
+      final n = nurslingOf(c);
+      final grown = n == null || !c.type.stages[n.stageIn(c.type)].sipsNectar;
+      return grown ? FeedTap.grown : FeedTap.full;
+    }
     if (isFull(c)) return FeedTap.full;
     if (!feed(c)) return FeedTap.busy;
     _updateFeeding();
-    return feeding ? FeedTap.fed : FeedTap.allFed;
+    if (feeding) return FeedTap.fed;
+    return anyoneHasRoom ? FeedTap.lastDrop : FeedTap.allFed;
   }
 
   /// The plots the jar's plants take.
@@ -2718,4 +2741,11 @@ enum FeedTap {
 
   /// The critter it landed on can't eat just now (in the air).
   busy,
+
+  /// The critter it landed on is grown: it finds its own food.
+  grown,
+
+  /// It fed one with the jar's last drop, and someone's still hungry
+  /// (feeding has stopped).
+  lastDrop,
 }

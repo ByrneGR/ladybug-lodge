@@ -48,15 +48,59 @@ void main() {
       expect(often.fedFor, once.fedFor);
     });
 
-    test('feeding fills the belly, which empties over its time', () {
+    test('feeding fills the belly, which empties over its time; it takes '
+        'no more till it\'s empty', () {
       final c = Nursling('ladybug', checkedAt: arrived).fed(arrived);
       expect(c.belly(arrived), 1);
       expect(c.full(arrived), isTrue);
       final half = at(Nursling.bellyTime ~/ 2);
       expect(c.belly(half), closeTo(0.5, 1e-9));
-      expect(c.full(half), isFalse);
+      expect(c.full(half), isTrue);
       expect(c.hungry(half), isFalse);
       expect(c.hungry(at(Nursling.bellyTime)), isTrue);
+      expect(c.full(at(Nursling.bellyTime)), isFalse);
+    });
+
+    test('a sip fills it for as long as it\'s given, and saves it', () {
+      const sip = Duration(minutes: 2);
+      final c = Nursling(
+        'ladybug',
+        checkedAt: arrived,
+      ).fed(arrived, lasts: sip);
+      expect(c.belly(at(sip ~/ 2)), closeTo(0.5, 1e-9));
+      expect(c.hungry(at(sip)), isTrue);
+      final back = Nursery.fromJson(Nursery([c]).toJson())!.critters.single;
+      expect(back.lasts, sip);
+      expect(back.fedUntil, c.fedUntil);
+    });
+
+    test('a baby takes its stage\'s sips to grow up, hungry between', () {
+      final type = testContent.critter('ladybug');
+      final baby = type.stages[1];
+      expect(baby.sips, 3);
+      final sip = baby.sipTime!;
+      expect(sip * baby.sips, baby.growTime);
+      var c = Nursling(
+        'ladybug',
+        checkedAt: arrived,
+        arrivedAt: arrived,
+      ).hatched(arrived);
+      var t = arrived;
+      expect(c.sipsIn(type, t), (0, 0.0));
+      for (var i = 0; i < baby.sips; i++) {
+        expect(c.stageIn(type), 1, reason: 'still a baby before sip $i');
+        expect(c.hungry(t), isTrue);
+        c = c.fed(t, lasts: sip);
+        final (done, current) = c.sipsIn(type, t.add(sip ~/ 2))!;
+        expect(done, i);
+        expect(current, closeTo(0.5, 1e-6));
+        t = t.add(sip);
+        // Waiting hungry a while changes nothing.
+        t = t.add(const Duration(minutes: 5));
+      }
+      // Fed enough to grow up: what's left is its stats (`needs`).
+      expect(c.checked(t).toGrowIn(type), Duration.zero);
+      expect(c.sipsIn(type, t), (baby.sips, 0.0));
     });
 
     test('feeding again counts the time fed so far, then refills', () {

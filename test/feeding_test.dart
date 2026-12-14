@@ -10,6 +10,7 @@ import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/cheer.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/nursery.dart';
+import 'package:little_critters/world/wallet.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
@@ -136,6 +137,7 @@ void main() {
   group('in the jar', () {
     late FakeClock clock;
     late List<Nursery> saved;
+    late List<Wallet> wallets;
 
     TerrariumGame jar(Nursery? nursery) {
       clock = FakeClock(arrived);
@@ -324,6 +326,112 @@ void main() {
         game.stopFeeding();
         expect(hungry.glowing, isFalse);
         expect(hungry.wander.hold, isFalse);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'only babies are fed, a drop of the jar\'s nectar a sip; grown bugs '
+      'find their own food, and feeding stops when the nectar runs out',
+      () {
+        clock = FakeClock(arrived);
+        saved = [];
+        wallets = [];
+        Nursling baby() => Nursling(
+          'ladybug',
+          checkedAt: arrived,
+          arrivedAt: arrived,
+        ).hatched(arrived);
+        return TerrariumGame(
+          content: testContent,
+          plants: grownMushroom,
+          nursery: Nursery([
+            baby(),
+            Nursling(
+              'ladybug',
+              stage: 2,
+              checkedAt: arrived,
+              arrivedAt: arrived,
+            ),
+            baby(),
+          ]),
+          wallet: const Wallet(0, nectar: 1),
+          onWalletChanged: wallets.add,
+          now: clock.call,
+          random: math.Random(3),
+          onNurseryChanged: saved.add,
+        );
+      },
+      (game) async {
+        await game.ready();
+        final [first, grown, second] = game.critterSprites;
+        final sip = first.type.stages[1].sipTime!;
+        expect(game.sipsNectar(first), isTrue);
+        expect(game.sipsNectar(grown), isFalse);
+        expect(game.isHungry(grown), isFalse, reason: 'no bubble for nectar');
+        expect(game.canEat(grown), isFalse);
+        expect(game.anyoneHungry, isTrue);
+
+        expect(game.startFeeding(), isTrue);
+        game.update(dt);
+        expect(first.glowing, isTrue);
+        expect(second.glowing, isTrue);
+        expect(grown.glowing, isFalse);
+        expect(game.feedTapAt(middleOf(game, grown)), FeedTap.grown);
+        expect(game.feeding, isTrue);
+
+        // The last drop: one baby is fed and feeding stops, the other
+        // still hungry.
+        expect(game.feedTapAt(middleOf(game, first)), FeedTap.lastDrop);
+        expect(game.wallet!.nectar, 0);
+        expect(wallets.last.nectar, 0, reason: 'saved');
+        expect(game.feeding, isFalse);
+        expect(second.glowing, isFalse);
+        expect(saved.last.critters.first.fedUntil, arrived.add(sip));
+        expect(game.isFull(first), isTrue);
+        expect(game.feed(second), isFalse, reason: 'no nectar');
+        expect(game.startFeeding(), isFalse);
+        expect(game.isHungry(second), isTrue);
+
+        // Hungry again once its sip has run out.
+        clock.wind(sip);
+        expect(game.isHungry(first), isTrue);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a baby that\'s had all its sips and waits to be happier wants no more '
+      'nectar',
+      () {
+        clock = FakeClock(arrived);
+        saved = [];
+        final baby = testContent.critter('ladybug').stages[1];
+        return TerrariumGame(
+          content: testContent,
+          plants: grownMushroom,
+          nursery: Nursery([
+            Nursling(
+              'ladybug',
+              stage: 1,
+              fedFor: baby.growTime!,
+              checkedAt: arrived,
+              arrivedAt: arrived,
+            ),
+          ]),
+          wallet: const Wallet(0, nectar: 3),
+          now: clock.call,
+          random: math.Random(3),
+          onNurseryChanged: saved.add,
+        );
+      },
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        expect(c.stage.name, 'baby', reason: 'not happy enough to grow');
+        expect(game.nurslingOf(c)!.needsIn(c.type), isNotEmpty);
+        expect(game.isHungry(c), isFalse);
+        expect(game.startFeeding(), isFalse);
+        expect(game.feedTapAt(middleOf(game, c)), FeedTap.full);
+        expect(game.wallet!.nectar, 3);
       },
     );
 
