@@ -9,7 +9,9 @@ import 'things.dart';
 /// growth (whole seconds), how much of it the player has seen it grow
 /// (`seen`, whole seconds), when it was last watered, and, eaten, the
 /// bites out of it (`[left, right]`), when they were set and its wet time
-/// toward growing the next back (whole seconds); a seed not yet sprouted,
+/// toward growing the next back (whole seconds); grown, when its nectar
+/// was last counted (`nectarAt`) and its wet time toward the next drop
+/// (`nectarWet`, whole seconds); a seed not yet sprouted,
 /// its `sowing` steps.
 class Garden {
   const Garden(
@@ -99,6 +101,9 @@ class Garden {
     // Overgrowth it can't read is worked out again: it's tidy from when
     // it grew up, nothing sawn off.
     final (_, tidyAt) = _time(json['tidyAt']);
+    // Nectar it can't read counts from when it grew up.
+    final (nectarOk, nectarAt) = _time(json['nectarAt']);
+    final nectarWet = json['nectarWet'];
     final snipped = switch (json['snipped']) {
       final List list => {
         for (final i in list)
@@ -124,6 +129,11 @@ class Garden {
       seen: seen is int && seen >= 0 ? Duration(seconds: seen) : null,
       tidyAt: tidyAt,
       snipped: snipped,
+      nectarAt: nectarOk ? nectarAt : null,
+      nectarWet:
+          nectarOk && nectarAt != null && nectarWet is int && nectarWet >= 0
+          ? Duration(seconds: nectarWet)
+          : Duration.zero,
     );
   }
 
@@ -161,6 +171,10 @@ class Garden {
           },
           if (p.tidyAt case final t?) 'tidyAt': t.toUtc().toIso8601String(),
           if (p.snipped.isNotEmpty) 'snipped': (p.snipped.toList()..sort()),
+          if (p.nectarAt case final t?) ...{
+            'nectarAt': t.toUtc().toIso8601String(),
+            if (p.nectarWet > Duration.zero) 'nectarWet': p.nectarWet.inSeconds,
+          },
         },
     ],
   };

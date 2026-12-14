@@ -135,13 +135,15 @@ class Price extends StatelessWidget {
 
 /// The bank at the top of the jar: a pill with a dewdrop and the balance,
 /// and the nectar jar's drops beside it ([nectar]). Each earning ([gains])
-/// floats up beside it as "+3" and fades. Tapped, it opens the shop.
+/// floats up beside it as "+3" and fades, and each drop of nectar picked
+/// ([nectarGains]) as "+1" with a drop. Tapped, it opens the shop.
 class Bank extends StatelessWidget {
   const Bank({
     super.key,
     required this.dew,
     this.nectar,
     required this.gains,
+    this.nectarGains = const {},
     required this.onTap,
     required this.onGainShown,
   });
@@ -154,6 +156,10 @@ class Bank extends StatelessWidget {
 
   /// Earnings still floating up, by a key of their own.
   final Map<int, int> gains;
+
+  /// Nectar picked still floating up, by a key of their own (shared with
+  /// [gains]'s, so [onGainShown] says which).
+  final Map<int, int> nectarGains;
 
   /// Opens the shop.
   final VoidCallback onTap;
@@ -236,6 +242,20 @@ class Bank extends StatelessWidget {
               ),
             ),
           ),
+        for (final MapEntry(:key, :value) in nectarGains.entries)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 6,
+            child: IgnorePointer(
+              child: _Gain(
+                key: ValueKey(key),
+                dew: value,
+                nectar: true,
+                onDone: () => onGainShown(key),
+              ),
+            ),
+          ),
       ],
     ),
   );
@@ -243,8 +263,16 @@ class Bank extends StatelessWidget {
 
 /// One "+3" floating up out of the bank and fading.
 class _Gain extends StatelessWidget {
-  const _Gain({super.key, required this.dew, required this.onDone});
+  const _Gain({
+    super.key,
+    required this.dew,
+    this.nectar = false,
+    required this.onDone,
+  });
   final int dew;
+
+  /// Nectar, with a drop beside it, not dew.
+  final bool nectar;
   final VoidCallback onDone;
 
   @override
@@ -258,14 +286,20 @@ class _Gain extends StatelessWidget {
       child: Opacity(opacity: (1 - t * t).clamp(0, 1), child: child),
     ),
     child: Center(
-      child: Text(
-        '+$dew',
-        style: const TextStyle(
-          color: Palette.cream3,
-          fontSize: 15,
-          fontWeight: FontWeight.w800,
-          shadows: [Shadow(color: Palette.wood0, blurRadius: 3)],
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '+$dew',
+            style: const TextStyle(
+              color: Palette.cream3,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              shadows: [Shadow(color: Palette.wood0, blurRadius: 3)],
+            ),
+          ),
+          if (nectar) ...[const SizedBox(width: 3), const NectarIcon(size: 15)],
+        ],
       ),
     ),
   );

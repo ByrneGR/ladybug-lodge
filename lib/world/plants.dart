@@ -335,6 +335,27 @@ class PlantBites {
   }
 }
 
+/// How a kind of plant makes nectar, grown (the manifest's `nectar`): a
+/// drop over [refillTime] of wet soil, held over its top until it's
+/// picked. Dry soil only pauses it.
+class PlantNectar {
+  const PlantNectar({required this.refillTime});
+
+  /// From a manifest's `nectar`: `refillHours` (over 0).
+  factory PlantNectar.fromJson(Map<String, Object?> map) {
+    final hours = Json(map).number('refillHours');
+    if (hours <= 0) {
+      throw const FormatException('nectar: refillHours not over 0');
+    }
+    return PlantNectar(
+      refillTime: Duration(seconds: (hours * Duration.secondsPerHour).round()),
+    );
+  }
+
+  /// Wet time a drop takes.
+  final Duration refillTime;
+}
+
 /// A kind of plant: its growth stages, first to last, all drawn on one
 /// canvas of [size] art pixels with the foot at [foot], so a plant stays put
 /// on its plot as it grows. Grown, it may be eaten ([bites]).
@@ -350,6 +371,7 @@ class PlantType implements Placeable {
     this.colors = const [PlantColor(name: 'Natural')],
     this.wetTime = defaultWetTime,
     this.bites,
+    this.nectar,
     this.growFrames = 1,
     this.price,
     this.overgrowth,
@@ -402,6 +424,9 @@ class PlantType implements Placeable {
       bites: map['bites'] == null
           ? null
           : PlantBites.fromJson(json.object('bites').map),
+      nectar: map['nectar'] == null
+          ? null
+          : PlantNectar.fromJson(json.object('nectar').map),
       growFrames: math.max(1, (map['growFrames'] as num?)?.round() ?? 1),
       price: _priceOf(map['price']),
       overgrowth: map['overgrowth'] == null
@@ -415,6 +440,9 @@ class PlantType implements Placeable {
 
   /// How it's eaten once grown, or null if it isn't.
   final PlantBites? bites;
+
+  /// How it makes nectar once grown, or null if it doesn't.
+  final PlantNectar? nectar;
 
   /// Whether a plant of it at [stage] can be eaten: it's grown and its
   /// kind has [bites].
@@ -692,8 +720,18 @@ class Plant {
     this.seen,
     this.tidyAt,
     this.snipped = const {},
+    this.nectarAt,
+    this.nectarWet = Duration.zero,
   });
   final String type;
+
+  /// When its nectar's wet time ([nectarWet]) was last counted up to (a
+  /// watering grown, or a pick), or null to count from when it grew up
+  /// ([grownAt]).
+  final DateTime? nectarAt;
+
+  /// Wet time toward its next drop of nectar as of [nectarAt].
+  final Duration nectarWet;
 
   /// When it's tidy from: the start of the day after it was last trimmed
   /// all the way ([tidied]), or (kept once watered grown) when it grew up;
@@ -734,6 +772,8 @@ class Plant {
     sowing: sowing,
     seen: seen,
     tidyAt: nextDayAfter(now),
+    nectarAt: nectarAt,
+    nectarWet: nectarWet,
   );
 
   /// The local midnight after [at], in UTC.
@@ -758,6 +798,8 @@ class Plant {
     seen: seen,
     tidyAt: tidyAt ?? this.tidyAt,
     snipped: pieces,
+    nectarAt: nectarAt,
+    nectarWet: nectarWet,
   );
 
   /// How much of its wet growth the player has seen it grow, or null for
@@ -909,13 +951,70 @@ class Plant {
   }
 
   /// Whether it can be watered at [now]: its soil is dry, and it isn't
-  /// grown yet or has bites to grow back (a whole grown plant needs no
-  /// more).
+  /// grown yet, has bites to grow back or is making nectar ([wantsNectar]).
+  /// A grown plant holding a drop of nectar needs no more till it's
+  /// picked.
   bool canWater(PlantType type, DateTime now) => isSeed
       ? sown
       : dryIn(type, now) == null &&
             (stageAt(type, now) < type.stages.length - 1 ||
-                needsRegrowing(type, now));
+                needsRegrowing(type, now) ||
+                wantsNectar(type, now));
+
+  /// Whether it wants water at [now] only to grow or to grow its bites
+  /// back, not for nectar ([canWater] less [wantsNectar]).
+  bool needsGrowing(PlantType type, DateTime now) =>
+      !isSeed &&
+      dryIn(type, now) == null &&
+      (stageAt(type, now) < type.stages.length - 1 ||
+          needsRegrowing(type, now));
+
+  /// When its nectar counts from: [nectarAt], or when it grew up.
+  DateTime? _nectarSince(PlantType type) => nectarAt ?? grownAt(type);
+
+  /// Wet time toward its next drop at [now], up to a whole drop's
+  /// ([PlantNectar.refillTime]), or null if it makes none now: its kind
+  /// makes none, or it isn't grown (a seed, or one that never grows).
+  Duration? nectarWetAt(PlantType type, DateTime now) {
+    final n = type.nectar;
+    if (n == null || isSeed) return null;
+    if (stageAt(type, now) < type.stages.length - 1) return null;
+    final since = _nectarSince(type);
+    if (since == null) return null;
+    final wet = nectarWet + wetBetween(type, since, now);
+    return wet > n.refillTime ? n.refillTime : wet;
+  }
+
+  /// Whether a drop of nectar is ready to pick at [now].
+  bool nectarReady(PlantType type, DateTime now) {
+    final wet = nectarWetAt(type, now);
+    return wet != null && wet >= type.nectar!.refillTime;
+  }
+
+  /// Whether it's making nectar at [now] and has no drop ready: wet soil
+  /// fills one, so it wants water while it's dry.
+  bool wantsNectar(PlantType type, DateTime now) =>
+      nectarWetAt(type, now) != null && !nectarReady(type, now);
+
+  /// Wet time still to go till its next drop at [now], or null if it
+  /// makes none now or has one ready.
+  Duration? nectarIn(PlantType type, DateTime now) {
+    final wet = nectarWetAt(type, now);
+    if (wet == null || nectarReady(type, now)) return null;
+    return type.nectar!.refillTime - wet;
+  }
+
+  /// It, with its drop of nectar picked at [now] (it must have one:
+  /// [nectarReady]): the next starts filling from then.
+  Plant picked(PlantType type, DateTime now) {
+    assert(nectarReady(type, now));
+    return _with(
+      sowing: sowing,
+      wateredAt: wateredAt,
+      nectarAt: now,
+      nectarWet: Duration.zero,
+    );
+  }
 
   /// Whether it's grown and has bites out of it at [now] to grow back.
   bool needsRegrowing(PlantType type, DateTime now) =>
@@ -926,7 +1025,12 @@ class Plant {
   /// down sprouts, and this is its first watering.
   Plant watered(PlantType type, DateTime now) {
     final r = _regrown(type, now);
+    // The nectar its last watering's wet soil made, kept: wet time counts
+    // only from the last watering on.
+    final nectar = nectarWetAt(type, now);
     return _with(
+      nectarAt: nectar == null ? null : now,
+      nectarWet: nectar,
       // When it grew up, kept, so watering it grown doesn't reset its
       // overgrowth.
       tidyAt: tidyAt ?? grownAt(type),
@@ -1048,6 +1152,8 @@ class Plant {
     required int? sowing,
     Duration? seen,
     DateTime? tidyAt,
+    DateTime? nectarAt,
+    Duration? nectarWet,
   }) => Plant(
     type,
     plot: plot ?? this.plot,
@@ -1063,6 +1169,8 @@ class Plant {
     seen: seen ?? this.seen,
     tidyAt: tidyAt ?? this.tidyAt,
     snipped: snipped,
+    nectarAt: nectarAt ?? this.nectarAt,
+    nectarWet: nectarWet ?? this.nectarWet,
   );
 }
 

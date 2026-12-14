@@ -600,6 +600,25 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   final _gains = <int, int>{};
   int _gainKey = 0;
 
+  /// Nectar picked, still floating up out of the bank ([Bank.nectarGains]),
+  /// keyed as [_gains] is.
+  final _nectarGains = <int, int>{};
+
+  /// A drop of nectar was picked into the jar: a light tap, and "+1"
+  /// floats up out of the bank.
+  void _nectarPicked(Offset at) {
+    if (!mounted) return;
+    HapticFeedback.lightImpact();
+    setState(() => _nectarGains[_gainKey++] = 1);
+  }
+
+  /// Picks [plant]'s drop of nectar (from a tap or its card); a full jar
+  /// says so.
+  void _pickNectar(PlantSprite plant) {
+    if (game.pickNectar(plant).note case final note?) _showNote(note);
+    setState(() {});
+  }
+
   /// Something paid ([Earning]): it floats up into the bank.
   void _earned(Earning earning, int dew, Offset at) {
     if (!mounted) return;
@@ -899,6 +918,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         if (bug.egg == null) _openBugCard(bug);
         return;
       }
+      // A drop of nectar ready over a plant is picked.
+      if (game.nectarTap(at) case final pick?) {
+        if (pick.note case final note?) _showNote(note);
+        return;
+      }
       final plant = game.plantAtScreen(at);
       if (plant == null) return;
       // A seed half sown picks up where it was; one patted down wants water.
@@ -984,6 +1008,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onSprout = HapticFeedback.mediumImpact
       ..onSowSurprise = _sowSurprised
       ..onEarned = _earned
+      ..onNectarPicked = _nectarPicked
       ..onStatFilled = _statFilled
       ..onGrewUp = _grewUp
       ..onThingBuilt = _thingBuilt
@@ -1175,8 +1200,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   dew: game.wallet!.dew,
                   nectar: game.wallet!.nectar,
                   gains: Map.of(_gains),
+                  nectarGains: Map.of(_nectarGains),
                   onTap: _openShop,
-                  onGainShown: (key) => setState(() => _gains.remove(key)),
+                  onGainShown: (key) => setState(() {
+                    _gains.remove(key);
+                    _nectarGains.remove(key);
+                  }),
                 ),
               ),
             if (_stress == null && game.book != null)
@@ -1258,6 +1287,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     plant: plant,
                     now: game.gardenTime,
                     onWater: () => _waterFromCard(plant),
+                    onPick: () => _pickNectar(plant),
                     onClose: _closeCard,
                   ),
                 ),
@@ -1567,8 +1597,16 @@ abstract final class _Cozy {
 
 /// Picks up the watering can, to water the plants.
 class _WaterButton extends StatelessWidget {
-  const _WaterButton({required this.onTap});
+  const _WaterButton({
+    required this.onTap,
+    this.label = 'Water',
+    this.icon = const PixelIcon(PixelIcon.wateringCan, height: 31),
+  });
   final VoidCallback onTap;
+
+  /// What it says and shows: the watering can's Water by default.
+  final String label;
+  final Widget icon;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -1577,16 +1615,16 @@ class _WaterButton extends StatelessWidget {
     child: InkWell(
       customBorder: const StadiumBorder(),
       onTap: onTap,
-      child: const Padding(
-        padding: EdgeInsets.fromLTRB(12, 8, 18, 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 18, 8),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PixelIcon(PixelIcon.wateringCan, height: 31),
-            SizedBox(width: 8),
+            icon,
+            const SizedBox(width: 8),
             Text(
-              'Water',
-              style: TextStyle(
+              label,
+              style: const TextStyle(
                 color: _Cozy.text,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
@@ -1681,11 +1719,15 @@ class _PlantCard extends StatelessWidget {
     required this.plant,
     required this.now,
     required this.onWater,
+    required this.onPick,
     required this.onClose,
   });
   final PlantSprite plant;
   final DateTime now;
   final VoidCallback onWater;
+
+  /// Picks its drop of nectar.
+  final VoidCallback onPick;
   final VoidCallback onClose;
 
   @override
@@ -1739,7 +1781,20 @@ class _PlantCard extends StatelessWidget {
             soilNote(type, p, now),
             style: const TextStyle(color: _Cozy.text, fontSize: 15),
           ),
-          // Grown and nibbled: water it so its bites grow back.
+          // Grown: water it so its bites grow back or it makes nectar, or
+          // pick the drop it made.
+          if (steps == null && p.nectarReady(type, now))
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: _WaterButton(
+                  label: 'Pick',
+                  icon: const NectarIcon(size: 24),
+                  onTap: onPick,
+                ),
+              ),
+            ),
           if (steps == null && p.canWater(type, now))
             Align(
               alignment: Alignment.centerRight,

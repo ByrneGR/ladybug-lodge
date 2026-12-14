@@ -1,6 +1,6 @@
 # Nectar: babies are hand-fed, grown bugs graze
 
-*Built: the nectar jar (3 starting drops, a cap of 10, on the bank's pill), sips (the ladybug's baby takes 3), the Feed tool for babies only, and the card's sip slots; grazing, with the fittonia's bites (grown bugs arrive full, walk to a grown fittonia when hungry and take a bite, and catch up while away), its card note and the leaf bubble. Next: nectar picked from the grown fittonia. Not yet: the drop arcing from the jar into the mouth.*
+*Built: the nectar jar (3 starting drops, a cap of 10, on the bank's pill), sips (the ladybug's baby takes 3), the Feed tool for babies only, and the card's sip slots; grazing, with the fittonia's bites (grown bugs arrive full, walk to a grown fittonia when hungry and take a bite, and catch up while away), its card note and the leaf bubble. Then nectar from plants, changed from below by choice: every grown plant makes it, and only while its soil is wet (see "Built: nectar from wet soil"). Not yet: the drop arcing from the jar into the mouth.*
 
 Today the Feed button pours nectar from nowhere, so the garden and the nursery are two separate games. This plan ties them together. What you grow decides what you can raise. Raising a bug becomes two kinds of feeding, one for each half of its life:
 
@@ -136,3 +136,7 @@ Build order: 4 and 1 first (sips from the starting drops, so the first session w
 - Grazing while away: a jar opened after hours has bites taken and bellies filled, never more than the bellies allow, and the same however the catch-up is split.
 - Grazing: a hungry grown bug walks to an eating spot of a kind it eats and takes a bite from that side; it ignores plants that aren't grown or aren't its food, and nectar; it waits when there's nothing.
 - Manifests: every `eats` kind has `bites`, and every `sips` is on a non-egg stage.
+
+## Built: nectar from wet soil
+
+Changed from the plan above: **every kind of plant makes nectar once grown, and only while its soil is wet.** It's what keeps the player watering grown plants. There's no "1 more if wet" bonus and no refill on dry soil: a drop takes its kind's `refillHours` of wet time (the fittonia 0.5, the fern 0.75), the plant holds one, and once it's picked a dry plant wants water again. Nectar runs and the flower spike are still to come.

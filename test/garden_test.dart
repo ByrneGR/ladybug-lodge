@@ -296,7 +296,7 @@ void main() {
       var t = planted;
       var waterings = 0;
       var wet = Duration.zero;
-      while (p.canWater(mushroom, t)) {
+      while (p.needsGrowing(mushroom, t)) {
         p = p.watered(mushroom, t);
         waterings++;
         final wait = p.dryIn(mushroom, t)!;
@@ -306,7 +306,8 @@ void main() {
       expect(waterings, 7);
       expect(wet, const Duration(hours: 24));
       expect(p.stageAt(mushroom, t), 3);
-      expect(p.canWater(mushroom, t), isFalse, reason: 'grown needs none');
+      expect(p.needsGrowing(mushroom, t), isFalse, reason: 'grown');
+      expect(p.wantsNectar(mushroom, t), isTrue, reason: 'water for nectar');
     });
 
     test('never shrinks, even with the clock set backwards', () {

@@ -39,6 +39,7 @@ import 'debris_sprite.dart';
 import 'carpenter_ant.dart';
 import 'depth.dart';
 import 'hunger_bubble.dart';
+import 'nectar_guide.dart';
 import 'nectar_treat.dart';
 import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
@@ -126,6 +127,10 @@ class TerrariumGame extends FlameGame {
   /// jar (art pixels), for the screen to show.
   /// [dew] is how much it paid.
   void Function(Earning earning, int dew, ui.Offset at)? onEarned;
+
+  /// Called when a drop of nectar is picked into the jar ([pickNectar]),
+  /// with where it was (art pixels), for the screen to show.
+  void Function(ui.Offset at)? onNectarPicked;
 
   /// Pays [earning] into the bank, if the jar has one: [dew], if given,
   /// else its own amount.
@@ -1084,6 +1089,7 @@ class TerrariumGame extends FlameGame {
     _payAway();
 
     world.add(WateringGuide());
+    world.add(_nectarGuide = NectarGuide());
     world.addAll([
       SunGlow(),
       _beams = LightBeams(),
@@ -2163,7 +2169,8 @@ class TerrariumGame extends FlameGame {
     final t = gardenTime;
     for (final s in plantSprites) {
       final p = s.plant;
-      if (p.isSeed || p.canWater(s.type, t)) return false;
+      // Water for nectar can wait till the player's back.
+      if (p.isSeed || p.needsGrowing(s.type, t)) return false;
       final dry = p.dryIn(s.type, t);
       if (dry != null && dry < settledFor) return false;
     }
@@ -2827,6 +2834,94 @@ class TerrariumGame extends FlameGame {
     }
   }
 
+  /// The golden drops over the plants that have nectar ready
+  /// ([NectarGuide]), or null before load.
+  NectarGuide? _nectarGuide;
+
+  /// How far over a plant's water drop its nectar drop sits when both
+  /// show, in art pixels.
+  static const nectarOverWater = 6.0 * TerrariumArt.coarse;
+
+  /// Each plant with a drop of nectar ready now, and where its drop is
+  /// drawn (its bottom middle, art pixels): over its top, as the water's
+  /// drop, and over that drop if it shows too.
+  List<({PlantSprite sprite, ui.Offset at})> nectarDrops() {
+    final now = gardenTime;
+    return [
+      for (final s in plantSprites)
+        if (s.plant.nectarReady(s.type, now))
+          (
+            sprite: s,
+            at:
+                topOf(s) -
+                ui.Offset(
+                  0,
+                  WateringGuide.gap * TerrariumArt.coarse +
+                      (s.plant.canWater(s.type, now) ? nectarOverWater : 0),
+                ),
+          ),
+    ];
+  }
+
+  /// The plant whose drop of nectar a tap at [at] (art pixels) picks: one
+  /// whose drop is within a finger ([PlantSprite.minTapSize]) of it, the
+  /// nearest, else the plant there ([plantAt]) if it has one ready.
+  PlantSprite? nectarAt(ui.Offset at) {
+    final reach = PlantSprite.minTapSize / 2 / (fit?.zoom ?? 1);
+    PlantSprite? near;
+    var nearest = double.infinity;
+    for (final d in nectarDrops()) {
+      // The drop's middle, a few coarse pixels over its bottom.
+      final middle = d.at - const ui.Offset(0, 2.5 * TerrariumArt.coarse);
+      final off = middle - at;
+      if (off.dx.abs() > reach || off.dy.abs() > reach) continue;
+      if (off.distanceSquared < nearest) {
+        nearest = off.distanceSquared;
+        near = d.sprite;
+      }
+    }
+    if (near != null) return near;
+    final plant = plantAt(at);
+    if (plant != null && plant.plant.nectarReady(plant.type, gardenTime)) {
+      return plant;
+    }
+    return null;
+  }
+
+  /// A tap at [screenPoint] (logical pixels) on a drop of nectar
+  /// ([nectarAt]): picks it ([pickNectar]). Null if there's no drop there;
+  /// else what [pickNectar] says.
+  NectarPick? nectarTap(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded) return null;
+    final plant = nectarAt(f.toArt(screenPoint));
+    return plant == null ? null : pickNectar(plant);
+  }
+
+  /// Picks [sprite]'s drop of nectar into the jar (it must have one ready:
+  /// `Plant.nectarReady`): the drop rises away, the next starts filling
+  /// while its soil is wet, critters near it turn to look, and the garden
+  /// and the bank are saved. A full jar ([Wallet.nectarMost]) leaves it on
+  /// the plant.
+  NectarPick pickNectar(PlantSprite sprite) {
+    final now = gardenTime;
+    final w = _wallet;
+    if (w != null && w.nectar >= Wallet.nectarMost) return NectarPick.full;
+    final drop = nectarDrops().where((d) => d.sprite == sprite).firstOrNull;
+    sprite.becomes(sprite.plant.picked(sprite.type, now));
+    if (drop != null) _nectarGuide?.picked(drop.at);
+    for (final c in critterSprites) {
+      c.wander.notice(sprite.foot);
+    }
+    onGardenChanged?.call(gardenNow);
+    if (w != null) {
+      _wallet = w.withNectar(1);
+      onWalletChanged?.call(_wallet!);
+    }
+    onNectarPicked?.call(drop?.at ?? topOf(sprite));
+    return NectarPick.picked;
+  }
+
   /// Whether any plant in the jar can be watered now.
   bool get anyToWater =>
       plantSprites.any((s) => s.plant.canWater(s.type, gardenTime));
@@ -2881,8 +2976,9 @@ class TerrariumGame extends FlameGame {
     // A seed is never grown, even of a kind with one stage: watering wakes it.
     if (!plant.isSeed &&
         plant.stageAt(type, now) >= type.stages.length - 1 &&
-        !plant.needsRegrowing(type, now)) {
-      return WateringTap.grown(type.name);
+        !plant.needsRegrowing(type, now) &&
+        !plant.wantsNectar(type, now)) {
+      return WateringTap.grown(type.name, nectar: plant.nectarReady(type, now));
     }
     if (plant.dryIn(type, now) case final wait?) {
       return WateringTap.stillWet(type.name, wait);
@@ -2932,6 +3028,10 @@ class TerrariumGame extends FlameGame {
     final number = sprite.plant.wateringNumber(type, now);
     final of = type.wateringsAt(sprite.plant.stageAt(type, now));
     final sprouts = sprite.plant.isSeed;
+    final forNectar =
+        !sprouts &&
+        !sprite.plant.needsRegrowing(type, now) &&
+        sprite.plant.wantsNectar(type, now);
     sprite.water(sprite.plant.watered(type, now));
     // It's drawn growing at once to where this watering will grow it, once
     // the water has soaked in (and a seed has sprouted).
@@ -2988,6 +3088,7 @@ class TerrariumGame extends FlameGame {
       of: of,
       step: step,
       sprouted: sprouts,
+      nectar: forNectar,
     );
   }
 

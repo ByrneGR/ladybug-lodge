@@ -112,8 +112,10 @@ void main() {
       expect(p.canWater(mushroom, at(30)), isTrue);
     });
 
-    test('a whole grown one needs no water', () {
-      expect(grown().canWater(mushroom, planted), isFalse);
+    test('a whole grown one wants water only to make nectar', () {
+      expect(grown().canWater(mushroom, planted), isTrue);
+      expect(grown().needsRegrowing(mushroom, planted), isFalse);
+      expect(grown().wantsNectar(mushroom, planted), isTrue);
     });
 
     test('watered, its soil stays wet a while and grows a bite back an '
@@ -130,7 +132,7 @@ void main() {
       expect(p.bittenAt(mushroom, at(2)), const Bitten(0, 1));
       expect(p.bittenAt(mushroom, at(3)), Bitten.none);
       expect(p.bittenAt(mushroom, at(9)), Bitten.none);
-      expect(p.canWater(mushroom, at(9)), isFalse, reason: 'whole again');
+      expect(p.needsRegrowing(mushroom, at(9)), isFalse, reason: 'whole');
       expect(p.stageAt(mushroom, at(9)), last);
     });
 
@@ -306,18 +308,23 @@ void main() {
         await game.grow();
         expect(sprite.bitten, Bitten.none);
         expect(sprite.slot.cell, mushroom.cellOf(last, 0));
-        expect(soilNote(mushroom, sprite.plant, clock.time), 'All grown');
+        // Its wet soil made a drop of nectar too.
+        expect(
+          soilNote(mushroom, sprite.plant, clock.time),
+          'Nectar ready · Tap to pick',
+        );
       },
     );
 
     testWithGame<TerrariumGame>(
-      'a whole grown one still says it is grown',
-      () => jar([grown()]),
+      'a whole grown one with nectar ready says so',
+      () => jar([grown(wateredAt: planted.subtract(const Duration(hours: 5)))]),
       (game) async {
         await game.ready();
         expect(game.anyToWater, isFalse);
         final tap = game.wateringTapAt(game.plantSprites.single.foot);
         expect(tap.kind, WateringTapKind.grown);
+        expect(tap.note, 'Mushroom has nectar to pick');
       },
     );
 

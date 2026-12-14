@@ -48,6 +48,10 @@
     "halfWidth": 32,
     "halfHeight": 7
   },
+  "nectar": {
+    "about": "Grown, it makes a drop of nectar over refillHours of wet soil (dry soil only pauses it), shown as a golden drop over its top for the player to pick into the jar. It holds one drop at a time, and wants water while it has none ready, so a grown plant is still watered.",
+    "refillHours": 0.5
+  },
   "bites": {
     "about": "Grown, a ladybug eats it: perSide bites a side, each a few circles (x, y, radius in the canvas's pixels) notched out of its outer leaves on the left at a grown ladybug's mouth height, mirrored for the right, eaten in order. They grow back one per regrowHours of wet soil. Each look is its own sprite, fittonia_grown_bitten_<left>_<right>.",
     "perSide": 2,

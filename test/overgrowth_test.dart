@@ -316,7 +316,7 @@ void main() {
 
   test('the plant card says when it needs a trim', () {
     final p = grownFern();
-    expect(soilNote(fern, p, planted), 'All grown');
+    expect(soilNote(fern, p, planted), 'Needs water for nectar');
     expect(soilNote(fern, p, wholeAt(p)), 'Overgrown · Needs a trim');
   });
 
