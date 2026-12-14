@@ -350,7 +350,12 @@ class PlantType implements Footprint {
     this.bites,
     this.sheds = defaultSheds,
     this.growFrames = 1,
+    this.price,
   }) : name = name ?? id;
+
+  /// What its seeds cost in the shop, in dewdrops (the manifest's
+  /// `price`); null if it isn't sold.
+  final int? price;
 
   /// How many frames each stage but the last is drawn in as it grows
   /// toward the next (the manifest's `growFrames`): the stage itself, then
@@ -406,6 +411,7 @@ class PlantType implements Footprint {
           ? defaultSheds
           : [for (final s in json.list('sheds')) s! as String],
       growFrames: math.max(1, (map['growFrames'] as num?)?.round() ?? 1),
+      price: _priceOf(map['price']),
     );
   }
 
@@ -957,3 +963,11 @@ class Plant {
     seen: seen ?? this.seen,
   );
 }
+
+/// A manifest's `price`: a whole number of dewdrops, or null if it isn't
+/// sold (none, or one that isn't a whole number at least 0).
+int? _priceOf(Object? price) => switch (price) {
+  final int p when p >= 0 => p,
+  null => null,
+  _ => throw FormatException('price must be a whole number of dew: $price'),
+};

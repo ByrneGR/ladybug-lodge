@@ -515,7 +515,13 @@ class CritterType {
     String? name,
     required this.stages,
     this.eats = const [],
+    this.price,
   }) : name = name ?? id;
+
+  /// What one costs in the shop, in dewdrops (the manifest's `price`):
+  /// it arrives as its first stage (an egg, if it [hatches]). Null if it
+  /// isn't sold.
+  final int? price;
 
   /// From its manifest (`assets/content/critters/<id>.json`): its `id` and
   /// its `stages`, first to last.
@@ -547,6 +553,11 @@ class CritterType {
       name: map['name'] as String?,
       stages: stages,
       eats: [for (final e in map['eats'] as List? ?? const []) e! as String],
+      price: switch (map['price']) {
+        final int p when p >= 0 => p,
+        null => null,
+        final p => throw FormatException('price must be whole dew: $p'),
+      },
     );
   }
 

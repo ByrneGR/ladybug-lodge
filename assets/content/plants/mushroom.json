@@ -1,5 +1,6 @@
 {
   "id": "mushroom",
+  "price": 25,
   "name": "Mushroom",
   "shelved": true,
   "sheds": ["leaf", "twig"],

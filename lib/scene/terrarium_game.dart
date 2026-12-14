@@ -21,6 +21,7 @@ import '../world/rake.dart';
 import '../world/garden.dart';
 import '../world/moss_bed.dart';
 import '../world/nursery.dart';
+import '../world/wallet.dart';
 import '../world/plants.dart';
 import '../world/sowing.dart';
 import '../world/terrarium_map.dart';
@@ -82,6 +83,9 @@ class TerrariumGame extends FlameGame {
     Duration ahead = Duration.zero,
     this.playRate = 1,
     this.onClockChanged,
+    this._wallet,
+    this.onWalletChanged,
+    this.onEarned,
   }) : _ahead = ahead,
        _savedAhead = ahead,
        _givenPlants = plants,
@@ -92,6 +96,43 @@ class TerrariumGame extends FlameGame {
        _givenContent = content;
 
   final ContentRegistry? _givenContent;
+
+  /// The bank ([Wallet]): what the jar's care has earned, to spend in the
+  /// shop. Null for a jar with no money (the stress test's, most tests'):
+  /// nothing pays and nothing costs.
+  Wallet? get wallet => _wallet;
+  Wallet? _wallet;
+
+  /// Called with the bank whenever it changes, to save it.
+  final void Function(Wallet wallet)? onWalletChanged;
+
+  /// Called when something pays ([Earning]), with what and where in the
+  /// jar (art pixels), for the screen to show.
+  void Function(Earning earning, ui.Offset at)? onEarned;
+
+  /// Pays [earning] into the bank, if the jar has one.
+  void _earn(Earning earning, ui.Offset at) {
+    final w = _wallet;
+    if (w == null) return;
+    _wallet = w.earned(earning.dew);
+    onWalletChanged?.call(_wallet!);
+    onEarned?.call(earning, at);
+  }
+
+  /// Whether the bank holds [price] (always, for a jar with no money).
+  bool canAfford(int? price) => _wallet?.canAfford(price ?? 0) ?? true;
+
+  /// Takes [price] from the bank; false (and nothing taken) if it's short.
+  /// Free for a jar with no money.
+  bool _spend(int? price) {
+    final w = _wallet;
+    if (w == null || price == null || price == 0) return true;
+    final left = w.spent(price);
+    if (left == null) return false;
+    _wallet = left;
+    onWalletChanged?.call(left);
+    return true;
+  }
 
   /// What the plants had shed, as saved ([Overgrowth]).
   final Overgrowth _givenOvergrowth;
@@ -309,6 +350,7 @@ class TerrariumGame extends FlameGame {
     if (step.cleared.isNotEmpty) onGardenChanged?.call(gardenNow);
     for (final id in step.cleared) {
       final foot = map.bed.footOf(id);
+      _earn(Earning.raked, foot);
       for (final c in critterSprites) {
         c.wander.notice(foot);
       }
@@ -1168,6 +1210,8 @@ class TerrariumGame extends FlameGame {
     for (final c in critterSprites) {
       c.wander.notice(plantFeet[i]);
     }
+    final grown = sprite.stage >= sprite.type.stages.length - 1;
+    _earn(grown ? Earning.grown : Earning.stage, topOf(sprite));
     onGardenChanged?.call(gardenNow);
     growing = growing.then((_) => _redrawGround());
   }
@@ -1196,6 +1240,7 @@ class TerrariumGame extends FlameGame {
       sprite.growTo(next, slot, animate: !reduceMotion);
       _nurslings[i] = checked.grownIn(sprite.type);
       grew = true;
+      _earn(Earning.critterGrew, sprite.at);
       for (final c in critterSprites) {
         if (!identical(c, sprite)) c.wander.notice(sprite.at);
       }
@@ -1266,6 +1311,7 @@ class TerrariumGame extends FlameGame {
     _hatching.remove(critter);
     final i = critterSprites.indexOf(critter);
     if (_nurslings[i] case final n?) _nurslings[i] = n.hatched(gardenTime);
+    _earn(Earning.hatch, critter.at);
     critter.wander.cheer(toward: Facing.right);
     for (final c in critterSprites) {
       if (!identical(c, critter)) c.wander.notice(critter.at);
@@ -1346,7 +1392,67 @@ class TerrariumGame extends FlameGame {
       ..hold = false
       ..eat();
     onNurseryChanged?.call(nursery!);
+    _earn(Earning.feed, critter.at);
     return true;
+  }
+
+  /// The most bugs a jar holds: the shop sells no more eggs past it.
+  static const mostCritters = 4;
+
+  /// Whether the jar has room for another bug ([mostCritters]).
+  bool get roomForCritter =>
+      isLoaded && _givenNursery != null && critterSprites.length < mostCritters;
+
+  /// Buys an egg of [type] (its kind's `price`): it arrives on the free
+  /// path node furthest from every other critter, waiting to hatch like
+  /// the first, and the nursery and bank are saved. Null when it's bought;
+  /// otherwise a few words for the player on why not.
+  Future<String?> buyEgg(CritterType type) async {
+    if (!isLoaded || _givenNursery == null) return null;
+    if (!roomForCritter) return 'No room for more bugs';
+    if (!_spend(type.price)) {
+      return Wallet.needMore(_wallet!.shortOf(type.price!));
+    }
+    final now = gardenTime;
+    final nursling = Nursling(type.id, checkedAt: now, arrivedAt: now);
+    double clearance(PathNode n) => critterSprites.fold(
+      double.infinity,
+      (d, c) => math.min(d, (c.at - n.at).distance),
+    );
+    final node = map.nodes.reduce(
+      (a, b) => clearance(b) > clearance(a) ? b : a,
+    );
+    final critter = Critter(
+      type.id,
+      node: node.id,
+      stage: type.stages.first.name,
+    );
+    final sprite = CritterSprite(
+      critter: critter,
+      type: type,
+      map: map,
+      slot: (await _critterBatch(type.stages.first)).add(),
+      plants: plantFeet,
+      random: random,
+    );
+    _critters = [...critters, critter];
+    _nurslings.add(nursling);
+    critterSprites.add(sprite);
+    final wanders = [for (final c in critterSprites) c.wander];
+    for (final w in wanders) {
+      w.others = wanders;
+    }
+    final shadow = CritterShadow(critter: sprite);
+    final bubble = HungerBubble(critter: sprite);
+    critterShadows.add(shadow);
+    hungerBubbles.add(bubble);
+    world.addAll([sprite, shadow, bubble, NectarTreat(critter: sprite)]);
+    for (final c in critterSprites) {
+      if (!identical(c, sprite)) c.wander.notice(sprite.at);
+    }
+    onNurseryChanged?.call(nursery!);
+    _readyEggs(now);
+    return null;
   }
 
   /// Whether the jar is feeding ([startFeeding]): every critter that
@@ -1515,6 +1621,10 @@ class TerrariumGame extends FlameGame {
       growing: growingPlots,
     );
     if (why != null) return why;
+    // A seed the player sows is bought as it's planted.
+    if (sow && !_spend(type.price)) {
+      return Wallet.needMore(_wallet!.shortOf(type.price!));
+    }
     stopPlanting();
     litter.planted(plot);
     _syncDebris();
@@ -1910,6 +2020,8 @@ class TerrariumGame extends FlameGame {
       }
     }
     onGardenChanged?.call(gardenNow);
+    _earn(Earning.water, topOf(sprite));
+    if (sprouts) _earn(Earning.sprout, topOf(sprite));
     return WateringTap.watered(
       type.name,
       number: number,

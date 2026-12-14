@@ -80,6 +80,35 @@ void main() {
     expect(find.byType(PixelIcon), findsNWidgets(JarTool.values.length));
   });
 
+  testWidgets('the bank shows the saved dewdrops, a first jar its starting '
+      'few', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: const LittleCrittersApp(),
+      ),
+    );
+    await tester.pump();
+    expect(find.bySemanticsLabel('5 dewdrops. Open the shop'), findsOneWidget);
+
+    SharedPreferences.setMockInitialValues({
+      'critters_v2': '{"wallet": {"dew": 42}}',
+    });
+    final saved = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [sharedPreferencesProvider.overrideWithValue(saved)],
+        child: const LittleCrittersApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.bySemanticsLabel('42 dewdrops. Open the shop'), findsOneWidget);
+  });
+
   testWidgets('the Plant button opens the seed tray, and it closes', (
     tester,
   ) async {

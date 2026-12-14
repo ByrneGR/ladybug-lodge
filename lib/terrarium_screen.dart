@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'art/palette.dart';
+import 'bank.dart';
 import 'color_toast.dart';
 import 'dev_simulator.dart';
 import 'frame_stats.dart';
@@ -30,6 +31,8 @@ import 'world/nursery.dart';
 import 'world/plants.dart';
 import 'world/rake.dart';
 import 'world/sowing.dart';
+import 'world/wallet.dart';
+import 'world/critters.dart';
 
 /// The terrarium, full screen.
 class TerrariumScreen extends ConsumerStatefulWidget {
@@ -346,8 +349,57 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _rakeStep(RakeStep(swept: r.launched.length, cleared: r.cleared));
   }
 
-  void _openTray() => setState(() => _trayOpen = true);
+  void _openTray() => setState(() {
+    _trayOpen = true;
+    _shopAll = false;
+  });
   void _closeTray() => setState(() => _trayOpen = false);
+
+  /// Whether the tray is the whole shop (opened from the bank: seeds and
+  /// eggs), not just the seeds (from the Plant button).
+  bool _shopAll = false;
+
+  /// Opens the whole shop.
+  void _openShop() {
+    if (!game.isLoaded) return;
+    _putAway();
+    setState(() {
+      _trayOpen = true;
+      _shopAll = true;
+    });
+  }
+
+  /// Puts away whatever tool is out, as tapping its button again would.
+  void _putAway() {
+    if (_activeTool case final tool?) _toolTap(tool);
+  }
+
+  /// Earnings still floating up out of the bank ([Bank.gains]), by key.
+  final _gains = <int, int>{};
+  int _gainKey = 0;
+
+  /// Something paid ([Earning]): it floats up into the bank.
+  void _earned(Earning earning, Offset at) {
+    if (!mounted) return;
+    setState(() => _gains[_gainKey++] = earning.dew);
+  }
+
+  /// Buys an egg of [kind] from the shop: it arrives in the jar.
+  Future<void> _buyEgg(CritterType kind) async {
+    final why = await game.buyEgg(kind);
+    if (!mounted) return;
+    if (why != null) {
+      setState(() => _trayOpen = false);
+      _showNote(why);
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    setState(() => _trayOpen = false);
+    _showNote(eggHint);
+  }
+
+  /// What it says as a bought egg arrives.
+  static const eggHint = 'An egg! It hatches soon';
 
   /// Picks a [kind] from the tray: the jar shows where it can go.
   void _pick(PlantType kind) {
@@ -555,6 +607,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       toRake: game.anyToRake,
       plants: game.plants.length,
       painted: _paintedOnce,
+      canBuy: game.content.plants.any((p) => game.canAfford(p.price)),
     );
   }
 
@@ -700,6 +753,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onSowDone = _sowDone
       ..onSprout = HapticFeedback.mediumImpact
       ..onSowSurprise = _sowSurprised
+      ..onEarned = _earned
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
       // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations
@@ -737,6 +791,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           Nursery.starting(DateTime.now()),
       ahead: GardenClock.read(store.read(GardenClock.section)),
       playRate: ref.read(settingsProvider).playRate,
+      wallet: Wallet.fromJson(store.read(Wallet.section)) ?? Wallet.starting,
+      onWalletChanged: (wallet) {
+        store.write(Wallet.section, wallet.toJson());
+        if (mounted) setState(() {});
+      },
       onClockChanged: (ahead) =>
           store.write(GardenClock.section, GardenClock.toJson(ahead)),
       onGardenChanged: (garden) => store.write(Garden.section, garden.toJson()),
@@ -853,6 +912,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 onTap: () => ref.read(settingsProvider.notifier).nextPlayRate(),
               ),
             ),
+            if (_stress == null && game.wallet != null)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 6,
+                left: 10,
+                child: Bank(
+                  dew: game.wallet!.dew,
+                  gains: Map.of(_gains),
+                  onTap: _openShop,
+                  onGainShown: (key) => setState(() => _gains.remove(key)),
+                ),
+              ),
             if (_painting)
               if (_painted case final text?)
                 Positioned(
@@ -896,9 +966,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: _SeedTray(
+                child: _Shop(
                   game: game,
+                  all: _shopAll,
                   onPick: _pick,
+                  onBuyEgg: _buyEgg,
                   onClose: _closeTray,
                 ),
               ),
@@ -1642,22 +1714,42 @@ class _Note extends StatelessWidget {
   );
 }
 
-/// The seeds to plant: every kind of plant there is (just the fern for
-/// now; the mushroom is shelved), each shown grown. One with no room left in the jar can't be
-/// picked.
-class _SeedTray extends StatelessWidget {
-  const _SeedTray({
+/// The shop: the seeds to plant (every kind of plant that's sold, each
+/// shown grown, with its price), and, opened from the bank ([all]), the
+/// eggs. One the bank can't pay for yet, or with no room for it in the
+/// jar, can't be picked. A seed is paid for as it's planted; an egg at
+/// once.
+class _Shop extends StatelessWidget {
+  const _Shop({
     required this.game,
+    required this.all,
     required this.onPick,
+    required this.onBuyEgg,
     required this.onClose,
   });
   final TerrariumGame game;
+  final bool all;
   final ValueChanged<PlantType> onPick;
+  final ValueChanged<CritterType> onBuyEgg;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
-    final kinds = game.isLoaded ? game.content.plants.toList() : <PlantType>[];
+    final loaded = game.isLoaded;
+    final kinds = loaded
+        ? game.content.plants
+              .where((p) => p.price != null || game.wallet == null)
+              .toList()
+        : <PlantType>[];
+    final eggs = loaded && all && game.nursery != null
+        ? game.content.critters.where((c) => c.price != null).toList()
+        : <CritterType>[];
+    String? whyNot(int? price) {
+      final w = game.wallet;
+      if (w == null || price == null || w.canAfford(price)) return null;
+      return '${w.shortOf(price)} more';
+    }
+
     return Container(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -1676,16 +1768,20 @@ class _SeedTray extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Seeds',
-                  style: TextStyle(
+                  all ? 'Shop' : 'Seeds',
+                  style: const TextStyle(
                     color: _Cozy.text,
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
+              if (game.wallet case final w?) ...[
+                Price(w.dew),
+                const SizedBox(width: 4),
+              ],
               IconButton(
                 tooltip: 'Close',
                 onPressed: onClose,
@@ -1693,111 +1789,200 @@ class _SeedTray extends StatelessWidget {
               ),
             ],
           ),
+          if (all) const _ShopHeading('Seeds'),
           const SizedBox(height: 4),
           Wrap(
             spacing: 12,
             runSpacing: 12,
             children: [
               for (final kind in kinds)
-                _SeedTile(
-                  kind: kind,
-                  hasRoom: game.openSpotsFor(kind).isNotEmpty,
+                _ShopTile(
+                  name: kind.name,
+                  price: kind.price,
+                  why: game.openSpotsFor(kind).isEmpty
+                      ? 'No room left'
+                      : whyNot(kind.price),
+                  picture: _Pixels(
+                    asset: 'assets/images/${kind.stages.last.sprite}',
+                    size: kind.size,
+                  ),
                   onTap: () => onPick(kind),
                 ),
             ],
           ),
+          if (eggs.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const _ShopHeading('Eggs'),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                for (final kind in eggs)
+                  _ShopTile(
+                    name: '${kind.name} egg',
+                    price: kind.price,
+                    why: game.roomForCritter
+                        ? whyNot(kind.price)
+                        : 'Jar is full',
+                    picture: _Pixels(
+                      asset: 'assets/images/${kind.stages.first.look.sprite}',
+                      size: kind.stages.first.size,
+                      frames: kind.stages.first.poses.length,
+                    ),
+                    onTap: () => onBuyEgg(kind),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// One kind of seed in the tray: the plant grown, crisp, and its name.
-class _SeedTile extends StatelessWidget {
-  const _SeedTile({
-    required this.kind,
-    required this.hasRoom,
-    required this.onTap,
-  });
-  final PlantType kind;
-  final bool hasRoom;
-  final VoidCallback onTap;
-
-  /// About how many logical pixels one of the plant's pixels is shown.
-  static const zoom = 1.5;
-
-  /// How many logical pixels one of its sprite's pixels is shown: about
-  /// [zoom], as whole physical pixels so it stays crisp.
-  double _pixel(BuildContext context) {
-    final ratio = MediaQuery.devicePixelRatioOf(context);
-    return math.max(1, (zoom * ratio).round()) / ratio;
-  }
+class _ShopHeading extends StatelessWidget {
+  const _ShopHeading(this.text);
+  final String text;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    enabled: hasRoom,
-    label: hasRoom ? kind.name : '${kind.name}: no room left',
-    excludeSemantics: true,
-    child: Material(
-      color: Palette.wood0.withValues(alpha: 0.6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: _Cozy.edge),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 2),
+    child: Text(
+      text,
+      style: const TextStyle(
+        color: _Cozy.soft,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: hasRoom ? onTap : null,
-        child: Opacity(
-          opacity: hasRoom ? 1 : 0.45,
+    ),
+  );
+}
+
+/// A sprite drawn crisp at about [zoom] logical pixels a pixel, as whole
+/// physical pixels; for a sheet, its first of [frames] side by side.
+class _Pixels extends StatelessWidget {
+  const _Pixels({required this.asset, required this.size, this.frames = 1});
+  final String asset;
+  final Size size;
+  final int frames;
+
+  /// About how many logical pixels one of its pixels is shown.
+  static const zoom = 1.5;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final pixel = math.max(1, (zoom * ratio).round()) / ratio;
+    return SizedBox(
+      width: size.width * pixel,
+      height: size.height * pixel,
+      child: ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          maxWidth: size.width * pixel * frames,
+          child: Image.asset(
+            asset,
+            width: size.width * pixel * frames,
+            height: size.height * pixel,
+            fit: BoxFit.fill,
+            filterQuality: FilterQuality.none,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One thing in the shop: its picture, its name and its price, or why it
+/// can't be had yet ([why]: dimmed and not tappable).
+class _ShopTile extends StatelessWidget {
+  const _ShopTile({
+    required this.name,
+    required this.price,
+    required this.why,
+    required this.picture,
+    required this.onTap,
+  });
+  final String name;
+  final int? price;
+  final String? why;
+  final Widget picture;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = why == null;
+    final cost = price;
+    return Semantics(
+      button: true,
+      enabled: ok,
+      label: [
+        name,
+        if (cost != null) '$cost ${cost == 1 ? 'dewdrop' : 'dewdrops'}',
+        ?why,
+      ].join(', '),
+      excludeSemantics: true,
+      child: Material(
+        color: Palette.wood0.withValues(alpha: 0.6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: _Cozy.edge),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: ok ? onTap : null,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Image.asset(
-                  'assets/images/${kind.stages.last.sprite}',
-                  width: kind.size.width * _pixel(context),
-                  height: kind.size.height * _pixel(context),
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.none,
-                ),
+                Opacity(opacity: ok ? 1 : 0.45, child: picture),
                 const SizedBox(height: 6),
                 Text(
-                  hasRoom ? kind.name : 'No room left',
-                  style: const TextStyle(
-                    color: _Cozy.text,
+                  name,
+                  style: TextStyle(
+                    color: _Cozy.text.withValues(alpha: ok ? 1 : 0.6),
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                const SizedBox(height: 2),
+                if (cost != null) Price(cost, affordable: ok),
+                if (why case final text?)
+                  Text(
+                    text,
+                    style: const TextStyle(color: _Cozy.soft, fontSize: 12),
+                  ),
               ],
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The jar's tools, one round icon button each on [_ToolBar].
 /// The tool to pulse on the bar when the player has been idle a while
 /// ([_TerrariumScreenState.nudgeAfter]), so there's always a next thing:
 /// a hungry bug first, then a dry plant, then litter, then a second plant,
-/// then trying a color once, then a third plant. Null for none.
+/// then trying a color once, then a third plant, the plants only once
+/// the bank can buy one ([canBuy]). Null for none.
 JarTool? toolToNudge({
   required bool hungry,
   required bool toWater,
   required bool toRake,
   required int plants,
   required bool painted,
+  bool canBuy = true,
 }) {
   if (hungry) return JarTool.feed;
   if (toWater) return JarTool.water;
   if (toRake) return JarTool.rake;
-  if (plants < 2) return JarTool.plant;
+  if (plants < 2 && canBuy) return JarTool.plant;
   if (!painted) return JarTool.paint;
-  if (plants < 3) return JarTool.plant;
+  if (plants < 3 && canBuy) return JarTool.plant;
   return null;
 }
 
