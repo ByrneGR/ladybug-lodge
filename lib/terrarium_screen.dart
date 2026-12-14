@@ -1444,8 +1444,8 @@ class _PlantCard extends StatelessWidget {
             ),
           if (steps != null) ...[
             const SizedBox(height: 12),
-            const Text(
-              'Waterings to grow',
+            Text(
+              steps.needed == 1 ? 'Watering to grow' : 'Waterings to grow',
               style: TextStyle(color: _Cozy.soft, fontSize: 13),
             ),
             const SizedBox(height: 8),

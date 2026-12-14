@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
@@ -45,7 +46,7 @@ void main() {
     for (final id in ['fern', 'fittonia']) {
       test('the $id is drawn in frames, a little more of it each', () async {
         final f = testContent.plant(id);
-        expect(f.growFrames, 16);
+        expect(f.growFrames, 48);
         expect(f.looks, hasLength(f.lookCount));
         Future<int> leafy(String sprite) async {
           final bytes = File('assets/images/$sprite').readAsBytesSync();
@@ -60,23 +61,31 @@ void main() {
         }
 
         // It never shrinks (but for a pixel or two where its stem starts to
-        // bow), and nearly every frame grows: a frame where it eases in or
-        // out may hold still, with no smaller step to take.
+        // bow), and it keeps growing: a part that rises or bows a whole
+        // pixel at a time holds a few frames between steps, but never long
+        // enough to look stuck.
         for (var stage = 0; stage < f.stages.length - 1; stage++) {
           var last = await leafy(f.stages[stage].sprite);
-          var grew = 0;
+          var lastBytes = File('assets/images/${f.stages[stage].sprite}')
+              .readAsBytesSync();
+          var held = 0;
+          var longest = 0;
           for (var frame = 1; frame < f.growFrames; frame++) {
             final look = f.looks[f.lookOf(stage, Bitten.none, frame)];
             expect(File('assets/images/${look.normal}').existsSync(), isTrue);
             final now = await leafy(look.sprite);
             expect(now, greaterThanOrEqualTo(last - 2), reason: look.sprite);
-            if (now > last) grew++;
+            final bytes = File('assets/images/${look.sprite}')
+                .readAsBytesSync();
+            held = _same(bytes, lastBytes) ? held + 1 : 0;
+            longest = math.max(longest, held);
             last = now;
+            lastBytes = bytes;
           }
           expect(
-            grew,
-            greaterThanOrEqualTo(f.growFrames - 4),
-            reason: '${f.stages[stage].sprite}: most frames grow',
+            longest,
+            lessThanOrEqualTo(6),
+            reason: '${f.stages[stage].sprite}: it never holds long',
           );
           expect(
             await leafy(f.stages[stage + 1].sprite),
@@ -304,4 +313,12 @@ void main() {
       },
     );
   });
+}
+
+bool _same(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

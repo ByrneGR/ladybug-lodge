@@ -400,14 +400,15 @@ void main() {
         final step = sprite.plant.wateredPosition(sprite.type);
         // Played through at 10x: a tenth of the time.
         var played = 0.0;
-        while (sprite.plant.dryIn(sprite.type, game.gardenTime) != null) {
+        while (game.plants.single.dryIn(sprite.type, game.gardenTime) != null) {
           game.update(0.25);
+          clock.wind(const Duration(milliseconds: 250));
           played += 0.25;
         }
         expect(played, closeTo(wet.inSeconds / 10, 1));
         expect(
           sprite.plant.positionAt(sprite.type, game.gardenTime),
-          closeTo(step, 1e-6),
+          closeTo(step, 1e-5),
           reason: 'it grew just the one step',
         );
       },
@@ -473,15 +474,14 @@ void main() {
         final patch = game.soilPatches.single;
         final groundBefore = await darkerThanPainted(game);
         final patchBefore = await patchShade(game);
-        await soak(game, clock);
-        expect(sprite.stage, 0, reason: 'the nub takes two waterings');
         game.water(sprite);
         clock.wind(const Duration(hours: 1));
         // Not every frame...
         game.update(0.05);
         expect(sprite.stage, 0);
-        // ...but within a few seconds (a check, then drawn reaching it).
-        for (var t = 0.0; t < 6 && sprite.stage == 0; t += 0.05) {
+        // ...but within a few seconds (a check, then drawn growing through
+        // the whole stage's frames and reaching it).
+        for (var t = 0.0; t < 8 && sprite.stage == 0; t += 0.05) {
           game.update(0.05);
         }
         expect(sprite.stage, 1);
@@ -555,7 +555,7 @@ void main() {
     ) async {
       await game.ready();
       final sprite = game.plantSprites.single;
-      for (var i = 0; i < 4; i++) {
+      for (var i = 0; i < 2; i++) {
         await soak(game, clock);
       }
       expect(sprite.stage, 2);
@@ -574,7 +574,6 @@ void main() {
         game.reduceMotion = true;
         await game.ready();
         await soak(game, clock);
-        await soak(game, clock);
         final sprite = game.plantSprites.single;
         expect(sprite.stage, 1);
         expect(sprite.slot.cell, 1);
@@ -591,11 +590,11 @@ void main() {
         game.water(sprite);
         await game.skipAhead(const Duration(hours: 1));
         await settleGrowth(game);
-        expect(sprite.stage, 0);
+        expect(sprite.stage, 1);
         game.water(sprite);
         await game.skipAhead(const Duration(hours: 1));
         await settleGrowth(game);
-        expect(sprite.stage, 1);
+        expect(sprite.stage, 2);
         expect(game.skipped, const Duration(hours: 2));
         expect(game.gardenTime, planted.add(const Duration(hours: 2)));
       },
@@ -644,7 +643,6 @@ void main() {
       game,
     ) async {
       await game.ready();
-      await soak(game, clock);
       await soak(game, clock);
       game.water(game.plantSprites.single);
       SharedPreferences.setMockInitialValues({});

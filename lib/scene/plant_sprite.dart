@@ -80,8 +80,10 @@ class PlantSprite extends PositionComponent
   /// Whether it's still to be drawn grown to its [goal].
   bool get gliding => _shown < _goal;
 
-  /// How many of its frames it grows through a second, at least.
-  static const framesPerSecond = 6.0;
+  /// How many of its frames it grows through a second, at least: with a
+  /// kind's 48 frames a stage and one watering a stage, a watering plays
+  /// in about five seconds, smooth enough that it's plainly growing.
+  static const framesPerSecond = 10.0;
 
   /// The longest a glide takes: further behind, it grows faster.
   static const glideTime = 7.0;

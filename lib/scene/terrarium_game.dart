@@ -1043,47 +1043,111 @@ class TerrariumGame extends FlameGame {
   /// ([PlantType.cellOf]): each row past the first is the painted row
   /// with that color's tones swapped in ([recolored]). The maps are the
   /// same for every color.
-  Future<SpriteBatch> _plantBatch(PlantType type) =>
-      _batch('plant:${type.id}', () async {
-        final stages = type.looks;
-        final rows = type.colors.length;
-        Future<ui.Image> row(String Function(PlantStage) file) async =>
-            _sideBySide([for (final s in stages) await images.load(file(s))]);
-        Future<ui.Image> each(String Function(PlantStage) file) async {
-          final one = await row(file);
-          return _rows(List.filled(rows, one));
-        }
+  Future<SpriteBatch> _plantBatch(PlantType type) => _batch(
+    'plant:${type.id}',
+    () async {
+      final looks = type.looks;
+      final cell = type.size;
+      // Its looks, then each color's, wrapped onto rows no wider than
+      // [sheetWidth], so a kind drawn in many frames still fits a texture.
+      final columns = math.max(
+        1,
+        math.min(looks.length, sheetWidth ~/ cell.width),
+      );
+      final colorCount = type.colors.length;
+      ui.Rect rectOf(int n) => _gridOrigin(n, columns, cell) & cell;
+      Future<ui.Image> grid(String Function(PlantStage) file) async => _grid(
+        [for (final s in looks) (await images.load(file(s)), null)],
+        columns,
+        cell,
+      );
+      // Each color's sheet holds the same look at cell color × looks + l.
+      ui.Image everyColor(List<ui.Image> perColor) => _grid(
+        [
+          for (final g in perColor)
+            for (var l = 0; l < looks.length; l++) (g, rectOf(l)),
+        ],
+        columns,
+        cell,
+      );
+      Future<ui.Image> each(String Function(PlantStage) file) async {
+        final one = await grid(file);
+        return colorCount == 1 ? one : everyColor(List.filled(colorCount, one));
+      }
 
-        final painted = await row((s) => s.sprite);
-        final rgba = await _rgba(painted);
-        _stageBounds[type.id] = [
-          for (var i = 0; i < stages.length; i++)
-            _opaqueBounds(
-              rgba,
-              painted.width,
-              ui.Offset(i * type.size.width, 0) & type.size,
+      final painted = await grid((s) => s.sprite);
+      final rgba = await _rgba(painted);
+      _stageBounds[type.id] = [
+        for (var i = 0; i < looks.length; i++)
+          _opaqueBounds(rgba, painted.width, rectOf(i)),
+      ];
+      final colors = colorCount == 1
+          ? painted
+          : everyColor([
+              painted,
+              for (final c in type.colors.skip(1))
+                await PaletteIndex.fromPixels(
+                  recolored(rgba, c.swaps),
+                  painted.width,
+                  painted.height,
+                ),
+            ]);
+      return SpriteSheet(
+        colors: colors,
+        index: await PaletteIndex.of(colors),
+        normal: await each((s) => s.normal),
+        occlusion: await each((s) => s.occlusion),
+        haze: await each((s) => s.haze),
+        cell: cell,
+        columns: columns,
+        footRow: type.foot.dy,
+      );
+    },
+  );
+
+  /// The widest a plant's sheet gets, in pixels: its cells wrap onto more
+  /// rows past it, well inside any GPU's largest texture.
+  static const sheetWidth = 4096;
+
+  /// Where cell [n] of a grid [columns] wide of [cell]-sized cells starts.
+  static ui.Offset _gridOrigin(int n, int columns, ui.Size cell) =>
+      ui.Offset((n % columns) * cell.width, (n ~/ columns) * cell.height);
+
+  /// [cells] (an image and the part of it to draw, or all of it if null)
+  /// laid out [columns] to a row, each [cell] in size, in one image.
+  static ui.Image _grid(
+    List<(ui.Image, ui.Rect?)> cells,
+    int columns,
+    ui.Size cell,
+  ) {
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    for (var n = 0; n < cells.length; n++) {
+      final (image, from) = cells[n];
+      final at = _gridOrigin(n, columns, cell);
+      canvas.drawImageRect(
+        image,
+        from ??
+            ui.Rect.fromLTWH(
+              0,
+              0,
+              image.width.toDouble(),
+              image.height.toDouble(),
             ),
-        ];
-        final colors = _rows([
-          painted,
-          for (final c in type.colors.skip(1))
-            await PaletteIndex.fromPixels(
-              recolored(rgba, c.swaps),
-              painted.width,
-              painted.height,
-            ),
-        ]);
-        return SpriteSheet(
-          colors: colors,
-          index: await PaletteIndex.of(colors),
-          normal: await each((s) => s.normal),
-          occlusion: await each((s) => s.occlusion),
-          haze: await each((s) => s.haze),
-          cell: type.size,
-          columns: stages.length,
-          footRow: type.foot.dy,
-        );
-      });
+        at & (from?.size ?? cell),
+        crisp,
+      );
+    }
+    final picture = recorder.endRecording();
+    final rows = (cells.length + columns - 1) ~/ columns;
+    final out = Offscreen.image(
+      picture,
+      (math.min(cells.length, columns) * cell.width).round(),
+      (rows * cell.height).round(),
+    );
+    picture.dispose();
+    return out;
+  }
 
   /// Where each stage of a kind of plant has painted pixels on its canvas,
   /// by kind ([PlantSprite.hitBox]).

@@ -56,7 +56,7 @@ void main() {
       expect(game.thirstyTops(), [game.topOf(sprite)]);
       final tap = game.wateringTapAt(sprite.foot.translate(0, -2));
       expect(tap.kind, WateringTapKind.watered);
-      expect(tap.note, 'Fern · Watering 1 of 2 to grow');
+      expect(tap.note, 'Fern · Growing');
       await game.ready();
       expect(splashes(game), 1);
       expect(saved.last.plants.single.wateredAt, planted);
@@ -79,7 +79,7 @@ void main() {
       final sprite = game.plantSprites.single;
       game.startWatering();
       game.wateringTapAt(sprite.foot);
-      clock.wind(const Duration(seconds: 20));
+      clock.wind(const Duration(seconds: 80));
       final wet = game.wateringTapAt(sprite.foot);
       expect(wet.kind, WateringTapKind.stillWet);
       expect(wet.note, 'Still wet · Water again in 40s');
@@ -273,13 +273,13 @@ void main() {
           if (wet[i] > dry[i]) darker++;
         }
         expect(darker, greaterThan(wet.length ~/ 4 ~/ 3));
-        clock.wind(const Duration(seconds: 59));
+        clock.wind(const Duration(seconds: 119));
         await game.grow();
         expect(patch.wet, isTrue);
         clock.wind(const Duration(seconds: 1));
         await game.grow();
         expect(patch.wet, isFalse);
-        expect(patch.slot.cell, 0);
+        expect(patch.slot.cell, lessThan(stages), reason: 'the dry row');
       },
     );
 

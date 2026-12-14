@@ -82,6 +82,8 @@ class WateringTap {
           ? '$name sprouted!'
           : of == 0
           ? '$name · Growing its bites back'
+          : of == 1
+          ? '$name · Growing'
           : '$name · Watering $number of $of to grow',
     WateringTapKind.stillWet =>
       'Still wet · Water again in ${waitLabel(dryIn!)}',

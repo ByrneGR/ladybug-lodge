@@ -33,7 +33,7 @@ void main() {
       'plants/fittonia_mound.png',
       'plants/fittonia_grown.png',
     ]);
-    expect(fittonia.growFrames, 16);
+    expect(fittonia.growFrames, 48);
     // Quicker than the fern: it's thirsty.
     expect(
       fittonia.growthTo(fittonia.stages.length - 1),
