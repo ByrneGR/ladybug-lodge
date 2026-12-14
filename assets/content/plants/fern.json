@@ -22,7 +22,7 @@
         "halfWidth": 6,
         "halfHeight": 3
       },
-      "growHours": 0.0333,
+      "growHours": 0.01666,
       "waterings": 1
     },
     {
@@ -32,7 +32,7 @@
         "halfWidth": 8,
         "halfHeight": 3
       },
-      "growHours": 0.0667,
+      "growHours": 0.03333,
       "waterings": 1
     },
     {
@@ -42,7 +42,7 @@
         "halfWidth": 12,
         "halfHeight": 4
       },
-      "growHours": 0.1667,
+      "growHours": 0.05,
       "waterings": 1
     },
     {
@@ -51,7 +51,7 @@
       "shadow": {
         "halfWidth": 28
       },
-      "growHours": 0.25,
+      "growHours": 0.06666,
       "waterings": 1
     },
     {

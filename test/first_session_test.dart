@@ -16,11 +16,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('quick early stages', () {
-    // Each stage's time, curl to grown: the whole plant in about half an
-    // hour of wet soil, so a first visit sees it grown and grazed.
+    // Each stage's time, curl to grown: the fern in ten minutes of wet
+    // soil, the fittonia in seven, so a first visit sees them grown and
+    // grazed.
     const stageTimes = {
-      'fern': [2, 4, 10, 15],
-      'fittonia': [2, 4, 15],
+      'fern': [1, 2, 3, 4],
+      'fittonia': [1, 2, 4],
     };
     for (final MapEntry(key: id, value: minutes) in stageTimes.entries) {
       test('a $id grows up in minutes, a watering a stage', () {
@@ -42,7 +43,7 @@ void main() {
         }
         var plant = Plant(id, plot: Garden.startingPlot, plantedAt: planted);
         plant = plant.watered(type, planted);
-        expect(plant.dryIn(type, planted), const Duration(minutes: 2));
+        expect(plant.dryIn(type, planted)!.inSeconds, closeTo(60, 1));
       });
     }
 

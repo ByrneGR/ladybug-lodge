@@ -16,7 +16,7 @@
         "halfWidth": 6,
         "halfHeight": 2
       },
-      "growHours": 0.0333,
+      "growHours": 0.01666,
       "waterings": 1
     },
     {
@@ -26,7 +26,7 @@
         "halfWidth": 11,
         "halfHeight": 3
       },
-      "growHours": 0.0667,
+      "growHours": 0.03333,
       "waterings": 1
     },
     {
@@ -36,7 +36,7 @@
         "halfWidth": 28,
         "halfHeight": 6
       },
-      "growHours": 0.25,
+      "growHours": 0.06666,
       "waterings": 1
     },
     {

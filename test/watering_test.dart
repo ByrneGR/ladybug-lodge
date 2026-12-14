@@ -79,10 +79,10 @@ void main() {
       final sprite = game.plantSprites.single;
       game.startWatering();
       game.wateringTapAt(sprite.foot);
-      clock.wind(const Duration(seconds: 80));
+      clock.wind(const Duration(seconds: 40));
       final wet = game.wateringTapAt(sprite.foot);
       expect(wet.kind, WateringTapKind.stillWet);
-      expect(wet.note, 'Still wet · Water again in 40s');
+      expect(wet.note, 'Still wet · Water again in 20s');
       final miss = game.wateringTapAt(const ui.Offset(2, 2));
       expect(miss.kind, WateringTapKind.missed);
       expect(miss.note, isNull);
@@ -273,7 +273,7 @@ void main() {
           if (wet[i] > dry[i]) darker++;
         }
         expect(darker, greaterThan(wet.length ~/ 4 ~/ 3));
-        clock.wind(const Duration(seconds: 119));
+        clock.wind(const Duration(seconds: 59));
         await game.grow();
         expect(patch.wet, isTrue);
         clock.wind(const Duration(seconds: 1));

@@ -1,6 +1,6 @@
 # The first ten minutes
 
-*Since (2026-12-13): the later stages are minutes too (fern crook 10 min, fronds 15 min; fittonia mound 15 min), so a plant is grown about half an hour after planting and the ladybug grazes the fern as well as the fittonia. The tables below are the first pass.*
+*Since (2026-12-13): every stage is minutes (fern 1, 2, 3 and 4 min, grown in 10; fittonia 1, 2 and 4 min, grown in 7), so a plant is grown within minutes of planting and the ladybug grazes the fern as well as the fittonia. The tables below are the first pass.*
 
 *Built: the numbers, waterings per stage, one-second grow checks, the first day's litter, the nudge and the away hint. Next: play it through in a fresh build and tune.*
 
