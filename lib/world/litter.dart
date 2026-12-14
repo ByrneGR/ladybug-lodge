@@ -108,8 +108,8 @@ class Litter {
 
   /// How long between drifts: a random wait between these.
   static const every = (
-    fewest: Duration(minutes: 5),
-    most: Duration(minutes: 10),
+    fewest: Duration(minutes: 3),
+    most: Duration(minutes: 6),
   );
 
   /// How many pieces a drift brings: between these, at random.
