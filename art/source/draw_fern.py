@@ -23,6 +23,8 @@ come from it, so they're the same plant:
 - fronds: the grown fern with only its two front fronds and its left one,
   round its fiddlehead (`without`);
 - grown: the snapped fern;
+- grown, bitten: its outer fronds' tips notched (`carve`, from the
+  manifest's `bites.sites`), each look `fern_grown_bitten_<left>_<right>.png`;
 - overgrown: its two big side fronds browned (the palette's bark and dirt,
   shade for shade, `DRY`) and sagging, with dead leaflets on the soil
   (`FALLEN`), to trim and rake.
@@ -62,7 +64,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "art/pipeline"))
-from content import grow_frames  # noqa: E402
+from content import bitten_looks, grow_frames  # noqa: E402
 
 SOURCE = ROOT / "art/source"
 MANIFEST = json.loads((ROOT / "assets/content/plants/fern.json").read_text())
@@ -487,6 +489,79 @@ def overgrown(grown: np.ndarray) -> np.ndarray:
 FRAMES = grow_frames(MANIFEST)
 
 
+# Bites, grown (the manifest's `bites.sites`): each a few circles (x, y,
+# radius in the canvas's pixels) on its left side, mirrored for its right,
+# eaten in order: notches out of its outer fronds' tips at a grown
+# ladybug's mouth height, the low one first, so its middle stays whole.
+SITES = [[tuple(c) for c in site] for site in MANIFEST.get("bites", {}).get("sites", [])]
+CRUMB = 20
+
+
+def pieces(solid: np.ndarray) -> list[list[tuple[int, int]]]:
+    """The pixels of [solid] in pieces, each joined side to side or corner
+    to corner."""
+    seen = np.zeros_like(solid)
+    out = []
+    for y0, x0 in zip(*np.nonzero(solid)):
+        if seen[y0, x0]:
+            continue
+        seen[y0, x0] = True
+        stack, piece = [(y0, x0)], []
+        while stack:
+            y, x = stack.pop()
+            piece.append((y, x))
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    ny, nx = y + dy, x + dx
+                    if 0 <= ny < H and 0 <= nx < W and solid[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        stack.append((ny, nx))
+        out.append(piece)
+    return out
+
+
+def carve(img: np.ndarray, circles: list[tuple[float, float, float]]) -> np.ndarray:
+    """[img] with [circles] bitten out of its fronds: every pixel whose
+    middle is in one goes, then any left hanging by fewer than two sides
+    and any crumb cut off from the plant, and the cut's edge is outlined
+    (`FERN[0]`), so it reads as a notch."""
+    out = img.copy()
+    solid = out[..., 3] > 0
+    ys, xs = np.mgrid[0:H, 0:W]
+    gone = np.zeros_like(solid)
+    for cx, cy, r in circles:
+        gone |= (xs + 0.5 - cx) ** 2 + (ys + 0.5 - cy) ** 2 <= r * r
+    gone &= solid
+    solid &= ~gone
+    while True:
+        n = sum(np.roll(solid, s, a) for s, a in ((1, 0), (-1, 0), (1, 1), (-1, 1)))
+        lone = solid & (n < 2)
+        if not lone.any():
+            break
+        solid &= ~lone
+        gone |= lone
+    whole = pieces(img[..., 3] > 0)
+    for piece in pieces(solid):
+        if len(piece) < CRUMB and not any(len(p) == len(piece) and set(p) == set(piece) for p in whole):
+            for y, x in piece:
+                solid[y, x] = False
+                gone[y, x] = True
+    out[~solid] = 0
+    near = np.zeros_like(gone)
+    for s, a in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
+        near |= np.roll(gone, s, a)
+    out[solid & near, :3] = rgb(FERN[0])
+    return out
+
+
+def bitten(grown: np.ndarray, left: int, right: int) -> np.ndarray:
+    """The grown fern with its first [left] bites taken from its left
+    side and [right] from its right ([SITES])."""
+    circles = [c for site in SITES[:left] for c in site]
+    circles += [(W - x, y, r) for site in SITES[:right] for x, y, r in site]
+    return carve(grown, circles)
+
+
 def main() -> None:
     big = Path(sys.argv[sys.argv.index("--big") + 1]) if "--big" in sys.argv else None
     grown = snap()
@@ -500,6 +575,8 @@ def main() -> None:
         "grown": place(grown),
         "overgrown": overgrown(grown),
     }
+    for l, r in bitten_looks(MANIFEST):
+        stages[f"grown_bitten_{l}_{r}"] = bitten(place(grown), l, r)
     between = {
         "curl": rising,
         "fiddlehead": crook,

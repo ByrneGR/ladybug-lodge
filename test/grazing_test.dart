@@ -139,6 +139,17 @@ void main() {
       );
     });
 
+    test('a grown fern is eaten too', () {
+      final fern = testContent.plant('fern');
+      final r = away(
+        [Plant('fern', plot: 'r3c2', stage: fern.stages.length - 1)],
+        [grown(fedUntil: arrived)],
+        const Duration(hours: 1),
+      );
+      expect(r.bites, 1);
+      expect(r.plants.single.bites.total, 1);
+    });
+
     test('two bugs never take the same bite, and a full one waits', () {
       final r = away(
         [grownFittonia('r3c2')],

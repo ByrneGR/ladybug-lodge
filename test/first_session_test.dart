@@ -16,27 +16,33 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('quick early stages', () {
-    for (final id in ['fern', 'fittonia']) {
-      test('a $id\'s first two stages take a two- and a four-minute '
-          'watering, then hours', () {
+    // Each stage's time, curl to grown: the whole plant in about half an
+    // hour of wet soil, so a first visit sees it grown and grazed.
+    const stageTimes = {
+      'fern': [2, 4, 10, 15],
+      'fittonia': [2, 4, 15],
+    };
+    for (final MapEntry(key: id, value: minutes) in stageTimes.entries) {
+      test('a $id grows up in minutes, a watering a stage', () {
         final type = kindOf(id)!;
-        expect(type.wateringsAt(0), 1);
-        expect(type.wateringsAt(1), 1);
-        expect(type.stages[0].growTime, const Duration(minutes: 2));
-        expect(type.stages[1].growTime, const Duration(minutes: 4));
-        // A watering grows a whole stage: two minutes, then four, then
-        // hours.
+        expect(type.stages, hasLength(minutes.length + 1));
+        for (var i = 0; i < minutes.length; i++) {
+          expect(type.wateringsAt(i), 1);
+          expect(
+            type.stages[i].growTime!.inSeconds,
+            closeTo(minutes[i] * 60, 1),
+            reason: 'stage $i',
+          );
+          // A watering grows a whole stage.
+          final from = type.growthTo(i);
+          expect(
+            (type.stepEnd(from) - from).inSeconds,
+            closeTo(minutes[i] * 60, 1),
+          );
+        }
         var plant = Plant(id, plot: Garden.startingPlot, plantedAt: planted);
         plant = plant.watered(type, planted);
         expect(plant.dryIn(type, planted), const Duration(minutes: 2));
-        expect(
-          type.stepEnd(type.growthTo(1)) - type.growthTo(1),
-          const Duration(minutes: 4),
-        );
-        expect(
-          type.stepEnd(type.growthTo(2)) - type.growthTo(2),
-          greaterThanOrEqualTo(const Duration(hours: 1)),
-        );
       });
     }
 
@@ -100,23 +106,22 @@ void main() {
       );
     }
 
-    testWithGame<TerrariumGame>(
-      'the jar settles once the fern is on an hours-long watering',
-      jar,
-      (game) async {
-        await game.ready();
-        expect(game.settledForAWhile, isFalse, reason: 'it wants water');
-        for (var i = 0; i < 2; i++) {
-          await soak(game, clock);
-        }
-        final sprite = game.plantSprites.single;
-        expect(sprite.stage, 2);
-        expect(game.settledForAWhile, isFalse, reason: 'dry again');
-        game.water(sprite);
-        expect(game.wateredThisVisit, 3);
-        expect(game.settledForAWhile, isTrue);
-      },
-    );
+    testWithGame<TerrariumGame>('the jar settles once the fern is grown', jar, (
+      game,
+    ) async {
+      await game.ready();
+      expect(game.settledForAWhile, isFalse, reason: 'it wants water');
+      for (var i = 0; i < 3; i++) {
+        await soak(game, clock);
+      }
+      final sprite = game.plantSprites.single;
+      expect(sprite.stage, 3);
+      expect(game.settledForAWhile, isFalse, reason: 'dry again');
+      await soak(game, clock);
+      expect(sprite.stage, 4);
+      expect(game.wateredThisVisit, 4);
+      expect(game.settledForAWhile, isTrue);
+    });
 
     testWithGame<TerrariumGame>(
       'not while a bug is hungry',
@@ -132,10 +137,9 @@ void main() {
       ),
       (game) async {
         await game.ready();
-        for (var i = 0; i < 2; i++) {
+        for (var i = 0; i < 4; i++) {
           await soak(game, clock);
         }
-        game.water(game.plantSprites.single);
         expect(game.anyoneHungry, isTrue);
         expect(game.settledForAWhile, isFalse);
       },

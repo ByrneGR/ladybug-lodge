@@ -42,7 +42,7 @@
         "halfWidth": 12,
         "halfHeight": 4
       },
-      "growHours": 8,
+      "growHours": 0.1667,
       "waterings": 1
     },
     {
@@ -51,7 +51,7 @@
       "shadow": {
         "halfWidth": 28
       },
-      "growHours": 10,
+      "growHours": 0.25,
       "waterings": 1
     },
     {
@@ -62,6 +62,15 @@
   "shadow": {
     "halfWidth": 36,
     "halfHeight": 7
+  },
+  "bites": {
+    "about": "Grown, a ladybug eats it: perSide bites a side, each a few circles (x, y, radius in the canvas's pixels) notched out of its outer fronds' tips on the left at a grown ladybug's mouth height, mirrored for the right, eaten in order. They grow back one per regrowHours of wet soil. Each look is its own sprite, fern_grown_bitten_<left>_<right>.",
+    "perSide": 2,
+    "regrowHours": 1,
+    "sites": [
+      [[3, 31, 8.5]],
+      [[10, 21, 8]]
+    ]
   },
   "patch": "soil_patch"
 }

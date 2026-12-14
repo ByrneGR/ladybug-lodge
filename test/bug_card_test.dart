@@ -12,8 +12,8 @@ void main() {
   final baby = ladybug.stages[1], grown = ladybug.grown;
 
   test('every bug likes to eat a plant there is; the ladybug, the '
-      'fittonia', () {
-    expect(ladybug.eats, ['fittonia']);
+      'fittonia and the fern', () {
+    expect(ladybug.eats, ['fittonia', 'fern']);
     final plants = {for (final p in testContent.plants) p.id};
     for (final c in testContent.critters) {
       expect(c.eats, isNotEmpty, reason: '${c.id} needs a plant to buy');

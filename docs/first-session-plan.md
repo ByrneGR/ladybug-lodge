@@ -1,5 +1,7 @@
 # The first ten minutes
 
+*Since (2026-12-13): the later stages are minutes too (fern crook 10 min, fronds 15 min; fittonia mound 15 min), so a plant is grown about half an hour after planting and the ladybug grazes the fern as well as the fittonia. The tables below are the first pass.*
+
 *Built: the numbers, waterings per stage, one-second grow checks, the first day's litter, the nudge and the away hint. Next: play it through in a fresh build and tune.*
 
 A new player should get ten minutes of play with never more than a few seconds of nothing to do, then a gentle hand-off to the idle game ("it grows while you're away"). This plan does that with the systems we already have. It tunes their numbers and adds two small pieces: a stage can name its own number of waterings, and the tool that has work waiting pulses.
