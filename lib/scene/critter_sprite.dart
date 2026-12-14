@@ -229,7 +229,8 @@ class CritterSprite extends PositionComponent
       egg == null &&
       !wander.flying &&
       wander.fluttering == null &&
-      wander.cheering == null;
+      wander.cheering == null &&
+      !wander.jumping;
 
   /// The pop when it grows ([PlantSprite.pop]'s).
   static const pop = PlantSprite.pop;

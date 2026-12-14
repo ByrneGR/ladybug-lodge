@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'bounce.dart';
 import 'cheer.dart';
 import 'critters.dart';
 import 'flight.dart';
@@ -265,7 +266,29 @@ class Wander {
 
   /// How high it is over [at], in art pixels: 0 unless it's flying or
   /// hopping for joy.
-  double get lift => _flight?.lift ?? _flutter?.lift ?? _cheer?.lift ?? 0;
+  double get lift =>
+      _bounce?.lift ?? _flight?.lift ?? _flutter?.lift ?? _cheer?.lift ?? 0;
+
+  /// Its go on the trampoline, while it lasts ([jumpOn]).
+  Bounce? get bouncing => _bounce;
+  Bounce? _bounce;
+
+  /// Where it's on its way to jump ([jumpOn]): the trampoline's foot and
+  /// how high its leaf is.
+  ({Offset onto, double surface})? _jumpTo;
+
+  /// Whether it's on its way to the trampoline, or on it.
+  bool get jumping => _jumpTo != null || _bounce != null;
+
+  /// Whether it has finished a go since this was last asked ([takeJumped]).
+  bool _jumped = false;
+
+  /// Whether it finished a go on the trampoline since the last call.
+  bool takeJumped() {
+    final was = _jumped;
+    _jumped = false;
+    return was;
+  }
 
   /// How far it's drawn to the side of [at], in art pixels: its weave in
   /// the air ([Flight.drift]), else 0.
@@ -362,7 +385,7 @@ class Wander {
 
   bool get flying => _flight != null;
 
-  Facing get facing => _facing;
+  Facing get facing => (_bounce?.spun ?? 0).isOdd ? _other(_facing) : _facing;
   Facing _facing = Facing.right;
 
   /// The node it's resting on, or last left.
@@ -394,6 +417,7 @@ class Wander {
 
   /// The frame it shows now.
   CritterPose get pose {
+    if (_bounce case final b?) return b.pose;
     if (turning) {
       // Facing straight out over the middle half of the turn; a cheer's
       // turn ends beaming.
@@ -469,6 +493,16 @@ class Wander {
     _untilCritterGlance -= dt;
     _swivelLeft -= dt;
     _meet();
+    if (_bounce case final b?) {
+      b.update(dt);
+      _at = b.at;
+      if (b.done) {
+        _bounce = null;
+        _jumped = true;
+        _restLeft = _between(restFor);
+      }
+      return;
+    }
     if (_turnLeft > 0) {
       _turnLeft -= dt;
       if (_turnLeft <= turnTime / 2) _facing = _turnTo;
@@ -629,7 +663,9 @@ class Wander {
   /// it's already beaming.
   /// Returns whether it did.
   bool cheer({required Facing toward}) {
-    if (flying || _flutter != null || _cheer != null) return false;
+    if (flying || _flutter != null || _cheer != null || _bounce != null) {
+      return false;
+    }
     if (_turnLeft > 0) {
       _turnLeft = 0;
       _facing = _turnTo;
@@ -654,7 +690,9 @@ class Wander {
   /// (flying or fluttering), nor while it's already beaming. Returns
   /// whether it did.
   bool eat() {
-    if (flying || _flutter != null || _cheer != null) return false;
+    if (flying || _flutter != null || _cheer != null || _bounce != null) {
+      return false;
+    }
     if (_turnLeft > 0) {
       _turnLeft = 0;
       _facing = _turnTo;
@@ -680,7 +718,11 @@ class Wander {
   /// walk over to see it ([noticeVisitChance], a [visit]); walking, it
   /// carries on. Not with Reduce Motion. Returns whether it noticed.
   bool notice(Offset plant) {
-    if (reduceMotion || flying || _flutter != null || _cheer != null) {
+    if (reduceMotion ||
+        flying ||
+        _flutter != null ||
+        _cheer != null ||
+        jumping) {
       return false;
     }
     if ((plant - _at).distance > noticeRange) return false;
@@ -750,6 +792,7 @@ class Wander {
       pausing ||
       turning ||
       _cheer != null ||
+      _bounce != null ||
       _noticeLeft > 0 ||
       holding;
 
@@ -925,7 +968,7 @@ class Wander {
   /// first free node of [from] (beside the hole, clear of the trowel's
   /// swing) if it can. Returns whether it could.
   bool watch(Offset at, {List<String> from = const []}) {
-    if (flying || _flutter != null || _cheer != null) return false;
+    if (flying || _flutter != null || _cheer != null || jumping) return false;
     _noticeLeft = 0;
     _noticeVisit = false;
     return visit(at, stay: watchFor, prefer: from);
@@ -1218,7 +1261,60 @@ class Wander {
     _waited = 0;
     _waitLeft = 0;
     _restLeft = _between(restFor);
+    if (_jumpTo case final j?) {
+      _startBounce(j.onto, j.surface);
+      return;
+    }
     if (_visit case final plant?) _lookAt(plant);
+  }
+
+  /// Goes for a go on the trampoline whose foot is [onto], its leaf
+  /// [surface] art pixels above it: walks to the free path node nearest it
+  /// (of [prefer], if one's free), hops on and bounces ([Bounce]), then
+  /// hops back off and rests. Only from rest, on the ground and not busy
+  /// (cheering, looking at something, held for feeding). Returns whether
+  /// it went.
+  bool jumpOn(Offset onto, double surface, {List<String> prefer = const []}) {
+    if (travelling ||
+        jumping ||
+        _flutter != null ||
+        _cheer != null ||
+        _turnLeft > 0 ||
+        _noticeLeft > 0 ||
+        _visitLeft > 0 ||
+        holding) {
+      return false;
+    }
+    final taken = claimed..remove(_node);
+    final node =
+        prefer.where((id) => !taken.contains(id)).firstOrNull ??
+        _nearestFreeNode(onto);
+    _endGlance();
+    _visit = null;
+    _jumpTo = (onto: onto, surface: surface);
+    if (node == _node) {
+      _startBounce(onto, surface);
+      return true;
+    }
+    final route = map.route(_node, node);
+    if (route == null || route.length < 2) {
+      _jumpTo = null;
+      return false;
+    }
+    walkTo(node, pauses: false);
+    return true;
+  }
+
+  void _startBounce(Offset onto, double surface) {
+    _jumpTo = null;
+    _visit = null;
+    _facing = onto.dx < _at.dx ? Facing.left : Facing.right;
+    _bounce = Bounce(
+      from: _at,
+      onto: onto,
+      surface: surface,
+      gentle: reduceMotion,
+    );
   }
 
   static double _lengthOf(List<Offset> points) {

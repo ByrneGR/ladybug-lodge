@@ -1,5 +1,7 @@
 import '../world/critters.dart';
 import '../world/nursery.dart';
+import '../world/stats.dart';
+import '../world/things.dart';
 import 'watering.dart';
 
 /// What a bug's card calls its stage: its name, capitalized ("Baby").
@@ -15,14 +17,44 @@ String stageLabel(CritterStage stage) => stage.name.isEmpty
 }
 
 /// What a bug's card says about how it's doing at [now]: "Hungry · Needs
-/// nectar to grow", "Fed · Grows up in 40m", "Full", "All grown up" (and
-/// "· Hungry" if so). [nursling] is null for a bug that isn't being raised.
+/// nectar to grow", "Fed · Grows up in 40m", "Fed · Needs to be happier",
+/// "All grown up" (and "· Hungry" if so). [nursling] is null for a bug
+/// that isn't being raised.
 String bugNote(CritterType type, Nursling? nursling, DateTime now) {
   final n = nursling;
   if (n == null) return 'All grown up';
   final hungry = n.hungry(now);
-  final left = n.checked(now).toGrowIn(type);
+  final checked = n.checked(now);
+  final left = checked.toGrowIn(type);
   if (left == null) return hungry ? 'All grown up · Hungry' : 'All grown up';
   if (hungry) return 'Hungry · Needs nectar to grow';
+  final needs = checked.needsIn(type);
+  if (left == Duration.zero && needs.isNotEmpty) {
+    return 'Fed · Needs to be ${needs.keys.first.more}';
+  }
   return 'Fed · Grows up in ${WateringTap.waitLabel(left)}';
+}
+
+/// What a bug's card says beside one of its stats at [now], given the
+/// thing in the jar that fills it ([thing], or null if there's none, and
+/// [kinds], every thing there is): "Full", "Plays again in 2m", "Ready to
+/// play", "Wants a trampoline"; "" if nothing fills it yet.
+String statNote(
+  Stat stat,
+  Nursling nursling,
+  ThingKind? thing,
+  Iterable<ThingKind> kinds,
+  DateTime now,
+) {
+  if (nursling.stats.full(stat)) return 'Full';
+  if (thing != null && thing.fills == stat) {
+    final left = nursling.restLeft(now, thing.rest);
+    return left > Duration.zero
+        ? 'Plays again in ${WateringTap.waitLabel(left)}'
+        : 'Ready to play';
+  }
+  for (final k in kinds) {
+    if (k.fills == stat) return 'Wants a ${k.name.toLowerCase()}';
+  }
+  return '';
 }

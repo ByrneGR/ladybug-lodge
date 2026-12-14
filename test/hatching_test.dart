@@ -6,6 +6,7 @@ import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/egg_rock.dart';
 import 'package:little_critters/world/nursery.dart';
+import 'package:little_critters/world/stats.dart';
 
 import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock;
@@ -216,6 +217,8 @@ void main() {
             'ladybug',
             stage: 1,
             fedFor: const Duration(minutes: 7),
+            // Happy enough from the trampoline to grow up.
+            stats: const Stats(happy: 3),
             fedUntil: arrived.add(const Duration(hours: 4)),
             checkedAt: arrived,
             arrivedAt: arrived.subtract(const Duration(hours: 2)),

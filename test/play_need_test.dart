@@ -1,0 +1,338 @@
+import 'dart:math' as math;
+
+import 'package:flame_test/flame_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/bug_note.dart';
+import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/terrarium_screen.dart';
+import 'package:little_critters/world/bounce.dart';
+import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/nursery.dart';
+import 'package:little_critters/world/stats.dart';
+import 'package:little_critters/world/terrarium_map.dart';
+import 'package:little_critters/world/things.dart';
+
+import 'content_helper.dart';
+import 'garden_test.dart' show FakeClock, kindOf;
+
+final arrived = DateTime.utc(2026, 12, 13, 9);
+
+/// A bug's stats, and the trampoline that fills its Happy
+/// (`docs/play-need-plan.md`).
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final ladybug = testContent.critter('ladybug');
+  final trampoline = testContent.thing('trampoline')!;
+
+  Nursling baby({
+    Duration fedFor = Duration.zero,
+    Stats stats = const Stats(),
+    DateTime? jumpedAt,
+  }) => Nursling(
+    'ladybug',
+    stage: 1,
+    fedFor: fedFor,
+    fedUntil: arrived.add(const Duration(hours: 4)),
+    checkedAt: arrived,
+    arrivedAt: arrived.subtract(const Duration(hours: 1)),
+    stats: stats,
+    jumpedAt: jumpedAt,
+  );
+
+  group('stats', () {
+    test('a new kid starts low, and they only fill, up to the most', () {
+      const s = Stats();
+      for (final stat in Stat.values) {
+        expect(s.blocks(stat), 1);
+      }
+      expect(s.adding(Stat.happy, 1).blocks(Stat.happy), 2);
+      expect(s.adding(Stat.happy, -3).of(Stat.happy), Stats.start);
+      expect(s.adding(Stat.happy, 99).full(Stat.happy), isTrue);
+      expect(s.adding(Stat.happy, 0.5).blocks(Stat.happy), 1);
+    });
+
+    test('read back as saved; what can\'t be read starts over', () {
+      const s = Stats(happy: 2.5, cozy: 3);
+      final back = Stats.fromJson(s.toJson());
+      expect(back.of(Stat.happy), 2.5);
+      expect(back.of(Stat.cozy), 3);
+      expect(Stats.fromJson('junk').of(Stat.happy), Stats.start);
+      expect(() => Stats.needsFromJson({'grumpy': 2}), throwsFormatException);
+    });
+
+    test('the baby needs Happy 3 to grow up', () {
+      expect(ladybug.stages[1].needs, {Stat.happy: 3});
+      // Fed long enough but not happy enough: it waits.
+      final fed = baby(fedFor: const Duration(minutes: 9));
+      expect(fed.stageIn(ladybug), 1);
+      // Two blocks short.
+      expect(fed.needsIn(ladybug), {Stat.happy: 2});
+      expect(bugNote(ladybug, fed, arrived), 'Fed · Needs to be happier');
+      final happy = baby(
+        fedFor: const Duration(minutes: 9),
+        stats: const Stats(happy: 3),
+      );
+      expect(happy.stageIn(ladybug), 2);
+    });
+  });
+
+  group('a nursling\'s goes', () {
+    test('it rests between goes, and its stats and last go are saved', () {
+      final n = baby().jumped(arrived, Stat.happy);
+      expect(n.stats.blocks(Stat.happy), 2);
+      expect(n.rested(arrived, trampoline.rest), isFalse);
+      expect(n.restLeft(arrived, trampoline.rest), trampoline.rest);
+      expect(n.rested(arrived.add(trampoline.rest), trampoline.rest), isTrue);
+      final back = Nursery.fromJson(Nursery([n]).toJson())!.critters.single;
+      expect(back.stats.of(Stat.happy), 2);
+      expect(back.jumpedAt, arrived);
+    });
+
+    test('away, half its goes count, at most a block a day', () {
+      final rest = trampoline.rest;
+      final n = baby();
+      // Two goes' time away: one counts, half a block.
+      final short = n.playedAway(
+        arrived,
+        arrived.add(rest * 2),
+        Stat.happy,
+        rest,
+      );
+      expect(
+        short.stats.of(Stat.happy),
+        closeTo(1 + 2 * Nursling.awayShare, 1e-9),
+      );
+      expect(short.jumpedAt, arrived.add(rest * 2));
+      // A day away is a block, however many goes it had (a day's worth of
+      // half goes is far more).
+      final day = n.playedAway(
+        arrived,
+        arrived.add(const Duration(days: 1)),
+        Stat.happy,
+        rest,
+      );
+      expect(day.stats.of(Stat.happy), closeTo(2, 1e-9));
+      // Nothing counts twice.
+      final again = day.playedAway(
+        arrived,
+        arrived.add(const Duration(days: 1)),
+        Stat.happy,
+        rest,
+      );
+      expect(again.stats.of(Stat.happy), day.stats.of(Stat.happy));
+    });
+  });
+
+  group('the trampoline', () {
+    test('is a thing that fills Happy, free, and the shop says so', () {
+      expect(trampoline.fills, Stat.happy);
+      expect(trampoline.frames, ['rest', 'sag']);
+      expect(trampoline.price, isNull);
+      expect(trampoline.bounceHeight, greaterThan(0));
+      expect(trampoline.rest, const Duration(minutes: 3));
+    });
+
+    test('is saved with the garden, and settled off a taken plot', () {
+      final g = Garden(
+        const [],
+        things: const [Thing('trampoline', plot: 'r3c1')],
+      );
+      final back = Garden.fromJson(g.toJson())!;
+      expect(back.things.single.plot, 'r3c1');
+      final bed = TerrariumMap.planter.bed;
+      expect(
+        back.settled(bed, kindOf, thingOf: testContent.thing).things,
+        hasLength(1),
+      );
+      expect(
+        Garden(
+          const [],
+          things: const [
+            Thing('trampoline', plot: 'r3c1'),
+            Thing('trampoline', plot: 'r3c1'),
+            Thing('pogo', plot: 'r3c3'),
+          ],
+        ).settled(bed, kindOf, thingOf: testContent.thing).things,
+        hasLength(1),
+      );
+    });
+  });
+
+  group('a bounce', () {
+    const dt = 1 / 60;
+    Bounce go({bool gentle = false}) => Bounce(
+      from: const Offset(0, 100),
+      onto: const Offset(20, 100),
+      surface: 10,
+      gentle: gentle,
+    );
+
+    test('hops on, bounces, sags the leaf and hops back off', () {
+      final b = go();
+      var sagged = false, top = 0.0;
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        sagged |= b.sag;
+        if (b.onIt) top = math.max(top, b.lift);
+      }
+      expect(b.done, isTrue);
+      expect(b.landed, Bounce.defaultBounces);
+      expect(sagged, isTrue);
+      expect(top, closeTo(10 - Bounce.inFront.dy + Bounce.height, 0.5));
+      expect(b.at, const Offset(0, 100));
+    });
+
+    test('taps coming down send it higher, three in a row flip it', () {
+      final b = go();
+      var spun = false;
+      var good = 0;
+      var was = 0.0;
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        spun |= b.spinning;
+        // Tap as it comes down, low over the leaf.
+        if (b.onIt && b.lift < was && b.lift < 14) {
+          if (b.tap()) good++;
+        }
+        was = b.lift;
+      }
+      expect(good, greaterThanOrEqualTo(Bounce.streakForFlip));
+      expect(spun, isTrue);
+    });
+
+    test('a tap going up is too early and ends the streak', () {
+      final b = go();
+      while (!b.onIt) {
+        b.update(dt);
+      }
+      // Into the air, just off the leaf.
+      while (b.sag || b.lift < 11) {
+        b.update(dt);
+      }
+      expect(b.tap(), isFalse);
+      expect(b.streak, 0);
+    });
+
+    test('with Reduce Motion it bounces low and taps do nothing', () {
+      final b = go(gentle: true);
+      var top = 0.0;
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        if (b.onIt) top = math.max(top, b.lift);
+        expect(b.tap(), isFalse);
+        expect(b.spinning, isFalse);
+      }
+      expect(top, lessThan(10 + Bounce.gentleHeight + 0.5));
+    });
+  });
+
+  test('the nudge points at the shop when a bug wants a thing', () {
+    expect(
+      toolToNudge(
+        hungry: false,
+        toWater: false,
+        toRake: false,
+        plants: 3,
+        painted: true,
+        wantsThing: true,
+      ),
+      JarTool.plant,
+    );
+    expect(
+      toolToNudge(
+        hungry: true,
+        toWater: false,
+        toRake: false,
+        plants: 3,
+        painted: true,
+        wantsThing: true,
+      ),
+      JarTool.feed,
+    );
+  });
+
+  group('in the jar', () {
+    late FakeClock clock;
+    late List<Nursery> nurseries;
+    late List<Garden> gardens;
+
+    TerrariumGame jar(Nursling n, {List<Thing> things = const []}) {
+      clock = FakeClock(arrived);
+      nurseries = [];
+      gardens = [];
+      return TerrariumGame(
+        content: testContent,
+        plants: grownMushroom,
+        things: things,
+        nursery: Nursery([n]),
+        now: clock.call,
+        random: math.Random(3),
+        onNurseryChanged: nurseries.add,
+        onGardenChanged: gardens.add,
+      );
+    }
+
+    testWithGame<TerrariumGame>(
+      'a baby wants the trampoline; placed, it goes and jumps, and its '
+      'Happy goes up a block',
+      () => jar(baby()),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        expect(game.wantsAThing, isTrue);
+        final plot = game.openSpotsFor(trampoline).first;
+        expect(await game.placeOn(trampoline, plot), isNull);
+        expect(game.trampoline!.thing.plot, plot);
+        expect(game.takenPlots, contains(plot));
+        expect(game.wantsAThing, isFalse);
+        expect(gardens.last.things.single.plot, plot);
+
+        var bounced = false, sagged = false;
+        for (var t = 0.0; t < 120; t += 1 / 30) {
+          game.update(1 / 30);
+          await game.growing;
+          bounced |= c.wander.bouncing?.onIt ?? false;
+          sagged |= game.trampoline!.sag;
+          if (bounced && !c.wander.jumping) break;
+        }
+        expect(bounced, isTrue);
+        expect(sagged, isTrue);
+        expect(game.nurslingOf(c)!.stats.blocks(Stat.happy), 2);
+        expect(nurseries.last.critters.single.stats.blocks(Stat.happy), 2);
+        // Rested only after a while: it doesn't go again at once.
+        await game.grow();
+        expect(c.wander.jumping, isFalse);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a hungry bug doesn\'t jump, nor one with Happy full',
+      () => jar(
+        Nursling('ladybug', stage: 1, checkedAt: arrived, arrivedAt: arrived),
+        things: [Thing('trampoline', plot: 'r3c1')],
+      ),
+      (game) async {
+        await game.ready();
+        expect(game.trampoline, isNotNull);
+        for (var i = 0; i < 20; i++) {
+          await game.grow();
+        }
+        expect(game.critterSprites.single.wander.jumping, isFalse);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'opened after a day away with the trampoline, a bug is a block happier',
+      () {
+        final game = jar(baby(), things: [Thing('trampoline', plot: 'r3c1')]);
+        clock.wind(const Duration(days: 1));
+        return game;
+      },
+      (game) async {
+        await game.ready();
+        final n = game.nurslingOf(game.critterSprites.single)!;
+        expect(n.stats.blocks(Stat.happy), 2);
+      },
+    );
+  });
+}

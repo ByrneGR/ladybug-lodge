@@ -336,7 +336,7 @@ class PlantBites {
 /// A kind of plant: its growth stages, first to last, all drawn on one
 /// canvas of [size] art pixels with the foot at [foot], so a plant stays put
 /// on its plot as it grows. Grown, it may be eaten ([bites]).
-class PlantType implements Footprint {
+class PlantType implements Placeable {
   const PlantType({
     required this.id,
     String? name,
@@ -508,22 +508,35 @@ class PlantType implements Footprint {
     return (stage: stage, frame: frame);
   }
 
+  @override
   final String id;
 
   /// What the player calls it (the manifest's `name`; its id if none).
+  @override
   final String name;
 
   /// Every stage's canvas, in art pixels.
+  @override
   final Size size;
 
   /// Where the plant meets the ground on the canvas, in art pixels from its
   /// top-left: on the moss bed, this lands on its plot's foot
   /// (`MossBed.footOf`).
+  @override
   final Offset foot;
 
   /// How far it reaches above its foot: its canvas above the foot.
   @override
   double get height => foot.dy;
+
+  @override
+  String get ghostSprite => stages.last.sprite;
+
+  @override
+  Size get patchSize => patch.size;
+
+  @override
+  Offset get patchFoot => patch.foot;
 
   final List<PlantStage> stages;
 

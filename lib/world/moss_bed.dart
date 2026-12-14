@@ -10,6 +10,27 @@ abstract interface class Footprint {
   double get height;
 }
 
+/// Something that goes on a plot: a kind of plant, or a thing. What the
+/// planting guide needs to show it there.
+abstract interface class Placeable implements Footprint {
+  String get id;
+
+  /// What the player calls it.
+  String get name;
+
+  /// Its canvas, and where on it it stands on its plot.
+  Size get size;
+  Offset get foot;
+
+  /// The image whose first [size] is how it looks placed, for the guide's
+  /// ghost of it.
+  String get ghostSprite;
+
+  /// The patch of moss it takes on its plot, and where on it its foot is.
+  Size get patchSize;
+  Offset get patchFoot;
+}
+
 /// One spot on the moss where one plant grows: its soil patch's size.
 class Plot {
   const Plot(this.id, {required this.foot, required this.maxHeight});

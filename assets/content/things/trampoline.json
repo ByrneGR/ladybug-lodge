@@ -1,0 +1,12 @@
+{
+  "id": "trampoline",
+  "name": "Trampoline",
+  "about": "A bug-sized trampoline from the garden: a leaf stretched over a petal-padded hoop on four short twig legs, a dandelion-fluff pompom at each foot. The jar's first thing: it stands on a plot, and a bug that's rested goes over and jumps on it, filling a block of its stat (fills). Drawn by art/source/draw_trampoline.py, built by art/pipeline/build_things.py. frames: at rest, and the leaf sagging as a bug lands. bounce is where a bug's feet land on the leaf, on its canvas. restMinutes is how long a bug waits between goes.",
+  "size": [52, 24],
+  "foot": [26, 23],
+  "shadow": { "halfWidth": 21, "halfHeight": 4, "offset": [1, -3] },
+  "frames": ["rest", "sag"],
+  "bounce": [26, 10],
+  "fills": "happy",
+  "restMinutes": 3
+}

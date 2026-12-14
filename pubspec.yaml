@@ -67,10 +67,12 @@ flutter:
     - assets/images/icons/
     - assets/images/critters/
     - assets/images/debris/
+    - assets/images/things/
     - assets/content/critters/
     - assets/content/plants/
     - assets/content/soil_patches/
     - assets/content/debris/
+    - assets/content/things/
 
   shaders:
     - shaders/light.frag

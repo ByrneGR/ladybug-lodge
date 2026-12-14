@@ -1,4 +1,5 @@
 import 'critters.dart';
+import 'stats.dart';
 
 /// A critter being raised, as saved: which kind, the furthest stage it has
 /// reached, and its belly. It grows only while fed: [fedFor] counts the
@@ -18,7 +19,56 @@ class Nursling {
     this.fedUntil,
     required this.checkedAt,
     this.arrivedAt,
+    this.stats = const Stats(),
+    this.jumpedAt,
   });
+
+  /// Its stats ([Stats]): a new kid's are low, and they only fill.
+  final Stats stats;
+
+  /// When it last had a go on the trampoline; null if it never has.
+  final DateTime? jumpedAt;
+
+  /// Whether it's had its rest since its last go, at [now]: [rest] long.
+  bool rested(DateTime now, Duration rest) =>
+      restLeft(now, rest) == Duration.zero;
+
+  /// How long until it's [rested], at [now].
+  Duration restLeft(DateTime now, Duration rest) {
+    final last = jumpedAt;
+    if (last == null) return Duration.zero;
+    final left = last.add(rest).difference(now);
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Had a go at [now] that filled [amount] blocks of [stat].
+  Nursling jumped(DateTime now, Stat stat, {double amount = 1}) =>
+      _with(stats: stats.adding(stat, amount), jumpedAt: now);
+
+  /// While the jar was closed from [since] to [now], with a thing that
+  /// fills [stat] in it and [rest] between goes, it kept having goes by
+  /// itself: half of them count ([awayShare]), and at most [awayPerDay] a
+  /// day (or part of one). Its last go is then [now], so nothing counts twice.
+  Nursling playedAway(DateTime since, DateTime now, Stat stat, Duration rest) {
+    if (!now.isAfter(since) || rest <= Duration.zero) return this;
+    final from = jumpedAt != null && jumpedAt!.isAfter(since)
+        ? jumpedAt!
+        : since;
+    final away = now.difference(from);
+    if (away < rest) return this;
+    final goes = away.inMicroseconds ~/ rest.inMicroseconds;
+    // A block for each day away or part of one.
+    final days = (away.inMicroseconds / Duration.microsecondsPerDay).ceil();
+    final cap = awayPerDay * days;
+    final amount = (goes * awayShare).clamp(0.0, cap);
+    return _with(stats: stats.adding(stat, amount), jumpedAt: now);
+  }
+
+  /// The share of goes counted while the jar was closed.
+  static const awayShare = 0.5;
+
+  /// The most blocks goes fill a day while the jar is closed.
+  static const awayPerDay = 1.0;
 
   /// Its kind's id ([CritterType.id]).
   final String kind;
@@ -97,9 +147,22 @@ class Nursling {
   /// stays an egg until it [hatched].
   int stageIn(CritterType type) {
     if (isEggIn(type)) return 0;
-    final grown = type.stageAt(fedFor);
+    final byFood = type.stageAt(fedFor);
     final last = type.stages.length - 1;
-    return (grown > stage ? grown : stage).clamp(0, last);
+    // Each stage up needs its stats as well as the fed time.
+    var at = stage.clamp(0, last);
+    while (at < byFood && at < last && stats.meets(type.stages[at].needs)) {
+      at++;
+    }
+    return at;
+  }
+
+  /// The stats it still needs to grow out of the stage it's at in [type]:
+  /// none if it has them (or it's grown).
+  Map<Stat, int> needsIn(CritterType type) {
+    final at = stageIn(type);
+    if (at >= type.stages.length - 1) return const {};
+    return stats.missing(type.stages[at].needs);
   }
 
   /// How much longer it has to be fed to grow into its next stage of
@@ -123,6 +186,8 @@ class Nursling {
     Duration? fedFor,
     DateTime? fedUntil,
     DateTime? checkedAt,
+    Stats? stats,
+    DateTime? jumpedAt,
   }) => Nursling(
     kind,
     stage: stage ?? this.stage,
@@ -130,6 +195,8 @@ class Nursling {
     fedUntil: fedUntil ?? this.fedUntil,
     checkedAt: checkedAt ?? this.checkedAt,
     arrivedAt: arrivedAt,
+    stats: stats ?? this.stats,
+    jumpedAt: jumpedAt ?? this.jumpedAt,
   );
 
   static Nursling? _fromJson(Object? json) {
@@ -153,6 +220,10 @@ class Nursling {
       fedUntil: fedUntil,
       checkedAt: checked,
       arrivedAt: arrivedAt,
+      // A bug saved before stats starts a new kid's; a last go it can't
+      // read is none.
+      stats: Stats.fromJson(json['stats']),
+      jumpedAt: _time(json['jumpedAt']),
     );
   }
 
@@ -166,6 +237,8 @@ class Nursling {
     if (fedUntil case final t?) 'fedUntil': t.toUtc().toIso8601String(),
     'checkedAt': checkedAt.toUtc().toIso8601String(),
     if (arrivedAt case final t?) 'arrivedAt': t.toUtc().toIso8601String(),
+    'stats': stats.toJson(),
+    if (jumpedAt case final t?) 'jumpedAt': t.toUtc().toIso8601String(),
   };
 }
 
@@ -215,6 +288,8 @@ class Nursery {
           fedUntil: c.fedUntil,
           checkedAt: c.checkedAt,
           arrivedAt: c.arrivedAt,
+          stats: c.stats,
+          jumpedAt: c.jumpedAt,
         ),
   ]);
 }

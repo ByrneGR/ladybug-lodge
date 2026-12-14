@@ -26,11 +26,14 @@ import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/garden.dart';
 import 'world/garden_clock.dart';
+import 'world/moss_bed.dart';
 import 'world/overgrowth.dart';
 import 'world/nursery.dart';
 import 'world/plants.dart';
 import 'world/rake.dart';
 import 'world/sowing.dart';
+import 'world/stats.dart';
+import 'world/things.dart';
 import 'world/wallet.dart';
 import 'world/critters.dart';
 
@@ -61,7 +64,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   String? _hint;
   Timer? _hintReset;
 
-  bool get _planting => game.planting != null;
+  bool get _planting => game.planting != null || game.placing != null;
 
   /// Whether the jar is feeding: the bugs that can eat glow.
   bool get _feeding => game.feeding;
@@ -133,7 +136,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   static const pickedHint = 'Tap again to plant here';
 
   /// What the hint says when nothing's gone wrong.
-  String get _steadyHint => game.plantingPick == null ? plantHint : pickedHint;
+  String get _steadyHint => game.plantingPick == null
+      ? (game.placing != null ? placeHint : plantHint)
+      : (game.placing != null ? placedHint : pickedHint);
+
+  /// What it says while placing a thing, and once a spot is picked.
+  static const placeHint = 'Pick a spot for it';
+  static const placedHint = 'Tap again to put it here';
 
   /// A moment's note over the jar's buttons, or null.
   String? _note;
@@ -222,6 +231,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       _cardPlot = null;
       _cardBug = bug;
     });
+  }
+
+  /// A bug's stat went up a block: a moment's note, and a happy tap.
+  void _statFilled(CritterSprite bug, Stat stat) {
+    HapticFeedback.mediumImpact();
+    _showNote('${bug.type.name} is ${stat.more}!');
   }
 
   /// Feeds the bug whose card is open, from its card.
@@ -407,11 +422,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   static const eggHint = 'An egg! It hatches soon';
 
   /// Picks a [kind] from the tray: the jar shows where it can go.
-  void _pick(PlantType kind) {
+  void _pick(Placeable kind) {
     game.startPlanting(kind.id);
     setState(() {
       _trayOpen = false;
-      _hint = plantHint;
+      _hint = kind is ThingKind ? placeHint : plantHint;
     });
   }
 
@@ -613,6 +628,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       plants: game.plants.length,
       painted: _paintedOnce,
       canBuy: game.content.plants.any((p) => game.canAfford(p.price)),
+      wantsThing: game.wantsAThing,
     );
   }
 
@@ -638,6 +654,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       return;
     }
     if (!_planting) {
+      // A tap on a bug on the trampoline sends it higher.
+      if (game.bounceTap(at) case final good?) {
+        good ? HapticFeedback.mediumImpact() : HapticFeedback.selectionClick();
+        return;
+      }
       // A bug cheers, and (once it's out of its egg) shows its card.
       final bug = game.critterAtScreen(at);
       if (bug != null) {
@@ -759,6 +780,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onSprout = HapticFeedback.mediumImpact
       ..onSowSurprise = _sowSurprised
       ..onEarned = _earned
+      ..onStatFilled = _statFilled
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
       // iOS's Reduce Motion is `reduceMotion`; Android's Remove animations
@@ -789,6 +811,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     final garden = Garden.fromJson(store.read(Garden.section));
     return TerrariumGame(
       plants: garden?.plants,
+      things: garden?.things ?? const [],
       overgrowth: garden?.overgrowth ?? Overgrowth.none,
       cleared: garden?.cleared ?? const {},
       nursery:
@@ -1019,6 +1042,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                       ?game.content.plants.where((p) => p.id == id).firstOrNull,
                   ],
                   now: game.gardenTime,
+                  thing: game.trampoline?.kind,
+                  things: game.content.things,
                   canFeed: game.canEat(bug),
                   onFeed: () => _feedFromCard(bug),
                   onClose: _closeCard,
@@ -1461,6 +1486,8 @@ class _BugCard extends StatelessWidget {
     required this.nursling,
     required this.food,
     required this.now,
+    this.thing,
+    this.things = const [],
     required this.canFeed,
     required this.onFeed,
     required this.onClose,
@@ -1469,6 +1496,11 @@ class _BugCard extends StatelessWidget {
   final Nursling? nursling;
   final List<PlantType> food;
   final DateTime now;
+
+  /// The thing in the jar that fills a stat (the trampoline), if any, and
+  /// every kind there is, for its stats' notes ([statNote]).
+  final ThingKind? thing;
+  final Iterable<ThingKind> things;
   final bool canFeed;
   final VoidCallback onFeed;
   final VoidCallback onClose;
@@ -1532,6 +1564,16 @@ class _BugCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (nursling case final n?) ...[
+            const SizedBox(height: 10),
+            for (final stat in Stat.values)
+              _StatRow(
+                stat: stat,
+                blocks: n.stats.blocks(stat),
+                need: bug.stage.needs[stat],
+                note: statNote(stat, n, thing, things, now),
+              ),
+          ],
           if (food.isNotEmpty) ...[
             const SizedBox(height: 12),
             const Text(
@@ -1549,6 +1591,69 @@ class _BugCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One of a bug's stats on its card: its name, a row of [Stats.most]
+/// blocks with [blocks] filled, a notch after the [need] blocks its stage
+/// needs to grow up (if any), and a few words ([note]).
+class _StatRow extends StatelessWidget {
+  const _StatRow({
+    required this.stat,
+    required this.blocks,
+    required this.need,
+    required this.note,
+  });
+  final Stat stat;
+  final int blocks;
+  final int? need;
+  final String note;
+
+  static const _filled = Palette.cream3, _empty = Palette.wood0;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label:
+        '${stat.label}: $blocks of ${Stats.most}'
+        '${need != null && need! > blocks ? ', needs $need to grow' : ''}'
+        '${note.isEmpty ? '' : ', $note'}',
+    excludeSemantics: true,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 64,
+            child: Text(
+              stat.label,
+              style: const TextStyle(color: _Cozy.text, fontSize: 14),
+            ),
+          ),
+          for (var i = 0; i < Stats.most; i++)
+            Container(
+              width: 14,
+              height: 14,
+              margin: EdgeInsets.only(right: i + 1 == need ? 8 : 3),
+              decoration: BoxDecoration(
+                color: i < blocks ? _filled : _empty,
+                border: Border.all(
+                  color: i < (need ?? 0) ? Palette.rose6 : _Cozy.edge,
+                  width: 2,
+                ),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              note,
+              style: const TextStyle(color: _Cozy.soft, fontSize: 13),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Feeds a bug nectar from its card, like the plant card's [_WaterButton].
@@ -1734,7 +1839,7 @@ class _Shop extends StatelessWidget {
   });
   final TerrariumGame game;
   final bool all;
-  final ValueChanged<PlantType> onPick;
+  final ValueChanged<Placeable> onPick;
   final ValueChanged<CritterType> onBuyEgg;
   final VoidCallback onClose;
 
@@ -1746,6 +1851,9 @@ class _Shop extends StatelessWidget {
               .where((p) => p.price != null || game.wallet == null)
               .toList()
         : <PlantType>[];
+    // Things are one of each, for now.
+    final things = loaded ? game.content.things.toList() : <ThingKind>[];
+    final owned = {for (final t in game.thingSprites) t.kind.id};
     final eggs = loaded && all && game.nursery != null
         ? game.content.critters.where((c) => c.price != null).toList()
         : <CritterType>[];
@@ -1815,6 +1923,33 @@ class _Shop extends StatelessWidget {
                 ),
             ],
           ),
+          if (things.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const _ShopHeading('Things'),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                for (final kind in things)
+                  _ShopTile(
+                    name: kind.name,
+                    price: kind.price,
+                    why: owned.contains(kind.id)
+                        ? 'In the jar'
+                        : game.openSpotsFor(kind).isEmpty
+                        ? 'No room left'
+                        : whyNot(kind.price),
+                    picture: _Pixels(
+                      asset: 'assets/images/${kind.sheet}',
+                      size: kind.size,
+                      frames: kind.frames.length,
+                    ),
+                    onTap: () => onPick(kind),
+                  ),
+              ],
+            ),
+          ],
           if (eggs.isNotEmpty) ...[
             const SizedBox(height: 12),
             const _ShopHeading('Eggs'),
@@ -1971,9 +2106,10 @@ class _ShopTile extends StatelessWidget {
 /// The jar's tools, one round icon button each on [_ToolBar].
 /// The tool to pulse on the bar when the player has been idle a while
 /// ([_TerrariumScreenState.nudgeAfter]), so there's always a next thing:
-/// a hungry bug first, then a dry plant, then litter, then a second plant,
-/// then trying a color once, then a third plant, the plants only once
-/// the bank can buy one ([canBuy]). Null for none.
+/// a hungry bug first, then a dry plant, then litter, then a thing a bug
+/// wants (the trampoline: [wantsThing]), then a second plant, then trying
+/// a color once, then a third plant, the plants only once the bank can
+/// buy one ([canBuy]). Null for none.
 JarTool? toolToNudge({
   required bool hungry,
   required bool toWater,
@@ -1981,10 +2117,12 @@ JarTool? toolToNudge({
   required int plants,
   required bool painted,
   bool canBuy = true,
+  bool wantsThing = false,
 }) {
   if (hungry) return JarTool.feed;
   if (toWater) return JarTool.water;
   if (toRake) return JarTool.rake;
+  if (wantsThing) return JarTool.plant;
   if (plants < 2 && canBuy) return JarTool.plant;
   if (!painted) return JarTool.paint;
   if (plants < 3 && canBuy) return JarTool.plant;

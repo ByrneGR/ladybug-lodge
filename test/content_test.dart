@@ -45,6 +45,16 @@ void main() {
     for (final patch in testContent.patches) {
       expect(File('assets/images/${patch.maps.sprite}').existsSync(), isTrue);
     }
+    for (final thing in testContent.things) {
+      for (final f in [
+        thing.sheet,
+        thing.normal,
+        thing.occlusion,
+        thing.haze,
+      ]) {
+        expect(File('assets/images/$f').existsSync(), isTrue, reason: f);
+      }
+    }
     for (final critter in testContent.critters) {
       for (final stage in critter.stages) {
         for (final facing in Facing.values) {

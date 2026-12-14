@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/plants.dart';
+import '../world/things.dart';
 
 /// Every kind of plant, soil patch, critter and debris, read from the manifests
 /// under `assets/content/` (one JSON file each). The art pipeline reads
@@ -16,7 +17,9 @@ class ContentRegistry {
     required List<PlantType> plants,
     required List<CritterType> critters,
     List<DebrisKind> debris = const [],
+    List<ThingKind> things = const [],
   }) : _debris = {for (final d in debris) d.id: d},
+       _things = {for (final t in things) t.id: t},
        _patches = {for (final p in patches) p.id: p},
        _plants = {for (final p in plants) p.id: p},
        _critters = {for (final c in critters) c.id: c} {
@@ -24,6 +27,12 @@ class ContentRegistry {
     _unique('plant', plants.map((p) => p.id), _plants.length);
     _unique('critter', critters.map((c) => c.id), _critters.length);
     _unique('debris kind', debris.map((d) => d.id), _debris.length);
+    _unique('thing', things.map((t) => t.id), _things.length);
+    for (final t in things) {
+      if (_plants.containsKey(t.id)) {
+        throw FormatException('a thing and a plant share an id: ${t.id}');
+      }
+    }
   }
 
   /// Where the manifests are, by kind.
@@ -32,6 +41,7 @@ class ContentRegistry {
   static const plantDir = '$root/plants/';
   static const critterDir = '$root/critters/';
   static const debrisDir = '$root/debris/';
+  static const thingDir = '$root/things/';
 
   /// The registry from manifests by path (`assets/content/<kind>/<id>.json`)
   /// and their text. Throws a [FormatException] naming the file if one is
@@ -80,6 +90,10 @@ class ContentRegistry {
         for (final p in paths.where((p) => p.startsWith(debrisDir)))
           parse(p, DebrisKind.fromJson),
       ],
+      things: [
+        for (final p in paths.where((p) => p.startsWith(thingDir)))
+          parse(p, ThingKind.fromJson),
+      ],
     );
   }
 
@@ -102,11 +116,16 @@ class ContentRegistry {
   final Map<String, PlantType> _plants;
   final Map<String, CritterType> _critters;
   final Map<String, DebrisKind> _debris;
+  final Map<String, ThingKind> _things;
 
   Iterable<SoilPatch> get patches => _patches.values;
   Iterable<PlantType> get plants => _plants.values;
   Iterable<CritterType> get critters => _critters.values;
   Iterable<DebrisKind> get debris => _debris.values;
+  Iterable<ThingKind> get things => _things.values;
+
+  /// The kind of thing called [id], or null if there's none.
+  ThingKind? thing(String id) => _things[id];
 
   /// The kind of debris called [id], or null if there's none.
   DebrisKind? debrisKind(String id) => _debris[id];

@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import '../content/content.dart';
 import 'plants.dart';
+import 'stats.dart';
 
 /// What a critter is doing in one frame of its sheet. A sheet holds one
 /// frame per pose, side by side, in this order.
@@ -345,6 +346,7 @@ class CritterStage {
     this.poses = CritterPose.values,
     this.flight = CritterFlight.fly,
     this.growTime,
+    this.needs = const {},
   });
 
   /// From a manifest's stage: its `name`, `sheet`, `size`, `foot`,
@@ -415,8 +417,13 @@ class CritterStage {
       growTime: hours == null
           ? null
           : Duration(seconds: (hours * Duration.secondsPerHour).round()),
+      needs: Stats.needsFromJson(map['needs']),
     );
   }
+
+  /// The stats it needs, in whole blocks, to grow into the next stage, as
+  /// well as its [growTime] fed (the manifest's `needs`).
+  final Map<Stat, int> needs;
 
   /// What the stage is called (`egg`, `baby`, `adolescent`, `grown`).
   final String name;

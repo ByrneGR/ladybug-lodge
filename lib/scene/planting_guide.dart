@@ -5,7 +5,7 @@ import 'package:flame/components.dart';
 
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
-import '../world/plants.dart';
+import '../world/moss_bed.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
 
@@ -72,7 +72,7 @@ class PlantingTap {
 class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
   PlantingGuide(this.type) : super(priority: Depth.guide);
 
-  final PlantType type;
+  final Placeable type;
 
   /// The plot picked to plant on, or null before one is.
   String? picked;
@@ -98,7 +98,7 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
 
   @override
   Future<void> onLoad() async {
-    _ghost = await game.images.load(type.stages.last.sprite);
+    _ghost = await game.images.load(type.ghostSprite);
   }
 
   /// How opaque a covered plot's dashed rim is.
@@ -147,7 +147,7 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
   /// The top-left of the soil patch on the plot called [plot], on the
   /// coarse grid the guide is drawn on ([TerrariumArt.coarse]).
   ui.Offset patchAt(String plot) {
-    final f = game.map.bed.footOf(plot) - type.patch.foot;
+    final f = game.map.bed.footOf(plot) - type.patchFoot;
     return ui.Offset(
       TerrariumArt.snapCoarse(f.dx),
       TerrariumArt.snapCoarse(f.dy),
@@ -190,8 +190,8 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
   /// went fine), from its top-left, in coarse pixels.
   late final (List<ui.Offset>, List<ui.Offset>) _oval = () {
     const c = TerrariumArt.coarse;
-    final w = (type.patch.size.width / c).round(),
-        h = (type.patch.size.height / c).round();
+    final w = (type.patchSize.width / c).round(),
+        h = (type.patchSize.height / c).round();
     bool inside(int x, int y) {
       if (x < 0 || y < 0 || x >= w || y >= h) return false;
       final dx = (x + 0.5 - w / 2) / (w / 2), dy = (y + 0.5 - h / 2) / (h / 2);
@@ -274,7 +274,7 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
         0, 0, 1 - k, 0, k * t.b * 255,
         0, 0, 0, opacity, 0,
       ]);
-    canvas.drawImage(sprite, r.topLeft, paint);
+    canvas.drawImageRect(sprite, ui.Offset.zero & type.size, r, paint);
   }
 }
 

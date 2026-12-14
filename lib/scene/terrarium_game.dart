@@ -13,6 +13,7 @@ import '../content/content.dart';
 
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
+import '../world/bounce.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/litter.dart';
@@ -24,7 +25,9 @@ import '../world/nursery.dart';
 import '../world/wallet.dart';
 import '../world/plants.dart';
 import '../world/sowing.dart';
+import '../world/stats.dart';
 import '../world/terrarium_map.dart';
+import '../world/things.dart';
 import '../world/wander.dart';
 import 'critter_sprite.dart';
 import 'debris_sprite.dart';
@@ -56,6 +59,7 @@ import 'sowing_sprite.dart';
 import 'soil_surprise.dart';
 import 'sprout_burst.dart';
 import 'sprite_batch.dart';
+import 'thing_sprite.dart';
 import 'watering.dart';
 
 /// The terrarium scene. World coordinates are art pixels (the background's
@@ -69,6 +73,7 @@ class TerrariumGame extends FlameGame {
   TerrariumGame({
     this.map = TerrariumMap.planter,
     List<Plant>? plants,
+    List<Thing> things = const [],
     List<Critter> critters = startingCritters,
     Nursery? nursery,
     this.random,
@@ -86,7 +91,8 @@ class TerrariumGame extends FlameGame {
     this._wallet,
     this.onWalletChanged,
     this.onEarned,
-  }) : _ahead = ahead,
+  }) : _givenThings = things,
+       _ahead = ahead,
        _savedAhead = ahead,
        _givenPlants = plants,
        _givenOvergrowth = overgrowth,
@@ -166,6 +172,9 @@ class TerrariumGame extends FlameGame {
     return true;
   }
 
+  /// The things the jar was given (the saved garden's).
+  final List<Thing> _givenThings;
+
   /// What the plants had shed, as saved ([Overgrowth]).
   final Overgrowth _givenOvergrowth;
 
@@ -183,6 +192,7 @@ class TerrariumGame extends FlameGame {
   /// what they've shed and which plots are raked clear.
   Garden get gardenNow => Garden(
     plants,
+    things: [for (final t in thingSprites) t.thing],
     overgrowth: withLitter
         ? Overgrowth(shed: _shed, pieces: litter.shed)
         : Overgrowth.none,
@@ -571,6 +581,9 @@ class TerrariumGame extends FlameGame {
 
   final occluderSprites = <OccluderSprite>[];
   final plantSprites = <PlantSprite>[];
+
+  /// The things standing on plots ([ThingSprite]: the trampoline).
+  final thingSprites = <ThingSprite>[];
   final soilPatches = <SoilPatchSprite>[];
   final critterSprites = <CritterSprite>[];
   final critterShadows = <CritterShadow>[];
@@ -696,6 +709,9 @@ class TerrariumGame extends FlameGame {
       ..sort((a, b) => plantFeet[a].dy.compareTo(plantFeet[b].dy));
     world.addAll([for (final i in order) soilPatches[i]]);
     world.addAll([for (final i in order) plantSprites[i]]);
+    for (final t in garden.things) {
+      await _addThing(t, animate: false);
+    }
     world.addAll([
       for (final s in plantSprites)
         if (s.plant.isSeed) SowingSprite(s),
@@ -766,9 +782,19 @@ class TerrariumGame extends FlameGame {
         for (final n in map.nodes)
           if (!first.contains(n.id)) n.id,
       ];
+      // While the jar was closed, a bug with a trampoline kept having goes
+      // on it (`Nursling.playedAway`), if it was out of its egg.
+      final thing = garden.things
+          .map((t) => content.thing(t.kind))
+          .nonNulls
+          .firstOrNull;
+      Nursling away(Nursling n) =>
+          thing == null || n.isEggIn(content.critter(n.kind))
+          ? n
+          : n.playedAway(n.checkedAt, opened, thing.fills, thing.rest);
       final raised = [
         for (final n in settled.critters)
-          n.checked(opened).grownIn(content.critter(n.kind)),
+          away(n).checked(opened).grownIn(content.critter(n.kind)),
       ];
       _critters = [
         for (final (i, n) in raised.indexed)
@@ -1148,10 +1174,14 @@ class TerrariumGame extends FlameGame {
         content.plants.where((p) => p.id == id).firstOrNull;
     final given = _givenPlants;
     if (given != null) {
-      final settled = Garden(given).settled(map.bed, kindOf);
+      final settled = Garden(
+        given,
+        things: _givenThings,
+      ).settled(map.bed, kindOf, thingOf: content.thing);
       if (settled.plants.isNotEmpty || given.isEmpty) return settled;
     }
-    return Garden.starting(opened).settled(map.bed, kindOf);
+    return Garden.starting(opened)
+        .settled(map.bed, kindOf, thingOf: content.thing);
   }
 
   /// The art's occlusion map as painted (raw RGBA, [_groundWidth] wide):
@@ -1171,6 +1201,7 @@ class TerrariumGame extends FlameGame {
       for (var i = 0; i < plantSprites.length; i++)
         if (!plantSprites[i].plant.isSeed)
           (plantSprites[i].type.shadowAt(plantSprites[i].stage), plantFeet[i]),
+      for (final t in thingSprites) (t.kind.shadow, t.foot),
     ]);
     if (draw != _groundDraws || !litArt.isMounted) {
       image.dispose();
@@ -1206,6 +1237,7 @@ class TerrariumGame extends FlameGame {
       );
     }
     await _growCritters(at);
+    _sendJumpers(at);
   }
 
   /// Plays the growth each plant did while the jar was closed, from where
@@ -1294,6 +1326,114 @@ class TerrariumGame extends FlameGame {
       egg.ready = n.readyToHatch(type, at);
       if (egg.ready) _critterBatch(type.stages[type.firstAfterEgg]);
     }
+  }
+
+  /// The thing a bug jumps on (the trampoline), or null if the jar has
+  /// none.
+  ThingSprite? get trampoline => thingSprites.firstOrNull;
+
+  /// Whether a bug being raised needs a stat that a thing the jar doesn't
+  /// have yet fills, and there's room and dew for one: the nudge points
+  /// at the shop.
+  bool get wantsAThing {
+    if (!isLoaded || trampoline != null) return false;
+    for (final (i, n) in _nurslings.indexed) {
+      if (n == null || n.isEggIn(critterSprites[i].type)) continue;
+      final needs = n.needsIn(critterSprites[i].type).keys;
+      for (final k in content.things) {
+        if (needs.contains(k.fills) &&
+            canAfford(k.price) &&
+            openSpotsFor(k).isNotEmpty) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Whether the critter at [i] could go for a go on the trampoline at
+  /// [at]: being raised, out of its egg, fed, rested since its last go
+  /// ([ThingKind.rest]) and with room in the stat it fills.
+  bool _wantsToJump(int i, DateTime at) {
+    final t = trampoline, n = _nurslings[i];
+    if (t == null || n == null) return false;
+    final sprite = critterSprites[i];
+    return sprite.egg == null &&
+        !n.isEggIn(sprite.type) &&
+        !n.hungry(at) &&
+        n.rested(at, t.kind.rest) &&
+        !n.stats.full(t.kind.fills);
+  }
+
+  /// Sends one bug that [_wantsToJump] over to the trampoline
+  /// (`Wander.jumpOn`), one at a time, and not while a tool's out that
+  /// wants them still (feeding, sowing).
+  void _sendJumpers(DateTime at) {
+    final t = trampoline;
+    if (t == null || _feeding || sowing != null) return;
+    if (critterSprites.any((c) => c.wander.jumping)) return;
+    final spots = [
+      for (final side in PlantSide.values)
+        ?map.spotNode(t.thing.plot, side)?.id,
+    ];
+    for (var i = 0; i < critterSprites.length; i++) {
+      if (!_wantsToJump(i, at)) continue;
+      final wander = critterSprites[i].wander;
+      if (wander.jumpOn(t.foot, t.kind.bounceHeight, prefer: spots)) return;
+    }
+  }
+
+  /// Each frame: the trampoline's leaf sags under a bug landing on it,
+  /// and a bug that's finished its go fills a block ([_jumped]).
+  void _updateJumping() {
+    final t = trampoline;
+    if (t == null) return;
+    t.sag = critterSprites.any((c) => c.wander.bouncing?.sag ?? false);
+    for (var i = 0; i < critterSprites.length; i++) {
+      if (critterSprites[i].wander.takeJumped()) _jumped(i, t.kind);
+    }
+  }
+
+  /// The critter at [i] has had its go on [kind]: the stat it fills goes
+  /// up a block, it hops for joy, the screen hears of it ([onStatFilled])
+  /// and the nursery is saved. It may grow up now ([grow]).
+  void _jumped(int i, ThingKind kind) {
+    final n = _nurslings[i];
+    if (n == null) return;
+    final sprite = critterSprites[i];
+    final before = n.stats.blocks(kind.fills);
+    _nurslings[i] = n.jumped(gardenTime, kind.fills);
+    sprite.wander.cheer(toward: sprite.wander.facing);
+    if (_nurslings[i]!.stats.blocks(kind.fills) > before) {
+      onStatFilled?.call(sprite, kind.fills);
+    }
+    onNurseryChanged?.call(nursery!);
+  }
+
+  /// Called when a critter's stat goes up a block ([_jumped]), for the
+  /// screen to show.
+  void Function(CritterSprite critter, Stat stat)? onStatFilled;
+
+  /// A tap at [screenPoint] while a bug is on the trampoline: on the bug,
+  /// or on or over the trampoline, it's a tap on its bounce
+  /// ([Bounce.tap]). Null if no bug is bouncing or the tap missed;
+  /// otherwise whether it was a good one.
+  bool? bounceTap(ui.Offset screenPoint) {
+    final f = fit, t = trampoline;
+    if (f == null || t == null || !isLoaded) return null;
+    final bouncer = critterSprites
+        .where((c) => c.wander.bouncing?.onIt ?? false)
+        .firstOrNull;
+    if (bouncer == null) return null;
+    final at = f.toArt(screenPoint);
+    final over = ui.Rect.fromLTRB(
+      t.topLeft.dx - 8,
+      t.topLeft.dy - Bounce.flipHeight - bouncer.size.y,
+      t.topLeft.dx + t.kind.size.width + 8,
+      t.foot.dy + 4,
+    );
+    if (!over.contains(at) && critterAt(at) != bouncer) return null;
+    return bouncer.wander.bouncing!.tap();
   }
 
   /// Whether [critter] is an egg being raised that's ready to hatch now.
@@ -1540,23 +1680,38 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The plots the jar's plants take.
-  Set<String> get takenPlots => {for (final s in plantSprites) s.plant.plot};
+  Set<String> get takenPlots => {
+    for (final s in plantSprites) s.plant.plot,
+    for (final t in thingSprites) t.thing.plot,
+  };
 
-  /// What grows on each taken plot, for the planting rules' crowding
+  /// What stands on each taken plot, for the planting rules' crowding
   /// ([MossBed.crowding]).
-  Map<String, PlantType> get growingPlots => {
+  Map<String, Footprint> get growingPlots => {
     for (final s in plantSprites) s.plant.plot: content.plant(s.plant.type),
+    for (final t in thingSprites) t.thing.plot: t.kind,
   };
 
   /// The kind of plant being planted ([startPlanting]), or null.
-  PlantType? get planting => _guide?.type;
+  PlantType? get planting => switch (_guide?.type) {
+    final PlantType type => type,
+    _ => null,
+  };
+
+  /// The kind of thing being placed ([startPlanting] with a thing), or
+  /// null.
+  ThingKind? get placing => switch (_guide?.type) {
+    final ThingKind kind => kind,
+    _ => null,
+  };
   PlantingGuide? _guide;
 
-  /// Starts planting a [kind] of plant: the jar shows where it could go
-  /// ([PlantingGuide]) until it's planted ([plantAt]) or [stopPlanting].
+  /// Starts planting a [kind] of plant, or placing a kind of thing: the
+  /// jar shows where it could go ([PlantingGuide]) until it's planted
+  /// ([plantAt]) or placed, or [stopPlanting].
   void startPlanting(String kind) {
     if (!isLoaded) return;
-    final type = content.plant(kind);
+    final Placeable type = content.thing(kind) ?? content.plant(kind);
     if (_guide?.type == type) return;
     _guide?.removeFromParent();
     world.add(_guide = PlantingGuide(type));
@@ -1568,8 +1723,8 @@ class TerrariumGame extends FlameGame {
     _guide = null;
   }
 
-  /// The plots a [type] of plant could go on now.
-  List<String> openSpotsFor(PlantType type) =>
+  /// The plots a [type] of plant (or thing) could go on now.
+  List<String> openSpotsFor(Placeable type) =>
       map.bed.openSpots(type, takenPlots, growing: growingPlots);
 
   /// How near a plot's soil patch a finger has to land to pick it, in art
@@ -1603,7 +1758,14 @@ class TerrariumGame extends FlameGame {
         ? picked
         : map.bed.plotNear(at, reach: plantReach);
     if (plot == null) return const PlantingTap.missed();
-    if (plot == picked) {
+    if (plot == picked && type is ThingKind) {
+      final why = await placeOn(type, plot);
+      if (why == null) return const PlantingTap.planted();
+      return coveredPlots.contains(plot)
+          ? PlantingTap.covered(plot, why)
+          : PlantingTap.no(why);
+    }
+    if (plot == picked && type is PlantType) {
       final why = await plantOn(type, plot, sow: true);
       if (why == null) {
         if (plantOnPlot(plot) case final seed?) startSowing(seed);
@@ -1666,6 +1828,68 @@ class TerrariumGame extends FlameGame {
     );
     return null;
   }
+
+  /// Places a [kind] of thing on the plot called [plot] and stops
+  /// placing. It pops in (not with Reduce Motion), critters near it turn
+  /// to look, its shadow goes on the ground and the garden is saved. Null
+  /// when it's placed; otherwise a few words for the player on why not
+  /// ([MossBed.whyNot]).
+  Future<String?> placeOn(ThingKind kind, String plot) async {
+    if (!isLoaded) return null;
+    final why = map.bed.whyNot(
+      kind,
+      plot,
+      takenPlots,
+      covered: coveredPlots,
+      growing: growingPlots,
+    );
+    if (why != null) return why;
+    if (!_spend(kind.price)) {
+      return Wallet.needMore(_wallet!.shortOf(kind.price!));
+    }
+    stopPlanting();
+    litter.planted(plot);
+    _syncDebris();
+    await _addThing(Thing(kind.id, plot: plot), animate: !reduceMotion);
+    onGardenChanged?.call(gardenNow);
+    await _redrawGround();
+    return null;
+  }
+
+  Future<void> _addThing(Thing thing, {required bool animate}) async {
+    final kind = content.thing(thing.kind);
+    if (kind == null) return;
+    final foot = map.bed.footOf(thing.plot);
+    final sprite = ThingSprite(
+      thing: thing,
+      kind: kind,
+      foot: foot,
+      slot: (await _thingBatch(kind)).add(),
+    );
+    thingSprites.add(sprite);
+    world.add(sprite);
+    if (animate) {
+      for (final c in critterSprites) {
+        c.wander.notice(foot);
+      }
+    }
+  }
+
+  /// A kind of thing's frames, side by side.
+  Future<SpriteBatch> _thingBatch(ThingKind kind) =>
+      _batch('thing:${kind.id}', () async {
+        final colors = await images.load(kind.sheet);
+        return SpriteSheet(
+          colors: colors,
+          index: await PaletteIndex.of(colors),
+          normal: await images.load(kind.normal),
+          occlusion: await images.load(kind.occlusion),
+          haze: await images.load(kind.haze),
+          cell: kind.size,
+          columns: kind.frames.length,
+          footRow: kind.foot.dy,
+        );
+      });
 
   Future<void> _addPlant(Plant plant) async {
     final type = content.plant(plant.type);
@@ -2376,6 +2600,7 @@ class TerrariumGame extends FlameGame {
     if (isLoaded) {
       _updateLitter(dt);
       _updateHatching();
+      _updateJumping();
     }
     // After the plants' own update, so a pop starts on this frame.
     _sinceGrowCheck += dt;

@@ -101,6 +101,20 @@ void main() {
       }
       maps(plant.patch.maps, plant.patch.size);
     }
+    for (final thing in testContent.things) {
+      final sheet = ui.Size(
+        thing.size.width * thing.frames.length,
+        thing.size.height,
+      );
+      for (final name in [
+        thing.sheet,
+        thing.normal,
+        thing.occlusion,
+        thing.haze,
+      ]) {
+        want[name] = sheet;
+      }
+    }
     for (final critter in testContent.critters) {
       for (final stage in critter.stages) {
         final sheet = ui.Size(

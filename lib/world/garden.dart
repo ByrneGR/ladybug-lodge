@@ -3,6 +3,7 @@ import 'moss_bed.dart';
 import 'overgrowth.dart';
 import 'plants.dart';
 import 'sowing.dart';
+import 'things.dart';
 
 /// The jar's plants as saved, under the save's [section]: each one's kind,
 /// plot, planting time, the furthest it has grown, its color, its wet
@@ -16,9 +17,13 @@ class Garden {
     this.plants, {
     this.overgrowth = Overgrowth.none,
     this.cleared = const {},
+    this.things = const [],
   });
 
   final List<Plant> plants;
+
+  /// The things standing on plots (the trampoline), saved under `things`.
+  final List<Thing> things;
 
   /// What the plants have shed onto the moss, saved under `overgrowth`.
   final Overgrowth overgrowth;
@@ -63,6 +68,10 @@ class Garden {
       plants,
       overgrowth: Overgrowth.fromJson(json['overgrowth']),
       cleared: PlotClearing.fromJson(json['cleared']),
+      things: switch (json['things']) {
+        final List list => [for (final t in list) ?Thing.fromJson(t)],
+        _ => const [],
+      },
     );
   }
 
@@ -121,6 +130,7 @@ class Garden {
   Map<String, Object?> toJson() => {
     if (!overgrowth.isEmpty) 'overgrowth': overgrowth.toJson(),
     if (cleared.isNotEmpty) 'cleared': PlotClearing(cleared).toJson(),
+    if (things.isNotEmpty) 'things': [for (final t in things) t.toJson()],
     'plants': [
       for (final p in plants)
         {
@@ -153,7 +163,14 @@ class Garden {
   /// whose plot is taken (or too low for it) moves to the nearest open one
   /// ([MossBed.nearestSpot]; [MossBed.findSpot] if its plot is gone), or
   /// is dropped if there's no room.
-  Garden settled(MossBed bed, PlantType? Function(String id) kindOf) {
+  /// Things come after the plants: one of a kind [thingOf] doesn't know,
+  /// on a plot that's gone, or on one a plant or another thing took, is
+  /// dropped (things don't move).
+  Garden settled(
+    MossBed bed,
+    PlantType? Function(String id) kindOf, {
+    ThingKind? Function(String id)? thingOf,
+  }) {
     final taken = <String>{};
     final out = <Plant>[];
     for (final p in plants) {
@@ -184,6 +201,12 @@ class Garden {
         ),
       );
     }
-    return Garden(out, overgrowth: overgrowth, cleared: cleared);
+    final kept = <Thing>[];
+    for (final t in things) {
+      if (thingOf != null && thingOf(t.kind) == null) continue;
+      if (bed.plotOrNull(t.plot) == null || !taken.add(t.plot)) continue;
+      kept.add(t);
+    }
+    return Garden(out, overgrowth: overgrowth, cleared: cleared, things: kept);
   }
 }
