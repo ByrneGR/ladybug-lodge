@@ -18,7 +18,8 @@ uniform, opposite builds:
   his belt and a gold folding ruler. He scratches his head now and then.
 
 Both are maroon ants (chitin and shell reds) with cream faces, eyes in the
-ladybug's style (`EYE`), a gold hard hat with the antennae coming up
+ladybug's style (`EYES_6`, `EYES_5`: as big for their faces as
+the ladybug's for its), a gold hard hat with the antennae coming up
 through grommets, pink ball tips on them, a gaster peeking out behind, and
 brown work boots.
 
@@ -65,42 +66,72 @@ BOOT = ["wood4", "wood8", "wood13", "wood15"]
 PINK = ["coral0", "coral1", "blush0", "blush1"]
 PANEL = ["bark13", "bark16", "cream2", "cream3"]
 
-# The face's pieces: one eye (the ladybug's, recolored: "k" its iris, "h"
-# its deep red, "o" its pink glow, "F" its shine), closed happy and shut,
-# and the colors a face's characters stand for.
-EYE = [
-    "..KKK..",
-    ".KkkkK.",
-    "KkFFkkK",
-    "KkFFkkK",
-    "KkkkkhK",
-    "KhhhhhK",
-    "KhooFhK",
-    ".KoooK.",
-    "..KKK..",
-]
-EYE_HAPPY = [
-    ".......",
-    ".......",
-    ".......",
-    "..KKK..",
-    ".K...K.",
-    "K.....K",
-    ".......",
-    ".......",
-    ".......",
-]
-EYE_SHUT = [
-    ".......",
-    ".......",
-    ".......",
-    ".......",
-    ".......",
-    ".KKKKK.",
-    "..hhh..",
-    ".......",
-    ".......",
-]
+# The face's pieces: an eye in the ladybug's style, recolored ("k" its
+# iris, "h" its deep red, "o" its pink glow, "F" its shine), open, closed
+# happy and shut, at two sizes. The ladybug's 7 x 9 eye is about 0.29 of
+# its face's width and 0.5 of its height; an ant's face is smaller under
+# its hat, so its eyes are too, keeping those shares (`Face.eye`).
+EYES_6 = {
+    "open": [
+        ".KKKK.",
+        "KkFFkK",
+        "KkFFkK",
+        "KkkkhK",
+        "KhhhhK",
+        "KhoFhK",
+        ".KooK.",
+        "..KK..",
+    ],
+    "happy": [
+        "......",
+        "......",
+        ".KKKK.",
+        "K....K",
+        "......",
+        "......",
+        "......",
+        "......",
+    ],
+    "blink": [
+        "......",
+        "......",
+        "......",
+        "......",
+        ".KKKK.",
+        "..hh..",
+        "......",
+        "......",
+    ],
+}
+EYES_5 = {
+    "open": [
+        ".KKK.",
+        "KFFkK",
+        "KFkkK",
+        "KkkhK",
+        "KhhhK",
+        "KooFK",
+        ".KKK.",
+    ],
+    "happy": [
+        ".....",
+        ".....",
+        ".KKK.",
+        "K...K",
+        ".....",
+        ".....",
+        ".....",
+    ],
+    "blink": [
+        ".....",
+        ".....",
+        ".....",
+        ".KKK.",
+        "..h..",
+        ".....",
+        ".....",
+    ],
+}
 FACE_KEY = {
     "K": "chitin0",
     "k": "chitin1",
@@ -117,11 +148,12 @@ FACE_KEY = {
 @dataclass
 class Face:
     """A face: its brows and mouth at rest and happy (maps over the face,
-    `.` leaves the cream), and where its eyes go on it."""
+    `.` leaves the cream), where its eyes go on it and which eyes."""
 
     rest: list[str]
     happy: list[str]
     eyes: tuple[tuple[int, int], tuple[int, int]]
+    eye: dict[str, list[str]]
 
 
 # Burl's: brows set, a big open grin, blush under the eyes.
@@ -158,7 +190,8 @@ BURL_FACE = Face(
         "........KdppK........",
         ".........KKK.........",
     ],
-    eyes=((1, 2), (13, 2)),
+    eyes=((2, 2), (13, 2)),
+    eye=EYES_6,
 )
 # Chip's: brows up in the middle, worried, and a small smile.
 CHIP_FACE = Face(
@@ -192,7 +225,8 @@ CHIP_FACE = Face(
         "bB....KdppK....Bb",
         "bb.....KKK.....bb",
     ],
-    eyes=((0, 2), (10, 2)),
+    eyes=((1, 3), (11, 3)),
+    eye=EYES_5,
 )
 
 
@@ -335,7 +369,7 @@ def hat(f: Figure, cx, cy, rx, ry, brim, panel=False) -> None:
 def face(f: Figure, look: Face, x0: int, y0: int, mood: str) -> None:
     """The face: its brows and mouth, then its eyes (open, happy or shut)."""
     f.stamp(look.happy if mood == "happy" else look.rest, x0, y0, FACE_KEY)
-    eye = {"happy": EYE_HAPPY, "blink": EYE_SHUT}.get(mood, EYE)
+    eye = look.eye.get(mood, look.eye["open"])
     for ex, ey in look.eyes:
         f.stamp(eye, x0 + ex, y0 + ey, FACE_KEY, unmirrored=True)
 
