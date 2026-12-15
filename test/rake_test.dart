@@ -504,9 +504,28 @@ void main() {
       final swept = steps.where((s) => s.swept.isNotEmpty).toList();
       expect(swept, hasLength(1));
       expect(swept.single.swept, hasLength(3));
-      expect(swept.single.way, Rake.wayOf(Rake.down));
+      expect(swept.single.way!.dx, closeTo(0, 1e-9));
+      expect(swept.single.way!.dy, closeTo(1, 1e-9));
       expect(litter.pieces, isEmpty);
       expect(rake.held, isEmpty);
+    });
+
+    test('the pile is flung the way the finger goes, at any angle', () {
+      litter = scattered();
+      rake = Rake(litter);
+      rake.start(const Offset(230, 450), now);
+      pull(const Offset(230, 450), const Offset(120, 450));
+      settle();
+      rake.release();
+      final mid = Litter.pileMiddle(litter.pieces);
+      // Down toward the front and a little left, between the rake's ways.
+      final way = const Offset(-1, 3) / const Offset(-1, 3).distance;
+      final from = mid - way * 24;
+      rake.start(from, now);
+      final steps = pull(from, from + way * 50);
+      final swept = steps.firstWhere((s) => s.swept.isNotEmpty);
+      expect(swept.way!.dx, closeTo(way.dx, 0.01));
+      expect(swept.way!.dy, closeTo(way.dy, 0.01));
     });
 
     test('a few pieces apart are no pile, nor fewer than three', () {

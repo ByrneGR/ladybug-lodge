@@ -286,6 +286,41 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   /// Whether it's flashing from joining the pile.
   bool get justJoined => _joined != null;
 
+  /// Whether it's in the whole pile, ready to be flung off ([readyUp]):
+  /// its outline glows gold, pulsing, and every [readyEvery] seconds it
+  /// hops [readyHop] with the rest of the pile, a wave across it, as if it
+  /// can't wait to go; its first hop, as the pile forms, is [readyLeap].
+  /// Steady and still with Reduce Motion.
+  bool get ready => _ready != null;
+  double? _ready;
+  static const readyColor = Palette.glow3;
+  static const readyEvery = 1.2, readyHop = 2.0, readyLeap = 7.0;
+  static const readyHopTime = 0.22, readyLeapTime = 0.34;
+
+  /// The whole pile just formed with it in it, [delay] seconds into its
+  /// wave: it leaps, then bounces now and then ([ready]).
+  void readyUp({double delay = 0}) {
+    _ready = -delay;
+  }
+
+  /// It's no longer in a whole pile.
+  void readyDown() => _ready = null;
+
+  void _stepReady(double dt) {
+    final r0 = _ready;
+    if (r0 == null) return;
+    final r = r0 + dt;
+    _ready = r;
+    if (reduceMotion || _fall != null || _sweep != null) return;
+    if (r0 < 0 && r >= 0) {
+      _hop(readyLeap, readyLeapTime);
+    } else if (r > 0 &&
+        (r0 / readyEvery).floor() < (r / readyEvery).floor() &&
+        _hopping == null) {
+      _hop(readyHop, readyHopTime);
+    }
+  }
+
   /// How opaque its outline is now: a fading flash as it joins, or its
   /// beckoning glow.
   double get glow {
@@ -299,6 +334,17 @@ class DebrisSprite extends PositionComponent with DepthSorted {
                     2;
     }
     if (_joined case final t?) a = math.max(a, 1 - t / flashFor);
+    if (_ready case final r?) {
+      a = math.max(
+        a,
+        reduceMotion
+            ? glowBright
+            : glowFaint +
+                  (1 - glowFaint) *
+                      (1 + math.cos(2 * math.pi * r / readyEvery)) /
+                      2,
+      );
+    }
     return a;
   }
 
@@ -336,7 +382,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
       (ui.Offset.zero & ui.Size(size.x, size.y)).inflate(1),
       ui.Paint()
         ..colorFilter = ui.ColorFilter.mode(
-          glowColor.withValues(alpha: a),
+          (ready ? readyColor : glowColor).withValues(alpha: a),
           ui.BlendMode.srcIn,
         ),
     );
@@ -368,22 +414,20 @@ class DebrisSprite extends PositionComponent with DepthSorted {
 
   /// Swept off in a glowing pile ([sweepOff]): it waits [delay] seconds
   /// (the pile's pieces go one just after another), crouches back against
-  /// the sweep for [windup] seconds, then whooshes off: always up and out
-  /// of the jar, and off to the side as far as the sweep went sideways
-  /// (a sweep straight up or down sends it straight up). Starting at
-  /// [sweepSpeed] sideways and [sweepLift] up, it speeds up [sweepPull]
-  /// sideways and [sweepRise] up each second, swirling ([swirl], at
-  /// [swirlRate]), turning over every [spinEvery] seconds and trailing
-  /// glinting pixels ([trailLength]). The pile's pieces fan out sideways
-  /// up to [sweepFan] of the sweep's speed, and each goes [sweepVary]
-  /// faster or slower. Gone once it's off the art, or
-  /// after [flightLife].
+  /// the sweep for [windup] seconds, then whooshes off the way it was
+  /// flung, whichever way that is (up, down toward the front, sideways or
+  /// between), popping up [sweepPop] a second as it goes, so a fling down
+  /// or sideways arcs. Starting at [sweepSpeed] its way, it speeds up
+  /// [sweepPull] each second, swirling ([swirl], at [swirlRate]), turning
+  /// over every [spinEvery] seconds and trailing glinting pixels
+  /// ([trailLength]). The pile's pieces fan out across its way up to
+  /// [sweepFan] of its speed, and each goes [sweepVary] faster or slower.
+  /// Gone once it's [offBy] past the art, or after [flightLife].
   static const windup = 0.12, windupBack = 3.0;
-  static const sweepSpeed = 140.0, sweepLift = 160.0;
-  static const sweepPull = 520.0, sweepRise = 620.0;
+  static const sweepSpeed = 220.0, sweepPull = 820.0, sweepPop = 70.0;
   static const swirl = 5.0, swirlRate = 16.0, spinEvery = 0.05;
-  static const sweepFan = 0.6, sweepVary = 0.15;
-  static const trailLength = 7, flightLife = 2.5;
+  static const sweepFan = 0.45, sweepVary = 0.15;
+  static const trailLength = 7, flightLife = 2.5, offBy = 300.0;
 
   /// The pile it was swept off with: its way, the stagger and spread.
   _Sweep? _sweep;
@@ -394,7 +438,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   bool get launched => _sweep != null;
 
   /// Its piece was swept off the moss in a glowing pile, [way] a unit
-  /// step: it flies off ([windup], then whooshing up and out). [n] and
+  /// step: it flies off ([windup], then whooshing off its way). [n] and
   /// [of] say which piece of the pile it is, to fan them out; [delay]
   /// staggers them.
   void sweepOff(ui.Offset way, {int n = 0, int of = 1, double delay = 0}) {
@@ -409,7 +453,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
       phase: r.nextDouble() * 2 * math.pi,
     );
     _fall = null;
-    _hopping = null;
+    _hopping = _ready = null;
     _drop = _sway = 0;
     _flying = at;
     _heaped = _heapTo = 0;
@@ -433,13 +477,14 @@ class DebrisSprite extends PositionComponent with DepthSorted {
       return from - way * (windupBack * k);
     }
     final f = (t - windup) * pace;
-    final side = way.dx + fan;
-    final v0 = ui.Offset(side * sweepSpeed, -sweepLift);
-    final a = ui.Offset(side * sweepPull, -sweepRise);
-    final across = ui.Offset.fromDirection(v0.direction + math.pi / 2);
+    final across = ui.Offset(-way.dy, way.dx);
+    final dir = way + across * fan;
+    final v0 = dir * sweepSpeed + const ui.Offset(0, -sweepPop);
+    final a = dir * sweepPull;
+    final side = ui.Offset.fromDirection(v0.direction + math.pi / 2);
     final wobble =
         swirl * math.min(1.0, f * 3) * math.sin(f * swirlRate + phase);
-    return from - way * windupBack + v0 * f + a * (f * f / 2) + across * wobble;
+    return from - way * windupBack + v0 * f + a * (f * f / 2) + side * wobble;
   }
 
   void _stepSweep(double dt) {
@@ -461,7 +506,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     _flipped = flown > 0 && (flown / spinEvery).floor().isOdd;
     _follow();
     final bounds = ui.Offset.zero & TerrariumArt.size;
-    if (s.t >= flightLife || !bounds.inflate(40).contains(_flying!)) {
+    if (s.t >= flightLife || !bounds.inflate(offBy).contains(_flying!)) {
       removeFromParent();
     }
   }
@@ -471,6 +516,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     _stepFall(dt);
     _stepHop(dt);
     _stepSweep(dt);
+    _stepReady(dt);
     _stepHeap(dt);
     _glowTime = beckoning ? _glowTime + dt : 0;
     if (_joined case final t?) _joined = t + dt >= flashFor ? null : t + dt;

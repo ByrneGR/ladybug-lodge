@@ -15,7 +15,9 @@ class RakeStep {
   /// The pieces of the pile it swept off, already gone from the moss.
   final List<Debris> swept;
 
-  /// The way it swept them, a unit step; null if it swept none.
+  /// The way it swept them, a unit step: the way the finger was going as
+  /// it came to the pile, at any angle (not snapped to the rake's eight);
+  /// null if it swept none.
   final Offset? way;
 
   /// This step and [other], one after the other.
@@ -310,6 +312,17 @@ class Rake {
   double _back = 0, _sinceTick = 0;
   Offset _unset = Offset.zero;
 
+  /// The finger's recent moves, the older fading by [flingKeep] a move:
+  /// which way it's going just now, at any angle, so a sweep flings the
+  /// pile the way the finger flicks ([flingWay]).
+  Offset _motion = Offset.zero;
+  static const flingKeep = 0.6;
+
+  /// The way the finger is going just now, a unit step, or the rake's way
+  /// if it's hardly moved.
+  Offset get flingWay =>
+      _motion.distance < 0.5 ? way : _motion / _motion.distance;
+
   /// The pieces sliding on after a flick, and how fast.
   final _slides = <int, Offset>{};
 
@@ -334,6 +347,7 @@ class Rake {
     _back = _sinceTick = _speed = _drag = 0;
     _sweeps = litter.pile != null;
     _unset = Offset.zero;
+    _motion = Offset.zero;
     _off = Offset.zero;
     _offRun = 0;
     _movedAt = now;
@@ -348,6 +362,7 @@ class Rake {
     final dt = now - (_movedAt ?? now);
     _movedAt = now;
     _sinceMove = 0;
+    _motion = _motion * flingKeep + (to - from);
     if (!_facingSet) {
       // Its way is the first couple of pixels it goes, however slowly,
       // snapped to the nearest of its eight.
@@ -474,15 +489,16 @@ class Rake {
     return RakeStep(tick: tick);
   }
 
-  /// Sweeps the whole pile off the moss its [way] ([Litter.sweep]); what
-  /// it held and what slid goes with it.
+  /// Sweeps the whole pile off the moss ([Litter.sweep]), flung the way
+  /// the finger's going ([flingWay]); what it held and what slid goes with
+  /// it.
   RakeStep sweep() {
     final swept = litter.sweep();
     _held.clear();
     _slides.clear();
     _sweeps = false;
     if (swept.isEmpty) return RakeStep.none;
-    return RakeStep(swept: swept, way: way);
+    return RakeStep(swept: swept, way: flingWay);
   }
 
   /// The finger lifts. Pulling at least [flickSpeed], what the rake holds

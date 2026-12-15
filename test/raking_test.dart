@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/debris_sprite.dart';
+import 'package:little_critters/scene/pile_glow.dart';
 import 'package:little_critters/scene/rake_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/litter.dart';
@@ -115,6 +116,16 @@ void main() {
       expect(game.pileGlow.at, isNotNull);
       expect(piled, 1);
       expect(game.debrisSprites, hasLength(3));
+      // Plainly ready to fling: gold, bursting, every piece bouncing.
+      expect(game.pileGlow.whole, isTrue);
+      expect(game.pileGlow.reachNow, PileGlow.wholeReach);
+      expect(game.debrisSprites.values.every((s) => s.ready), isTrue);
+      final hops = <double>{};
+      for (var i = 0; i < 90; i++) {
+        game.update(1 / 60);
+        hops.add(game.debrisSprites.values.first.at.dy);
+      }
+      expect(hops.length, greaterThan(1), reason: 'it bounces, itching to go');
     },
   );
 
@@ -140,6 +151,8 @@ void main() {
       expect(grew, [2]);
       expect(game.pileGlow.at, isNotNull);
       expect(game.pileGlow.whole, isFalse);
+      expect(game.pileGlow.reachNow, lessThan(PileGlow.wholeReach));
+      expect(game.debrisSprites.values.where((s) => s.ready), isEmpty);
       final loose = game.debrisSprites.values.where((s) => s.beckoning);
       expect(loose.single.debris.kind, 'frond');
       pileUp(game);
@@ -203,13 +216,18 @@ void main() {
         }
         expect(flying, hasLength(3));
         expect(game.pileGlow.bursting, isNotNull);
-        for (var i = 0; i < 90; i++) {
+        final one = flying.first;
+        for (var i = 0; i < 30; i++) {
+          game.update(1 / 60);
+        }
+        expect(one.at.dy, greaterThan(mid.dy + 40), reason: 'flung down');
+        for (var i = 0; i < 60; i++) {
           game.update(1 / 60);
         }
         expect(
           game.world.children.query<DebrisSprite>().where((s) => s.launched),
           isEmpty,
-          reason: 'up and off the jar in a second and a half',
+          reason: 'off the jar in a second and a half',
         );
       },
     );

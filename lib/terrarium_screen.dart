@@ -492,7 +492,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What the hint says while raking: first gathering, then once it's
   /// all in a glowing pile.
   static const rakeHint = 'Pull the leaves into a pile';
-  static const sweepHint = 'Sweep the pile away!';
+  static const sweepHint = 'All piled up! Fling it away';
 
   /// What the hint says once a pile has started.
   static const gatherHint = 'Bring the rest to the pile';
@@ -541,10 +541,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     }
   }
 
-  /// The litter's all in one pile, glowing: a firm tap, and the hint says
-  /// to sweep it.
+  /// The litter's all in one pile, glowing gold: a heavy tap and a second
+  /// just after it, plainly more than a piece joining, and the hint says
+  /// to fling it off.
   void _piled() {
-    HapticFeedback.mediumImpact();
+    HapticFeedback.heavyImpact();
+    Future.delayed(
+      const Duration(milliseconds: 140),
+      HapticFeedback.mediumImpact,
+    );
     if (mounted && _raking) setState(() => _hint = sweepHint);
   }
 

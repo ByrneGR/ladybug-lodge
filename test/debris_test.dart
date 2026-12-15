@@ -189,25 +189,38 @@ void main() {
     },
   );
 
-  test('swept off, a piece crouches back, then whooshes up and out of the '
-      'jar its way, swirling', () {
+  test('swept off, a piece crouches back, then whooshes off the jar the '
+      'way it was flung, swirling', () {
     const from = ui.Offset(170, 450), way = ui.Offset(1, 0);
     final back = DebrisSprite.sweptAt(from, way, DebrisSprite.windup);
     expect(back.dx, lessThan(from.dx), reason: 'winds up against the sweep');
     var last = back;
-    var rose = 0.0;
     for (var t = DebrisSprite.windup + 0.05; t < 1; t += 0.05) {
       final p = DebrisSprite.sweptAt(from, way, t);
       expect(p.dx, greaterThan(last.dx), reason: 'its way, faster and faster');
-      rose = from.dy - p.dy;
       last = p;
     }
-    expect(rose, greaterThan(200), reason: 'up and off the jar');
-    final out = ui.Offset.zero & TerrariumArt.size;
-    expect(out.contains(DebrisSprite.sweptAt(from, way, 1.2)), isFalse);
-    // Swept straight down toward the front, it still flies up and away.
-    final down = DebrisSprite.sweptAt(from, const ui.Offset(0, 1), 1.2);
-    expect(down.dy, lessThan(0), reason: 'up past the top of the art');
+    final out = (ui.Offset.zero & TerrariumArt.size).inflate(
+      DebrisSprite.offBy,
+    );
+    // Any way at all: up, down toward the front, sideways or between.
+    for (final fling in const [
+      ui.Offset(1, 0),
+      ui.Offset(-1, 0),
+      ui.Offset(0, -1),
+      ui.Offset(0, 1),
+      ui.Offset(0.6, 0.8),
+      ui.Offset(-0.8, -0.6),
+    ]) {
+      final p = DebrisSprite.sweptAt(from, fling, 1.4);
+      expect(out.contains(p), isFalse, reason: 'off the jar, flung $fling');
+      final gone = p - from;
+      expect(
+        (gone.dx * fling.dx + gone.dy * fling.dy) / gone.distance,
+        greaterThan(0.9),
+        reason: 'flung $fling, it goes that way',
+      );
+    }
   });
 
   group('falling in', () {

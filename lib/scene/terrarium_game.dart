@@ -596,12 +596,38 @@ class TerrariumGame extends FlameGame {
         ..beckoning =
             pile == null && gathering.forming && !members.contains(id);
     }
-    if (pile != null && !_piled) {
-      pileGlow.flare();
-      onPiled?.call();
+    if (pile != null && !_piled) _wholePile(pile);
+    if (pile == null && _piled) {
+      for (final sprite in debrisSprites.values) {
+        sprite.readyDown();
+      }
     }
     _piled = pile != null;
   }
+
+  /// The whole litter just came together in one [pile], ready to fling
+  /// off, and it's plainly a big moment, not just a few pieces together:
+  /// the glow turns gold and bursts ([PileGlow.flare]), the pieces leap
+  /// in a wave left to right and then bounce, glowing gold, till it's
+  /// flung ([DebrisSprite.readyUp], [readyWave] apart), the view thumps,
+  /// critters nearby turn to look, and the screen's haptic and hint
+  /// ([onPiled]).
+  void _wholePile(List<Debris> pile) {
+    pileGlow.flare();
+    final inOrder = [...pile]..sort((a, b) => a.at.dx.compareTo(b.at.dx));
+    for (final (i, d) in inOrder.indexed) {
+      debrisSprites[d.id]?.readyUp(delay: i * readyWave);
+    }
+    thump();
+    final mid = Litter.pileMiddle(pile);
+    for (final c in critterSprites) {
+      c.wander.notice(mid);
+    }
+    onPiled?.call();
+  }
+
+  /// How far apart the whole pile's pieces leap, in seconds.
+  static const readyWave = 0.06;
 
   /// Each piece of debris on the moss's sprite, by its id.
   final debrisSprites = <int, DebrisSprite>{};
