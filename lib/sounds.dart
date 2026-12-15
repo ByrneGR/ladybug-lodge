@@ -1,0 +1,97 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+
+/// The jar's little sound effects (`assets/sounds/`, synthesized by
+/// `art/pipeline/build_sounds.py`): quiet, mixed with whatever else the
+/// phone is playing, and silent with the ringer switch off (iOS). Each is
+/// a pool of players loaded once, so a sound starts at once. Off in tests
+/// ([enabled]); a sound that can't play is just skipped.
+class Sounds {
+  Sounds._();
+
+  /// The one set of sounds.
+  static final instance = Sounds._();
+
+  /// Whether sounds play at all (tests turn them off).
+  static bool enabled = true;
+
+  /// The mister's squeezes, a few takes of it so a run never repeats.
+  static const mistTakes = 4;
+
+  final _mist = <AudioPool>[];
+  AudioPool? _shimmer;
+  Future<void>? _loading;
+  final _random = math.Random();
+  int _lastTake = -1;
+
+  /// Loads the pools, once. Safe to call again.
+  Future<void> load() => _loading ??= _load();
+
+  Future<void> _load() async {
+    if (!enabled) return;
+    try {
+      // iOS: ambient, so the ringer switch silences it and the player's
+      // music keeps playing; Android: game sounds, taking no focus.
+      await AudioPlayer.global.setAudioContext(
+        AudioContext(
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.ambient,
+            options: const {AVAudioSessionOptions.mixWithOthers},
+          ),
+          android: const AudioContextAndroid(
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.game,
+            audioFocus: AndroidAudioFocus.none,
+          ),
+        ),
+      );
+      for (var i = 0; i < mistTakes; i++) {
+        _mist.add(
+          await AudioPool.createFromAsset(
+            path: 'sounds/mist_$i.wav',
+            maxPlayers: 3,
+          ),
+        );
+      }
+      _shimmer = await AudioPool.createFromAsset(
+        path: 'sounds/mist_shimmer.wav',
+        maxPlayers: 3,
+      );
+    } catch (e) {
+      debugPrint('[sounds] not loaded: $e');
+    }
+  }
+
+  /// A squeeze of the mister: a soft "psst", a different take from the
+  /// last, a little quieter or louder.
+  void mist() {
+    if (!enabled || _mist.isEmpty) return;
+    var take = _random.nextInt(_mist.length);
+    if (take == _lastTake) take = (take + 1) % _mist.length;
+    _lastTake = take;
+    _play(_mist[take], 0.75 + _random.nextDouble() * 0.25);
+  }
+
+  /// A plant misted: a soft glassy sparkle.
+  void shimmer() {
+    final s = _shimmer;
+    if (!enabled || s == null) return;
+    _play(s, 0.8);
+  }
+
+  void _play(AudioPool pool, double volume) {
+    unawaited(
+      pool
+          .start(volume: volume)
+          .then<void>(
+            (_) {},
+            onError: (Object e) {
+              debugPrint('[sounds] not played: $e');
+            },
+          ),
+    );
+  }
+}

@@ -40,6 +40,7 @@ import 'world/nursery.dart';
 import 'world/plants.dart';
 import 'world/rake.dart';
 import 'world/saw.dart';
+import 'sounds.dart';
 import 'world/sowing.dart';
 import 'world/stats.dart';
 import 'world/things.dart';
@@ -565,6 +566,81 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// The finger lifts off the rake.
   void _rakeLifted() => game.rakeEnd();
 
+  bool get _misting => game.misting;
+
+  /// What the hint says while the mister's out.
+  static const mistHint = 'Sweep the mist over grown plants';
+
+  /// What the Mist button says with nothing grown to mist.
+  static const nothingToMist = 'Mist grown plants · None yet';
+
+  /// What it says once every grown plant's misted.
+  static const allMisted = "All misted! Nectar's on its way";
+
+  /// How many plants the mister has misted since it came out, and how
+  /// many of those weren't misted (so start making nectar now).
+  int _mistedCount = 0;
+
+  /// The Mist button: takes the mister out, if anything's grown to mist.
+  void _startMisting() {
+    if (!game.startMisting()) return _showNote(nothingToMist);
+    _mistedCount = 0;
+    Sounds.instance.load();
+    _noteReset?.cancel();
+    setState(() {
+      _note = null;
+      _hint = mistHint;
+    });
+  }
+
+  void _stopMisting() {
+    game.stopMisting();
+    _mistPointer = null;
+    _hintReset?.cancel();
+    setState(() => _hint = null);
+  }
+
+  /// The finger spraying, while it's down.
+  int? _mistPointer;
+
+  /// A squeeze of the trigger: a soft "psst" and the lightest tap.
+  void _mistPuff(int puff) {
+    Sounds.instance.mist();
+    HapticFeedback.selectionClick();
+  }
+
+  /// A plant misted: a sparkle, a light tap, and a note in the hint for a
+  /// moment ("Fern · Misted · Nectar for 24h").
+  void _misted(PlantSprite plant, {required bool refreshed}) {
+    Sounds.instance.shimmer();
+    HapticFeedback.lightImpact();
+    _mistedCount++;
+    if (!mounted) return;
+    _hintReset?.cancel();
+    setState(() => _hint = mistedNote(plant.type.name, refreshed: refreshed));
+    _hintReset = Timer(const Duration(milliseconds: 2400), () {
+      if (mounted && _misting) setState(() => _hint = mistHint);
+    });
+  }
+
+  /// What the hint says as [name] is misted.
+  static String mistedNote(String name, {required bool refreshed}) => refreshed
+      ? '$name · Freshly misted'
+      : '$name · Misted · Nectar for ${Plant.mistTime.inHours}h';
+
+  /// The finger lifts off the mister: once nothing grown is left
+  /// unmisted and it misted something, it's put away with a note.
+  void _mistLifted() {
+    _mistPointer = null;
+    game.mistEnd();
+    if (!_misting || _mistedCount == 0 || game.anyWantsMisting) return;
+    Timer(const Duration(milliseconds: 900), () {
+      if (!mounted || !_misting || game.spraying) return;
+      _stopMisting();
+      _showNote(allMisted);
+    });
+  }
+
   bool get _trimming => game.trimming;
 
   /// What the hint says while the shears are out.
@@ -738,6 +814,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// A finger down on the jar: with no tool out, on an egg, it warms it.
   void _pointerDown(PointerDownEvent e) {
+    if (_misting) {
+      if (_mistPointer != null) return;
+      _mistPointer = e.pointer;
+      game.mistStart(e.localPosition);
+      return;
+    }
     if (_warmPointer != null) return;
     _heldEgg = null;
     if (_activeTool != null) return;
@@ -751,10 +833,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   void _pointerMove(PointerMoveEvent e) {
+    if (e.pointer == _mistPointer) game.mistMove(e.localPosition);
     if (e.pointer == _warmPointer) game.warmMove(e.localPosition);
   }
 
   void _pointerUp(PointerEvent e) {
+    if (e.pointer == _mistPointer) return _mistLifted();
     if (e.pointer != _warmPointer) return;
     _warmPointer = null;
     game.warmEnd();
@@ -871,6 +955,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   JarTool? get _activeTool {
     if (_trayOpen || _planting || _sowing) return JarTool.plant;
     if (_watering) return JarTool.water;
+    if (_misting) return JarTool.mist;
     if (_painting) return JarTool.paint;
     if (_feeding) return JarTool.feed;
     if (_raking) return JarTool.rake;
@@ -883,6 +968,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   bool _ready(JarTool tool) => switch (tool) {
     JarTool.plant || JarTool.paint => true,
     JarTool.water => game.isLoaded && game.anyToWater,
+    JarTool.mist => game.anyToMist,
     JarTool.feed => game.isLoaded && game.anyoneHasRoom && game.hasNectar,
     JarTool.rake => game.anyToRake,
     JarTool.shears => game.anyToTrim,
@@ -903,6 +989,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_planting) _cancelPlanting();
     if (_sowing) _stopSowing();
     if (_watering) _stopWatering();
+    if (_misting) _stopMisting();
     if (_painting) _stopPainting();
     if (_feeding) _cancelFeeding();
     if (_raking) _stopRaking();
@@ -913,6 +1000,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         _openTray();
       case JarTool.water:
         _water();
+      case JarTool.mist:
+        _startMisting();
       case JarTool.paint:
         _startPainting();
       case JarTool.feed:
@@ -930,6 +1019,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_planting) return _hint ?? plantHint;
     if (_sowing) return _hint ?? _sowHint;
     if (_watering) return _hint ?? waterHint;
+    if (_misting) return _hint ?? mistHint;
     if (_painting) {
       return TerrariumScreen.paintingHint(painted: _painted != null);
     }
@@ -991,6 +1081,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     return toolToNudge(
       hungry: game.anyoneHungry && game.hasNectar,
       toWater: game.anyToWater,
+      toMist: game.anyWantsMisting,
       toRake: game.anyToRake,
       toTrim: game.anyToTrim,
       plants: game.plants.length,
@@ -1004,7 +1095,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// there while painting, feeds a bug there while feeding, otherwise a
   /// critter there cheers.
   Future<void> _tap(Offset at) async {
-    if (_raking) return;
+    if (_raking || _misting) return;
     if (_trimming) {
       // The shears saw back and forth; a tap on a line says how.
       if (game.nearCut(at)) {
@@ -1146,6 +1237,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onPiled = _piled
       ..onPileSwept = _pileSwept
       ..onSnipped = _snipped
+      ..onMistPuff = _mistPuff
+      ..onMisted = _misted
       ..onSowStrike = _sowStruck
       ..onSowDone = _sowDone
       ..onSprout = HapticFeedback.mediumImpact
@@ -1842,6 +1935,11 @@ class PixelIcon extends StatelessWidget {
   );
   static const waterTool = (
     asset: 'assets/images/icons/tool_water.png',
+    width: 20,
+    height: 20,
+  );
+  static const mistTool = (
+    asset: 'assets/images/icons/tool_mist.png',
     width: 20,
     height: 20,
   );
@@ -2729,6 +2827,7 @@ class _ShopTile extends StatelessWidget {
 JarTool? toolToNudge({
   required bool hungry,
   required bool toWater,
+  bool toMist = false,
   required bool toRake,
   bool toTrim = false,
   required int plants,
@@ -2738,6 +2837,7 @@ JarTool? toolToNudge({
 }) {
   if (hungry) return JarTool.feed;
   if (toWater) return JarTool.water;
+  if (toMist) return JarTool.mist;
   if (toRake) return JarTool.rake;
   if (toTrim) return JarTool.shears;
   if (wantsThing) return JarTool.plant;
@@ -2750,6 +2850,7 @@ JarTool? toolToNudge({
 enum JarTool {
   plant('Plant', PixelIcon.plantTool),
   water('Water', PixelIcon.waterTool),
+  mist('Mist', PixelIcon.mistTool),
   paint('Paint', PixelIcon.paintTool),
   feed('Feed', PixelIcon.feedTool),
   rake('Rake', PixelIcon.rakeTool),

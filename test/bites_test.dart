@@ -29,6 +29,8 @@ void main() {
     wateredAt: wateredAt,
     bites: bites,
     bitesAt: bitesAt ?? (bites.total > 0 ? planted : null),
+    // Misted, so it makes nectar.
+    mistedAt: planted.subtract(const Duration(hours: 6)),
   );
 
   group('the mushroom can be eaten', () {

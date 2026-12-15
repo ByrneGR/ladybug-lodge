@@ -99,7 +99,8 @@ void main() {
       expect(game.anyToWater, isFalse);
       final tap = game.wateringTapAt(game.plantSprites.single.foot);
       expect(tap.kind, WateringTapKind.grown);
-      expect(tap.note, 'Mushroom is all grown');
+      // Unmisted, it makes no nectar: it wants misting, not water.
+      expect(tap.note, 'Mushroom · Mist it for nectar');
     },
   );
 
@@ -340,7 +341,7 @@ void main() {
           const Plant('mushroom', plot: 'b', stage: 3),
           after(0),
         ),
-        'All grown',
+        'Needs misting for nectar',
       );
     });
 

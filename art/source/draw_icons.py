@@ -291,7 +291,51 @@ def shears() -> Icon:
     return icon
 
 
-ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed, "rake": rake, "shears": shears}
+def mist() -> Icon:
+    """A spray bottle, its nozzle to the left, puffing a little cloud of
+    mist: a red trigger head like the watering can's over a glass bottle of
+    water, lit from the upper left, and a few pale specks drifting off the
+    nozzle (left without an outline, so they read as mist)."""
+    icon = Icon()
+    icon.grid(
+        [
+            ".....HHHHhd.",
+            "...HHHhhhhdd",
+            "nnnHhhhhhddd",
+            "nnnhhhhhhddd",
+            "....dhhhhdd.",
+            "....TT.ccc..",
+            ".....TTccc..",
+            "......Tccc..",
+            "....gBBBbbw.",
+            "....BBBBbbww",
+            "....BLLLLbww",
+            "....BLLsLbww",
+            "....BLLLLbww",
+            "....BbbwwwwW",
+            "....bwWWWWwW",
+            "....bWWWWWwW",
+            ".....WWWWWW.",
+        ],
+        {
+            "H": "shell4", "h": "shell3", "d": "shell2", "n": "cream1", "T": "shell2",
+            "c": "cream1", "g": "cream3", "B": "dusk4", "b": "dusk3", "w": "dusk2",
+            "W": "dusk1", "L": "cream2", "s": "moss6",
+        },
+        at=(7, 2),
+    )
+    icon.outline()
+    # The mist: specks fanning out from the nozzle, paler further off.
+    for (x, y, c) in [
+        (5, 4, "cream3"), (4, 5, "cream3"), (4, 3, "cream2"), (3, 6, "dusk4"),
+        (2, 4, "cream2"), (2, 8, "dusk4"), (1, 6, "cream2"), (2, 2, "dusk4"),
+        (0, 3, "dusk3"), (0, 7, "cream1"), (3, 1, "cream1"),
+    ]:
+        icon.px[(x, y)] = c
+    return icon
+
+
+ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed, "rake": rake, "shears": shears, "mist": mist}
 
 
 def main() -> None:

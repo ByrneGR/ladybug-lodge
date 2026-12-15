@@ -722,8 +722,70 @@ class Plant {
     this.snipped = const {},
     this.nectarAt,
     this.nectarWet = Duration.zero,
+    this.mistedAt,
   });
   final String type;
+
+  /// When it was last misted, or null if never. Grown, a plant makes
+  /// nectar only while it's misted: for [mistTime] after this
+  /// ([isMisted]). Misting again starts the window over; it never makes
+  /// nectar faster, and an unmisted plant only stops making it.
+  final DateTime? mistedAt;
+
+  /// How long a misting lets a grown plant make nectar.
+  static const mistTime = Duration(hours: 24);
+
+  /// When its misting wears off, or null if it's never been misted.
+  DateTime? get mistedUntil => mistedAt?.add(mistTime);
+
+  /// Whether it's misted at [now]: within [mistTime] of [mistedAt] (a
+  /// clock set back before it counts as misted).
+  bool isMisted(DateTime now) {
+    final until = mistedUntil;
+    return until != null && now.isBefore(until);
+  }
+
+  /// How long its misting lasts from [now], or null if it isn't misted.
+  Duration? mistLeft(DateTime now) =>
+      isMisted(now) ? mistedUntil!.difference(now) : null;
+
+  /// Whether it can be misted at [now]: grown, of a kind that makes
+  /// nectar. Misted or not: misting again refreshes it.
+  bool canMist(PlantType type, DateTime now) =>
+      !isSeed &&
+      type.nectar != null &&
+      stageAt(type, now) >= type.stages.length - 1;
+
+  /// Whether it wants misting at [now]: it could make nectar ([canMist])
+  /// but isn't misted.
+  bool wantsMisting(PlantType type, DateTime now) =>
+      canMist(type, now) && !isMisted(now);
+
+  /// It, misted at [now] (it must be [canMist]): it makes nectar for
+  /// [mistTime] from now. What its wet soil made toward a drop is kept.
+  Plant misted(PlantType type, DateTime now) {
+    assert(canMist(type, now));
+    final nectar = nectarWetAt(type, now);
+    return _with(
+      sowing: sowing,
+      wateredAt: wateredAt,
+      nectarAt: nectar == null ? null : now,
+      nectarWet: nectar,
+      mistedAt: now,
+    );
+  }
+
+  /// How long its soil was wet while it was misted, between [from] and
+  /// [to].
+  Duration wetMistedBetween(PlantType type, DateTime from, DateTime to) {
+    final misted = mistedAt;
+    if (misted == null) return Duration.zero;
+    final start = misted.isAfter(from) ? misted : from;
+    final until = mistedUntil!;
+    final end = until.isBefore(to) ? until : to;
+    if (!end.isAfter(start)) return Duration.zero;
+    return wetBetween(type, start, end);
+  }
 
   /// When its nectar's wet time ([nectarWet]) was last counted up to (a
   /// watering grown, or a pick), or null to count from when it grew up
@@ -774,6 +836,7 @@ class Plant {
     tidyAt: nextDayAfter(now),
     nectarAt: nectarAt,
     nectarWet: nectarWet,
+    mistedAt: mistedAt,
   );
 
   /// The local midnight after [at], in UTC.
@@ -800,6 +863,7 @@ class Plant {
     snipped: pieces,
     nectarAt: nectarAt,
     nectarWet: nectarWet,
+    mistedAt: mistedAt,
   );
 
   /// How much of its wet growth the player has seen it grow, or null for
@@ -972,16 +1036,17 @@ class Plant {
   /// When its nectar counts from: [nectarAt], or when it grew up.
   DateTime? _nectarSince(PlantType type) => nectarAt ?? grownAt(type);
 
-  /// Wet time toward its next drop at [now], up to a whole drop's
-  /// ([PlantNectar.refillTime]), or null if it makes none now: its kind
-  /// makes none, or it isn't grown (a seed, or one that never grows).
+  /// Wet time while misted ([wetMistedBetween]) toward its next drop at
+  /// [now], up to a whole drop's ([PlantNectar.refillTime]), or null if
+  /// it makes none: its kind makes none, or it isn't grown (a seed, or
+  /// one that never grows).
   Duration? nectarWetAt(PlantType type, DateTime now) {
     final n = type.nectar;
     if (n == null || isSeed) return null;
     if (stageAt(type, now) < type.stages.length - 1) return null;
     final since = _nectarSince(type);
     if (since == null) return null;
-    final wet = nectarWet + wetBetween(type, since, now);
+    final wet = nectarWet + wetMistedBetween(type, since, now);
     return wet > n.refillTime ? n.refillTime : wet;
   }
 
@@ -991,16 +1056,19 @@ class Plant {
     return wet != null && wet >= type.nectar!.refillTime;
   }
 
-  /// Whether it's making nectar at [now] and has no drop ready: wet soil
-  /// fills one, so it wants water while it's dry.
+  /// Whether it's making nectar at [now] and has no drop ready: misted,
+  /// wet soil fills one, so it wants water while it's dry. Unmisted, it
+  /// wants misting first ([wantsMisting]), not water.
   bool wantsNectar(PlantType type, DateTime now) =>
-      nectarWetAt(type, now) != null && !nectarReady(type, now);
+      isMisted(now) &&
+      nectarWetAt(type, now) != null &&
+      !nectarReady(type, now);
 
   /// Wet time still to go till its next drop at [now], or null if it
-  /// makes none now or has one ready.
+  /// isn't making nectar now ([wantsNectar]: unmisted, or one's ready).
   Duration? nectarIn(PlantType type, DateTime now) {
     final wet = nectarWetAt(type, now);
-    if (wet == null || nectarReady(type, now)) return null;
+    if (wet == null || !wantsNectar(type, now)) return null;
     return type.nectar!.refillTime - wet;
   }
 
@@ -1154,6 +1222,7 @@ class Plant {
     DateTime? tidyAt,
     DateTime? nectarAt,
     Duration? nectarWet,
+    DateTime? mistedAt,
   }) => Plant(
     type,
     plot: plot ?? this.plot,
@@ -1171,6 +1240,7 @@ class Plant {
     snipped: snipped,
     nectarAt: nectarAt ?? this.nectarAt,
     nectarWet: nectarWet ?? this.nectarWet,
+    mistedAt: mistedAt ?? this.mistedAt,
   );
 }
 

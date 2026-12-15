@@ -11,7 +11,8 @@ import 'things.dart';
 /// bites out of it (`[left, right]`), when they were set and its wet time
 /// toward growing the next back (whole seconds); grown, when its nectar
 /// was last counted (`nectarAt`) and its wet time toward the next drop
-/// (`nectarWet`, whole seconds); a seed not yet sprouted,
+/// (`nectarWet`, whole seconds) and when it was last misted
+/// (`mistedAt`); a seed not yet sprouted,
 /// its `sowing` steps.
 class Garden {
   const Garden(
@@ -104,6 +105,8 @@ class Garden {
     // Nectar it can't read counts from when it grew up.
     final (nectarOk, nectarAt) = _time(json['nectarAt']);
     final nectarWet = json['nectarWet'];
+    // A misting it can't read is none: it wants misting again.
+    final (mistOk, mistedAt) = _time(json['mistedAt']);
     final snipped = switch (json['snipped']) {
       final List list => {
         for (final i in list)
@@ -134,6 +137,7 @@ class Garden {
           nectarOk && nectarAt != null && nectarWet is int && nectarWet >= 0
           ? Duration(seconds: nectarWet)
           : Duration.zero,
+      mistedAt: mistOk ? mistedAt : null,
     );
   }
 
@@ -175,6 +179,7 @@ class Garden {
             'nectarAt': t.toUtc().toIso8601String(),
             if (p.nectarWet > Duration.zero) 'nectarWet': p.nectarWet.inSeconds,
           },
+          if (p.mistedAt case final t?) 'mistedAt': t.toUtc().toIso8601String(),
         },
     ],
   };

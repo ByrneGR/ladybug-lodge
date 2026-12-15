@@ -44,6 +44,7 @@ import 'nectar_treat.dart';
 import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
 import 'grown_finale.dart';
+import 'misting.dart';
 import 'layers/birds.dart';
 import 'layers/cloud_layer.dart';
 import 'layers/dust_motes.dart';
@@ -253,6 +254,163 @@ class TerrariumGame extends FlameGame {
     return (p) =>
         taken.any((r) => r.contains(p)) ||
         map.occluders.any((o) => o.contains(p));
+  }
+
+  // --- the mister ---
+
+  /// The mist in the air and the bottle under the finger.
+  late final MistCloud mistCloud;
+
+  /// Whether the mister is out: a finger down sprays ([mistStart]).
+  bool get misting => _misting;
+  bool _misting = false;
+
+  /// Whether any plant could be misted: one grown that makes nectar.
+  bool get anyToMist =>
+      isLoaded && plantSprites.any((s) => s.plant.canMist(s.type, gardenTime));
+
+  /// Whether any grown plant wants misting: it isn't misted, so it makes
+  /// no nectar.
+  bool get anyWantsMisting =>
+      isLoaded &&
+      plantSprites.any((s) => s.plant.wantsMisting(s.type, gardenTime));
+
+  /// A squeeze of the mister's trigger while the finger's down (the
+  /// screen plays its "psst" and a light tap), counting from 0 each press.
+  void Function(int puff)? onMistPuff;
+
+  /// A plant misted: [refreshed] if it was misted already (its window
+  /// starts over), else it starts making nectar.
+  void Function(PlantSprite plant, {required bool refreshed})? onMisted;
+
+  /// Takes the mister out, if anything's grown to mist. Whether it did.
+  bool startMisting() {
+    if (!anyToMist) return false;
+    _misting = true;
+    return true;
+  }
+
+  /// Puts the mister away.
+  void stopMisting() {
+    mistEnd();
+    _misting = false;
+  }
+
+  /// Where the finger is while it sprays, art pixels, and where it was the
+  /// frame before.
+  ui.Offset? _mistAt, _mistWas;
+
+  /// Seconds of mist each plant's had this press, by plot, and those
+  /// misted this press (each only once).
+  final _soaked = <String, double>{};
+  final mistedThisPress = <String>{};
+
+  /// Seconds since the press began, and how many squeezes so far.
+  double _mistTime = 0;
+  int _puffs = 0;
+
+  /// The finger touches the jar at [screenPoint] with the mister out: it
+  /// squeezes at once, and keeps squeezing while it's down.
+  void mistStart(ui.Offset screenPoint) {
+    final f = fit;
+    if (!_misting || f == null) return;
+    _mistAt = _mistWas = f.toArt(screenPoint);
+    _soaked.clear();
+    mistedThisPress.clear();
+    _mistTime = 0;
+    _puffs = 0;
+    mistCloud.finger = _mistAt;
+    _squeeze();
+  }
+
+  /// The finger moves on to [screenPoint], spraying as it goes.
+  void mistMove(ui.Offset screenPoint) {
+    final f = fit;
+    if (_mistAt == null || f == null) return;
+    _mistAt = f.toArt(screenPoint);
+    mistCloud.finger = _mistAt;
+  }
+
+  /// The finger lifts: the spraying stops.
+  void mistEnd() {
+    _mistAt = _mistWas = null;
+    mistCloud.finger = null;
+  }
+
+  /// Whether the finger's down with the mister.
+  bool get spraying => _mistAt != null;
+
+  void _squeeze() {
+    mistCloud.puff(still: reduceMotion);
+    onMistPuff?.call(_puffs++);
+  }
+
+  /// While the finger's down: squeezes every [Mister.puffEvery], and the
+  /// mist settles on each plant near the finger ([sprayOn]).
+  void _updateMisting(double dt) {
+    final at = _mistAt;
+    if (at == null) return;
+    _mistTime += dt;
+    if (_mistTime >= _puffs * Mister.puffEvery) _squeeze();
+    final was = _mistWas ?? at;
+    _mistWas = at;
+    final dx = at.dx - was.dx;
+    sprayOn(at + Mister.target, dt, way: dx.abs() < 0.2 ? 0 : dx.sign);
+  }
+
+  /// The plants mist settling at [at] (art pixels; [Mister.target] over
+  /// the finger) reaches: those whose painted pixels come within
+  /// [Mister.reach] of it.
+  List<PlantSprite> mistReaches(ui.Offset at) => [
+    for (final s in plantSprites)
+      if (!s.plant.isSeed && _distanceTo(_drawnRect(s), at) <= Mister.reach) s,
+  ];
+
+  /// Where [s]'s painted pixels are now, art pixels.
+  ui.Rect _drawnRect(PlantSprite s) =>
+      (_stageBounds[s.type.id]?[s.stage] ?? ui.Offset.zero & s.type.size).shift(
+        s.foot - s.type.foot,
+      );
+
+  static double _distanceTo(ui.Rect r, ui.Offset p) {
+    final dx = math.max(0.0, math.max(r.left - p.dx, p.dx - r.right));
+    final dy = math.max(0.0, math.max(r.top - p.dy, p.dy - r.bottom));
+    return math.sqrt(dx * dx + dy * dy);
+  }
+
+  /// [dt] seconds of mist settling at [at] going [way]: each plant
+  /// it reaches glistens and sways ([PlantSprite.mistOver]; droplets only
+  /// on a grown one), and one grown that's had [Mister.mistAfter] of it
+  /// this press is misted ([mist]).
+  void sprayOn(ui.Offset at, double dt, {double way = 0}) {
+    final now = gardenTime;
+    for (final s in mistReaches(at)) {
+      final grown = s.plant.canMist(s.type, now);
+      s.mistOver(dt, way: way, spots: grown ? mistSpots(s.type) : const []);
+      if (!grown || mistedThisPress.contains(s.plant.plot)) continue;
+      final soaked = (_soaked[s.plant.plot] ?? 0) + dt;
+      _soaked[s.plant.plot] = soaked;
+      if (soaked >= Mister.mistAfter) mist(s);
+    }
+  }
+
+  /// Mists [sprite]'s plant just now (it must be `Plant.canMist`): it
+  /// makes nectar for `Plant.mistTime` from now (misting it again only
+  /// starts that over), critters near it turn to look, it pays if it
+  /// wasn't misted, and the garden is saved.
+  void mist(PlantSprite sprite) {
+    final now = gardenTime;
+    final refreshed = sprite.plant.isMisted(now);
+    sprite.becomes(sprite.plant.misted(sprite.type, now));
+    mistedThisPress.add(sprite.plant.plot);
+    for (final c in critterSprites) {
+      if ((c.at - sprite.foot).distance <= Wander.noticeRange / 2) {
+        c.wander.notice(sprite.foot);
+      }
+    }
+    onGardenChanged?.call(gardenNow);
+    if (!refreshed) _earn(Earning.misted, topOf(sprite));
+    onMisted?.call(sprite, refreshed: refreshed);
   }
 
   // --- the shears ---
@@ -993,6 +1151,7 @@ class TerrariumGame extends FlameGame {
       rakeFlecks = RakeFlecks(random: random),
       pileGlow = PileGlow(),
       cutGuide = CutGuide(),
+      mistCloud = MistCloud(random: ambientRandom(31)),
     ]);
     if (withLitter) {
       for (final kind in content.debris) {
@@ -1373,6 +1532,10 @@ class TerrariumGame extends FlameGame {
         for (var i = 0; i < looks.length; i++)
           _opaqueBounds(rgba, painted.width, rectOf(i)),
       ];
+      _mistSpots[type.id] = mistSpotsOf(rgba, painted.width, [
+        for (final b in [Bitten.none, ...?type.bites?.looks])
+          rectOf(type.lookOf(type.stages.length - 1, b)),
+      ]);
       final colors = colorCount == 1
           ? painted
           : everyColor([
@@ -1444,6 +1607,54 @@ class TerrariumGame extends FlameGame {
   /// Where each stage of a kind of plant has painted pixels on its canvas,
   /// by kind ([PlantSprite.hitBox]).
   final _stageBounds = <String, List<ui.Rect>>{};
+
+  /// Where mist settles on each kind of plant grown, by kind ([mistSpots]).
+  final _mistSpots = <String, List<math.Point<int>>>{};
+
+  /// Where droplets of mist may rest on a grown [type]'s canvas: its
+  /// foliage inside its outline, on every look it has grown (whole or
+  /// bitten), so none hangs in the air where a bite is.
+  List<math.Point<int>> mistSpots(PlantType type) =>
+      _mistSpots[type.id] ?? const [];
+
+  /// The pixels opaque in every one of [cells] of [rgba] ([width] wide)
+  /// with their neighbors all round (so off the outline, and room for a
+  /// bead two pixels square), relative to a cell's top-left; failing
+  /// enough of those (a slender plant), those with their right and lower
+  /// neighbors.
+  static List<math.Point<int>> mistSpotsOf(
+    Uint8List rgba,
+    int width,
+    List<ui.Rect> cells,
+  ) {
+    if (cells.isEmpty) return const [];
+    final w = cells.first.width.toInt(), h = cells.first.height.toInt();
+    bool opaque(int x, int y) {
+      if (x < 0 || y < 0 || x >= w || y >= h) return false;
+      for (final c in cells) {
+        final i = ((c.top.toInt() + y) * width + c.left.toInt() + x) * 4;
+        if (rgba[i + 3] == 0) return false;
+      }
+      return true;
+    }
+
+    final inside = <math.Point<int>>[], loose = <math.Point<int>>[];
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        if (!opaque(x, y) || !opaque(x + 1, y) || !opaque(x, y + 1)) continue;
+        if (!opaque(x + 1, y + 1)) continue;
+        loose.add(math.Point(x, y));
+        if (opaque(x - 1, y) && opaque(x, y - 1) && opaque(x + 2, y)) {
+          if (opaque(x, y + 2)) inside.add(math.Point(x, y));
+        }
+      }
+    }
+    return inside.length >= minMistSpots ? inside : loose;
+  }
+
+  /// The fewest spots inside a plant's outline before [mistSpotsOf] uses
+  /// its edges too.
+  static const minMistSpots = 40;
 
   /// [rgba] with each color in [swaps] (0xRRGGBB to 0xRRGGBB) swapped for
   /// its own; clear pixels and other colors as they are.
@@ -3135,7 +3346,11 @@ class TerrariumGame extends FlameGame {
         plant.stageAt(type, now) >= type.stages.length - 1 &&
         !plant.needsRegrowing(type, now) &&
         !plant.wantsNectar(type, now)) {
-      return WateringTap.grown(type.name, nectar: plant.nectarReady(type, now));
+      return WateringTap.grown(
+        type.name,
+        nectar: plant.nectarReady(type, now),
+        mist: plant.wantsMisting(type, now),
+      );
     }
     if (plant.dryIn(type, now) case final wait?) {
       return WateringTap.stillWet(type.name, wait);
@@ -3566,6 +3781,7 @@ class TerrariumGame extends FlameGame {
       _updateBuilding();
       _updateJumping();
       _updateGrazing();
+      _updateMisting(dt);
     }
     // After the plants' own update, so a pop starts on this frame.
     _sinceGrowCheck += dt;

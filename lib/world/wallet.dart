@@ -187,6 +187,10 @@ enum Earning {
   /// A dried piece of a plant's overgrowth sawn off.
   trimmed(2),
 
+  /// A grown plant misted that wasn't misted (misting one again pays
+  /// nothing: it only refreshes it).
+  misted(1),
+
   /// A milestone collected (`milestones.dart`): its amount varies, so
   /// it's given with it.
   milestone(0);

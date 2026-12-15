@@ -29,6 +29,8 @@ void main() {
     wateredAt: wateredAt ?? planted.subtract(const Duration(days: 1)),
     nectarAt: wateredAt ?? planted,
     tidyAt: planted,
+    // Misted, so it makes nectar.
+    mistedAt: planted.subtract(const Duration(hours: 1)),
   );
 
   test('every kind of plant makes nectar', () {
@@ -83,6 +85,7 @@ void main() {
         growth: p.growth,
         wateredAt: p.wateredAt,
         nectarAt: planted.add(fittonia.wetTime - half),
+        mistedAt: p.mistedAt,
       );
       final w = cut.watered(fittonia, again);
       expect(w.nectarWet, half);

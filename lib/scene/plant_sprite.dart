@@ -8,6 +8,7 @@ import '../art/palette.dart';
 import '../world/plants.dart';
 import 'depth.dart';
 import 'grown_finale.dart';
+import 'misting.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
 import 'sprout_burst.dart';
@@ -638,12 +639,48 @@ class PlantSprite extends PositionComponent
   static const leanStiffness = 26.0;
   static const leanDamping = 4.5;
 
+  // --- misting ---
+
+  /// The mist on it: its droplets and glisten ([PlantMist]), or null
+  /// until it's first misted over.
+  PlantMist? mist;
+
+  /// How much the mister's breath is on it now, 0 to 1 (easing off once
+  /// it moves away), and which way it's going (-1 left, 1 right).
+  double _mistOn = 0, _mistWay = 0;
+
+  /// How far the mister's breath leans its top at most, art pixels, and
+  /// how much it flutters it.
+  static const mistLean = 0.9, mistFlutter = 0.35;
+
+  /// How quickly the breath eases off once the mister moves away.
+  static const mistEase = 5.0;
+
+  /// The mister is over it for [dt] seconds, going [way] (-1 left, 1
+  /// right, 0 still): droplets settle on [spots] and it glistens
+  /// ([PlantMist.spray]), and it sways a little with the mist.
+  void mistOver(
+    double dt, {
+    required double way,
+    required List<math.Point<int>> spots,
+  }) {
+    (mist ??= PlantMist(spots)).spray(dt);
+    _mistOn = 1;
+    if (way != 0) _mistWay = way.clamp(-1.0, 1.0);
+  }
+
   void _sway(double dt) {
     if (game.reduceMotion || !game.isLoaded) {
       _lean = _leanSpeed = 0;
+      _mistOn = 0;
       return;
     }
-    final target = leanMax * game.breeze.gustAt(_foot);
+    _mistOn = math.max(0, _mistOn - dt * mistEase);
+    final target =
+        leanMax * game.breeze.gustAt(_foot) +
+        _mistOn *
+            (mistLean * _mistWay +
+                mistFlutter * math.sin((mist?.time ?? 0) * 17));
     // A few small steps, so a long frame doesn't fling it.
     final n = (dt / (1 / 120)).ceil().clamp(1, 8);
     final h = dt / n;
@@ -671,6 +708,7 @@ class PlantSprite extends PositionComponent
   @override
   void update(double dt) {
     _sway(dt);
+    mist?.update(dt);
     _updatePieces(dt);
     if (_finaleTime != null) {
       _playFinale(dt);
@@ -706,6 +744,7 @@ class PlantSprite extends PositionComponent
         canvas,
         (slot, shift) => _renderLeaning(canvas, slot, shift + tremble),
       );
+      _renderMist(canvas, tremble);
       return;
     }
     final r = popRect(
@@ -727,6 +766,28 @@ class PlantSprite extends PositionComponent
       slot.render(canvas);
       canvas.restore();
     });
+    canvas.restore();
+  }
+
+  /// Draws its droplets of mist ([mist]), leaning with it.
+  void _renderMist(ui.Canvas canvas, ui.Offset shift) {
+    final m = mist;
+    if (m == null || !m.showing) return;
+    final scale = game.fit?.scale ?? 1;
+    final footRow = type.foot.dy;
+    canvas
+      ..save()
+      ..translate(shift.dx, shift.dy);
+    m.render(
+      canvas,
+      (row) => leanOfRow(
+        row: row.toDouble(),
+        footRow: footRow,
+        lean: _lean,
+        scale: scale,
+      ),
+      still: game.reduceMotion,
+    );
     canvas.restore();
   }
 

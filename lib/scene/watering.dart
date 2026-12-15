@@ -34,8 +34,9 @@ class WateringTap {
       step = 0,
       sprouted = false,
       nectar = false,
+      mist = false,
       dryIn = null;
-  const WateringTap.grown(this.name, {this.nectar = false})
+  const WateringTap.grown(this.name, {this.nectar = false, this.mist = false})
     : kind = WateringTapKind.grown,
       number = 0,
       of = 0,
@@ -48,7 +49,8 @@ class WateringTap {
       of = 0,
       step = 0,
       sprouted = false,
-      nectar = false;
+      nectar = false,
+      mist = false;
   const WateringTap.watered(
     this.name, {
     required this.number,
@@ -57,6 +59,7 @@ class WateringTap {
     this.sprouted = false,
     this.nectar = false,
   }) : kind = WateringTapKind.watered,
+       mist = false,
        dryIn = null;
 
   final WateringTapKind kind;
@@ -79,6 +82,9 @@ class WateringTap {
   /// Grown: whether it has a drop of nectar ready (so it needs none).
   final bool nectar;
 
+  /// Grown: whether it wants misting to make nectar (`Plant.wantsMisting`).
+  final bool mist;
+
   /// Still wet: how long until it's dry.
   final Duration? dryIn;
 
@@ -97,7 +103,11 @@ class WateringTap {
     WateringTapKind.stillWet =>
       'Still wet · Water again in ${waitLabel(dryIn!)}',
     WateringTapKind.grown =>
-      nectar ? '$name has nectar to pick' : '$name is all grown',
+      nectar
+          ? '$name has nectar to pick'
+          : mist
+          ? '$name · Mist it for nectar'
+          : '$name is all grown',
     WateringTapKind.missed => null,
   };
 
@@ -119,7 +129,8 @@ class WateringTap {
 /// watering of a stage, "Needs water · Last one!". Grown with bites out of
 /// it: "Nibbled · Needs water", or while they grow back, "Wet · Growing
 /// back 2 bites"; with nectar ready, "Nectar ready · Tap to pick";
-/// overgrown (`Overgrowing.overgrown`), "Overgrown · Needs a trim"; dry
+/// overgrown (`Overgrowing.overgrown`), "Overgrown · Needs a trim";
+/// unmisted (`Plant.wantsMisting`), "Needs misting for nectar"; dry
 /// and making nectar, "Needs water for nectar"; wet and making
 /// nectar, "Wet · Nectar in 20m" (or "Wet · Making nectar" if this
 /// watering won't finish the drop).
@@ -135,6 +146,7 @@ String soilNote(PlantType type, Plant plant, DateTime now) {
     }
     if (plant.nectarReady(type, now)) return 'Nectar ready · Tap to pick';
     if (plant.overgrown(type, now)) return 'Overgrown · Needs a trim';
+    if (plant.wantsMisting(type, now)) return 'Needs misting for nectar';
     final nectarIn = plant.nectarIn(type, now);
     if (nectarIn != null && dryIn == null) return 'Needs water for nectar';
     if (nectarIn != null && dryIn != null) {

@@ -307,7 +307,10 @@ void main() {
       expect(wet, const Duration(hours: 24));
       expect(p.stageAt(mushroom, t), 3);
       expect(p.needsGrowing(mushroom, t), isFalse, reason: 'grown');
-      expect(p.wantsNectar(mushroom, t), isTrue, reason: 'water for nectar');
+      expect(p.wantsNectar(mushroom, t), isFalse, reason: 'not misted');
+      expect(p.wantsMisting(mushroom, t), isTrue);
+      final misted = p.misted(mushroom, t);
+      expect(misted.wantsNectar(mushroom, t), isTrue, reason: 'water it');
     });
 
     test('never shrinks, even with the clock set backwards', () {

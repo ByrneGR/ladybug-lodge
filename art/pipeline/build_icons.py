@@ -40,10 +40,13 @@ ICONS = {
         (48, 31),
         ("shell", "glow", "cream", "chitin", "moss"),
     ),
+    # The mister held under the finger, drawn on its grid by
+    # `art/source/draw_mister.py`.
+    "mister": ("mister.png", (0, 0, 25, 38), (25, 38), FAMILIES),
     # The tool bar's icons, drawn on their grid by `art/source/draw_icons.py`.
     **{
         f"tool_{name}": (f"icon_{name}.png", (0, 0, 20, 20), (20, 20), FAMILIES)
-        for name in ("plant", "water", "paint", "feed", "rake", "shears")
+        for name in ("plant", "water", "paint", "feed", "rake", "shears", "mist")
     },
 }
 CORE = 0.5
