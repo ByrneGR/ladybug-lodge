@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'intro_art.dart';
 import 'intro_scenes.dart';
+import 'gardens_scene.dart';
 import 'opening_lines.dart';
 
 typedef _Ease = double Function(double t);
@@ -349,7 +350,14 @@ class _IntroScreenState extends State<IntroScreen>
     _fadeTo(0, 1.2);
     _anim(9, (k) => town.pan = 40 * k);
     await _wait(1.2);
-    await _lines(null, OpeningLines.town);
+    await _say(null, OpeningLines.town);
+    _hideBox();
+    await _fadeTo(1, .6);
+    final gardens = GardensScene(_stage!);
+    _scene = gardens;
+    _anim(GardensScene.panTime, (k) => gardens.pan = GardensScene.panMost * k);
+    await _fadeTo(0, .6);
+    await _say(null, OpeningLines.gardens);
     _hideBox();
     await _fadeTo(1, .8);
   }

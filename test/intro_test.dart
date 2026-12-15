@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/intro/gardens_scene.dart';
 import 'package:little_critters/intro/intro_screen.dart';
 import 'package:little_critters/intro/opening_lines.dart';
 import 'package:little_critters/main.dart';
@@ -31,6 +32,20 @@ void main() {
     for (final line in OpeningLines.all) {
       expect(line.length, lessThanOrEqualTo(100), reason: line);
     }
+  });
+
+  test('the ladybugs walk over to their eggs and stay on the rim', () {
+    expect(GardensScene.motherAt(0), GardensScene.walkFrom);
+    expect(GardensScene.motherAt(60), GardensScene.walkTo);
+    expect(GardensScene.motherAt(0, still: true), GardensScene.walkTo);
+    for (var t = 0.0; t < 20; t += .5) {
+      final mother = GardensScene.motherAt(t);
+      // Her shell's right edge, and the last baby's tail.
+      expect(mother + 20, lessThan(GardensScene.rimTo));
+      final tail = mother - GardensScene.babies.first - 46;
+      expect(tail, greaterThanOrEqualTo(GardensScene.rimFrom));
+    }
+    expect(GardensScene.walkTo + 20, lessThan(GardensScene.clutch.first.$1));
   });
 
   Future<ProviderContainer> app(

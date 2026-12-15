@@ -125,6 +125,8 @@ class IntroArt {
     required this.town,
     required this.room,
     required this.terrarium,
+    required this.ladybug,
+    required this.ladybugBaby,
   });
 
   /// The ladybug's egg sheet: rest, wobble left, wobble right, crack,
@@ -135,6 +137,31 @@ class IntroArt {
   final ui.Image town;
   final ui.Image room;
   final ui.Image terrarium;
+
+  /// The game's grown ladybug and baby sheets, a frame per pose (as their
+  /// manifest lists them), 76 wide.
+  final ui.Image ladybug;
+  final ui.Image ladybugBaby;
+
+  /// The gardens' other families, placeholders like Skipper: an ant
+  /// carrying an egg and its little ones, caterpillars inching (flat, then
+  /// arched) and a butterfly (wings open, then half shut). Two frames each.
+  late final List<ui.Image> ant = [_ant(0), _ant(1)];
+  late final List<ui.Image> antKid = [_antKid(0), _antKid(1)];
+  late final List<ui.Image> caterpillar = [
+    _caterpillar(false),
+    _caterpillar(true),
+  ];
+  late final List<ui.Image> butterfly = [_butterfly(true), _butterfly(false)];
+
+  /// A summer sky.
+  late final ui.Image daySky = _bands(const [
+    Color(0xFF8CC8EC),
+    Color(0xFFA6D6EE),
+    Color(0xFFC2E2EE),
+    Color(0xFFDCEDE6),
+    Color(0xFFF2F0DA),
+  ]);
 
   late final ui.Image courier = _courier();
   late final List<ui.Image> wings = [for (final ws in _wingFrames) _wing(ws)];
@@ -160,13 +187,29 @@ class IntroArt {
   static const townFile = 'assets/images/intro/town.png';
 
   static Future<IntroArt> load() async {
-    final [egg, town, room, terrarium] = await Future.wait([
+    final [
+      egg,
+      town,
+      room,
+      terrarium,
+      ladybug,
+      ladybugBaby,
+    ] = await Future.wait([
       _image('assets/images/critters/ladybug_egg.png'),
       _image(townFile),
       _image('assets/images/room.png'),
       _image('assets/images/terrarium.png'),
+      _image('assets/images/critters/ladybug.png'),
+      _image('assets/images/critters/ladybug_baby.png'),
     ]);
-    return IntroArt._(egg: egg, town: town, room: room, terrarium: terrarium);
+    return IntroArt._(
+      egg: egg,
+      town: town,
+      room: room,
+      terrarium: terrarium,
+      ladybug: ladybug,
+      ladybugBaby: ladybugBaby,
+    );
   }
 
   static Future<ui.Image> _image(String path) async {
@@ -293,6 +336,139 @@ class IntroArt {
         ..p(17, 28, k)
         ..p(18, 27, k);
     }
+    return px.image();
+  }
+
+  static const _antShine = Color(0xFFB04A5A);
+
+  /// A grown ant facing right, an egg in its jaws, legs in step [f].
+  static ui.Image _ant(int f) {
+    const k = IntroColors.ink;
+    final px = Px(34, 22);
+    for (final (i, x) in [12, 15, 18].indexed) {
+      final swing = (i + f).isEven ? -2 : 2;
+      px.l(x, 14, x + swing, 20, k);
+    }
+    px
+      ..l(23, 8, 26, 3, k)
+      ..l(26, 3, 29, 4, k)
+      ..p(29, 4, IntroColors.pink)
+      ..l(21, 8, 22, 3, k)
+      ..p(22, 2, IntroColors.pink)
+      ..b([
+        (7, 13, 5.5, 4, IntroColors.maroon),
+        (12, 14, 1.5, 1.5, IntroColors.maroon),
+        (15.5, 13, 3, 2.5, IntroColors.maroon),
+        (22, 11, 4, 3.5, IntroColors.maroon),
+      ])
+      ..r(5, 10, 3, 1, _antShine)
+      ..r(20, 8, 2, 1, _antShine)
+      ..e(23.6, 10.4, 1.1, 1.4, k)
+      ..p(23, 9, IntroColors.white)
+      ..p(24, 13, IntroColors.blush)
+      ..b([(29, 13, 3, 2.2, IntroColors.cream)])
+      ..p(28, 12, IntroColors.white);
+    return px.image();
+  }
+
+  /// A little ant: a big head, short legs.
+  static ui.Image _antKid(int f) {
+    const k = IntroColors.ink;
+    final px = Px(19, 14);
+    for (final (i, x) in [7, 9].indexed) {
+      final swing = (i + f).isEven ? -1 : 1;
+      px.l(x, 9, x + swing, 12, k);
+    }
+    px
+      ..l(14, 5, 16, 2, k)
+      ..p(17, 2, IntroColors.pink)
+      ..b([
+        (4, 8, 3, 2.5, IntroColors.maroon),
+        (8.5, 8.5, 2, 1.6, IntroColors.maroon),
+        (13.5, 7.5, 3.2, 3, IntroColors.maroon),
+      ])
+      ..p(12, 5, _antShine)
+      ..p(15, 7, k)
+      ..p(15, 6, IntroColors.white)
+      ..p(15, 9, IntroColors.blush);
+    return px.image();
+  }
+
+  static const _leafGreen = Color(0xFF7CC45A);
+  static const _leafLight = Color(0xFFB6E07A);
+
+  /// A baby caterpillar facing right, flat or arched mid-inch.
+  static ui.Image _caterpillar(bool arched) {
+    const k = IntroColors.ink;
+    final px = Px(28, 16);
+    const hump = [0, 2, 4, 2, 0];
+    final segs = [
+      for (var i = 0; i < 5; i++)
+        (4.0 + i * (arched ? 3.4 : 4), 11.0 - (arched ? hump[i] : 0)),
+    ];
+    for (final (x, y) in segs) {
+      if (y > 10) px.r(x, y + 3, 1, 2, k);
+    }
+    px
+      ..l(22, 6, 21, 2, k)
+      ..l(25, 6, 26, 2, k)
+      ..p(21, 1, IntroColors.gold)
+      ..p(26, 1, IntroColors.gold)
+      ..b([
+        for (final (x, y) in segs) (x, y, 3, 3, _leafGreen),
+        (arched ? 21.0 : 23.0, 9.0, 3.8, 3.6, _leafGreen),
+      ]);
+    for (final (x, y) in segs) {
+      px.p(x, y - 2, _leafLight);
+    }
+    final hx = arched ? 21 : 23;
+    px
+      ..p(hx + 1, 8, k)
+      ..p(hx + 1, 7, IntroColors.white)
+      ..p(hx + 2, 10, IntroColors.blush)
+      ..p(hx - 1, 7, _leafLight);
+    return px.image();
+  }
+
+  /// A butterfly seen from the front, wings open or half shut.
+  static ui.Image _butterfly(bool open) {
+    const k = IntroColors.ink;
+    const upper = Color(0xFFF08AA0), lower = Color(0xFFF7B9C6);
+    final px = Px(36, 30)
+      ..l(17, 5, 14, 1, k)
+      ..l(19, 5, 22, 1, k)
+      ..p(13, 0, IntroColors.gold)
+      ..p(23, 0, IntroColors.gold);
+    if (open) {
+      px
+        ..b([
+          (10, 11, 8, 7, upper),
+          (26, 11, 8, 7, upper),
+          (12, 21, 5.5, 5, lower),
+          (24, 21, 5.5, 5, lower),
+        ])
+        ..e(9, 10, 2, 2, IntroColors.gold)
+        ..e(27, 10, 2, 2, IntroColors.gold)
+        ..p(6, 14, IntroColors.cream)
+        ..p(29, 14, IntroColors.cream);
+    } else {
+      px
+        ..b([
+          (13, 10, 4, 7, upper),
+          (23, 10, 4, 7, upper),
+          (14, 20, 3, 5, lower),
+          (22, 20, 3, 5, lower),
+        ])
+        ..p(13, 9, IntroColors.gold)
+        ..p(23, 9, IntroColors.gold);
+    }
+    px
+      ..cap(18, 9, 18, 23, 1.4, IntroColors.maroonD)
+      ..b([(18, 7, 2.6, 2.4, IntroColors.maroon)])
+      ..p(17, 7, IntroColors.white)
+      ..p(19, 7, IntroColors.white)
+      ..p(16, 8, IntroColors.blush)
+      ..p(20, 8, IntroColors.blush);
     return px.image();
   }
 

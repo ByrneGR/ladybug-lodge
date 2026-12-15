@@ -7,10 +7,12 @@ abstract final class OpeningLines {
 
   static const prologue = 'There’s a little town by the sea.';
 
-  static const town = [
-    'A lighthouse keeps watch over its bay, and its gardens hum all summer long.',
-    'In hedges and flowerpots and window boxes, tiny lives are just beginning.',
-  ];
+  static const town =
+      'A lighthouse keeps watch over its bay, and its gardens hum all summer long.';
+
+  /// Over the gardens' bug families.
+  static const gardens =
+      'In hedges and flowerpots and window boxes, tiny lives are just beginning.';
 
   static const storm = 'But one night, a storm rolled in off the sea.';
   static const wind = 'The wind shook every branch in town…';
@@ -74,7 +76,8 @@ abstract final class OpeningLines {
   /// Every line the box shows, for checking they fit.
   static List<String> get all => [
     prologue,
-    ...town,
+    town,
+    gardens,
     storm,
     wind,
     sweptAway,
