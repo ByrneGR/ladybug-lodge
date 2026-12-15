@@ -43,6 +43,7 @@ void main() {
     return TerrariumGame(
       map: lowFront,
       content: testContent,
+      plants: const [starterFern],
       now: clock.call,
       onGardenChanged: saved.add,
       withLitter: false,

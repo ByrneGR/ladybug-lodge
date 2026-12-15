@@ -13,23 +13,23 @@ void main() {
   group('milestones', () {
     test('one shows at a time, in order, and is collected once done', () {
       var m = Milestones.fresh;
-      expect(m.current, Milestone.hatch);
+      expect(m.current, Milestone.sow);
       expect(m.ready, isFalse);
       expect(m.collect(), isNull, reason: 'not done yet');
 
-      m = m.did(Milestone.hatch);
+      m = m.did(Milestone.sow);
       expect(m.ready, isTrue);
       final got = m.collect()!;
-      expect(got.milestone, Milestone.hatch);
+      expect(got.milestone, Milestone.sow);
       m = got.milestones;
-      expect(m.exp, Milestone.hatch.exp);
+      expect(m.exp, Milestone.sow.exp);
       expect(m.current, Milestone.water);
       expect(m.collect(), isNull, reason: 'collected only once');
     });
 
     test('one done early comes up already crossed off', () {
       final m = Milestones.fresh.did(Milestone.paint);
-      expect(m.current, Milestone.hatch);
+      expect(m.current, Milestone.sow);
       var left = m;
       for (final step in Milestone.values.takeWhile(
         (s) => s != Milestone.paint,
@@ -56,7 +56,7 @@ void main() {
 
     test('they save and load; a bad save starts fresh, never throws', () {
       final m = Milestones.fresh
-          .didAll([Milestone.hatch, Milestone.paint])
+          .didAll([Milestone.sow, Milestone.paint])
           .collect()!
           .milestones;
       expect(Milestones.fromJson(m.toJson()), m);
@@ -83,6 +83,36 @@ void main() {
       expect(Milestone.forEarning(Earning.milestone), isNull);
     });
 
+    test('the first steps get a home ready, then the egg hatches', () {
+      expect(Milestone.values.take(5), [
+        Milestone.sow,
+        Milestone.water,
+        Milestone.rake,
+        Milestone.trampoline,
+        Milestone.hatch,
+      ]);
+      expect(Milestone.forEarning(Earning.sprout), Milestone.water);
+    });
+
+    test('the first steps pay for the trampoline, whichever seed', () {
+      final trampoline = testContent.thing('trampoline')!;
+      expect(trampoline.price, isNotNull, reason: 'bought, not given');
+      // What's sold (the mushroom's shelved).
+      final dearest = testContent.plants
+          .where((p) => p.price != null && p.id != 'mushroom')
+          .map((p) => p.price!)
+          .reduce((a, b) => a > b ? a : b);
+      expect(
+        Wallet.startingDew - dearest + Milestone.trampolineBudget,
+        greaterThanOrEqualTo(trampoline.price!),
+        reason: 'no waiting on the trickle',
+      );
+      expect(
+        Milestone.beforeTrampoline,
+        Milestone.values.takeWhile((m) => m != Milestone.trampoline),
+      );
+    });
+
     test('titles name the bug once it has a name', () {
       expect(Milestone.feed.titleFor(null), 'Feed your bug nectar');
       expect(Milestone.feed.titleFor('Dotty'), 'Feed Dotty nectar');
@@ -107,7 +137,7 @@ void main() {
       expect(
         Milestone.trueIn(
           content: content,
-          plants: Garden.starting(now).plants,
+          plants: Garden.starting.plants,
           nursery: Nursery.starting(now),
           built: false,
         ),
@@ -137,7 +167,7 @@ void main() {
         {
           Milestone.hatch,
           Milestone.sow,
-          Milestone.sprout,
+          Milestone.water,
           Milestone.grow,
           Milestone.trampoline,
           Milestone.growUp,
@@ -167,22 +197,22 @@ void main() {
     testWidgets('shows what to do and its rewards', (tester) async {
       await show(
         tester,
-        Milestones.fresh.did(Milestone.hatch).collect()!.milestones,
+        Milestones.fresh.did(Milestone.sow).collect()!.milestones,
         () {},
       );
       await tester.pumpAndSettle();
-      expect(find.text('Water your fern'), findsOneWidget);
+      expect(find.text('Wake the seed'), findsOneWidget);
       expect(find.text(Milestone.water.hintFor('Dotty')), findsOneWidget);
       expect(find.text('+${Milestone.water.dew}'), findsOneWidget);
       expect(find.text('+${Milestone.water.exp} exp'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('Water your fern')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Wake the seed')), findsOneWidget);
     });
 
     testWidgets('done, it says to collect, and a tap collects', (tester) async {
       var collected = 0;
       await show(
         tester,
-        Milestones.fresh.did(Milestone.hatch),
+        Milestones.fresh.did(Milestone.sow),
         () => collected++,
       );
       await tester.pumpAndSettle();

@@ -1,5 +1,7 @@
 # First milestones
 
+*Since (2026-12-15): the first five are now getting a home ready for the egg (`docs/onboarding-plan.md`): sow, water (which the sprout crosses off too), rake, trampoline, hatch; then feed, grow, mist, nectar, growUp, paint, trim. The table below is the first pass.*
+
 *Built (2026-12-14): the list, the card, dewdrops and exp, the caretaker level, saving. Next: play it through in a fresh build and tune the rewards and order; give exp other sources (everyday care, as v1's caretaker rank did) once there's something a level unlocks.*
 
 A new player is shown the jar's first steps as milestones, one at a time on a small light pill centered at the top: what to do and a hint how. Doing it crosses it off; tapping the card collects its reward, dewdrops and exp, and the next one comes up. They follow the first session (`docs/first-session-plan.md`) from the egg to the baby growing up and a little past it, so they teach every tool once.

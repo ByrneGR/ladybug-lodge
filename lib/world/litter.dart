@@ -112,6 +112,11 @@ class Litter {
     most: Duration(minutes: 6),
   );
 
+  /// How long a first jar's first drift waits (`docs/onboarding-plan.md`):
+  /// long enough that its "tidy up" step calls it in first ([driftBy]),
+  /// so the rake comes when it's wanted.
+  static const firstWait = Duration(minutes: 20);
+
   /// How many pieces a drift brings: between these, at random.
   static const perDrift = (fewest: 3, most: 5);
 
@@ -165,6 +170,14 @@ class Litter {
     final span = most.inMicroseconds - fewest.inMicroseconds;
     return fewest +
         Duration(microseconds: (_random.nextDouble() * span).round());
+  }
+
+  /// Brings the next drift forward to [at], if it was due later. Whether
+  /// it did.
+  bool driftBy(DateTime at) {
+    if (!at.isBefore(_next)) return false;
+    _next = at;
+    return true;
   }
 
   /// Lays [piece] on the moss.

@@ -1,22 +1,27 @@
 import '../content/content.dart';
 import 'nursery.dart';
 import 'plants.dart';
+import 'sowing.dart';
 import 'wallet.dart';
 
 /// The first milestones (`docs/milestones-plan.md`): the jar's first
 /// steps, shown one at a time, each crossed off once it's done and
 /// collected for dewdrops and exp. After v1's starter quests.
+///
+/// The first five are getting a home ready for the egg
+/// (`docs/onboarding-plan.md`): a plant, its first watering, tidying the
+/// moss, a trampoline, and then the hatching. Their rewards pay for the
+/// trampoline ([trampolineBudget]).
 enum Milestone {
-  hatch(dew: 5, exp: 10),
-  water(dew: 3, exp: 10),
-  feed(dew: 3, exp: 10),
   sow(dew: 5, exp: 15),
-  sprout(dew: 5, exp: 10),
+  water(dew: 5, exp: 10),
+  rake(dew: 10, exp: 15),
+  trampoline(dew: 5, exp: 15),
+  hatch(dew: 10, exp: 20),
+  feed(dew: 3, exp: 10),
   grow(dew: 10, exp: 20),
   mist(dew: 3, exp: 10),
   nectar(dew: 3, exp: 10),
-  rake(dew: 5, exp: 15),
-  trampoline(dew: 5, exp: 15),
   growUp(dew: 15, exp: 30),
   paint(dew: 3, exp: 10),
   trim(dew: 5, exp: 15);
@@ -25,6 +30,14 @@ enum Milestone {
 
   /// The dewdrops it pays when collected.
   final int dew;
+
+  /// The milestones before [trampoline], whose rewards alone (with what
+  /// the cheaper seed leaves of a first jar's dew) pay for it.
+  static const beforeTrampoline = [sow, water, rake];
+
+  /// What the milestones before [trampoline] pay in all.
+  static int get trampolineBudget =>
+      beforeTrampoline.fold(0, (sum, m) => sum + m.dew);
 
   /// The exp it gives when collected.
   final int exp;
@@ -35,7 +48,7 @@ enum Milestone {
     Earning.hatch => hatch,
     Earning.water => water,
     Earning.feed => feed,
-    Earning.sprout => sprout,
+    Earning.sprout => water,
     Earning.grown => grow,
     Earning.raked => rake,
     Earning.critterGrew => growUp,
@@ -57,6 +70,9 @@ enum Milestone {
       (p) => p.stage >= content.plant(p.type).stages.length - 1,
     );
     final sprouted = plants.where((p) => p.sowing == null).length;
+    final sown = plants.where(
+      (p) => p.sowing == null || p.sowing! >= Sowing.total,
+    );
     final bugs = nursery?.critters ?? const <Nursling>[];
     bool past(Nursling n, int stage) {
       final kind = content.critter(n.kind);
@@ -65,8 +81,8 @@ enum Milestone {
 
     return {
       if (bugs.any((n) => past(n, 0))) hatch,
-      if (plants.length > 1) sow,
-      if (sprouted > 1) sprout,
+      if (sown.isNotEmpty) sow,
+      if (sprouted > 0) water,
       if (grownPlants.isNotEmpty) grow,
       if (plants.any((p) => p.mistedAt != null)) mist,
       if (built) trampoline,
@@ -77,16 +93,15 @@ enum Milestone {
 
   /// What to do, naming the first bug ([bug]) once it has a name.
   String titleFor(String? bug) => switch (this) {
-    hatch => 'Hatch your egg',
-    water => 'Water your fern',
+    sow => 'Plant something for your egg',
+    water => 'Wake the seed',
+    rake => 'Tidy up the moss',
+    trampoline => 'Build a trampoline',
+    hatch => 'Hatch and name your baby',
     feed => 'Feed ${bug ?? 'your bug'} nectar',
-    sow => 'Plant a seed',
-    sprout => 'Wake the seed',
     grow => 'Grow a plant all the way up',
     mist => 'Mist a grown plant',
     nectar => 'Pick nectar',
-    rake => 'Sweep up the leaves',
-    trampoline => 'Get a trampoline',
     growUp => 'Help ${bug ?? 'your bug'} grow up',
     paint => 'Paint a plant',
     trim => 'Give a plant a trim',
@@ -94,16 +109,15 @@ enum Milestone {
 
   /// How to do it, in a few words.
   String hintFor(String? bug) => switch (this) {
-    hatch => 'Hold a finger on it to warm it',
-    water => 'Tap Water, then the fern',
+    sow => 'Tap Plant and pick a seed',
+    water => 'Tap Water, then the seed',
+    rake => 'Rake the leaves into a pile, then fling it',
+    trampoline => 'Something to play on · Tap Plant',
+    hatch => 'Hold a finger on the egg to warm it',
     feed => 'Tap Feed, then ${bug ?? 'your bug'}',
-    sow => 'Tap Plant and pick one',
-    sprout => 'Water it to sprout it',
     grow => "Water it each time it's dry",
     mist => 'Tap Mist, then sweep over it',
     nectar => 'Tap the gold drop over a grown plant',
-    rake => 'Rake them into a pile, then sweep',
-    trampoline => "It's free · Tap your dewdrops for the shop",
     growUp => 'Fed and happy, then tap it',
     paint => 'Tap Paint, then a plant',
     trim => 'Saw across its dotted line',

@@ -1,7 +1,7 @@
 {
   "id": "trampoline",
   "name": "Trampoline",
-  "about": "A bug-sized trampoline from the garden: a leaf stretched over a petal-padded hoop on four short twig legs, a dandelion-fluff pompom at each foot. The jar's first thing: it stands on a plot, and a bug that's rested goes over and jumps on it, filling a block of its stat (fills). Drawn by art/source/draw_trampoline.py, built by art/pipeline/build_things.py. frames: at rest, the leaf sagging as a bug lands, then build0 to build3, the carpenter ants building it (its makings in a pile, its legs, its hoop, the leaf half on). buildMinutes is how long the carpenter ants take to build it, in the garden's time. bounce is where a bug's feet land on the leaf, on its canvas. restMinutes is how long a bug waits between goes.",
+  "about": "A bug-sized trampoline from the garden: a leaf stretched over a petal-padded hoop on four short twig legs, a dandelion-fluff pompom at each foot. The jar's first thing, bought with the first milestones' rewards (docs/onboarding-plan.md): it stands on a plot, and a bug that's rested goes over and jumps on it, filling a block of its stat (fills). Drawn by art/source/draw_trampoline.py, built by art/pipeline/build_things.py. frames: at rest, the leaf sagging as a bug lands, then build0 to build3, the carpenter ants building it (its makings in a pile, its legs, its hoop, the leaf half on). buildMinutes is how long the carpenter ants take to build it, in the garden's time. bounce is where a bug's feet land on the leaf, on its canvas. restMinutes is how long a bug waits between goes.",
   "size": [
     52,
     24
@@ -32,5 +32,6 @@
   ],
   "fills": "happy",
   "restMinutes": 2,
+  "price": 20,
   "buildMinutes": 1.5
 }

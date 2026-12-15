@@ -149,7 +149,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'the ladybug starts on its path node, lit like the jar',
-    () => TerrariumGame(random: math.Random(1)),
+    () => TerrariumGame(random: math.Random(1), plants: const [starterFern]),
     (game) async {
       await game.ready();
       expect(game.critterSprites, hasLength(1));
@@ -186,7 +186,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'facing left, it\'s mirrored, its painted light still on the sun\'s side',
-    () => TerrariumGame(random: math.Random(1)),
+    () => TerrariumGame(random: math.Random(1), plants: const [starterFern]),
     (game) async {
       await game.ready();
       final bug = game.critterSprites.single;
@@ -290,7 +290,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'flying, it\'s drawn up off the ground, sorted by the ground under it',
-    () => TerrariumGame(random: math.Random(1)),
+    () => TerrariumGame(random: math.Random(1), plants: const [starterFern]),
     (game) async {
       await game.ready();
       final bug = game.critterSprites.single;
@@ -354,7 +354,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'it glides along the paths by whole screen pixels, sorted as it goes',
-    () => TerrariumGame(random: math.Random(1)),
+    () => TerrariumGame(random: math.Random(1), plants: const [starterFern]),
     (game) async {
       await game.ready();
       final bug = game.critterSprites.single;
@@ -421,7 +421,11 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'its shadow darkens the ground under it, on the art\'s own ramps',
-    () => TerrariumGame(random: math.Random(1), withLitter: false),
+    () => TerrariumGame(
+      random: math.Random(1),
+      plants: const [starterFern],
+      withLitter: false,
+    ),
     (game) async {
       await game.ready();
       final bug = game.critterSprites.single;
@@ -494,7 +498,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'cruising high toward the window, its shadow still darkens the ground',
-    () => TerrariumGame(random: math.Random(1)),
+    () => TerrariumGame(random: math.Random(1), plants: const [starterFern]),
     (game) async {
       await game.ready();
       final bug = game.critterSprites.single;
@@ -543,7 +547,7 @@ void main() {
 
   testWithGame<TerrariumGame>(
     'resting, it plays its idle loop, and holds still with Reduce Motion',
-    () => TerrariumGame(random: math.Random(1)),
+    () => TerrariumGame(random: math.Random(1), plants: const [starterFern]),
     (game) async {
       await game.ready();
       final bug = game.critterSprites.single;

@@ -104,14 +104,9 @@ void main() {
       expect(old.litter.next, isNull);
     });
 
-    test('a first jar is one fern planted just now, at its start', () {
-      expect(Garden.startingKind, 'fern', reason: 'the mushroom is shelved');
-      final g = Garden.starting(planted);
-      final p = g.plants.single;
-      expect(p.type, 'fern');
-      expect(p.plot, Garden.startingPlot);
-      expect(p.plantedAt, planted);
-      expect(p.stage, 0);
+    test('a first jar is bare: everything in it the player plants', () {
+      expect(Garden.starting.plants, isEmpty);
+      expect(Garden.starting.things, isEmpty);
     });
 
     test('reads back what it wrote', () {
@@ -188,7 +183,11 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final store = SaveStore(await SharedPreferences.getInstance());
       await store.write('settings', {'showMap': true});
-      await store.write(Garden.section, Garden.starting(planted).toJson());
+      await store.write(
+        Garden.section,
+        Garden([Plant('fern', plot: Garden.startingPlot, plantedAt: planted)])
+            .toJson(),
+      );
       final back = Garden.fromJson(store.read(Garden.section))!;
       expect(back.plants.single.plantedAt, planted);
       expect(store.read('settings'), {'showMap': true});
@@ -380,6 +379,7 @@ void main() {
       return TerrariumGame(
         critters: const [],
         content: testContent,
+        plants: [Plant('fern', plot: Garden.startingPlot, plantedAt: planted)],
         now: clock.call,
         ahead: ahead,
         playRate: rate,
@@ -468,14 +468,17 @@ void main() {
       return TerrariumGame(
         critters: const [],
         content: testContent,
-        plants: plants,
+        // A fern just planted, as a first jar's used to be.
+        plants:
+            plants ??
+            [Plant('fern', plot: Garden.startingPlot, plantedAt: planted)],
         now: clock.call,
         onGardenChanged: saved.add,
       );
     }
 
     testWithGame<TerrariumGame>(
-      'a first jar plants its first plant now and saves when it was planted',
+      'a fern just planted shows at its start and is saved as planted',
       jar,
       (game) async {
         await game.ready();
@@ -545,7 +548,7 @@ void main() {
           final w = game.litArt.occlusion.width;
           final foot = game.plantFeet.single;
           final shadow = testContent
-              .plant(Garden.startingKind)
+              .plant('fern')
               .shadowAt(game.plantSprites.single.stage);
           var n = 0;
           for (var i = 0; i < file.length; i += 4) {
@@ -651,14 +654,11 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a garden none of whose plants fit starts over',
+      'a garden none of whose plants fit starts over, bare',
       () => jar(plants: const [Plant('bamboo', plot: 'nowhere')]),
       (game) async {
         await game.ready();
-        final p = game.plants.single;
-        expect(p.type, Garden.startingKind);
-        expect(p.plot, Garden.startingPlot);
-        expect(p.plantedAt, planted);
+        expect(game.plants, isEmpty);
       },
     );
 
@@ -675,10 +675,7 @@ void main() {
       expect(back.plants.single.plantedAt, planted);
       expect(back.plants.single.stage, 1);
       expect(back.plants.single.plot, Garden.startingPlot);
-      expect(
-        back.plants.single.growth,
-        kindOf(Garden.startingKind)!.growthTo(1),
-      );
+      expect(back.plants.single.growth, kindOf('fern')!.growthTo(1));
       expect(back.plants.single.wateredAt, clock.time);
     });
   });

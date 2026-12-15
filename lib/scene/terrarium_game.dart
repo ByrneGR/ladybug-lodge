@@ -17,6 +17,7 @@ import '../world/build_visit.dart';
 import '../world/critter_names.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
+import '../world/egg_warmth.dart';
 import '../world/field_book.dart';
 import '../world/gathering.dart';
 import '../world/ladder_trip.dart';
@@ -244,10 +245,28 @@ class TerrariumGame extends FlameGame {
     final landed = litter.drift(keepOff: _keepOff());
     if (landed.isNotEmpty) {
       _syncDebris();
-      if (animate) _fallIn([for (final d in landed) d.id]);
+      if (animate) {
+        _fallIn([for (final d in landed) d.id]);
+        // It rides in on a gust from the window, rustling the moss.
+        if (!reduceMotion && breeze.front == null) breeze.gust();
+        onDrift?.call(landed.length);
+      }
     }
     _litterSaved = litter.changes;
     onGardenChanged?.call(gardenNow);
+  }
+
+  /// Called as a drift falls in while the jar's open, with how many
+  /// pieces it brought.
+  void Function(int pieces)? onDrift;
+
+  /// Calls the next drift in within [after] if the moss is bare and it
+  /// was due later (on the calendar): the first jar's "tidy up" step
+  /// (`docs/onboarding-plan.md`) has a breeze blow a few leaves in as it
+  /// comes up, rather than waiting minutes for one. Whether it did.
+  bool breezeSoon([Duration after = const Duration(seconds: 3)]) {
+    if (!isLoaded || !withLitter || litter.pieces.isNotEmpty) return false;
+    return litter.driftBy(calendarTime.add(after));
   }
 
   /// Where litter mustn't land: on what's planted's patches, or a prop.
@@ -1764,8 +1783,7 @@ class TerrariumGame extends FlameGame {
       ).settled(map.bed, kindOf, thingOf: content.thing);
       if (settled.plants.isNotEmpty || given.isEmpty) return settled;
     }
-    return Garden.starting(opened)
-        .settled(map.bed, kindOf, thingOf: content.thing);
+    return Garden.starting.settled(map.bed, kindOf, thingOf: content.thing);
   }
 
   /// The art's occlusion map as painted (raw RGBA, [_groundWidth] wide):
@@ -2236,6 +2254,13 @@ class TerrariumGame extends FlameGame {
       if (egg == null) continue;
       final warmth = egg.warmth;
       warmth.restLeft = _restOf(_nurslings[i]);
+      final incubating = _incubating(_nurslings[i]);
+      // Its home just got ready (or it's waited long enough): it stirs.
+      if (warmth.incubating && !incubating && _stirSeen.contains(critter)) {
+        onEggStirred?.call(critter);
+      }
+      warmth.incubating = incubating;
+      _stirSeen.add(critter);
       if (warmth.takeBeat()) onEggBeat?.call(warmth.fill);
       if (!warmth.takeWarmed()) continue;
       if (_nurslings[i] case final n?) {
@@ -2255,6 +2280,32 @@ class TerrariumGame extends FlameGame {
       }
     }
   }
+
+  /// Eggs whose incubating has been set once, so one already stirred when
+  /// the jar opens doesn't say so.
+  final _stirSeen = <CritterSprite>{};
+
+  /// Called as an incubating egg stirs, its home ready ([incubating]): it
+  /// wants warming from now on.
+  void Function(CritterSprite egg)? onEggStirred;
+
+  /// Whether the jar's home is ready for a baby: a thing to play on is
+  /// placed (built, or the carpenter ants are building it).
+  bool get homeReady => thingSprites.isNotEmpty;
+
+  /// Whether [n], an egg, is still incubating: snug in its shell, not
+  /// wanting warming, until its [homeReady] or it's been in the jar
+  /// [EggWarmth.incubateFor] (so a jar without a trampoline still
+  /// hatches). A nursling with no arrival time is never incubating.
+  bool _incubating(Nursling? n) {
+    final arrived = n?.arrivedAt;
+    if (n == null || arrived == null || homeReady) return false;
+    return gardenTime.difference(arrived) < EggWarmth.incubateFor;
+  }
+
+  /// Whether [critter] is an egg still incubating ([_incubating]).
+  bool incubating(CritterSprite critter) =>
+      critter.egg != null && _incubating(nurslingOf(critter));
 
   /// Seconds of rest [n] has left at [gardenTime].
   double _restOf(Nursling? n) =>

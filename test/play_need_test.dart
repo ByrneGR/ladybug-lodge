@@ -129,10 +129,10 @@ void main() {
   });
 
   group('the trampoline', () {
-    test('is a thing that fills Happy, free, and the shop says so', () {
+    test('is a thing that fills Happy, bought with dew', () {
       expect(trampoline.fills, Stat.happy);
       expect(trampoline.frames.take(2), ['rest', 'sag']);
-      expect(trampoline.price, isNull);
+      expect(trampoline.price, 20, reason: 'the first steps pay for it');
       expect(trampoline.bounceHeight, greaterThan(0));
       expect(trampoline.rest, const Duration(minutes: 2));
     });

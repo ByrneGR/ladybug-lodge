@@ -60,3 +60,7 @@ Future<void> settleGrowth(TerrariumGame game) async {
   }
   await game.growing;
 }
+
+/// A fern just planted on the middle plot, as a first jar used to start
+/// with (a first jar is bare now: `Garden.starting`).
+const starterFern = Plant('fern', plot: Garden.startingPlot);

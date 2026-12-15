@@ -7,6 +7,8 @@
 /// anew. Then it's toasty for [restFor] of garden time ([restLeft], which
 /// the jar sets from `Nursling.warmedAt`): held then it doesn't fill. Once
 /// rested it [wantsWarming] again (it shows a bubble and shivers).
+/// While it's [incubating] (a first egg, while its home is being got
+/// ready: the jar sets it) it neither wants warming nor fills.
 /// [warmingsToHatch] warmings hatch it (the jar does that, as the last one
 /// lands).
 ///
@@ -17,6 +19,11 @@ class EggWarmth {
 
   /// Warmings it takes to hatch.
   static const warmingsToHatch = 3;
+
+  /// How long a new egg incubates at most before it wants warming, in
+  /// garden time, if its home isn't ready by then (`TerrariumGame`'s
+  /// `incubating`): no one waits on a trampoline for ever.
+  static const incubateFor = Duration(minutes: 10);
 
   /// How long a hold takes to fill the ring.
   static const holdFor = 6.0;
@@ -50,6 +57,10 @@ class EggWarmth {
   /// Whether a finger is on it.
   bool holding = false;
 
+  /// Whether it's still incubating: snug in its shell, not wanting
+  /// warming yet, and a hold doesn't fill it (the jar sets it each frame).
+  bool incubating = false;
+
   /// Lifted since its last warming, so a new press can fill it.
   bool _lifted = true;
 
@@ -73,10 +84,12 @@ class EggWarmth {
   bool get resting => restLeft > 0 && !complete;
 
   /// Whether the ring is filling now.
-  bool get filling => holding && _lifted && !complete && !cozy && !resting;
+  bool get filling =>
+      holding && _lifted && !complete && !cozy && !resting && !incubating;
 
-  /// Whether it wants warming now: rested, not held, not done.
-  bool get wantsWarming => !complete && !resting && !cozy && !holding;
+  /// Whether it wants warming now: incubated, rested, not held, not done.
+  bool get wantsWarming =>
+      !complete && !resting && !cozy && !holding && !incubating;
 
   /// How warm it looks, 0 to 1: the ring, full while it rests cozy, then
   /// fading.

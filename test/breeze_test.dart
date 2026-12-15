@@ -12,7 +12,10 @@ import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/scene_light.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 
-TerrariumGame _game() => TerrariumGame(random: math.Random(4));
+import 'content_helper.dart';
+
+TerrariumGame _game() =>
+    TerrariumGame(random: math.Random(4), plants: const [starterFern]);
 
 Future<Uint8List> _bytes(ui.Image image) async =>
     (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer

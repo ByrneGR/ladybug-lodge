@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/gestures.dart';
@@ -80,6 +82,17 @@ void main() {
       expect(find.text(tool.label), findsNothing, reason: 'no words');
     }
     expect(find.byType(PixelIcon), findsNWidgets(JarTool.values.length));
+  });
+
+  testWidgets('a first jar\'s bar has Plant alone; the rest come later', (
+    tester,
+  ) async {
+    await _openJar(tester, allTools: false);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byTooltip('Plant'), findsOneWidget);
+    for (final tool in JarTool.values.skip(1)) {
+      expect(find.byTooltip(tool.label), findsNothing, reason: tool.label);
+    }
   });
 
   testWidgets('the bank shows the saved dewdrops, a first jar its starting '
@@ -198,8 +211,17 @@ void main() {
   });
 }
 
-Future<void> _openJar(WidgetTester tester) async {
-  SharedPreferences.setMockInitialValues({});
+/// Opens the app; [allTools] as a save from before the tool bar's tools
+/// came up one by one (a first jar has Plant alone).
+Future<void> _openJar(WidgetTester tester, {bool allTools = true}) async {
+  SharedPreferences.setMockInitialValues({
+    if (allTools)
+      'critters_v2': jsonEncode({
+        'settings': {
+          'toolsShown': [for (final t in JarTool.values) t.name],
+        },
+      }),
+  });
   final prefs = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(

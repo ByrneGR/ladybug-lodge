@@ -9,7 +9,10 @@ import 'package:little_critters/scene/layers/seed_fluff.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 
-TerrariumGame _game() => TerrariumGame(random: math.Random(4));
+import 'content_helper.dart';
+
+TerrariumGame _game() =>
+    TerrariumGame(random: math.Random(4), plants: const [starterFern]);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

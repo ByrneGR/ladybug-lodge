@@ -20,6 +20,7 @@ void main() {
     saved = [];
     return TerrariumGame(
       content: testContent,
+      plants: const [starterFern],
       now: FakeClock(planted).call,
       onGardenChanged: saved.add,
       withLitter: false,

@@ -8,6 +8,7 @@ class Settings {
     this.showMap = false,
     this.playRate = 1,
     this.awayHinted = false,
+    this.toolsShown,
   });
 
   factory Settings.fromJson(Map<String, Object?> json) => Settings(
@@ -17,6 +18,13 @@ class Settings {
       _ => 1,
     },
     awayHinted: json['awayHinted'] == true,
+    toolsShown: switch (json['toolsShown']) {
+      final List list => {
+        for (final t in list)
+          if (t is String) t,
+      },
+      _ => null,
+    },
   );
 
   /// Debug: draw the walk paths, planting spots and hill fronts.
@@ -30,6 +38,12 @@ class Settings {
   /// (once, as the first session settles).
   final bool awayHinted;
 
+  /// The tool bar's tools that have come up so far, by name: a first jar
+  /// shows only Plant, and each tool joins it the first time it has
+  /// something to do (`docs/onboarding-plan.md`), staying from then on.
+  /// Null for a save from before: every tool shows.
+  final Set<String>? toolsShown;
+
   /// The play rates the debug button steps through.
   static const playRates = [1.0, 2.0, 4.0, 6.0, 10.0];
 
@@ -37,14 +51,20 @@ class Settings {
     'showMap': showMap,
     'playRate': playRate,
     if (awayHinted) 'awayHinted': true,
+    if (toolsShown case final t?) 'toolsShown': [...t],
   };
 
-  Settings copyWith({bool? showMap, double? playRate, bool? awayHinted}) =>
-      Settings(
-        showMap: showMap ?? this.showMap,
-        playRate: playRate ?? this.playRate,
-        awayHinted: awayHinted ?? this.awayHinted,
-      );
+  Settings copyWith({
+    bool? showMap,
+    double? playRate,
+    bool? awayHinted,
+    Set<String>? toolsShown,
+  }) => Settings(
+    showMap: showMap ?? this.showMap,
+    playRate: playRate ?? this.playRate,
+    awayHinted: awayHinted ?? this.awayHinted,
+    toolsShown: toolsShown ?? this.toolsShown,
+  );
 }
 
 final settingsProvider = NotifierProvider<SettingsNotifier, Settings>(
@@ -62,6 +82,10 @@ class SettingsNotifier extends Notifier<Settings> {
 
   /// The away hint has been shown ([Settings.awayHinted]).
   void awayHinted() => _set(state.copyWith(awayHinted: true));
+
+  /// [tools] have come up on the tool bar ([Settings.toolsShown]).
+  void showTools(Iterable<String> tools) =>
+      _set(state.copyWith(toolsShown: {...?state.toolsShown, ...tools}));
 
   /// Steps to the next of [Settings.playRates], round to the first.
   void nextPlayRate() {

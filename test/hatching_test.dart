@@ -207,12 +207,63 @@ void main() {
       return TerrariumGame(
         content: testContent,
         plants: grownMushroom,
-        nursery: nursery ?? Nursery.starting(arrived),
+        // An egg that's done incubating: it wants warming.
+        nursery:
+            nursery ??
+            Nursery.starting(arrived.subtract(EggWarmth.incubateFor)),
         now: clock.call,
         random: math.Random(3),
         onNurseryChanged: saved.add,
       )..onHatched = hatchedBugs.add;
     }
+
+    testWithGame<TerrariumGame>(
+      'a new egg incubates till its home is ready: a trampoline wakes it',
+      () => jar(Nursery.starting(arrived)),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        final stirred = <CritterSprite>[];
+        game.onEggStirred = stirred.add;
+        game.update(dt);
+        expect(game.incubating(c), isTrue);
+        expect(game.wantsWarming(c), isFalse, reason: 'not yet');
+        expect(game.hungerBubbles.single.showing, isFalse);
+        // Held, its ring doesn't fill.
+        final warmth = c.egg!.warmth..press();
+        for (var i = 0; i < 30; i++) {
+          game.update(dt);
+        }
+        expect(warmth.fill, 0);
+        warmth.lift();
+        expect(stirred, isEmpty);
+
+        // A trampoline placed (the ants still building it): it stirs.
+        final trampoline = testContent.thing('trampoline')!;
+        final plot = game.openSpotsFor(trampoline).first;
+        expect(await game.placeOn(trampoline, plot), isNull);
+        game.update(dt);
+        expect(game.homeReady, isTrue);
+        expect(game.incubating(c), isFalse);
+        expect(game.wantsWarming(c), isTrue);
+        expect(stirred, [c]);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'with no trampoline, an egg still stirs once it\'s waited long enough',
+      () => jar(Nursery.starting(arrived)),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        game.update(dt);
+        expect(game.incubating(c), isTrue);
+        clock.wind(EggWarmth.incubateFor);
+        game.update(dt);
+        expect(game.incubating(c), isFalse);
+        expect(game.wantsWarming(c), isTrue);
+      },
+    );
 
     testWithGame<TerrariumGame>(
       'a first jar\'s egg can\'t be fed, and isn\'t hungry',

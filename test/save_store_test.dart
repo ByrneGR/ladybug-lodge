@@ -80,5 +80,12 @@ void main() {
       final shown = const Settings().copyWith(awayHinted: true);
       expect(Settings.fromJson(shown.toJson()).awayHinted, isTrue);
     });
+
+    test('which tools have come up is kept; a save from before has none', () {
+      expect(const Settings().toolsShown, isNull, reason: 'every tool shows');
+      final some = const Settings().copyWith(toolsShown: {'plant', 'water'});
+      expect(Settings.fromJson(some.toJson()).toolsShown, {'plant', 'water'});
+      expect(Settings.fromJson({'toolsShown': 'x'}).toolsShown, isNull);
+    });
   });
 }

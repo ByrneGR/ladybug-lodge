@@ -76,6 +76,80 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// The first milestones (`docs/milestones-plan.md`), as saved.
   Milestones _milestones = Milestones.fresh;
 
+  /// Whether the shop shows what [step] introduces (things at the
+  /// trampoline's step, eggs once the first has hatched): once it's up or
+  /// done, or without milestones (a stress test's jar).
+  bool _shopShows(Milestone step) {
+    if (!_keepsMilestones) return true;
+    final current = _milestones.current;
+    return current == null ||
+        current.index >= step.index ||
+        _milestones.done.contains(step);
+  }
+
+  /// Whether this visit opened a first jar (nothing saved yet).
+  bool _firstJar = false;
+
+  /// The tools on the bar ([Settings.toolsShown]): a first jar starts
+  /// with Plant alone and each tool joins the first time it has something
+  /// to do ([_toolWanted]), so nothing's introduced before it matters.
+  Set<JarTool> _shownTools = {...JarTool.values};
+
+  /// The tools that came up this visit, which pop in as they do.
+  final _newTools = <JarTool>{};
+
+  /// Reads which tools have come up: a save from before shows them all.
+  void _readTools() {
+    final saved = ref.read(settingsProvider).toolsShown;
+    if (_stress != null) return;
+    if (saved == null) {
+      // A first jar's bar starts with Plant alone (saved once it's
+      // loaded: not while building).
+      if (_firstJar) _shownTools = {JarTool.plant};
+      return;
+    }
+    _shownTools = {
+      JarTool.plant,
+      for (final t in JarTool.values)
+        if (saved.contains(t.name)) t,
+    };
+  }
+
+  /// Whether [tool] has something to do in the jar now, so it comes up
+  /// on the bar: water once something's planted, the rake once litter
+  /// lands, feeding and painting once a bug's hatched, the mister once a
+  /// plant's grown, the shears once one's overgrown, moving once two have
+  /// sprouted.
+  bool _toolWanted(JarTool tool) => switch (tool) {
+    JarTool.plant => true,
+    JarTool.water => game.plants.isNotEmpty,
+    JarTool.rake => game.anyToRake,
+    JarTool.feed ||
+    JarTool.paint => game.critterSprites.any((c) => c.egg == null),
+    JarTool.mist => game.anyToMist,
+    JarTool.shears => game.anyToTrim,
+    JarTool.move => game.plants.where((p) => !p.isSeed).length >= 2,
+  };
+
+  /// Brings up each tool that's come to have something to do, with a pop
+  /// and a click, and saves them.
+  void _revealTools() {
+    if (!mounted || !game.isLoaded || _stress != null) return;
+    final fresh = [
+      for (final t in JarTool.values)
+        if (!_shownTools.contains(t) && _toolWanted(t)) t,
+    ];
+    if (fresh.isEmpty) return;
+    setState(() {
+      _shownTools.addAll(fresh);
+      _newTools.addAll(fresh);
+    });
+    ref.read(settingsProvider.notifier).showTools([
+      for (final t in fresh) t.name,
+    ]);
+    HapticFeedback.selectionClick();
+  }
+
   /// Whether this jar keeps milestones: the real jar, not a stress test's.
   bool get _keepsMilestones =>
       _stress == null && game.wallet != null && game.isLoaded;
@@ -101,9 +175,19 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         content: game.content,
         plants: game.plants,
         nursery: game.nursery,
-        built: game.trampoline != null,
+        built: game.homeReady,
       ),
     );
+  }
+
+  /// The "tidy up" step's breeze (`docs/onboarding-plan.md`): while it's
+  /// the milestone on show and not yet done, the moss bare, a breeze blows
+  /// a few leaves in a moment later ([TerrariumGame.breezeSoon]), so
+  /// there's something to rake just when the rake's introduced.
+  void _breezeForTidying() {
+    if (!_keepsMilestones) return;
+    if (_milestones.current != Milestone.rake || _milestones.ready) return;
+    game.breezeSoon();
   }
 
   /// Collects the milestone on show: its dew floats into the bank, its exp
@@ -873,6 +957,32 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What it says as a bought egg arrives.
   static const eggHint = 'An egg! Hold it to keep it warm';
 
+  /// What an egg still incubating says, tapped or held: its home comes
+  /// first (`docs/onboarding-plan.md`).
+  static const incubatingNote = 'Snug in its shell · Get its home ready';
+
+  /// What it says as an incubating egg stirs, its home ready.
+  static const stirredNote = 'Your egg is stirring! Hold it to warm it';
+
+  /// What a first jar says as it opens: the egg's here, its home isn't.
+  static const welcomeNote = "An egg! Let's get its home ready";
+
+  /// What it says as a breeze blows the "tidy up" step's leaves in.
+  static const breezeNote = 'A breeze blew some leaves in';
+
+  /// An incubating egg stirs: its home is ready, so it wants warming.
+  void _eggStirred(CritterSprite egg) {
+    if (!mounted) return;
+    HapticFeedback.lightImpact();
+    _showNote(stirredNote, forHow: const Duration(seconds: 4));
+  }
+
+  /// A drift fell in: during the "tidy up" step, it says so.
+  void _drifted(int pieces) {
+    if (!mounted || _milestones.current != Milestone.rake) return;
+    _showNote(breezeNote);
+  }
+
   /// What a quick tap on an egg says.
   static const warmHint = 'Hold your finger on it to warm it';
 
@@ -906,7 +1016,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _warmPointer = e.pointer;
     _heldEgg = game.warming;
     final egg = game.warming;
-    if (egg != null && (egg.egg?.warmth.resting ?? false)) {
+    if (egg != null && game.incubating(egg)) {
+      _showNote(incubatingNote);
+    } else if (egg != null && (egg.egg?.warmth.resting ?? false)) {
       _showNote(toastyNote(game.warmRestLeft(egg)));
     }
   }
@@ -1019,6 +1131,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void _sowDone() {
     if (!mounted) return;
     _did(const [Milestone.sow]);
+    _revealTools();
     game.startWatering();
     _hintReset?.cancel();
     setState(() => _hint = wakeHint);
@@ -1121,6 +1234,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void _checkReady() {
     _maybeHintAway();
     _didInJar();
+    _breezeForTidying();
+    _revealTools();
     final now = [for (final t in JarTool.values) _ready(t)];
     final nudge = _nudgeNow();
     if (!listEquals(now, _wasReady) || nudge != _nudge) {
@@ -1163,7 +1278,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (!game.isLoaded || _stress != null) return null;
     if (_activeTool != null || _cardPlot != null) return null;
     if (DateTime.now().difference(_touchedAt) < nudgeAfter) return null;
-    return toolToNudge(
+    final tool = toolToNudge(
       hungry: game.anyoneHungry && game.hasNectar,
       toWater: game.anyToWater,
       toMist: game.anyWantsMisting,
@@ -1177,8 +1292,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
             game.canAfford(p.price) &&
             game.whyNoMore(p) == null,
       ),
-      wantsThing: game.wantsAThing,
+      wantsThing:
+          game.wantsAThing ||
+          // Getting the egg's home ready: the trampoline's next.
+          (_milestones.current == Milestone.trampoline &&
+              !game.homeReady &&
+              game.content.things.any((k) => game.canAfford(k.price))),
     );
+    return tool != null && _shownTools.contains(tool) ? tool : null;
   }
 
   /// A tap on the jar: plants there while planting, paints the plant
@@ -1237,6 +1358,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         final egg = bug.egg;
         if (egg == null) {
           _openBugCard(bug);
+        } else if (game.incubating(bug)) {
+          // Not ready for warming yet: its home comes first.
+          _showNote(incubatingNote);
         } else if (!egg.hatching &&
             !egg.warmth.resting &&
             egg.warmth.glow < 0.15) {
@@ -1268,7 +1392,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     switch (tap.kind) {
       case PlantingTapKind.planted:
         setState(() => _hint = _sowing ? _sowHint : null);
-        if (!_sowing && game.beingBuilt != null) _showNote(builderHint);
+        if (!_sowing && game.beingBuilt != null) {
+          _did(const [Milestone.trampoline]);
+          _showNote(builderHint);
+        }
       case PlantingTapKind.picked:
       case PlantingTapKind.missed:
         setState(() => _hint = _steadyHint);
@@ -1310,8 +1437,21 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     } else {
       game = _jarGame();
     }
+    _readTools();
     _logLoad();
-    game.loaded.then((_) => _didInJar());
+    game.loaded.then((_) {
+      _didInJar();
+      if (mounted && _stress == null && _firstJar) {
+        final settings = ref.read(settingsProvider.notifier);
+        if (ref.read(settingsProvider).toolsShown == null) {
+          settings.showTools([for (final t in _shownTools) t.name]);
+        }
+      }
+      // A first jar: the egg's here, its home isn't yet.
+      if (mounted && _firstJar && _stress == null) {
+        _showNote(welcomeNote, forHow: const Duration(seconds: 5));
+      }
+    });
     _readyTick = Timer.periodic(
       const Duration(seconds: 1),
       (_) => _checkReady(),
@@ -1349,6 +1489,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onHatched = _hatched
       ..onEggBeat = _eggBeat
       ..onEggWarmed = _eggWarmed
+      ..onEggStirred = _eggStirred
+      ..onDrift = _drifted
       ..onGrownUp = _grownUp
       ..devSimulator = _devSimulator
       ..setDevicePixelRatio(MediaQuery.devicePixelRatioOf(context))
@@ -1378,10 +1520,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   TerrariumGame _jarGame() {
     final store = ref.read(saveStoreProvider);
     final garden = Garden.fromJson(store.read(Garden.section));
+    _firstJar = garden == null;
     return TerrariumGame(
       plants: garden?.plants,
       things: garden?.things ?? const [],
-      litter: garden?.litter ?? LitterState.none,
+      // A first jar's first drift waits for its "tidy up" step to call it
+      // in (`_breezeForTidying`).
+      litter:
+          garden?.litter ??
+          LitterState(next: DateTime.now().add(Litter.firstWait)),
       nursery:
           Nursery.fromJson(store.read(Nursery.section)) ??
           Nursery.starting(DateTime.now()),
@@ -1621,6 +1768,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     ],
                     _ToolBar(
                       lit: _activeTool,
+                      shown: _shownTools.contains,
+                      popping: _newTools.contains,
                       nudge: _nudge,
                       ready: _ready,
                       count: _count,
@@ -1643,6 +1792,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 child: _Shop(
                   game: game,
                   all: _shopAll,
+                  showThings: _shopShows(Milestone.trampoline),
+                  showEggs: _shopShows(Milestone.feed),
                   onPick: _pick,
                   onBuyEgg: _buyEgg,
                   onClose: _closeTray,
@@ -2691,12 +2842,18 @@ class _Shop extends StatelessWidget {
   const _Shop({
     required this.game,
     required this.all,
+    this.showThings = true,
+    this.showEggs = true,
     required this.onPick,
     required this.onBuyEgg,
     required this.onClose,
   });
   final TerrariumGame game;
   final bool all;
+
+  /// Whether it shows its Things and its Eggs yet: not till the first
+  /// steps come to them (`docs/onboarding-plan.md`).
+  final bool showThings, showEggs;
   final ValueChanged<Placeable> onPick;
   final ValueChanged<CritterType> onBuyEgg;
   final VoidCallback onClose;
@@ -2710,9 +2867,11 @@ class _Shop extends StatelessWidget {
               .toList()
         : <PlantType>[];
     // Things are one of each, for now.
-    final things = loaded ? game.content.things.toList() : <ThingKind>[];
+    final things = loaded && showThings
+        ? game.content.things.toList()
+        : <ThingKind>[];
     final owned = {for (final t in game.thingSprites) t.kind.id};
-    final eggs = loaded && all && game.nursery != null
+    final eggs = loaded && all && showEggs && game.nursery != null
         ? game.content.critters.where((c) => c.price != null).toList()
         : <CritterType>[];
     String? whyNot(int? price) {
@@ -2986,6 +3145,8 @@ enum JarTool {
 class _ToolBar extends StatelessWidget {
   const _ToolBar({
     required this.lit,
+    required this.shown,
+    required this.popping,
     required this.nudge,
     required this.ready,
     required this.onTap,
@@ -2999,6 +3160,11 @@ class _ToolBar extends StatelessWidget {
   /// The tool that's out, or null.
   final JarTool? lit;
 
+  /// Whether a tool has come up on the bar yet (one that's out always
+  /// shows), and whether it came up this visit, so it pops in.
+  final bool Function(JarTool) shown;
+  final bool Function(JarTool) popping;
+
   /// The tool pulsing for attention, or null.
   final JarTool? nudge;
   final bool Function(JarTool) ready;
@@ -3011,17 +3177,49 @@ class _ToolBar extends StatelessWidget {
     runSpacing: 10,
     children: [
       for (final tool in JarTool.values)
-        _ToolButton(
-          key: ValueKey(tool),
-          tool: tool,
-          lit: tool == lit,
-          nudged: tool == nudge,
-          ready: ready(tool),
-          count: count?.call(tool) ?? 0,
-          onTap: () => onTap(tool),
-        ),
+        if (shown(tool) || tool == lit)
+          _PopIn(
+            key: ValueKey(tool),
+            on: popping(tool),
+            child: _ToolButton(
+              tool: tool,
+              lit: tool == lit,
+              nudged: tool == nudge,
+              ready: ready(tool),
+              count: count?.call(tool) ?? 0,
+              onTap: () => onTap(tool),
+            ),
+          ),
     ],
   );
+}
+
+/// A tool button coming up on the bar for the first time ([on]): it
+/// springs up from nothing with a little overshoot. Already there, or
+/// with Reduce Motion, it's just there.
+class _PopIn extends StatelessWidget {
+  const _PopIn({super.key, required this.on, required this.child});
+  final bool on;
+  final Widget child;
+
+  /// How long the pop takes.
+  static const time = Duration(milliseconds: 650);
+
+  @override
+  Widget build(BuildContext context) {
+    final still =
+        MediaQuery.reduceMotionOf(context) ||
+        MediaQuery.disableAnimationsOf(context);
+    if (!on || still) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: time,
+      curve: Curves.elasticOut,
+      child: child,
+      builder: (context, t, child) =>
+          Transform.scale(scale: math.max(0, t), child: child),
+    );
+  }
 }
 
 /// A soft pulse round a tool button that has work waiting
@@ -3104,7 +3302,6 @@ class _NudgeState extends State<_Nudge> with SingleTickerProviderStateMixin {
 /// lit up in cream while the tool is out.
 class _ToolButton extends StatelessWidget {
   const _ToolButton({
-    super.key,
     required this.tool,
     required this.lit,
     this.nudged = false,

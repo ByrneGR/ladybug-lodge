@@ -70,6 +70,52 @@ void main() {
     },
   );
 
+  test('a first jar is bare: no plant, nothing planted for the player', () {
+    expect(Garden.starting.plants, isEmpty);
+  });
+
+  test('a drift can be called in sooner, never put off', () {
+    var now = planted;
+    final litter = Litter(
+      now: () => now,
+      saved: LitterState(next: planted.add(Litter.firstWait)),
+    );
+    expect(litter.next, planted.add(Litter.firstWait));
+    expect(litter.driftBy(planted.add(const Duration(seconds: 3))), isTrue);
+    expect(litter.driftBy(planted.add(const Duration(hours: 1))), isFalse);
+    expect(litter.next, planted.add(const Duration(seconds: 3)));
+    now = litter.next;
+    expect(litter.drift(keepOff: (_) => false), isNotEmpty);
+  });
+
+  var clockNow = planted;
+  testWithGame<TerrariumGame>(
+    'the tidy-up step\'s breeze blows leaves in on a gust, moments later',
+    () {
+      clockNow = planted;
+      return TerrariumGame(
+        critters: const [],
+        content: testContent,
+        now: () => clockNow,
+        litter: LitterState(next: planted.add(Litter.firstWait)),
+      );
+    },
+    (game) async {
+      await game.ready();
+      var drifts = 0;
+      game.onDrift = (_) => drifts++;
+      expect(game.breezeSoon(), isTrue);
+      game.update(1 / 60);
+      expect(game.litter.pieces, isEmpty, reason: 'a moment later');
+      clockNow = planted.add(const Duration(seconds: 4));
+      game.update(1 / 60);
+      expect(game.litter.pieces.length, greaterThanOrEqualTo(Litter.pileOf));
+      expect(drifts, 1);
+      expect(game.breeze.front, isNotNull, reason: 'it rides in on a gust');
+      expect(game.breezeSoon(), isFalse, reason: 'leaves are lying there');
+    },
+  );
+
   test('the nudge picks a hungry bug, then water, litter, planting, paint', () {
     JarTool? pick({
       bool hungry = false,
@@ -101,6 +147,7 @@ void main() {
       return TerrariumGame(
         critters: const [],
         content: testContent,
+        plants: const [starterFern],
         nursery: nursery,
         now: clock.call,
         withLitter: false,

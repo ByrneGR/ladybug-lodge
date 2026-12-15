@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -34,7 +35,14 @@ void main() {
 
   testWidgets('the Water button is dimmed and says so when nothing needs '
       'water', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    // A save whose bar has every tool up (a first jar's has Plant alone).
+    SharedPreferences.setMockInitialValues({
+      'critters_v2': jsonEncode({
+        'settings': {
+          'toolsShown': [for (final t in JarTool.values) t.name],
+        },
+      }),
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       ProviderScope(

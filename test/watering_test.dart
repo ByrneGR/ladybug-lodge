@@ -23,7 +23,7 @@ void main() {
     return TerrariumGame(
       critters: critters ?? const [],
       content: testContent,
-      plants: plants,
+      plants: plants ?? const [starterFern],
       now: clock.call,
       onGardenChanged: saved.add,
     );
