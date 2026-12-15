@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opening cinematic</title>
+<meta name="claude:search" content="A playable mockup of the opening cutscene for Ladybug Lodge, a cozy insect rescue game, in the style of a handheld pixel RPG: typewriter dialogue boxes with a speaker portrait, iris wipes and a choice menu. A storm sweeps a ladybug egg into a gutter in a seaside town, a courier ant on a dragonfly rescues it, tells how the Lodge took it in as a lost egg, and brings the egg to the Lodge for you to keep.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#24170f;--cream:#fbf1dc;--ink:#3a2433;--gold:#f3c64a;--rose:#e8637a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:#f1e3cb;font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:22px 16px 48px}
+h1{font:700 clamp(30px,4.4vw,44px)/1.05 "Pixelify Sans",monospace;margin:0;color:var(--cream)}
+.sub{color:#cdb79a;margin:6px 0 18px;max-width:68ch}
+.shell{background:#6b4430;border-radius:24px;padding:clamp(10px,2.4vw,22px);box-shadow:inset 0 -6px 0 #4a2c1d,inset 0 3px 0 #8a5a3f,0 14px 34px #0009}
+.screen{position:relative;container-type:inline-size;aspect-ratio:3/2;background:#000;border-radius:8px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+canvas#cv{display:block;width:100%;height:100%;image-rendering:pixelated}
+.px{image-rendering:pixelated}
+.box{position:absolute;left:2.5%;right:2.5%;bottom:3%;min-height:27%;background:var(--cream);border:max(3px,.65cqw) solid var(--ink);border-radius:2cqw;box-shadow:inset 0 0 0 max(2px,.45cqw) #eccb92,0 .7cqw 0 #0007;display:flex;gap:2.6cqw;align-items:flex-start;padding:2.4cqw 3.4cqw 2.4cqw 2.4cqw;color:var(--ink);font:500 max(13px,3.3cqw)/1.38 "Pixelify Sans",monospace}
+.box.narration{background:#2c2238;color:var(--cream);box-shadow:inset 0 0 0 max(2px,.45cqw) #4d3d63,0 .7cqw 0 #0007;padding-left:3.4cqw}
+.portrait{flex:none;width:15cqw;height:15cqw;border:max(2px,.45cqw) solid var(--ink);border-radius:1.4cqw;background:#bfe3ee}
+.name{position:absolute;top:0;left:3cqw;transform:translateY(-62%);background:var(--ink);color:var(--cream);font:700 max(12px,2.8cqw)/1 "Pixelify Sans",monospace;padding:1cqw 2.2cqw;border-radius:1.2cqw;letter-spacing:.02em}
+.text{flex:1;white-space:pre-wrap}
+.ghost{opacity:0}
+.arrow{position:absolute;right:2.6cqw;bottom:1.6cqw;width:0;height:0;border-left:1.3cqw solid transparent;border-right:1.3cqw solid transparent;border-top:1.6cqw solid var(--rose);animation:bob .7s steps(2) infinite}
+.narration .arrow{border-top-color:var(--gold)}
+@keyframes bob{50%{transform:translateY(.7cqw)}}
+.narr{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:0 12%;color:var(--cream);font:500 max(15px,4cqw)/1.4 "Pixelify Sans",monospace;pointer-events:none}
+.choice{position:absolute;right:2.5%;bottom:33%;background:var(--cream);border:max(3px,.65cqw) solid var(--ink);border-radius:1.6cqw;box-shadow:inset 0 0 0 max(2px,.45cqw) #eccb92;padding:1.4cqw 1.6cqw;display:grid;gap:.4cqw}
+.choice button{all:unset;cursor:pointer;color:var(--ink);font:500 max(13px,3.2cqw)/1.3 "Pixelify Sans",monospace;padding:.6cqw 1cqw .6cqw 4cqw;position:relative;border-radius:.8cqw;min-height:32px;display:flex;align-items:center}
+.choice button.on::before{content:"";position:absolute;left:1cqw;top:50%;transform:translateY(-50%);border-top:1.1cqw solid transparent;border-bottom:1.1cqw solid transparent;border-left:1.4cqw solid var(--rose)}
+.choice button:focus-visible{outline:2px solid var(--rose)}
+.hint{position:absolute;top:4%;left:50%;transform:translateX(-50%);background:#2c2238e6;color:var(--cream);font:500 max(13px,3cqw)/1.2 "Pixelify Sans",monospace;padding:1.2cqw 2.6cqw;border-radius:99px;white-space:nowrap;pointer-events:none}
+.title{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;text-align:center;gap:1.4cqw;pointer-events:none}
+.title h2{margin:0;font:700 max(30px,10cqw)/1 "Pixelify Sans",monospace;color:var(--cream);text-shadow:0 .8cqw 0 #b8344c,0 1.6cqw 0 #4a1f2c}
+.title p{margin:0;color:var(--gold);font:500 max(13px,3.2cqw)/1 "Pixelify Sans",monospace}
+.title .blink{animation:blink 1.1s steps(2) infinite;color:var(--cream);position:absolute;bottom:7%}
+@keyframes blink{50%{opacity:0}}
+.start{position:absolute;inset:0;display:grid;place-items:center;background:#120b08}
+.start button{all:unset;cursor:pointer;background:var(--cream);color:var(--ink);font:700 max(16px,3.6cqw)/1 "Pixelify Sans",monospace;padding:2.4cqw 4.4cqw;border-radius:2cqw;box-shadow:0 .8cqw 0 #b8344c}
+.start button:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+[hidden]{display:none!important}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
+.bar button{font:700 15px Nunito,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:0;background:#3b2a1f;color:#f1e3cb;cursor:pointer}
+.bar button.on{background:var(--gold);color:var(--ink)}
+.bar button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.bar .sep{flex:1}
+.keys{color:#b9a283;font-size:14px;margin-top:10px}
+.notes{margin-top:30px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
+.notes section{background:#30211a;border-radius:16px;padding:18px 20px}
+.notes h3{margin:0 0 6px;font:700 19px/1.2 "Pixelify Sans",monospace;color:var(--gold)}
+.notes p,.notes li{color:#dcc8a8;font-size:15.5px}
+.notes ul{margin:0;padding-left:20px}
+@media(prefers-reduced-motion:reduce){.arrow,.title .blink{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ladybug Lodge: the opening</h1>
+  <p class="sub">A storm, a lost egg, a courier on a dragonfly, and the Lodge that takes them in. Tap or press Space to move the story on.</p>
+  <div class="shell">
+    <div class="screen" id="screen">
+      <canvas id="cv" width="480" height="320"></canvas>
+      <div class="narr" id="narr" hidden></div>
+      <div class="box" id="box" hidden>
+        <span class="name" id="name"></span>
+        <canvas class="portrait px" id="portrait" width="32" height="32"></canvas>
+        <div class="text" id="text"></div>
+        <span class="arrow" id="arrow"></span>
+      </div>
+      <div class="choice" id="choice" hidden></div>
+      <div class="hint" id="hint" hidden></div>
+      <div class="title" id="title" hidden>
+        <h2>Ladybug Lodge</h2>
+        <p>Insect Rescue Center</p>
+        <p class="blink">Tap to start</p>
+      </div>
+      <div class="start" id="start"><button id="play">Play the opening</button></div>
+    </div>
+  </div>
+  <div class="bar" id="chapters"></div>
+  <div class="bar">
+    <button id="restart">Restart</button>
+    <button id="skip">Skip to title</button>
+    <span class="sep"></span>
+    <button id="mute">Sound on</button>
+  </div>
+  <p class="keys">Keys: Space, Enter or Z to advance · arrows and Enter for choices.</p>
+
+  <div class="notes">
+    <section>
+      <h3>What it sets up</h3>
+      <ul>
+        <li>The world: a seaside town with a lighthouse, the view from your window.</li>
+        <li>Why eggs arrive: storms and wind sweep them off their leaves, into gutters and corners where they can't hatch alone.</li>
+        <li>Who brings them: Skipper, a courier ant on a dragonfly, once a lost egg the Lodge raised, who now flies rescue every morning.</li>
+        <li>The Lodge: a gardener's windowsill jar that grew into the town's insect rescue center.</li>
+        <li>Who you are: the Lodge's new keeper. You're never on screen; you're the hands.</li>
+        <li>It ends with the egg on the moss: warming, hatching and naming it are left to the game.</li>
+      </ul>
+    </section>
+    <section>
+      <h3>From the game, and new</h3>
+      <p>The egg, the planter and the town view are the game's own art. Skipper, their portrait, the Lodge's outside, its history and every line are new, for the mockup, as are the GBA-style box, wipes and choice menu.</p>
+    </section>
+  </div>
+</main>
+
+<script>
+{
+const W = 480, H = 320, TAU = Math.PI * 2;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = id => document.getElementById(id);
+const els = { box: $('box'), name: $('name'), text: $('text'), arrow: $('arrow'), portrait: $('portrait'), narr: $('narr'), choice: $('choice'), hint: $('hint'), title: $('title'), start: $('start') };
+
+const IMG = {};
+const load = (k, src) => new Promise(r => { const i = new Image(); i.onload = () => { IMG[k] = i; r(); }; i.onerror = r; i.src = src; });
+const ready = Promise.all([load('egg', 'img/ladybug_egg.png'), load('art', 'img/terrarium.png'), load('room', 'img/room.png'), load('town', 'img/town.png')]);
+
+/* ---------- palette and sprites ---------- */
+const C = { K: '#2b1a2e', teal: '#3fae9c', tealD: '#24786f', tealL: '#9ae6cc', eye: '#1d4a66', eyeL: '#4fa3d1', W: '#ffffff', mar: '#8a2f3f', marD: '#5a1f2c', cream: '#f8ead0', blue: '#4a6fc4', blueD: '#2e4a8c', blueL: '#7d9be0', pink: '#f08aa0', blush: '#f2a0a0', tan: '#c8964f', tanD: '#8e6330', gold: '#f3c64a', wing: '#e3f6fc', wingO: '#7fc3d6', vein: '#a9d8e6' };
+
+function mk(w, h, f) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const P = (x, y, col) => { g.fillStyle = col; g.fillRect(Math.floor(x), Math.floor(y), 1, 1); };
+  const E = (cx, cy, rx, ry, col) => { for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) { const dx = (x + .5 - cx) / rx, dy = (y + .5 - cy) / ry; if (dx * dx + dy * dy <= 1) P(x, y, col); } };
+  const B = (list, o = C.K) => { for (const b of list) E(b[0], b[1], b[2] + 1, b[3] + 1, o); for (const b of list) E(b[0], b[1], b[2], b[3], b[4]); };
+  const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  const L = (x0, y0, x1, y1, col) => { let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1, e = dx + dy; for (;;) { P(x0, y0, col); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } } };
+  const cap = (x0, y0, x1, y1, r, col) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)); for (let i = 0; i <= n; i++) E(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, r, r, col); };
+  f({ P, E, B, R, L, cap, g });
+  return c;
+}
+
+const courierBody = mk(46, 33, ({ P, E, B, R, L }) => {
+  L(22, 24, 21, 27, C.K); L(25, 24, 26, 27, C.K); L(28, 23, 30, 26, C.K);
+  B([[11, 22, 9, 1.6, C.teal], [24, 21.5, 4, 3.2, C.teal], [30.5, 20.5, 3.2, 3, C.teal], [22.5, 15.5, 2.6, 3, C.mar], [25, 10.5, 3.6, 3.2, C.mar]]);
+  R(4, 21, 14, 1, C.tealL); for (const x of [5, 8, 11, 14, 17]) R(x, 21, 1, 2, C.tealD); P(1, 22, C.tealD);
+  E(23, 20, 2, 1, C.tealL);
+  E(31.6, 19.6, 2.2, 2.2, C.eye); P(32, 18, C.W); P(31, 20, C.eyeL);
+  E(26.4, 11.3, 2.4, 2.1, C.cream); R(27, 10, 1, 2, C.K); P(28, 10, C.W); P(28, 12, C.blush);
+  R(22, 6, 6, 2, C.blue); R(23, 5, 4, 1, C.blue); R(27, 7, 3, 1, C.blueD);
+  R(23, 4, 4, 1, C.K); P(22, 5, C.K); P(27, 5, C.K); P(21, 6, C.K); P(21, 7, C.K); P(30, 7, C.K); P(24, 6, C.gold);
+  L(23, 4, 21, 1, C.K); P(20, 0, C.pink); P(21, 0, C.pink);
+  L(26, 4, 28, 1, C.K); P(29, 0, C.pink); P(28, 0, C.pink);
+  B([[20, 16.5, 1.6, 1.6, C.tan]]); P(19, 16, C.tanD); L(21, 14, 25, 13, C.tanD);
+  P(24, 18, C.marD); P(25, 19, C.marD);
+});
+const wingFrames = [
+  [[23, 19, 13, 9, 1.8], [24, 19, 10, 13, 1.6]],
+  [[23, 19, 9, 17, 1.8], [24, 20, 8, 20, 1.5]],
+  [[23, 21, 12, 27, 1.7], [24, 21, 10, 24, 1.5]],
+  [[23, 19, 9, 17, 1.8], [24, 20, 8, 20, 1.5]],
+].map(ws => mk(46, 33, ({ cap, L }) => {
+  for (const w of ws) cap(w[0], w[1], w[2], w[3], w[4] + 1, C.wingO);
+  for (const w of ws) cap(w[0], w[1], w[2], w[3], w[4], C.wing);
+  for (const w of ws) L(w[0], w[1], Math.round(w[2] + (w[0] - w[2]) * .15), Math.round(w[3] + (w[1] - w[3]) * .15), C.vein);
+}));
+
+const portraitOf = open => mk(32, 32, ({ P, E, B, R, L }) => {
+  B([[16, 34, 11, 5, C.mar]]);
+  L(11, 7, 7, 2, C.K); L(21, 7, 25, 2, C.K);
+  B([[6.5, 2, 1.4, 1.4, C.pink], [25.5, 2, 1.4, 1.4, C.pink]]);
+  B([[16, 20, 11, 9.5, C.mar]]);
+  E(16, 23, 8, 6, C.cream);
+  B([[16, 10, 10, 4.5, C.blue]]);
+  R(10, 7, 4, 1, C.blueL); R(5, 13, 22, 2, C.blueD); R(4, 13, 1, 2, C.K); R(27, 13, 1, 2, C.K); R(5, 15, 22, 1, C.K);
+  E(16, 9.5, 1.6, 1.6, C.gold);
+  E(12, 22, 1.6, 2.6, C.K); E(20, 22, 1.6, 2.6, C.K); P(12, 21, C.W); P(20, 21, C.W); P(11, 20, C.W); P(19, 20, C.W);
+  E(8.5, 25.5, 1.7, 1, C.blush); E(23.5, 25.5, 1.7, 1, C.blush);
+  if (open) { B([[16, 27.6, 1.8, 1.4, '#7a2a3a']]); P(16, 28, C.pink); P(15, 28, C.pink); }
+  else { P(14, 27, C.K); P(15, 28, C.K); P(16, 28, C.K); P(17, 28, C.K); P(18, 27, C.K); }
+});
+const portraits = [portraitOf(false), portraitOf(true)];
+
+const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
+const heart = mk(7, 6, ({ P }) => HEART.forEach((r, y) => [...r].forEach((ch, x) => ch === '#' && P(x, y, (x === 1 && y === 1) ? '#ffd0da' : '#f06a8a'))));
+
+/* ---------- seeded random ---------- */
+const rnd = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+/* ---------- engine ---------- */
+let clock = 0, gen = 0, scene = null, sceneT = 0;
+const timers = [], tweens = [];
+class Abort extends Error {}
+const fx = { fade: 0, iris: 400, irisX: 240, irisY: 160, shake: 0, flash: 0 };
+const wait = s => { const g = gen; return new Promise((res, rej) => timers.push({ at: clock + s, res, rej, g })); };
+const ease = { lin: t => t, out: t => 1 - (1 - t) ** 2, inOut: t => t < .5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2, in: t => t * t };
+function tween(obj, to, dur, e = ease.inOut) {
+  const g = gen, from = {}; for (const k in to) from[k] = obj[k];
+  return new Promise((res, rej) => tweens.push({ obj, from, to, dur: Math.max(dur, .0001), t: 0, e, res, rej, g }));
+}
+function setScene(fn) { scene = fn; sceneT = 0; }
+
+/* ---------- audio ---------- */
+let ac = null, muted = false, rainNode = null;
+function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } return ac; }
+function tone(freq, dur, type = 'square', vol = .035, when = 0, slide = 0) {
+  if (muted || !ac) return;
+  const t0 = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0); if (slide) o.frequency.linearRampToValueAtTime(freq + slide, t0 + dur);
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+  o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + dur + .02);
+}
+function noise(dur, freq, vol) {
+  if (muted || !ac) return null;
+  const len = Math.floor(ac.sampleRate * dur), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = buf; f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol;
+  s.connect(f).connect(g).connect(ac.destination); s.start(); return { s, g };
+}
+function thunder() { const n = noise(1.6, 260, .5); if (n) n.g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + 1.6); }
+function rain(on) {
+  if (rainNode) { try { rainNode.g.gain.setTargetAtTime(0, ac.currentTime, .5); const r = rainNode; setTimeout(() => r.s.stop(), 1500); } catch (e) {} rainNode = null; }
+  if (on && ac && !muted) { rainNode = noise(60, 1800, .05); if (rainNode) rainNode.s.loop = true; }
+}
+const blip = talk => tone(talk ? 560 + Math.random() * 80 : 330, .035, talk ? 'square' : 'triangle', talk ? .025 : .03);
+const chime = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', .06, i * .09));
+const beat = () => tone(110, .12, 'sine', .25, 0, -40);
+
+/* ---------- input ---------- */
+let pending = null; // {kind, res, rej, g}
+function ask(kind) { const g = gen; return new Promise((res, rej) => { pending = { kind, res, rej, g }; }); }
+let typing = null;
+function advance() {
+  if (typing && !typing.done) { typing.i = typing.text.length; return; }
+  if (pending && pending.kind === 'next') { const p = pending; pending = null; p.res(); }
+}
+
+/* ---------- text ---------- */
+function renderText(el, text, n) {
+  el.textContent = '';
+  const a = document.createElement('span'); a.textContent = text.slice(0, n);
+  const b = document.createElement('span'); b.className = 'ghost'; b.textContent = text.slice(n);
+  el.append(a, b);
+}
+async function type(el, text, talk) {
+  typing = { text, i: 0, done: false, el, talk, acc: 0 };
+  els.arrow.hidden = true;
+  renderText(el, text, 0);
+  await new Promise((res, rej) => { typing.res = res; typing.rej = rej; typing.g = gen; });
+}
+function stepTyping(dt) {
+  const ty = typing; if (!ty || ty.done) return;
+  if (ty.g !== gen) { ty.done = true; ty.rej(new Abort()); return; }
+  ty.acc += dt * 42;
+  let n = Math.floor(ty.i);
+  while (ty.acc >= 1 && ty.i < ty.text.length) {
+    const ch = ty.text[Math.floor(ty.i)];
+    const cost = '.!?'.includes(ch) ? 7 : ch === ',' ? 4 : 1;
+    if (ty.acc < cost) break;
+    ty.acc -= cost; ty.i++;
+    if (ch !== ' ' && Math.floor(ty.i) % 2 === 0) blip(ty.talk);
+  }
+  if (Math.floor(ty.i) !== n || ty.i >= ty.text.length) renderText(ty.el, ty.text, Math.floor(ty.i));
+  if (ty.i >= ty.text.length) { ty.done = true; els.arrow.hidden = false; ty.res(); }
+}
+async function say(name, text) {
+  els.narr.hidden = true;
+  els.box.hidden = false;
+  els.box.classList.toggle('narration', !name);
+  els.name.hidden = !name; els.name.textContent = name || '';
+  els.portrait.hidden = !name;
+  await type(els.text, text, !!name);
+  await ask('next');
+}
+async function narrate(text) {
+  els.box.hidden = true; els.narr.hidden = false;
+  await type(els.narr, text, false);
+  await ask('next');
+  els.narr.hidden = true;
+}
+const hideBox = () => { els.box.hidden = true; };
+async function choose(opts) {
+  els.choice.hidden = false; els.choice.textContent = '';
+  let sel = 0;
+  const btns = opts.map((o, i) => { const b = document.createElement('button'); b.textContent = o; b.onclick = e => { e.stopPropagation(); pick(i); }; b.onpointerenter = () => mark(i); els.choice.append(b); return b; });
+  const mark = i => { sel = i; btns.forEach((b, j) => b.classList.toggle('on', j === i)); tone(880, .03, 'square', .02); };
+  let res;
+  const pick = i => { if (pending && pending.kind === 'choice') { pending = null; els.choice.hidden = true; tone(1046, .08, 'square', .03); res(i); } };
+  mark(0);
+  const p = ask('choice');
+  pending.move = d => mark((sel + d + opts.length) % opts.length);
+  pending.pick = () => pick(sel);
+  return new Promise((r, rej) => { res = r; p.catch(rej); });
+}
+
+/* ---------- drawing helpers ---------- */
+function egg(frame, fx_, fy, s = 1, rot = 0) {
+  if (!IMG.egg) return;
+  ctx.save(); ctx.translate(Math.round(fx_), Math.round(fy - 17 * s)); ctx.rotate(rot * Math.PI / 2);
+  ctx.drawImage(IMG.egg, frame * 32, 0, 32, 34, -16 * s, -17 * s, 32 * s, 34 * s); ctx.restore();
+}
+function courier(c) { // c: {x,y,s,face,carry}
+  const s = c.s, flap = wingFrames[Math.floor(clock * 22) % 4];
+  ctx.save(); ctx.translate(Math.round(c.x), Math.round(c.y + (c.landed ? 0 : Math.sin(clock * 5) * s)));
+  if (c.face < 0) { ctx.translate(46 * s, 0); ctx.scale(-1, 1); }
+  ctx.globalAlpha = .9; ctx.drawImage(flap, 0, 0, 46 * s, 33 * s); ctx.globalAlpha = 1;
+  ctx.drawImage(courierBody, 0, 0, 46 * s, 33 * s);
+  if (c.carry) egg(0, 25 * s, 27 * s + 34 * c.eggS, c.eggS);
+  ctx.restore();
+}
+const dots = (n, seed) => { const r = rnd(seed); return Array.from({ length: n }, () => ({ x: r() * W, y: r() * H, v: .7 + r() * .6, k: r() })); };
+function rainLayer(drops, dt, amt = 1, col = '#9fb4e0') {
+  ctx.fillStyle = col;
+  const n = Math.floor(drops.length * amt);
+  for (let i = 0; i < n; i++) {
+    const d = drops[i];
+    d.y += dt * 420 * d.v; d.x += dt * 120 * d.v;
+    if (d.y > H) { d.y -= H + 10; d.x = (d.x + 173) % W; }
+    if (d.x > W) d.x -= W;
+    const x = Math.round(d.x / 2) * 2, y = Math.round(d.y / 2) * 2;
+    ctx.globalAlpha = .45 + d.k * .4;
+    ctx.fillRect(x, y, 2, 2); ctx.fillRect(x - 2, y - 4, 2, 2); ctx.fillRect(x - 2, y - 6, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+function bands(cols, seed) { // dithered horizontal sky bands, coarse pixels
+  return mk(W, H, ({ g }) => {
+    const step = H / cols.length;
+    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
+      let b = y / step; const f = b - Math.floor(b);
+      if (f > .75 && ((x + y) / 2) % 2 === 0) b += 1;
+      if (f > .88) b += 1;
+      g.fillStyle = cols[Math.min(cols.length - 1, Math.floor(b))]; g.fillRect(x, y, 2, 2);
+    }
+  });
+}
+const SKY = {
+  storm: bands(['#151832', '#1b2040', '#222a4f', '#2b3660', '#34416e'], 1),
+  dawn: bands(['#5b5a9a', '#8a6fa8', '#c98aa8', '#f2a99a', '#ffd3a1'], 2),
+};
+function sun(x, y, r, a) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(255,240,200,${a})`); g.addColorStop(1, 'rgba(255,240,200,0)');
+  ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
+}
+
+/* ---------- scenes ---------- */
+function townScene(o) {
+  const birds = [{ x: -20, y: 70, v: 14 }, { x: -60, y: 82, v: 12 }, { x: -40, y: 64, v: 13 }];
+  const drops = dots(160, 7), clouds = dots(7, 3);
+  return dt => {
+    if (IMG.town) ctx.drawImage(IMG.town, 0, -Math.round(o.pan));
+    const lx = 388, ly = 196 - Math.round(o.pan);
+    if (o.storm) {
+      ctx.fillStyle = 'rgba(14,16,42,.74)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#262c52';
+      for (const c of clouds) { c.x = (c.x + dt * 10 * c.v) % (W + 120); const cx = c.x - 60, cy = 20 + c.k * 110; for (let i = -3; i <= 3; i++) ctx.fillRect(Math.round((cx + i * 14) / 2) * 2, Math.round((cy - (3 - Math.abs(i)) * 4) / 2) * 2, 18, 14 + (3 - Math.abs(i)) * 6); }
+      const a = RM ? -.4 : clock * .9;
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = 'rgba(255,236,170,.18)';
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + Math.cos(a - .09) * 600, ly + Math.sin(a - .09) * 140); ctx.lineTo(lx + Math.cos(a + .09) * 600, ly + Math.sin(a + .09) * 140); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#ffe9a8'; ctx.fillRect(lx - 2, ly - 2, 4, 4);
+      rainLayer(drops, dt, 1);
+    } else {
+      ctx.fillStyle = 'rgba(255,190,140,.12)'; ctx.fillRect(0, 0, W, H);
+      if (Math.floor(clock * 1.2) % 3 === 0) { ctx.fillStyle = '#fffbe8'; ctx.fillRect(lx - 2, ly, 4, 2); ctx.fillRect(lx, ly - 2, 2, 6); }
+      if (!RM) for (const b of birds) {
+        b.x += dt * b.v; if (b.x > W + 20) b.x = -20;
+        const up = Math.floor(clock * 4 + b.v) % 2, x = Math.round(b.x / 2) * 2, y = Math.round((b.y - o.pan * .5) / 2) * 2;
+        ctx.fillStyle = '#3b4a6b';
+        if (up) { ctx.fillRect(x, y, 2, 2); ctx.fillRect(x + 4, y, 2, 2); ctx.fillRect(x + 2, y + 2, 2, 2); }
+        else { ctx.fillRect(x, y + 2, 6, 2); }
+      }
+    }
+    if (o.courier) { const c = o.courier; if (!RM) { ctx.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 4; i++) ctx.fillRect(Math.round(c.x - 30 - i * 26 - (clock * 200 % 26)), Math.round(c.y + 30 + i * 9), 18, 2); } courier(c); }
+  };
+}
+
+function branchScene(o) {
+  const drops = dots(140, 11);
+  const leaves = [[40, -18], [120, -22], [200, 14], [90, 16], [170, -20], [20, 12]];
+  const clutch = [[-30, 0], [0, -2], [30, 0], [-45, 12], [-15, 13], [15, 12]]; // the hero sits at the front right, [45, 12]
+  return dt => {
+    ctx.drawImage(SKY.storm, 0, 0);
+    const wind = RM ? 0 : Math.sin(clock * 7) * 3 + Math.sin(clock * 13) * 1.5;
+    const by = x => 214 - x * .12 + wind * (x / 300);
+    for (let x = 0; x < 330; x += 2) { const y = Math.round(by(x) / 2) * 2, th = Math.round(22 - x * .03) & ~1; ctx.fillStyle = '#2e1d16'; ctx.fillRect(x, y - 2, 2, th + 4); ctx.fillStyle = '#6b4a33'; ctx.fillRect(x, y, 2, th); ctx.fillStyle = '#8a6446'; ctx.fillRect(x, y, 2, 2); }
+    for (const [lx, ly] of leaves) {
+      const x = lx, y = by(lx) + ly + Math.sin(clock * 9 + lx) * (RM ? 0 : 2);
+      for (let dy = -10; dy <= 10; dy += 2) for (let dx = -24; dx <= 24; dx += 2) { const e = (dx / 24) ** 2 + (dy / 10) ** 2; if (e <= 1) { ctx.fillStyle = e > .7 ? '#1f3d22' : dy < 0 ? '#5f9a43' : '#3f7a34'; ctx.fillRect(Math.round((x + dx + wind * .5) / 2) * 2, Math.round((y + dy) / 2) * 2, 2, 2); } }
+    }
+    // the broad leaf the clutch was laid on
+    const lx = 300 + Math.round(wind / 2) * 2, ly = Math.round((by(300) - 14) / 2) * 2;
+    ctx.fillStyle = '#2e1d16'; ctx.fillRect(lx - 92, ly + 8, 14, 6); ctx.fillStyle = '#5a7a34'; ctx.fillRect(lx - 92, ly + 10, 14, 2);
+    for (let dy = -26; dy <= 26; dy += 2) for (let dx = -84; dx <= 84; dx += 2) {
+      const tip = dx > 0 ? 1 + dx / 160 : 1, e = (dx / 84) ** 2 + (dy * tip / 26) ** 2;
+      if (e > 1) continue;
+      let c = e > .82 ? '#1f3d22' : dy < -6 ? '#6fae4c' : dy < 8 ? '#5a9a40' : '#467f35';
+      if (Math.abs(dy - dx * .04) < 2 && e < .9) c = '#a9d46c';
+      if (e < .8 && Math.abs((dx + 200) % 28 - Math.abs(dy) * .9) < 1.5) c = '#86c05a';
+      ctx.fillStyle = c; ctx.fillRect(lx + dx, ly + 10 + dy, 2, 2);
+    }
+    clutch.forEach(([dx, dy], i) => { const f = !RM && Math.floor(clock * 7 + i * 1.7) % 6 < 2 ? 1 + i % 2 : 0; egg(f, lx + dx, ly + dy, 2); });
+    o.hx = lx + 45; o.hy = ly + 12;
+    if (o.egg) egg(o.egg.f, o.egg.x ?? o.hx, o.egg.y ?? o.hy, 2, o.egg.rot || 0);
+    if (!RM) { ctx.fillStyle = 'rgba(230,240,255,.5)'; for (let i = 0; i < 5; i++) { const x = ((clock * 520 + i * 137) % (W + 200)) - 100, y = 30 + i * 37; ctx.fillRect(Math.round(x / 2) * 2, y, 40 + i * 8, 2); } }
+    rainLayer(drops, dt, 1);
+  };
+}
+
+function gutterScene(o) {
+  const drops = dots(120, 21), ripples = [];
+  const r = rnd(9);
+  return dt => {
+    ctx.drawImage(SKY.storm, 0, 0);
+    if (o.dawn > 0) { ctx.globalAlpha = o.dawn; ctx.drawImage(SKY.dawn, 0, 0); ctx.globalAlpha = 1; sun(400, 120, 220, .35 * o.dawn); }
+    // far roofs
+    ctx.fillStyle = o.dawn > .5 ? '#6a5f8e' : '#202546';
+    for (let x = 0; x < W; x += 2) { const h = 70 + Math.round((Math.sin(x * .05) * 8 + (x % 120 < 60 ? 10 : 0)) / 2) * 2; ctx.fillRect(x, 160 - h + 50, 2, h); }
+    // roof tiles
+    for (let row = 0; row < 7; row++) for (let x = -20; x < W + 20; x += 24) {
+      const ox = x + (row % 2) * 12, y = 214 + row * 16;
+      for (let dy = 0; dy < 16; dy += 2) for (let dx = 0; dx < 24; dx += 2) { const e = ((dx - 11) / 12) ** 2 + ((dy - 2) / 14) ** 2; if (e <= 1) { ctx.fillStyle = e > .78 ? '#2c3552' : dy < 4 ? '#8ea3c4' : '#5d6f94'; ctx.fillRect(ox + dx, y + dy, 2, 2); } }
+    }
+    if (o.dawn < 1) { ctx.fillStyle = `rgba(14,16,42,${.45 * (1 - o.dawn)})`; ctx.fillRect(0, 170, W, H); }
+    // gutter trough
+    ctx.fillStyle = '#2a2f3a'; ctx.fillRect(0, 186, W, 30);
+    ctx.fillStyle = '#7d8794'; ctx.fillRect(0, 188, W, 26);
+    ctx.fillStyle = '#b9c2cc'; ctx.fillRect(0, 188, W, 4);
+    ctx.fillStyle = '#5c6674'; ctx.fillRect(0, 210, W, 4);
+    ctx.fillStyle = '#3e5a8a'; ctx.fillRect(0, 194, W, 6);
+    ctx.fillStyle = '#6f8fc0'; for (let x = (Math.floor(clock * 20) % 16); x < W; x += 16) ctx.fillRect(x, 194, 6, 2);
+    // ripples
+    if (o.rain > 0 && r() < dt * 6 * o.rain) ripples.push({ x: Math.round(r() * W / 2) * 2, t: 0 });
+    for (let i = ripples.length - 1; i >= 0; i--) { const p = ripples[i]; p.t += dt; const w = Math.round(p.t * 30) * 2; ctx.fillStyle = `rgba(200,220,255,${1 - p.t / .6})`; ctx.fillRect(p.x - w, 196, 2, 2); ctx.fillRect(p.x + w, 196, 2, 2); if (p.t > .6) ripples.splice(i, 1); }
+    if (o.egg && !o.egg.carried) {
+      const shiver = !RM && o.egg.shiver && (clock % 2.6) < .5 ? 1 + Math.floor(clock * 10) % 2 : 0;
+      egg(shiver, o.egg.x, 200, 2);
+    }
+    if (o.courier) courier(o.courier);
+    rainLayer(drops, dt, o.rain);
+  };
+}
+
+function roomScene(o) {
+  return dt => {
+    if (IMG.room) {
+      ctx.drawImage(IMG.room, 0, 200, 1, 320, 0, 0, 24, 320);
+      ctx.drawImage(IMG.room, 431, 200, 1, 320, 456, 0, 24, 320);
+      ctx.drawImage(IMG.room, 0, 200, 432, 320, 24, 0, 432, 320);
+    }
+    if (IMG.art) ctx.drawImage(IMG.art, 0, 40, 352, 320, 64, 0, 352, 320);
+    sun(110, 0, 260, .18);
+    if (o.egg) {
+      ctx.fillStyle = 'rgba(30,50,10,.28)'; ctx.fillRect(228, 194, 24, 4); ctx.fillRect(232, 192, 16, 2);
+      const shiver = !RM && (clock % 3.2) < .45 ? 1 + Math.floor(clock * 10) % 2 : 0;
+      egg(shiver, 240, 196, 1);
+    }
+    if (o.courier) courier(o.courier);
+  };
+}
+
+/* the Lodge from outside: a cottage on the hill over the harbor */
+function lodgeScene(o) {
+  const r = rnd(31), smoke = [];
+  const hill = x => 196 + Math.round(((x - 250) / 250) ** 2 * 22 / 2) * 2;
+  const ground = mk(W, H, ({ g }) => {
+    for (let x = 0; x < W; x += 2) {
+      const top = hill(x);
+      for (let y = top; y < H; y += 2) {
+        const d = y - top;
+        g.fillStyle = d < 2 ? '#a7d468' : d < 6 && (x / 2 + y / 2) % 2 ? '#a7d468' : d < 40 ? '#6fa84a' : '#5c9440';
+        if (d > 8 && r() < .04) g.fillStyle = '#8cc057';
+        g.fillRect(x, y, 2, 2);
+      }
+    }
+  });
+  const house = mk(W, H, ({ R, E, P }) => {
+    const wall = '#f2e3c6', wallD = '#d9c3a0', trim = '#7a4f33', trimD = '#4e301f';
+    // chimney
+    R(300, 40, 16, 36, trimD); R(302, 42, 12, 34, '#b55d45'); for (let y = 46; y < 76; y += 6) R(302, y, 12, 1, '#8e4434');
+    R(298, 38, 20, 4, trimD);
+    // walls
+    R(150, 96, 180, 102, trimD); R(152, 98, 176, 98, wall); R(152, 186, 176, 10, wallD);
+    for (const x of [152, 238, 326]) R(x, 98, 2, 98, trim);
+    // roof: rows of tiles narrowing upward
+    for (let row = 0; row < 6; row++) {
+      const y = 96 - (row + 1) * 9, inset = row * 14, x0 = 132 + inset, x1 = 348 - inset;
+      R(x0, y, x1 - x0, 10, '#2c3552');
+      for (let x = x0 + 2; x < x1 - 2; x += 12) { R(x, y + 2, 10, 7, '#5d6f94'); R(x, y + 2, 10, 2, '#8ea3c4'); }
+    }
+    R(204, 36, 72, 6, '#2c3552'); R(206, 38, 68, 2, '#8ea3c4');
+    // big arched window, warm inside, the planter showing
+    const wx = 240, wy = 150;
+    E(wx, wy - 14, 34, 30, trimD); R(wx - 35, wy - 14, 70, 44, trimD);
+    E(wx, wy - 14, 30, 26, '#ffe4a6'); R(wx - 30, wy - 14, 60, 40, '#ffe4a6');
+    E(wx, wy - 14, 22, 18, '#fff3cf');
+    R(wx - 28, wy + 12, 56, 8, '#8fbf4a'); R(wx - 28, wy + 12, 56, 2, '#b7da72'); R(wx - 30, wy + 20, 60, 6, '#8fd0c4'); R(wx - 30, wy + 20, 60, 1, '#f8ead0');
+    for (const x of [wx - 15, wx, wx + 15]) R(x, wy - 40, 2, 60, trim);
+    R(wx - 30, wy - 8, 60, 2, trim);
+    // flower box
+    R(wx - 38, wy + 30, 76, 8, trim); R(wx - 38, wy + 30, 76, 2, '#a3704a');
+    for (let i = 0; i < 12; i++) { const x = wx - 34 + i * 6; R(x, wy + 25, 4, 5, '#4f8a3c'); P(x + 1, wy + 24, i % 3 ? '#e8637a' : '#f3c64a'); P(x + 2, wy + 24, i % 3 ? '#e8637a' : '#f3c64a'); }
+    // little round window
+    E(186, 130, 11, 11, trimD); E(186, 130, 9, 9, '#ffe4a6'); R(185, 121, 2, 18, trim); R(177, 129, 18, 2, trim);
+    // door
+    R(286, 140, 30, 58, trimD); R(288, 142, 26, 56, '#b5523f'); R(288, 142, 26, 3, '#cf6b55'); E(301, 154, 5, 5, '#f3c64a'); R(308, 170, 3, 3, '#f3c64a');
+    R(290, 168, 22, 1, '#8e3d2f'); R(290, 184, 22, 1, '#8e3d2f');
+    // lamp by the door
+    R(322, 140, 6, 8, trimD); R(323, 141, 4, 6, '#ffe9a8');
+    // sign on two posts
+    R(358, 176, 4, 34, trimD); R(438, 176, 4, 34, trimD);
+    R(346, 148, 108, 40, trimD); R(348, 150, 104, 36, '#f8ead0'); R(348, 182, 104, 4, '#e2cda4');
+    E(360, 146, 6, 5, '#2b1a2e'); E(360, 147, 5, 4, '#d9453a'); R(360, 143, 1, 8, '#2b1a2e'); P(357, 146, '#2b1a2e'); P(363, 148, '#2b1a2e'); P(358, 145, '#ffb0a0'); R(366, 145, 3, 3, '#2b1a2e');
+  });
+  return dt => {
+    ctx.drawImage(SKY.dawn, 0, 0);
+    sun(420, 60, 260, .4);
+    ctx.fillStyle = '#5ba7d9'; ctx.fillRect(0, 178, W, 50); ctx.fillStyle = '#8fc8ea'; for (let x = (Math.floor(clock * 6) * 2) % 24; x < W; x += 24) ctx.fillRect(x, 182, 8, 2);
+    ctx.drawImage(ground, 0, 0);
+    const path = [[300, 198], [306, 230], [318, 270], [334, 320]];
+    ctx.fillStyle = '#d8b98a'; for (let i = 0; i < path.length - 1; i++) for (let k = 0; k <= 20; k++) { const t = k / 20, x = path[i][0] + (path[i + 1][0] - path[i][0]) * t, y = path[i][1] + (path[i + 1][1] - path[i][1]) * t, w = 18 + i * 10; ctx.fillRect(Math.round((x - w / 2) / 2) * 2, Math.round(y / 2) * 2, w, 4); }
+    const g = ctx.createRadialGradient(240, 140, 4, 240, 140, 70);
+    g.addColorStop(0, 'rgba(255,214,140,.5)'); g.addColorStop(1, 'rgba(255,214,140,0)');
+    ctx.drawImage(house, 0, 0);
+    ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = g; ctx.fillRect(160, 70, 160, 140); ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#3a2433'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.font = '700 12px "Pixelify Sans", monospace'; ctx.fillText('Ladybug Lodge', 400, 166);
+    ctx.font = '500 9px "Pixelify Sans", monospace'; ctx.fillStyle = '#7a4f33'; ctx.fillText('Insect Rescue Center', 400, 179);
+    if (!RM) {
+      if (r() < dt * 2.2) smoke.push({ x: 308, y: 36, t: 0, s: 4 + Math.floor(r() * 3) * 2 });
+      for (let i = smoke.length - 1; i >= 0; i--) { const p = smoke[i]; p.t += dt; p.y -= dt * 14; p.x += dt * 8; ctx.fillStyle = `rgba(240,232,230,${.7 * (1 - p.t / 3.5)})`; ctx.fillRect(Math.round(p.x / 2) * 2, Math.round(p.y / 2) * 2, p.s + Math.round(p.t * 2) * 2, p.s + Math.round(p.t * 2) * 2); if (p.t > 3.5) smoke.splice(i, 1); }
+    }
+    if (o.courier) courier(o.courier);
+  };
+}
+function blackScene() { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
+
+/* ---------- input ---------- */
+const scr = $('screen');
+scr.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; advance(); });
+addEventListener('keydown', e => {
+  const btn = e.target.closest && e.target.closest('button');
+  if (btn && scr.contains(btn) && (e.key === 'Enter' || e.key === ' ')) return;
+  if (btn && e.key === ' ') { e.preventDefault(); btn.blur(); }
+  if (!els.start.hidden) return;
+  if (pending && pending.kind === 'choice') {
+    if (e.key === 'ArrowUp') { pending.move(-1); e.preventDefault(); }
+    else if (e.key === 'ArrowDown') { pending.move(1); e.preventDefault(); }
+    else if (['Enter', ' ', 'z', 'Z'].includes(e.key)) { pending.pick(); e.preventDefault(); }
+    return;
+  }
+  if (['Enter', ' ', 'z', 'Z'].includes(e.key)) { e.preventDefault(); if (!e.repeat) advance(); }
+});
+
+/* ---------- the story ---------- */
+const talking = () => typing && !typing.done && typing.talk;
+const lines = async (who, list) => { for (const l of list) await say(who, l); };
+
+const CH = [
+  { label: 'Prologue', run: async () => {
+    setScene(blackScene); fx.fade = 0; fx.iris = 400;
+    await wait(.6);
+    await narrate('There’s a little town by the sea.');
+  } },
+  { label: 'The town', run: async () => {
+    const o = { pan: 0 };
+    setScene(townScene(o)); fx.fade = 1; fx.iris = 400;
+    tween(fx, { fade: 0 }, 1.2); tween(o, { pan: 40 }, 9, ease.inOut);
+    await wait(1.2);
+    await lines(null, ['A lighthouse keeps watch over its bay, and its gardens hum all summer long.', 'In hedges and flowerpots and window boxes, tiny lives are just beginning.']);
+    hideBox(); await tween(fx, { fade: 1 }, .8);
+  } },
+  { label: 'The storm', run: async () => {
+    const o = { pan: 30, storm: true };
+    setScene(townScene(o)); fx.fade = 1; rain(true);
+    await tween(fx, { fade: 0 }, 1);
+    if (!RM) { fx.flash = .45; fx.shake = 3; } thunder();
+    await say(null, 'But one night, a storm rolled in off the sea.');
+    hideBox(); await tween(fx, { fade: 1 }, .5);
+    const b = { egg: { f: 0 } };
+    setScene(branchScene(b));
+    await tween(fx, { fade: 0 }, .6);
+    const wob = setInterval(() => { b.egg.f = b.egg.f === 1 ? 2 : 1; }, 140);
+    await say(null, 'The wind shook every branch in town…');
+    hideBox();
+    clearInterval(wob);
+    if (!RM) { fx.flash = .4; } thunder();
+    b.egg.x = b.hx; b.egg.y = b.hy; b.egg.f = 0;
+    const spin = setInterval(() => { b.egg.rot = ((b.egg.rot || 0) + 1) % 4; }, 110);
+    tween(b.egg, { x: 560 }, 1.4, ease.in);
+    await tween(b.egg, { y: 60 }, 1.4, ease.out);
+    clearInterval(spin);
+    await say(null, '…and one small egg was swept away from home.');
+    hideBox(); await tween(fx, { fade: 1 }, .8);
+  } },
+  { label: 'Lost', run: async () => {
+    const o = { dawn: 0, rain: 1, egg: { x: 300, shiver: true } };
+    setScene(gutterScene(o)); fx.fade = 1; rain(true);
+    await tween(fx, { fade: 0 }, 1);
+    await lines(null, [
+      'It came down in a rain gutter on the harbor side of town.',
+      'Far from the others, it sat alone in the cold.',
+    ]);
+    hideBox();
+    rain(false);
+    tween(o, { rain: 0 }, 3);
+    await tween(o, { dawn: 1 }, 3.5);
+    await say(null, 'Then, as the sky turned pink…');
+    hideBox();
+  } },
+  { label: 'The courier', run: async () => {
+    rain(false);
+    const c = { x: -200, y: -60, s: 4, face: 1, carry: false, eggS: 2 };
+    const o = { dawn: 1, rain: 0, egg: { x: 300, shiver: true }, courier: c };
+    setScene(gutterScene(o)); fx.fade = 0;
+    tone(300, .5, 'sawtooth', .02, 0, 500);
+    await tween(c, { x: 74, y: 82 }, 1.6, ease.out);
+    c.landed = true;
+    await lines('Skipper', [
+      'Hm? What’s this?',
+      'An egg! Out in a gutter, all on its own?',
+      'Storm must’ve blown you clean out of your nest. Ice cold, too.',
+      'Shh, shh. Don’t you worry.',
+      'You’re coming with me to the Ladybug Lodge.',
+    ]);
+    hideBox();
+    c.landed = false;
+    await tween(c, { x: 126, y: 64 }, .6);
+    o.egg = null; c.carry = true; tone(660, .1, 'square', .03); tone(880, .1, 'square', .03, .08);
+    await wait(.3);
+    tone(300, .5, 'sawtooth', .02, 0, 600);
+    await tween(c, { x: 620, y: -160 }, 1.3, ease.in);
+  } },
+  { label: 'The Lodge', run: async () => {
+    rain(false);
+    const c = { x: -120, y: 110, s: 2, face: 1, carry: true, eggS: 1 };
+    const t = { pan: 40, courier: c };
+    setScene(townScene(t)); fx.fade = 0; fx.iris = 400;
+    const bobY = tween(c, { y: 70 }, 3.2);
+    await tween(c, { x: 560 }, 3.2, ease.lin); await bobY;
+    await tween(fx, { fade: 1 }, .6);
+    const k = { x: -110, y: 70, s: 2, face: 1, carry: true, eggS: 1 };
+    const o = {};
+    setScene(lodgeScene(o));
+    await tween(fx, { fade: 0 }, 1);
+    await lines(null, [
+      'Up on the hill above the harbor stands the Ladybug Lodge.',
+      'Long ago, a gardener found a lost egg on her doorstep and raised it in a jar on her windowsill.',
+      'Word got around. Soon every lost egg in town found its way to her door.',
+      'The jar grew into a planter, and the house into an insect rescue center.',
+      'The gardener is gone now. But the Lodge has a new keeper.',
+    ]);
+    hideBox();
+    o.courier = k;
+    tone(300, .5, 'sawtooth', .02, 0, 500);
+    await tween(k, { x: 60, y: 46 }, 1.6, ease.out);
+    await lines('Skipper', [
+      'Here we are. Home sweet Lodge!',
+      'I was a lost egg once, too, you know. Found in a teacup after a summer storm.',
+      'The Lodge took me in. Kept me warm. Raised me right.',
+      'So now I fly rescue. Every morning, every gutter, every flowerpot in town.',
+    ]);
+    hideBox();
+    fx.irisX = 240; fx.irisY = 140;
+    tween(k, { x: 196, y: 104 }, 1.1, ease.in);
+    await wait(.5);
+    await tween(fx, { iris: 0 }, .8, ease.in);
+  } },
+  { label: 'Your window', run: async () => {
+    rain(false);
+    const k = { x: -110, y: 40, s: 2, face: 1, carry: true, eggS: 1 };
+    const room = { courier: k };
+    setScene(roomScene(room)); fx.fade = 0; fx.iris = 0; fx.irisX = 240; fx.irisY = 160;
+    await tween(fx, { iris: 400 }, .8, ease.out);
+    await tween(k, { x: 120, y: 30 }, 1.4, ease.out);
+    await lines('Skipper', [
+      'Knock knock! Oh good, you’re awake.',
+      'Got a new one for you. Found it in a gutter down by the harbor.',
+      'The storm blew it right out of its nest. It’s had a long, cold night.',
+      'Will you look after it?',
+    ]);
+    const pick = await choose(['I’ll take care of it!', 'Me? Are you sure?']);
+    await say('Skipper', pick === 0 ? 'I knew you would!' : 'Sure as sunshine. This is the Lodge, and you’re its keeper now.');
+    hideBox();
+    await tween(k, { x: 192, y: 116 }, 1.4);
+    k.carry = false; room.egg = true; tone(520, .08, 'triangle', .05);
+    await wait(.25);
+    await tween(k, { x: 96, y: 26 }, 1.1);
+    await lines('Skipper', [
+      'There we go. Safe and sound on the moss.',
+      'It needs warmth, a little care, and a little time. You’ll know what to do.',
+      'I’d better get flying. After a storm like that, there are always more.',
+      'See you soon, keeper!',
+    ]);
+    hideBox();
+    tone(300, .5, 'sawtooth', .02, 0, 600);
+    await tween(k, { x: 560, y: -120 }, 1.4, ease.in);
+    await wait(.6);
+    await say(null, 'And so a new day begins at the Ladybug Lodge.');
+    hideBox();
+    await tween(fx, { fade: 1 }, 1.2);
+  } },
+  { label: 'Title', run: async () => {
+    setScene(dt => {
+      ctx.fillStyle = '#24170f'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#2e1e14'; for (let y = 0; y < H; y += 16) ctx.fillRect(0, y, W, 2);
+      const f = !RM && (clock % 2.4) < .5 ? 1 + Math.floor(clock * 8) % 2 : 0;
+      egg(f, 240, 244, 2);
+    });
+    fx.fade = 1; fx.iris = 400;
+    els.title.hidden = false;
+    await tween(fx, { fade: 0 }, 1);
+    await ask('next');
+    els.title.hidden = true;
+    start(0);
+  } },
+];
+
+/* ---------- running ---------- */
+const chapBar = $('chapters');
+CH.forEach((c, i) => { const b = document.createElement('button'); b.textContent = c.label; b.onclick = () => start(i); chapBar.append(b); });
+const markChapter = i => [...chapBar.children].forEach((b, j) => b.classList.toggle('on', j === i));
+
+function resetUI() {
+  els.box.hidden = els.narr.hidden = els.choice.hidden = els.hint.hidden = els.title.hidden = true;
+  pending = null; typing = null;
+  fx.flash = 0; fx.shake = 0;
+}
+function cancelAll() {
+  gen++;
+  for (const t of timers.splice(0)) t.rej(new Abort());
+  for (const t of tweens.splice(0)) t.rej(new Abort());
+  if (pending) { const p = pending; pending = null; p.rej(new Abort()); }
+  if (typing && !typing.done) { typing.done = true; typing.rej(new Abort()); }
+  rain(false);
+  resetUI();
+}
+async function play(from) {
+  const g = gen;
+  try {
+    for (let i = from; i < CH.length; i++) { if (g !== gen) return; markChapter(i); await CH[i].run(); }
+  } catch (e) { if (!(e instanceof Abort)) console.error(e); }
+}
+function start(i) {
+  audio(); if (ac && ac.state === 'suspended') ac.resume();
+  els.start.hidden = true;
+  cancelAll(); CH.room = null;
+  fx.fade = 0; fx.iris = 400;
+  setTimeout(() => play(i), 0);
+}
+$('play').onclick = e => { e.stopPropagation(); ready.then(() => start(0)); };
+$('restart').onclick = () => start(0);
+$('skip').onclick = () => start(CH.length - 1);
+$('mute').onclick = e => { muted = !muted; e.currentTarget.textContent = muted ? 'Sound off' : 'Sound on'; if (muted) rain(false); };
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  clock += dt; sceneT += dt;
+  for (let i = timers.length - 1; i >= 0; i--) { const t = timers[i]; if (clock >= t.at) { timers.splice(i, 1); t.res(); } }
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i]; tw.t += dt; const k = tw.e(Math.min(1, tw.t / tw.dur));
+    for (const key in tw.to) tw.obj[key] = tw.from[key] + (tw.to[key] - tw.from[key]) * k;
+    if (tw.t >= tw.dur) { tweens.splice(i, 1); tw.res(); }
+  }
+  stepTyping(dt);
+  if (!els.box.hidden && !els.portrait.hidden) {
+    const pc = els.portrait.getContext('2d'); pc.imageSmoothingEnabled = false; pc.clearRect(0, 0, 32, 32);
+    pc.drawImage(portraits[talking() && Math.floor(clock * 9) % 2 ? 1 : 0], 0, 0);
+  }
+  ctx.save();
+  if (fx.shake > 0) { ctx.translate(Math.round((Math.random() - .5) * fx.shake * 2), Math.round((Math.random() - .5) * fx.shake * 2)); fx.shake = Math.max(0, fx.shake - dt * 8); }
+  ctx.fillStyle = '#000'; ctx.fillRect(-8, -8, W + 16, H + 16);
+  if (scene) scene(dt);
+  ctx.restore();
+  if (fx.flash > 0) { ctx.fillStyle = `rgba(235,240,255,${fx.flash})`; ctx.fillRect(0, 0, W, H); fx.flash = Math.max(0, fx.flash - dt * 1.6); }
+  if (fx.iris < 400) { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(fx.irisX, fx.irisY, Math.max(0, fx.iris), 0, TAU, true); ctx.fill(); }
+  if (fx.fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fx.fade})`; ctx.fillRect(0, 0, W, H); }
+  requestAnimationFrame(frame);
+}
+ready.then(() => { requestAnimationFrame(frame); });
+}
+</script>
+</body>
+</html>
