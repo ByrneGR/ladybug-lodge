@@ -221,12 +221,34 @@ void main() {
       expect(collected, 1);
     });
 
-    testWidgets('not done, a tap does nothing', (tester) async {
+    testWidgets('not done, a tap opens how to do it', (tester) async {
       var collected = 0;
-      await show(tester, Milestones.fresh, () => collected++);
+      final m = Milestones.fresh.did(Milestone.sow).did(Milestone.water);
+      await show(
+        tester,
+        m.collect()!.milestones.collect()!.milestones,
+        () => collected++,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byType(MilestoneCard));
+      await tester.pumpAndSettle();
       expect(collected, 0);
+      expect(find.byType(MilestoneHelp), findsOneWidget);
+      for (final step in Milestone.rake.stepsFor('Dotty')) {
+        expect(find.text(step), findsOneWidget);
+      }
+      await tester.tap(find.text(MilestoneHelp.gotIt));
+      await tester.pumpAndSettle();
+      expect(find.byType(MilestoneHelp), findsNothing);
+    });
+
+    test('every milestone says how to do it', () {
+      for (final m in Milestone.values) {
+        final steps = m.stepsFor(null);
+        expect(steps, isNotEmpty, reason: m.name);
+        expect(steps.every((s) => s.trim().isNotEmpty), isTrue);
+        expect(steps.join().contains('null'), isFalse, reason: m.name);
+      }
     });
   });
 }

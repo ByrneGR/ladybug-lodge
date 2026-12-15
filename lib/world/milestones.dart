@@ -122,6 +122,80 @@ enum Milestone {
     paint => 'Tap Paint, then a plant',
     trim => 'Saw across its dotted line',
   };
+
+  /// How to do it, step by step: what the card's help shows when it's
+  /// tapped before it's done.
+  List<String> stepsFor(String? bug) {
+    final who = bug ?? 'your bug';
+    return switch (this) {
+      sow => [
+        'Tap Plant, the seedling on the tool bar, and pick a seed.',
+        'Tap a glowing spot on the moss, then tap it again to plant there.',
+        'Tap the spot to dig the hole, then tap the seed bag to drop '
+            'the seed in. It pats itself down.',
+      ],
+      water => [
+        'Tap Water to pick up the can.',
+        'Tap the glowing seed to water it, and watch it sprout.',
+      ],
+      rake => [
+        "Wait for a breeze to blow some leaves in. It won't be long.",
+        'Tap Rake, then drag across the moss to pull the leaves along.',
+        'Bring every leaf together into one pile. It glows gold once '
+            "they're all in.",
+        'Then drag through the pile to fling it away. Fling it up and '
+            'it sails out the window.',
+      ],
+      trampoline => [
+        'Tap Plant and pick the trampoline under Things.',
+        'Tap a spot, then tap it again to set it there.',
+        'The carpenter ants come up the ladder and build it.',
+      ],
+      hatch => [
+        'Hold a finger on the egg until its ring fills all the way.',
+        'Let it rest a moment while it says it\'s toasty, then warm it '
+            'again.',
+        'Three warmings and it hatches. Then give your baby a name.',
+      ],
+      feed => [
+        'Tap Feed. Hungry babies glow.',
+        'Tap $who to give it a sip of nectar.',
+      ],
+      grow => [
+        'A plant grows only while its soil is wet.',
+        'Each time a plant is dry, tap Water, then the plant. Tap a '
+            'plant to see how far it has to go.',
+        'Keep watering until it grows all the way up.',
+      ],
+      mist => [
+        'Grow a plant all the way up first.',
+        'Tap Mist, then hold and sweep over the plant until it '
+            'glistens.',
+        'Misted plants make nectar.',
+      ],
+      nectar => [
+        'A grown, misted plant with wet soil makes a drop of nectar.',
+        'When a gold drop bobs over it, tap the drop to pick it.',
+      ],
+      growUp => [
+        'Keep $who fed with sips of nectar.',
+        'Some stages need $who happier too: let it play on the '
+            'trampoline.',
+        'When it glows, tap it to grow it up.',
+      ],
+      paint => [
+        'Tap Paint to get the brush out.',
+        'Tap a plant to try its next color. Keep tapping to find a '
+            'favorite.',
+      ],
+      trim => [
+        'Now and then a grown plant dries out a frond or leaf. It '
+            'glows pink.',
+        'Tap the shears, then saw back and forth across the dotted '
+            'line until it drops.',
+      ],
+    };
+  }
 }
 
 /// The caretaker level, filled by exp: level 1 at none, then each level

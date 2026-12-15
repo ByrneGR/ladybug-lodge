@@ -8,7 +8,9 @@ import 'world/milestones.dart';
 /// The milestone on show (`docs/milestones-plan.md`): a box, what to do
 /// and a hint how, with its rewards and the caretaker level's exp bar.
 /// Done, its box ticks, its title is struck through in pen and it turns
-/// gold to be tapped ([onCollect]). With Reduce Motion it just changes.
+/// gold to be tapped ([onCollect]). Tapped before then, it opens its
+/// help ([MilestoneHelp]): how to do it, step by step. With Reduce Motion
+/// it just changes.
 class MilestoneCard extends StatelessWidget {
   const MilestoneCard({
     required this.milestones,
@@ -26,6 +28,9 @@ class MilestoneCard extends StatelessWidget {
 
   /// What a crossed-off one says, to be collected.
   static const collectHint = 'Tap to collect';
+
+  /// What a screen reader adds to one not done yet.
+  static const helpHint = 'Tap for how to do it';
 
   /// The most it's ever this wide: a small pill, not a panel.
   static const maxWidth = 260.0;
@@ -54,7 +59,9 @@ class MilestoneCard extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: ready ? onCollect : null,
+        onTap: ready
+            ? onCollect
+            : () => MilestoneHelp.show(context, milestone: m, bug: bug),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -118,10 +125,10 @@ class MilestoneCard extends StatelessWidget {
     );
     return Semantics(
       liveRegion: true,
-      button: ready,
+      button: true,
       label: ready
           ? '${m.titleFor(bug)}, done. $collectHint'
-          : '${m.titleFor(bug)}. ${m.hintFor(bug)}',
+          : '${m.titleFor(bug)}. ${m.hintFor(bug)}. $helpHint',
       excludeSemantics: true,
       child: still
           ? shown
@@ -184,6 +191,159 @@ class _ExpLine extends StatelessWidget {
         minHeight: 2.5,
         color: Palette.glow3,
         backgroundColor: Palette.cream1.withValues(alpha: 0.5),
+      ),
+    ),
+  );
+}
+
+/// How to do a milestone, step by step ([Milestone.stepsFor]): a little
+/// paper card over the jar, opened by tapping the milestone before it's
+/// done. A tap anywhere, or Got it, closes it.
+class MilestoneHelp extends StatelessWidget {
+  const MilestoneHelp({required this.milestone, required this.bug, super.key});
+
+  final Milestone milestone;
+
+  /// The first bug's name, once it has one.
+  final String? bug;
+
+  /// What closes it.
+  static const gotIt = 'Got it';
+
+  /// Opens it over the screen.
+  static Future<void> show(
+    BuildContext context, {
+    required Milestone milestone,
+    required String? bug,
+  }) {
+    final still =
+        MediaQuery.reduceMotionOf(context) ||
+        MediaQuery.disableAnimationsOf(context);
+    return showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: gotIt,
+      barrierColor: Palette.wood0.withValues(alpha: 0.4),
+      transitionDuration: still
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      pageBuilder: (context, _, _) =>
+          MilestoneHelp(milestone: milestone, bug: bug),
+      transitionBuilder: (context, animation, _, child) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween(begin: 0.9, end: 1.0).animate(
+            CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  static const _ink = Palette.wood2;
+  static const _soft = Palette.wood10;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = milestone.stepsFor(bug);
+    const body = TextStyle(color: _ink, fontSize: 14, height: 1.3);
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: Material(
+              color: Palette.cream3,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: const BorderSide(color: Palette.wood8, width: 2),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      milestone.titleFor(bug),
+                      style: const TextStyle(
+                        color: _ink,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final (i, step) in steps.indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _StepNumber(i + 1),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(step, style: body)),
+                          ],
+                        ),
+                      ),
+                    Row(
+                      children: [
+                        const DewIcon(size: 12),
+                        Text(
+                          ' +${milestone.dew}   +${milestone.exp} exp',
+                          style: const TextStyle(
+                            color: _soft,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: TextButton.styleFrom(
+                            foregroundColor: _ink,
+                            textStyle: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          child: const Text(gotIt),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A step's number, in a little gold circle.
+class _StepNumber extends StatelessWidget {
+  const _StepNumber(this.n);
+
+  final int n;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 20,
+    height: 20,
+    alignment: Alignment.center,
+    decoration: const BoxDecoration(
+      color: Palette.glow3,
+      shape: BoxShape.circle,
+    ),
+    child: Text(
+      '$n',
+      style: const TextStyle(
+        color: Palette.wood2,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
       ),
     ),
   );
