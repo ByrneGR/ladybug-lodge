@@ -691,6 +691,85 @@ class PlantSprite extends PositionComponent
     }
   }
 
+  /// Whether it's growing where the player should see it: sprouting,
+  /// having its grown-up finale, or gliding through its frames (or about
+  /// to, within [makeWayLead]). Plants in front of it make way
+  /// (`TerrariumGame.makeWayOf`).
+  bool get showingGrowth =>
+      sprouting ||
+      _finaleTime != null ||
+      (gliding && !_plant.isSeed && _wait <= makeWayLead);
+
+  /// How long before a glide starts the plants in front start to make way.
+  static const makeWayLead = 0.4;
+
+  /// Which way it's stepping aside for a plant growing behind it (-1 left,
+  /// 1 right, 0 not), held [makeWayLinger] after that plant is done, so it
+  /// springs back after the pop.
+  int get makesWay => _makesWay;
+  int _makesWay = 0;
+  double _wayHeld = 0;
+
+  /// How long it stays aside once the plant behind it has stopped growing.
+  static const makeWayLinger = 0.8;
+
+  /// How far its top bends aside making way, art pixels (added to [lean]
+  /// as drawn).
+  double get aside => _aside;
+  double _aside = 0;
+  double _asideSpeed = 0;
+
+  /// How far its top bends making way, at most, art pixels.
+  static const makeWayLean = 14.0;
+
+  /// The bend's spring: softer than the breeze's, overshooting a little,
+  /// as a stem pushed aside and let go.
+  static const makeWayStiffness = 16.0;
+  static const makeWayDamping = 5.0;
+
+  /// How opaque it's drawn making way, at most see-through: the plant
+  /// behind shows through what still covers it.
+  double get opacity => _opacity;
+  double _opacity = 1;
+
+  /// How see-through it goes making way, and how fast (shares a second).
+  static const makeWayOpacity = 0.55;
+  static const makeWayFade = 2.5;
+
+  void _makeWay(double dt) {
+    if (game.reduceMotion || !game.isLoaded) {
+      _makesWay = 0;
+      _aside = _asideSpeed = 0;
+      _opacity = 1;
+      return;
+    }
+    final side = game.makeWayOf(this);
+    if (side != 0) {
+      _makesWay = side;
+      _wayHeld = makeWayLinger;
+    } else if (_makesWay != 0) {
+      _wayHeld -= dt;
+      if (_wayHeld <= 0) _makesWay = 0;
+    }
+    final target = makeWayLean * _makesWay;
+    final n = (dt / (1 / 120)).ceil().clamp(1, 8);
+    final h = dt / n;
+    for (var i = 0; i < n; i++) {
+      final accel =
+          makeWayStiffness * (target - _aside) - makeWayDamping * _asideSpeed;
+      _asideSpeed += accel * h;
+      _aside += _asideSpeed * h;
+    }
+    if (_makesWay == 0 && _aside.abs() < 0.05 && _asideSpeed.abs() < 0.05) {
+      _aside = _asideSpeed = 0;
+    }
+    final goal = _makesWay == 0 ? 1.0 : makeWayOpacity;
+    final step = makeWayFade * dt;
+    _opacity = _opacity < goal
+        ? math.min(goal, _opacity + step)
+        : math.max(goal, _opacity - step);
+  }
+
   /// How far the row [row] of its canvas is drawn aside when its top leans
   /// [lean]: nothing at its foot, the most at its top, bending more toward
   /// the top, to whole physical pixels ([scale] to an art pixel).
@@ -709,6 +788,7 @@ class PlantSprite extends PositionComponent
   void update(double dt) {
     _sway(dt);
     mist?.update(dt);
+    _makeWay(dt);
     _updatePieces(dt);
     if (_finaleTime != null) {
       _playFinale(dt);
@@ -731,6 +811,16 @@ class PlantSprite extends PositionComponent
   @override
   void render(ui.Canvas canvas) {
     if (_plant.isSeed || hiddenSprouting) return;
+    if (_opacity >= 1) return _render(canvas);
+    canvas.saveLayer(
+      null,
+      ui.Paint()..color = ui.Color.fromRGBO(0, 0, 0, _opacity),
+    );
+    _render(canvas);
+    canvas.restore();
+  }
+
+  void _render(ui.Canvas canvas) {
     final s = _sproutTime;
     final k = (s == null ? null : Sprouting.riseAt(s)) ?? popFrameNow;
     if (k == null) {
@@ -783,7 +873,7 @@ class PlantSprite extends PositionComponent
       (row) => leanOfRow(
         row: row.toDouble(),
         footRow: footRow,
-        lean: _lean,
+        lean: _lean + _aside,
         scale: scale,
       ),
       still: game.reduceMotion,
@@ -797,21 +887,22 @@ class PlantSprite extends PositionComponent
   void _renderLeaning(ui.Canvas canvas, SpriteSlot slot, ui.Offset shift) {
     final scale = game.fit?.scale ?? 1;
     final footRow = type.foot.dy;
-    if (leanOfRow(row: 0, footRow: footRow, lean: _lean, scale: scale) == 0) {
+    final lean = _lean + _aside;
+    if (leanOfRow(row: 0, footRow: footRow, lean: lean, scale: scale) == 0) {
       if (shift == ui.Offset.zero) return slot.render(canvas);
       final all = ui.Offset.zero & type.size;
       return slot.batch.renderPart(canvas, slot, all, all.shift(shift));
     }
     final w = type.size.width, rows = type.size.height.toInt();
     var start = 0;
-    var aside = leanOfRow(row: 0, footRow: footRow, lean: _lean, scale: scale);
+    var aside = leanOfRow(row: 0, footRow: footRow, lean: lean, scale: scale);
     for (var r = 1; r <= rows; r++) {
       final next = r == rows
           ? double.nan
           : leanOfRow(
               row: r.toDouble(),
               footRow: footRow,
-              lean: _lean,
+              lean: lean,
               scale: scale,
             );
       if (next == aside) continue;

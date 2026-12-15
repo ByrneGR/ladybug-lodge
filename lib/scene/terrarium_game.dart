@@ -3006,6 +3006,50 @@ class TerrariumGame extends FlameGame {
   /// How far over a seed's foot its watering drop shows, in art pixels.
   static const seedTop = 8.0;
 
+  /// Where a plant's stage [stage] has painted pixels in the jar, in art
+  /// pixels (its whole canvas if the bounds aren't read yet).
+  ui.Rect drawnAt(PlantSprite plant, int stage) {
+    final bounds = _stageBounds[plant.type.id];
+    final drawn = bounds != null && stage < bounds.length
+        ? bounds[stage]
+        : ui.Offset.zero & plant.type.size;
+    return drawn.shift(plant.foot - plant.type.foot);
+  }
+
+  /// Which way [plant] steps aside to let the player watch a plant behind
+  /// it grow ([PlantSprite.makesWay]): -1 to the left, 1 to the right, 0
+  /// when nothing behind it is growing. It makes way for a plant growing
+  /// ([PlantSprite.showingGrowth]) whose foot is behind its own and that it
+  /// covers at least [makeWayOverlap] of (its painted pixels' bounds over
+  /// the bounds of the stage the other is growing into), leaning away from
+  /// it (right, if they stand in line).
+  int makeWayOf(PlantSprite plant) {
+    if (plant.plant.isSeed) return 0;
+    ui.Rect? mine;
+    var most = 0.0;
+    var side = 0;
+    for (final g in plantSprites) {
+      if (identical(g, plant) || !g.showingGrowth || g.footY >= plant.footY) {
+        continue;
+      }
+      mine ??= drawnAt(plant, plant.stage);
+      final last = g.type.stages.length - 1;
+      final into = drawnAt(g, math.min(g.goal.floor() + 1, last));
+      final over = mine.intersect(into);
+      if (over.width <= 0 || over.height <= 0) continue;
+      final share =
+          over.width * over.height / math.max(1, into.width * into.height);
+      if (share < makeWayOverlap || share <= most) continue;
+      most = share;
+      side = plant.foot.dx < g.foot.dx ? -1 : 1;
+    }
+    return side;
+  }
+
+  /// The least share of a growing plant a plant in front covers for it to
+  /// step aside ([makeWayOf]).
+  static const makeWayOverlap = 0.08;
+
   /// The seed being sown ([startSowing]), or null.
   PlantSprite? get sowing => _sowingEffects?.plant;
 
