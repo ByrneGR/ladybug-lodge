@@ -82,31 +82,30 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// done, or without milestones (a stress test's jar).
   bool _shopShows(Milestone step) {
     if (!_keepsMilestones) return true;
-    final current = _milestones.current;
-    return current == null ||
-        current.index >= step.index ||
-        _milestones.done.contains(step);
+    return _milestones.reached(step);
   }
 
   /// Whether this visit opened a first jar (nothing saved yet).
   bool _firstJar = false;
 
-  /// The tools on the bar ([Settings.toolsShown]): a first jar starts
-  /// with Plant alone and each tool joins the first time it has something
-  /// to do ([_toolWanted]), so nothing's introduced before it matters.
+  /// The tools on the bar ([Settings.toolsShown]): a jar starts with
+  /// Plant alone and each tool joins as its milestone comes up or it
+  /// first has something to do ([_toolWanted]), so nothing's introduced
+  /// before it matters.
   Set<JarTool> _shownTools = {...JarTool.values};
 
   /// The tools that came up this visit, which pop in as they do.
   final _newTools = <JarTool>{};
 
-  /// Reads which tools have come up: a save from before shows them all.
+  /// Reads which tools have come up.
   void _readTools() {
     final saved = ref.read(settingsProvider).toolsShown;
     if (_stress != null) return;
     if (saved == null) {
-      // A first jar's bar starts with Plant alone (saved once it's
-      // loaded: not while building).
-      if (_firstJar) _shownTools = {JarTool.plant};
+      // The bar starts with Plant alone (saved once it's loaded: not
+      // while building); a save from before the tools came up one by one
+      // brings up what it has to do as it opens.
+      _shownTools = {JarTool.plant};
       return;
     }
     _shownTools = {
@@ -116,21 +115,18 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     };
   }
 
-  /// Whether [tool] has something to do in the jar now, so it comes up
-  /// on the bar: water once something's planted, the rake once litter
-  /// lands, feeding and painting once a bug's hatched, the mister once a
-  /// plant's grown, the shears once one's overgrown, moving once two have
-  /// sprouted.
-  bool _toolWanted(JarTool tool) => switch (tool) {
-    JarTool.plant => true,
-    JarTool.water => game.plants.isNotEmpty,
-    JarTool.rake => game.anyToRake,
-    JarTool.feed ||
-    JarTool.paint => game.critterSprites.any((c) => c.egg == null),
-    JarTool.mist => game.anyToMist,
-    JarTool.shears => game.anyToTrim,
-    JarTool.move => game.plants.where((p) => !p.isSeed).length >= 2,
-  };
+  /// Whether [tool] comes up on the bar now ([toolWanted]): once its
+  /// milestone is on show, or the jar first gives it something to do.
+  bool _toolWanted(JarTool tool) => toolWanted(
+    tool,
+    reached: _keepsMilestones ? _milestones.reached : null,
+    toWater: game.anyToWater,
+    sprouted: game.plants.where((p) => !p.isSeed).length,
+    toRake: game.anyToRake,
+    hatched: game.critterSprites.any((c) => c.egg == null),
+    toMist: game.anyToMist,
+    toTrim: game.anyToTrim,
+  );
 
   /// Brings up each tool that's come to have something to do, with a pop
   /// and a click, and saves them.
@@ -199,6 +195,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     final level = _milestones.level;
     setState(() => _milestones = got.milestones);
     _saveMilestones();
+    // The next milestone's tool comes up with it.
+    _revealTools();
     game.rewardMilestone(got.milestone.dew, Offset.zero);
     if (got.milestones.level > level) {
       HapticFeedback.heavyImpact();
@@ -1443,11 +1441,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _logLoad();
     game.loaded.then((_) {
       _didInJar();
-      if (mounted && _stress == null && _firstJar) {
+      if (mounted && _stress == null) {
         final settings = ref.read(settingsProvider.notifier);
         if (ref.read(settingsProvider).toolsShown == null) {
           settings.showTools([for (final t in _shownTools) t.name]);
         }
+        _revealTools();
       }
       // A first jar: the egg's here, its home isn't yet.
       if (mounted && _firstJar && _stress == null) {
@@ -3164,6 +3163,39 @@ JarTool? toolToNudge({
   if (!painted) return JarTool.paint;
   if (plants < 3 && canBuy) return JarTool.plant;
   return null;
+}
+
+/// Whether [tool] belongs on the tool bar yet, so the tools come up one
+/// at a time rather than all at once: each as the milestone that
+/// introduces it comes up ([reached], null in a jar without milestones),
+/// or once the jar first gives it something to do. Plant is always
+/// there; water once a seed is patted down or a plant's up ([toWater],
+/// [sprouted]); the rake once litter lands ([toRake]); feeding once a bug
+/// has hatched; the mister once a grown plant wants misting ([toMist]);
+/// the shears once one's overgrown ([toTrim]); paint at its milestone
+/// (or, without milestones, once a plant's up); moving once two have
+/// sprouted.
+bool toolWanted(
+  JarTool tool, {
+  required bool Function(Milestone)? reached,
+  required bool toWater,
+  required int sprouted,
+  required bool toRake,
+  required bool hatched,
+  required bool toMist,
+  required bool toTrim,
+}) {
+  bool at(Milestone m) => reached?.call(m) ?? false;
+  return switch (tool) {
+    JarTool.plant => true,
+    JarTool.water => at(Milestone.water) || toWater || sprouted > 0,
+    JarTool.rake => at(Milestone.rake) || toRake,
+    JarTool.feed => at(Milestone.feed) || hatched,
+    JarTool.mist => at(Milestone.mist) || toMist,
+    JarTool.paint => reached == null ? sprouted > 0 : at(Milestone.paint),
+    JarTool.shears => at(Milestone.trim) || toTrim,
+    JarTool.move => sprouted >= 2,
+  };
 }
 
 enum JarTool {

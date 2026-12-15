@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/milestone_card.dart';
+import 'package:little_critters/terrarium_screen.dart' show JarTool, toolWanted;
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/milestones.dart';
 import 'package:little_critters/world/nursery.dart';
@@ -117,6 +118,79 @@ void main() {
     test('titles name the bug once it has a name', () {
       expect(Milestone.feed.titleFor(null), 'Feed your bug nectar');
       expect(Milestone.feed.titleFor('Dotty'), 'Feed Dotty nectar');
+    });
+  });
+
+  group('the tool bar', () {
+    test('a milestone has come up once it shows or is done', () {
+      final m = Milestones.fresh.did(Milestone.rake);
+      expect(m.reached(Milestone.sow), isTrue, reason: 'on show');
+      expect(m.reached(Milestone.water), isFalse);
+      expect(m.reached(Milestone.rake), isTrue, reason: 'done early');
+      final all = Milestones(
+        done: {...Milestone.values},
+        claimed: {...Milestone.values},
+        exp: 0,
+      );
+      expect(all.reached(Milestone.trim), isTrue);
+    });
+
+    bool wanted(
+      JarTool tool,
+      Milestones m, {
+      bool toWater = false,
+      int sprouted = 0,
+      bool toRake = false,
+      bool hatched = false,
+      bool toMist = false,
+      bool toTrim = false,
+    }) => toolWanted(
+      tool,
+      reached: m.reached,
+      toWater: toWater,
+      sprouted: sprouted,
+      toRake: toRake,
+      hatched: hatched,
+      toMist: toMist,
+      toTrim: toTrim,
+    );
+
+    Milestones upTo(Milestone on) {
+      final before = {...Milestone.values.takeWhile((m) => m != on)};
+      return Milestones(done: before, claimed: before, exp: 0);
+    }
+
+    test('a new jar shows Plant alone', () {
+      for (final t in JarTool.values) {
+        expect(
+          wanted(t, Milestones.fresh),
+          t == JarTool.plant,
+          reason: t.label,
+        );
+      }
+    });
+
+    test('each tool comes up with its milestone', () {
+      expect(wanted(JarTool.water, upTo(Milestone.water)), isTrue);
+      expect(wanted(JarTool.rake, upTo(Milestone.water)), isFalse);
+      expect(wanted(JarTool.rake, upTo(Milestone.rake)), isTrue);
+      expect(wanted(JarTool.feed, upTo(Milestone.feed)), isTrue);
+      expect(wanted(JarTool.mist, upTo(Milestone.nectar)), isTrue);
+      expect(wanted(JarTool.paint, upTo(Milestone.growUp)), isFalse);
+      expect(wanted(JarTool.paint, upTo(Milestone.paint)), isTrue);
+      expect(wanted(JarTool.shears, upTo(Milestone.trim)), isTrue);
+    });
+
+    test('or once the jar gives it something to do', () {
+      final m = Milestones.fresh;
+      expect(wanted(JarTool.water, m, toWater: true), isTrue);
+      expect(wanted(JarTool.rake, m, toRake: true), isTrue);
+      expect(wanted(JarTool.feed, m, hatched: true), isTrue);
+      expect(wanted(JarTool.mist, m, toMist: true), isTrue);
+      expect(wanted(JarTool.shears, m, toTrim: true), isTrue);
+      expect(wanted(JarTool.move, m, sprouted: 1), isFalse);
+      expect(wanted(JarTool.move, m, sprouted: 2), isTrue);
+      expect(wanted(JarTool.paint, m, sprouted: 3), isFalse, reason: 'quest');
     });
   });
 

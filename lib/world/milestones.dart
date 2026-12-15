@@ -268,6 +268,16 @@ class Milestones {
   Milestone? get current =>
       Milestone.values.where((m) => !claimed.contains(m)).firstOrNull;
 
+  /// Whether [m] has come up: it's on show, or was crossed off or
+  /// collected (every one has, once none is left to show).
+  bool reached(Milestone m) {
+    final on = current;
+    return on == null ||
+        on.index >= m.index ||
+        done.contains(m) ||
+        claimed.contains(m);
+  }
+
   /// Whether the one on show is crossed off, ready to collect.
   bool get ready => current != null && done.contains(current);
 
