@@ -654,13 +654,30 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What it says as an egg is warmed all the way, [done] of [of] times.
   static String warmedNote(int done, int of) => 'Warm and cozy · $done of $of';
 
+  /// What it says as an egg still toasty from its last warming is held,
+  /// with how long until it wants another.
+  static String toastyNote(Duration left) =>
+      'Toasty and snug · Warm it again in ${WateringTap.waitLabel(left)}';
+
   /// The finger warming an egg ([TerrariumGame.warmStart]), or null.
   int? _warmPointer;
 
+  /// The egg the last finger down warmed, if it did: one that hatched
+  /// under it isn't tapped as the finger lifts (no card over its name).
+  CritterSprite? _heldEgg;
+
   /// A finger down on the jar: with no tool out, on an egg, it warms it.
   void _pointerDown(PointerDownEvent e) {
-    if (_warmPointer != null || _activeTool != null) return;
-    if (game.warmStart(e.localPosition)) _warmPointer = e.pointer;
+    if (_warmPointer != null) return;
+    _heldEgg = null;
+    if (_activeTool != null) return;
+    if (!game.warmStart(e.localPosition)) return;
+    _warmPointer = e.pointer;
+    _heldEgg = game.warming;
+    final egg = game.warming;
+    if (egg != null && (egg.egg?.warmth.resting ?? false)) {
+      _showNote(toastyNote(game.warmRestLeft(egg)));
+    }
   }
 
   void _pointerMove(PointerMoveEvent e) {
@@ -953,11 +970,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           if (!game.growUp(bug)) _showNote('Wait till it lands');
           return;
         }
+        // Just hatched under the finger warming it: its name sheet's up.
+        if (identical(bug, _heldEgg) && bug.egg == null) return;
         game.tapAt(at);
         final egg = bug.egg;
         if (egg == null) {
           _openBugCard(bug);
-        } else if (!egg.hatching && egg.warmth.glow < 0.15) {
+        } else if (!egg.hatching &&
+            !egg.warmth.resting &&
+            egg.warmth.glow < 0.15) {
           // A quick tap: say how to warm it.
           _showNote(warmHint);
         }

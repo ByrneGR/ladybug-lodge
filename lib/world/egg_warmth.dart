@@ -4,8 +4,11 @@
 /// back down at [coolRate] a second; nothing is lost, so it's just held
 /// again. Once full it's a warming ([done] goes up): it rests cozy for
 /// [cozyFor] and won't fill again until the finger is lifted and pressed
-/// anew. [warmingsToHatch] warmings hatch it (the jar does that, as the
-/// last one lands).
+/// anew. Then it's toasty for [restFor] of garden time ([restLeft], which
+/// the jar sets from `Nursling.warmedAt`): held then it doesn't fill. Once
+/// rested it [wantsWarming] again (it shows a bubble and shivers).
+/// [warmingsToHatch] warmings hatch it (the jar does that, as the last one
+/// lands).
 ///
 /// Times are in seconds. The jar reads what happened each frame with
 /// [takeBeat] and [takeWarmed].
@@ -16,22 +19,33 @@ class EggWarmth {
   static const warmingsToHatch = 3;
 
   /// How long a hold takes to fill the ring.
-  static const holdFor = 4.0;
+  static const holdFor = 6.0;
+
+  /// How long it stays toasty after a warming before it wants another, in
+  /// seconds of garden time.
+  static const restFor = 20.0;
 
   /// How fast the ring eases back once let go, a share of it a second.
   static const coolRate = 0.35;
 
-  /// How long it rests cozy after a warming.
+  /// How long it rests cozy (glowing full) after a warming.
   static const cozyFor = 1.5;
 
+  /// How fast its glow fades after that, a share a second.
+  static const fadeRate = 0.5;
+
   /// The heartbeat's gap, slow at an empty ring and quicker at a full one.
-  static const slowBeat = 0.9, quickBeat = 0.4;
+  static const slowBeat = 0.9, quickBeat = 0.35;
 
   /// The warmings it's had.
   int done;
 
   /// How full the ring is now, 0 to 1.
   double fill = 0;
+
+  /// Seconds of rest it has left before it wants warming again (the jar
+  /// sets it each frame from garden time).
+  double restLeft = 0;
 
   /// Whether a finger is on it.
   bool holding = false;
@@ -40,8 +54,14 @@ class EggWarmth {
   bool _lifted = true;
 
   double _cozy = 0;
+  double _afterglow = 0;
   double _untilBeat = 0;
   bool _beat = false, _warmed = false;
+
+  /// Seconds since its last heartbeat, and since its last warming landed
+  /// (null if none yet), for the ring's swell and burst.
+  double sinceBeat = double.infinity;
+  double? sinceWarmed;
 
   /// Whether it's had all its warmings.
   bool get complete => done >= warmingsToHatch;
@@ -49,11 +69,18 @@ class EggWarmth {
   /// Whether it's resting cozy after a warming.
   bool get cozy => _cozy > 0;
 
-  /// Whether the ring is filling now.
-  bool get filling => holding && _lifted && !complete && !cozy;
+  /// Whether it's toasty from its last warming, not wanting another yet.
+  bool get resting => restLeft > 0 && !complete;
 
-  /// How warm it looks, 0 to 1: the ring, or full while it rests cozy.
-  double get glow => cozy ? 1 : fill;
+  /// Whether the ring is filling now.
+  bool get filling => holding && _lifted && !complete && !cozy && !resting;
+
+  /// Whether it wants warming now: rested, not held, not done.
+  bool get wantsWarming => !complete && !resting && !cozy && !holding;
+
+  /// How warm it looks, 0 to 1: the ring, full while it rests cozy, then
+  /// fading.
+  double get glow => cozy ? 1 : (fill > _afterglow ? fill : _afterglow);
 
   /// The gap to the next heartbeat at the ring's [fill].
   double get beat => slowBeat + (quickBeat - slowBeat) * fill;
@@ -87,14 +114,18 @@ class EggWarmth {
   }
 
   void update(double dt) {
+    sinceBeat += dt;
+    if (sinceWarmed case final s?) sinceWarmed = s + dt;
     if (_cozy > 0) {
       _cozy -= dt;
       if (_cozy <= 0) {
         _cozy = 0;
         fill = 0;
+        _afterglow = 1;
       }
       return;
     }
+    _afterglow = (_afterglow - fadeRate * dt).clamp(0.0, 1.0);
     if (!filling) {
       fill = (fill - coolRate * dt).clamp(0.0, 1.0);
       return;
@@ -103,11 +134,13 @@ class EggWarmth {
     _untilBeat -= dt;
     if (_untilBeat <= 0) {
       _beat = true;
+      sinceBeat = 0;
       _untilBeat = beat;
     }
     if (fill >= 1) {
       done++;
       _warmed = true;
+      sinceWarmed = 0;
       _cozy = cozyFor;
       _lifted = false;
     }

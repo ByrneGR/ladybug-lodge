@@ -394,48 +394,12 @@ class CritterSprite extends PositionComponent
     canvas.restore();
   }
 
-  /// The dots in an egg's ring of warmth.
-  static const ringDots = 16;
-
-  /// The ring's half width and height round the egg's middle, in art
-  /// pixels, and how far up from its foot its middle is.
-  static const ringRadius = ui.Offset(15, 17), ringRise = 14.0;
-
-  static const ringLit = Palette.glow3, ringDim = Palette.cream1;
-
-  /// While an egg is held or its ring is still easing back, a ring of
-  /// [ringDots] coarse pixels round it, lit clockwise from the top as it
-  /// fills ([EggWarmth.glow]), the rest faint.
-  void _renderWarmRing(ui.Canvas canvas) {
-    final e = egg;
-    if (e == null || e.hatching) return;
-    final w = e.warmth;
-    if (!w.holding && w.glow <= 0) return;
-    final lit = (w.glow * ringDots).floor();
-    final foot = stage.footFacing(facing);
-    final mid = ui.Offset(foot.dx, foot.dy - ringRise);
-    const c = TerrariumArt.coarse * 1.0;
-    final on = ui.Paint()..color = ringLit;
-    final off = ui.Paint()..color = ringDim.withValues(alpha: 0.4);
-    for (var i = 0; i < ringDots; i++) {
-      final a = -math.pi / 2 + 2 * math.pi * i / ringDots;
-      final x = TerrariumArt.snapCoarse(mid.dx + ringRadius.dx * math.cos(a));
-      final y = TerrariumArt.snapCoarse(mid.dy + ringRadius.dy * math.sin(a));
-      canvas.drawRect(
-        ui.Rect.fromLTWH(x - c / 2, y - c / 2, c, c),
-        i < lit ? on : off,
-      );
-    }
-  }
-
   @override
   void render(ui.Canvas canvas) {
     final t = _popTime;
     if (t == null) {
       _renderGlow(canvas);
-      slot.render(canvas);
-      _renderWarmRing(canvas);
-      return;
+      return slot.render(canvas);
     }
     final k = PlantSprite.squashAt(pop, t, popFrame);
     final foot = stage.footFacing(facing);

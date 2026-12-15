@@ -8,7 +8,9 @@ import 'egg_warmth.dart';
 /// [rock]), more often and twice over once it's [ready]. Tapped before
 /// then, it rocks once ([nudge]); tapped when it's ready, it hatches
 /// ([hatch]): it shakes ([shake]), cracks ([crackFor]) and bursts
-/// ([burstFor]), and then it's [broken]: the critter comes out.
+/// ([burstFor]), and then it's [broken]: the critter comes out. While it
+/// wants warming ([EggWarmth.wantsWarming]) it [shiver]s now and then
+/// instead, a quick small shake, as if it's chilly.
 ///
 /// With Reduce Motion it doesn't rock or shake; hatching, it still cracks
 /// and bursts (still frames).
@@ -44,6 +46,19 @@ class EggRock {
   /// and once it's [ready].
   static const restEvery = (6.0, 14.0);
   static const readyEvery = (1.2, 2.6);
+
+  /// Wanting warming, it shivers: a quick shake, a frame each
+  /// [shiverFrame] seconds, every [shiverEvery] seconds (a random time
+  /// between).
+  static const shiver = [
+    CritterPose.wobbleLeft,
+    CritterPose.wobbleRight,
+    CritterPose.wobbleLeft,
+    CritterPose.wobbleRight,
+    CritterPose.rest,
+  ];
+  static const shiverFrame = 0.06;
+  static const shiverEvery = (2.0, 4.0);
 
   /// Hatching: a quick shake, a frame each [shakeFrame] seconds.
   static const shake = [
@@ -123,15 +138,32 @@ class EggRock {
     }
     // Held, it doesn't rock by itself: it nestles into the finger.
     if (reduceMotion || warmth.holding) return;
+    final chilly = !ready && warmth.wantsWarming;
+    // Just come to want warming, it shivers soon, not after a long rest.
+    if (chilly && !_chilly) {
+      _untilRock = math.min(_untilRock, _between(shiverEvery) / 2);
+    }
+    _chilly = chilly;
     _untilRock -= dt;
     if (_untilRock > 0) return;
+    if (chilly) {
+      _untilRock = _between(shiverEvery);
+      _play(shiver, frameTime: shiverFrame);
+      return;
+    }
     _untilRock = _between(ready ? readyEvery : restEvery);
     _play(ready ? [...rock, ...rock] : rock);
   }
 
-  void _play(List<CritterPose> frames) {
+  bool _chilly = false;
+
+  /// Whether it's shivering now ([shiver]).
+  bool get shivering =>
+      identical(_frames, shiver) && _frames.isNotEmpty && !hatching;
+
+  void _play(List<CritterPose> frames, {double frameTime = rockFrame}) {
     _frames = frames;
-    _frameTime = rockFrame;
+    _frameTime = frameTime;
     _t = 0;
   }
 

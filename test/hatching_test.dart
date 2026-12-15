@@ -4,6 +4,7 @@ import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/critter_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/scene/warm_ring.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/egg_rock.dart';
 import 'package:little_critters/world/egg_warmth.dart';
@@ -68,12 +69,38 @@ void main() {
         seen.where((p) => p == CritterPose.wobbleLeft).length;
 
     test('rests, rocking now and then; more once it\'s ready', () {
-      final waiting = rocks(watch(EggRock(random: math.Random(1)), 60));
+      // Toasty from a warming: it only rocks now and then.
+      final toasty = EggRock(random: math.Random(1))..warmth.restLeft = 1e9;
+      final waiting = rocks(watch(toasty, 60));
       final ready = rocks(
         watch(EggRock(random: math.Random(1))..ready = true, 60),
       );
       expect(waiting, inInclusiveRange(3, 12));
       expect(ready, greaterThan(waiting * 3));
+    });
+
+    test('wanting warming, it shivers often; never with Reduce Motion', () {
+      final chilly = EggRock(random: math.Random(4));
+      expect(chilly.warmth.wantsWarming, isTrue);
+      final seen = <CritterPose>[];
+      var shivers = 0;
+      var was = false;
+      for (var t = 0.0; t < 30; t += dt) {
+        chilly.update(dt);
+        if (chilly.shivering && !was) shivers++;
+        was = chilly.shivering;
+        seen.add(chilly.pose);
+      }
+      expect(shivers, inInclusiveRange(30 ~/ 4.0, 30 ~/ 2.0 + 1));
+      // Held, it stops shivering and nestles in.
+      chilly.warmth.press();
+      watch(chilly, 0.5); // A shiver under way plays out.
+      for (var t = 0.0; t < 10; t += dt) {
+        chilly.update(dt);
+        expect(chilly.shivering && chilly.pose != CritterPose.rest, isFalse);
+      }
+      final still = EggRock(random: math.Random(4))..reduceMotion = true;
+      expect(watch(still, 30), [CritterPose.rest]);
     });
 
     test('rocks once when nudged, and never with Reduce Motion', () {
@@ -111,14 +138,31 @@ void main() {
       var n = Nursery.starting(arrived).critters.single;
       expect(n.isEggIn(ladybug), isTrue);
       expect(n.readyToHatch(ladybug), isFalse);
+      expect(n.warmRestLeft(arrived), Duration.zero, reason: 'wants it now');
       for (var i = 1; i < EggWarmth.warmingsToHatch; i++) {
-        n = n.warmedOnce();
+        n = n.warmedOnce(arrived);
         expect(n.readyToHatch(ladybug), isFalse);
       }
-      // Its warmings are saved, so a jar closed mid-way keeps them.
+      // Its warmings and its rest are saved, so a jar closed mid-way keeps
+      // them.
       final back = Nursery.fromJson(Nursery([n]).toJson())!.critters.single;
       expect(back.warmed, EggWarmth.warmingsToHatch - 1);
-      expect(n.warmedOnce().readyToHatch(ladybug), isTrue);
+      expect(back.warmedAt, arrived);
+      expect(n.warmedOnce(arrived).readyToHatch(ladybug), isTrue);
+    });
+
+    test('rests toasty after a warming, and time away counts', () {
+      final n = Nursery.starting(arrived).critters.single.warmedOnce(arrived);
+      const rest = Duration(seconds: 20);
+      expect(EggWarmth.restFor, rest.inSeconds);
+      expect(n.warmRestLeft(arrived), rest);
+      expect(
+        n.warmRestLeft(arrived.add(const Duration(seconds: 5))),
+        const Duration(seconds: 15),
+      );
+      expect(n.warmRestLeft(arrived.add(rest)), Duration.zero);
+      // A clock set backwards never makes it longer.
+      expect(n.warmRestLeft(arrived.subtract(const Duration(days: 1))), rest);
     });
 
     test('doesn\'t grow out of the egg, however long it waits', () {
@@ -181,7 +225,10 @@ void main() {
         expect(game.canEat(c), isFalse);
         expect(game.isHungry(c), isFalse);
         expect(game.anyoneHasRoom, isFalse);
-        expect(game.hungerBubbles.single.showing, isFalse);
+        // It wants warming: its bubble holds a flame.
+        expect(game.wantsWarming(c), isTrue);
+        expect(game.hungerBubbles.single.showing, isTrue);
+        expect(game.hungerBubbles.single.wantsWarmth, isTrue);
         expect(c.shining, isFalse, reason: 'not ready yet');
       },
     );
@@ -203,21 +250,43 @@ void main() {
 
         final warmed = <int>[];
         game.onEggWarmed = (_, done) => warmed.add(done);
+        final ring = game.world.children.whereType<WarmRing>().single;
+        final bubble = game.hungerBubbles.single;
         for (var i = 0; i < EggWarmth.warmingsToHatch; i++) {
+          expect(bubble.showing, isTrue, reason: 'it wants warming');
           final warmth = c.egg!.warmth..press();
           game.update(dt);
           expect(c.shining, isTrue, reason: 'held: it glows warm');
+          expect(ring.showing, isTrue);
+          expect(bubble.showing, isFalse, reason: 'held: the ring shows');
           for (var t = 0.0; t < EggWarmth.holdFor + 0.2; t += dt) {
             game.update(dt);
           }
           warmth.lift();
           if (i < EggWarmth.warmingsToHatch - 1) {
             expect(saved.last.critters.single.warmed, i + 1);
+            expect(saved.last.critters.single.warmedAt, isNotNull);
             expect(c.egg!.hatching, isFalse);
-            // Let it rest cozy before the next one.
-            for (var t = 0.0; t < EggWarmth.cozyFor + 0.1; t += dt) {
+            // Toasty, it rests: held again, its ring doesn't fill, and it
+            // shows no bubble.
+            for (var t = 0.0; t < EggWarmth.cozyFor + 2.5; t += dt) {
               game.update(dt);
             }
+            expect(warmth.resting, isTrue);
+            expect(game.wantsWarming(c), isFalse);
+            expect(bubble.showing, isFalse);
+            expect(game.warmRestLeft(c), greaterThan(Duration.zero));
+            warmth.press();
+            for (var t = 0.0; t < 1; t += dt) {
+              game.update(dt);
+            }
+            expect(warmth.fill, 0);
+            warmth.lift();
+            // Its rest is in garden time: once it's passed, it wants
+            // warming again.
+            clock.wind(const Duration(seconds: 20));
+            game.update(dt);
+            expect(game.wantsWarming(c), isTrue);
           }
         }
         expect(warmed, [1, 2, 3]);

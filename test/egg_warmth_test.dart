@@ -71,4 +71,35 @@ void main() {
     w.press();
     expect(w.filling, isFalse, reason: 'warm enough');
   });
+
+  test('toasty from a warming, it rests: held, it doesn\'t fill', () {
+    final w = EggWarmth()..restLeft = EggWarmth.restFor;
+    expect(w.resting, isTrue);
+    expect(w.wantsWarming, isFalse);
+    w.press();
+    final (beats, warmings) = run(w, EggWarmth.holdFor + 1);
+    expect(w.fill, 0);
+    expect((beats, warmings), (0, 0));
+    w
+      ..lift()
+      ..restLeft = 0;
+    expect(w.wantsWarming, isTrue, reason: 'rested, it wants warming');
+    w.press();
+    expect(w.wantsWarming, isFalse, reason: 'held');
+    run(w, EggWarmth.holdFor + 0.1);
+    expect(w.done, 1);
+  });
+
+  test('a hold is a moment, not a blip', () {
+    expect(EggWarmth.holdFor, greaterThanOrEqualTo(5));
+    expect(EggWarmth.restFor, greaterThan(EggWarmth.holdFor));
+  });
+
+  test('after its cozy spell its glow fades rather than snapping off', () {
+    final w = EggWarmth()..press();
+    run(w, EggWarmth.holdFor + EggWarmth.cozyFor + 0.1);
+    expect(w.glow, greaterThan(0.8));
+    run(w, 3);
+    expect(w.glow, 0);
+  });
 }

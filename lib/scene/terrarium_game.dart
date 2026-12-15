@@ -71,6 +71,7 @@ import 'soil_surprise.dart';
 import 'sprout_burst.dart';
 import 'sprite_batch.dart';
 import 'thing_sprite.dart';
+import 'warm_ring.dart';
 import 'watering.dart';
 
 /// The terrarium scene. World coordinates are art pixels (the background's
@@ -1081,6 +1082,11 @@ class TerrariumGame extends FlameGame {
     world.addAll(hungerBubbles);
     world.addAll([
       for (final (i, sprite) in critterSprites.indexed)
+        if (_nurslings[i] != null && sprite.egg != null)
+          WarmRing(critter: sprite),
+    ]);
+    world.addAll([
+      for (final (i, sprite) in critterSprites.indexed)
         if (_nurslings[i] != null) NectarTreat(critter: sprite),
     ]);
     _grazeAway(opened);
@@ -1937,19 +1943,39 @@ class TerrariumGame extends FlameGame {
   /// (the last of [EggWarmth.warmingsToHatch] hatches it).
   void Function(CritterSprite egg, int warmed)? onEggWarmed;
 
-  /// Each frame: a held egg's heartbeat is felt ([onEggBeat]); a warming
-  /// landed is saved ([Nursling.warmedOnce]) and the egg wiggles happily,
-  /// and the last one hatches it ([EggRock.hatch]).
+  /// Whether [critter] is an egg being raised that wants warming now
+  /// ([EggWarmth.wantsWarming]: rested since its last warming, not held):
+  /// it shows a bubble with a flame ([HungerBubble.warm]) and shivers.
+  bool wantsWarming(CritterSprite critter) {
+    final egg = critter.egg;
+    if (egg == null || egg.hatching || egg.ready) return false;
+    if (nurslingOf(critter) == null) return false;
+    return egg.warmth.wantsWarming;
+  }
+
+  /// How long [critter], an egg, rests toasty before it wants warming
+  /// again ([Nursling.warmRestLeft]); none if it wants it now.
+  Duration warmRestLeft(CritterSprite critter) =>
+      nurslingOf(critter)?.warmRestLeft(gardenTime) ?? Duration.zero;
+
+  /// Each frame: each egg's rest is brought up from garden time
+  /// ([EggWarmth.restLeft]); a held egg's heartbeat is felt
+  /// ([onEggBeat]); a warming landed is saved ([Nursling.warmedOnce], which
+  /// starts its rest) and the egg wiggles happily, and the last one hatches
+  /// it ([EggRock.hatch]).
   void _updateWarming() {
     for (var i = 0; i < critterSprites.length; i++) {
       final critter = critterSprites[i];
       final egg = critter.egg;
       if (egg == null) continue;
       final warmth = egg.warmth;
+      warmth.restLeft = _restOf(_nurslings[i]);
       if (warmth.takeBeat()) onEggBeat?.call(warmth.fill);
       if (!warmth.takeWarmed()) continue;
       if (_nurslings[i] case final n?) {
-        _nurslings[i] = n.warmedOnce();
+        final warmed = n.warmedOnce(gardenTime);
+        _nurslings[i] = warmed;
+        warmth.restLeft = _restOf(warmed);
         if (nursery case final all?) onNurseryChanged?.call(all);
       }
       onEggWarmed?.call(critter, warmth.done);
@@ -1963,6 +1989,10 @@ class TerrariumGame extends FlameGame {
       }
     }
   }
+
+  /// Seconds of rest [n] has left at [gardenTime].
+  double _restOf(Nursling? n) =>
+      (n?.warmRestLeft(gardenTime).inMilliseconds ?? 0) / 1000;
 
   /// A tap on [critter], an egg: one [readyToHatch] hatches
   /// ([EggRock.hatch]: it shakes, cracks and bursts, then the critter
@@ -2341,7 +2371,13 @@ class TerrariumGame extends FlameGame {
     final bubble = HungerBubble(critter: sprite);
     critterShadows.add(shadow);
     hungerBubbles.add(bubble);
-    world.addAll([sprite, shadow, bubble, NectarTreat(critter: sprite)]);
+    world.addAll([
+      sprite,
+      shadow,
+      bubble,
+      NectarTreat(critter: sprite),
+      if (sprite.egg != null) WarmRing(critter: sprite),
+    ]);
     for (final c in critterSprites) {
       if (!identical(c, sprite)) c.wander.notice(sprite.at);
     }

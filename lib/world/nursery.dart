@@ -28,14 +28,31 @@ class Nursling {
     this.jumpedAt,
     this.name,
     this.warmed = 0,
+    this.warmedAt,
   });
 
   /// The warmings it's had as an egg ([EggWarmth]); saved, so a jar
   /// closed mid-way keeps them.
   final int warmed;
 
-  /// One more warming.
-  Nursling warmedOnce() => _with(warmed: warmed + 1);
+  /// When its last warming landed, in garden time (null if none yet): it
+  /// rests toasty for [EggWarmth.restFor] from then.
+  final DateTime? warmedAt;
+
+  /// One more warming, landed at [now].
+  Nursling warmedOnce(DateTime now) => _with(warmed: warmed + 1, warmedAt: now);
+
+  /// How long it has left to rest toasty at [now] before it wants warming
+  /// again ([EggWarmth.restFor] from [warmedAt]); none if it's never been
+  /// warmed. A clock set backwards never makes it longer than a whole rest.
+  Duration warmRestLeft(DateTime now) {
+    final at = warmedAt;
+    if (at == null) return Duration.zero;
+    final rest = Duration(milliseconds: (EggWarmth.restFor * 1000).round());
+    final left = rest - now.difference(at);
+    if (left <= Duration.zero) return Duration.zero;
+    return left > rest ? rest : left;
+  }
 
   /// What the player named it as it hatched (`critter_names.dart`); null
   /// for one not named yet (an egg, or a bug from before names), which
@@ -268,6 +285,7 @@ class Nursling {
     DateTime? jumpedAt,
     String? name,
     int? warmed,
+    DateTime? warmedAt,
   }) => Nursling(
     kind,
     stage: stage ?? this.stage,
@@ -280,6 +298,7 @@ class Nursling {
     jumpedAt: jumpedAt ?? this.jumpedAt,
     name: name ?? this.name,
     warmed: warmed ?? this.warmed,
+    warmedAt: warmedAt ?? this.warmedAt,
   );
 
   static Nursling? _fromJson(Object? json) {
@@ -321,6 +340,11 @@ class Nursling {
         final int w when w > 0 => w,
         _ => 0,
       },
+      // A time it can't read is none: it wants warming now.
+      warmedAt: switch (json['warmedAt']) {
+        final String t => DateTime.tryParse(t),
+        _ => null,
+      },
     );
   }
 
@@ -339,6 +363,7 @@ class Nursling {
     if (jumpedAt case final t?) 'jumpedAt': t.toUtc().toIso8601String(),
     'name': ?name,
     if (warmed > 0) 'warmed': warmed,
+    if (warmedAt case final t?) 'warmedAt': t.toUtc().toIso8601String(),
   };
 }
 
@@ -393,6 +418,7 @@ class Nursery {
           jumpedAt: c.jumpedAt,
           name: c.name,
           warmed: c.warmed,
+          warmedAt: c.warmedAt,
         ),
   ]);
 }

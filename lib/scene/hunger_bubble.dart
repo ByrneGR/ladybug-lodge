@@ -13,7 +13,9 @@ import 'terrarium_game.dart';
 /// A little bubble with a nectar drop over a hungry baby's head: its one
 /// need, so it's plain it's waiting for nectar (it isn't growing). Over a
 /// hungry grown bug with nothing to eat (`TerrariumGame.nothingToEat`) it
-/// holds a little leaf instead ([leaf]): it wants a grown plant. Pixel
+/// holds a little leaf instead ([leaf]): it wants a grown plant. Over an
+/// egg that wants warming (`TerrariumGame.wantsWarming`) it holds a little
+/// flame ([warm]): hold it to warm it. Pixel
 /// art on whole art pixels, in palette colors ([pixels]), over everything
 /// on the ground ([Depth.guide]) so it always reads. It bobs a pixel now
 /// and then ([bobEvery]; held still with Reduce Motion), and shows only
@@ -56,7 +58,24 @@ class HungerBubble extends PositionComponent
     '    o    ',
   ];
 
+  /// The bubble with a flame in it: `f` its edge, `F` its body, `y` its
+  /// bright heart.
+  static const warm = [
+    ' ooooooo ',
+    'occfcccco',
+    'occfFcfco',
+    'ocfFFfFco',
+    'ocfFyyFco',
+    'occfFFfco',
+    ' ooocooo ',
+    '   oco   ',
+    '    o    ',
+  ];
+
   static const colors = {
+    'f': Palette.shell3,
+    'F': Palette.glow2,
+    'y': Palette.cream3,
     'L': Palette.nerve4,
     'l': Palette.coral1,
     's': Palette.nerve1,
@@ -87,8 +106,13 @@ class HungerBubble extends PositionComponent
   /// Whether it holds a [leaf] now, not a drop.
   bool get wantsLeaf => game.nothingToEat(critter);
 
+  /// Whether it holds a [warm] flame now: an egg that wants warming.
+  bool get wantsWarmth => game.wantsWarming(critter);
+
   /// Whether it shows now.
   bool get showing {
+    // An egg's bubble steps aside while its ring shows.
+    if (wantsWarmth) return (critter.egg?.warmth.glow ?? 0) <= 0;
     if (!game.isHungry(critter) && !wantsLeaf) return false;
     final w = critter.wander;
     return !w.flying && w.fluttering == null && w.cheering == null;
@@ -122,7 +146,7 @@ class HungerBubble extends PositionComponent
   void render(ui.Canvas canvas) {
     if (!showing) return;
     final paint = ui.Paint()..isAntiAlias = false;
-    final art = wantsLeaf ? leaf : pixels;
+    final art = wantsWarmth ? warm : (wantsLeaf ? leaf : pixels);
     for (var y = 0; y < rows; y++) {
       final row = art[y];
       for (var x = 0; x < row.length; x++) {
