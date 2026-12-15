@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/watering.dart';
 import 'package:little_critters/world/critters.dart';
@@ -31,6 +32,32 @@ void main() {
 
   int splashes(TerrariumGame game) =>
       game.world.children.whereType<WaterSplash>().length;
+
+  test(
+    'the thirsty drop is closed in by its outline, so it reads anywhere',
+    () {
+      const drop = WateringGuide.drop;
+      String at(int r, int c) =>
+          r < 0 || r >= drop.length || c < 0 || c >= drop[r].length
+          ? '.'
+          : drop[r][c];
+      for (var r = 0; r < drop.length; r++) {
+        expect(drop[r].length, drop.first.length);
+        for (var c = 0; c < drop[r].length; c++) {
+          final v = drop[r][c];
+          if (v == '.') continue;
+          expect(WateringGuide.colors, contains(v));
+          expect(Palette.all, contains(WateringGuide.colors[v]));
+          if (v == 'o') continue;
+          // Water never touches the clear: the outline is all round it.
+          for (final (dr, dc) in [(-1, 0), (1, 0), (0, -1), (0, 1)]) {
+            expect(at(r + dr, c + dc), isNot('.'), reason: 'row $r col $c');
+          }
+        }
+      }
+      expect(WateringGuide.halo, isNotEmpty);
+    },
+  );
 
   testWithGame<TerrariumGame>(
     'a drop shows over a thirsty plant even with the can put away',

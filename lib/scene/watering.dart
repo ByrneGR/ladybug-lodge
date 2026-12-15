@@ -642,10 +642,12 @@ class WaterSplash extends Component with HasGameReference<TerrariumGame> {
   }
 }
 
-/// A little drop over each plant that wants water ([TerrariumGame.thirstyTops]),
-/// always, not only while watering, so it's plain at a glance which want it. It bobs up and down a coarse pixel (still with
-/// Reduce Motion), on whole coarse pixels ([TerrariumArt.coarse], as it was
-/// drawn before the art went fine).
+/// A drop over each plant that wants water ([TerrariumGame.thirstyTops]),
+/// always, not only while watering, so it's plain at a glance which want it.
+/// It's sky blue, outlined in navy with a faint cream halo round that, so it reads over
+/// the moss, a plant's leaves or the window's sky alike. It bobs up and down a
+/// coarse pixel (still with Reduce Motion), on whole coarse pixels
+/// ([TerrariumArt.coarse], as it was drawn before the art went fine).
 class WateringGuide extends Component with HasGameReference<TerrariumGame> {
   WateringGuide() : super(priority: Depth.guide);
 
@@ -653,15 +655,53 @@ class WateringGuide extends Component with HasGameReference<TerrariumGame> {
   static const bob = 1.2;
 
   /// How far over a plant's top the drop's bottom is, in coarse pixels.
-  static const gap = 3;
+  static const gap = 2;
 
-  /// The drop, as rows of pixels: 0 clear, 1 water, 2 glint.
+  /// The drop, as rows of coarse pixels: `.` clear, `o` its outline, `d`, `w`
+  /// and `l` its water dark to light, `g` its glint.
   static const drop = [
-    [0, 1, 0],
-    [1, 2, 1],
-    [1, 1, 1],
-    [0, 1, 0],
+    '..o..',
+    '.olo.',
+    '.owo.',
+    'ogwwo',
+    'olwwo',
+    'owwdo',
+    'owddo',
+    '.ooo.',
   ];
+
+  /// How strong the halo round its outline is.
+  static const haloAlpha = 0.45;
+
+  /// Sky blues from the window's view, so it reads as water at a glance, with
+  /// a navy outline.
+  static const colors = {
+    'o': Palette.room6,
+    'd': Palette.room50,
+    'w': Palette.room90,
+    'l': Palette.room105,
+    'g': Palette.room115,
+  };
+
+  /// The clear cells touching the drop (its sides, not its corners): its halo.
+  static final List<(int, int)> halo = () {
+    bool inside(int r, int c) =>
+        r >= 0 &&
+        r < drop.length &&
+        c >= 0 &&
+        c < drop[r].length &&
+        drop[r][c] != '.';
+    return [
+      for (var r = -1; r <= drop.length; r++)
+        for (var c = -1; c <= drop.first.length; c++)
+          if (!inside(r, c) &&
+              (inside(r - 1, c) ||
+                  inside(r + 1, c) ||
+                  inside(r, c - 1) ||
+                  inside(r, c + 1)))
+            (r, c),
+    ];
+  }();
 
   double _time = 0;
 
@@ -673,27 +713,28 @@ class WateringGuide extends Component with HasGameReference<TerrariumGame> {
     final up = !game.reduceMotion && (_time / bob) % 1 < 0.5 ? 1 : 0;
     final paint = ui.Paint()..isAntiAlias = false;
     const k = TerrariumArt.coarse * 1.0;
+    final width = drop.first.length;
     canvas
       ..save()
       ..scale(k);
     for (final at in game.thirstyTops()) {
       final top = at / k;
-      final left = top.dx.round() - 1;
-      final bottom = top.dy.round() - gap - up;
+      final left = top.dx.round() - width ~/ 2;
+      final y0 = top.dy.round() - gap - up - drop.length;
+      void cell(int r, int c) => canvas.drawRect(
+        ui.Rect.fromLTWH((left + c).toDouble(), (y0 + r).toDouble(), 1, 1),
+        paint,
+      );
+      paint.color = WaterSplash.glint.withValues(alpha: haloAlpha);
+      for (final (r, c) in halo) {
+        cell(r, c);
+      }
       for (var r = 0; r < drop.length; r++) {
-        for (var c = 0; c < drop[r].length; c++) {
-          final v = drop[r][c];
-          if (v == 0) continue;
-          paint.color = v == 1 ? WaterSplash.water : WaterSplash.glint;
-          canvas.drawRect(
-            ui.Rect.fromLTWH(
-              (left + c).toDouble(),
-              (bottom - drop.length + r).toDouble(),
-              1,
-              1,
-            ),
-            paint,
-          );
+        for (var c = 0; c < width; c++) {
+          final color = colors[drop[r][c]];
+          if (color == null) continue;
+          paint.color = color;
+          cell(r, c);
         }
       }
     }
