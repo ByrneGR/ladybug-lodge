@@ -67,6 +67,7 @@ flutter:
     - assets/images/
     - assets/images/plants/
     - assets/images/icons/
+    - assets/images/intro/
     - assets/sounds/
     - assets/images/critters/
     - assets/images/debris/

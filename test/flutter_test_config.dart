@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:little_critters/intro/intro_screen.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/sounds.dart';
 
@@ -9,6 +10,7 @@ import 'package:little_critters/sounds.dart';
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   TerrariumGame.relightEachFrame = false;
   Sounds.enabled = false;
+  IntroScreen.enabled = false;
   await testMain();
 }
 

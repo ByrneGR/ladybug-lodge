@@ -120,6 +120,8 @@ void main() {
         name: TerrariumArt.size,
       TerrariumArt.roomFile: TerrariumArt.roomSize,
     };
+    // The opening's view of the town, the window's painting shrunk.
+    want['intro/town.png'] = const ui.Size(480, 360);
     void maps(PlantStage look, ui.Size size) {
       for (final name in [
         look.sprite,

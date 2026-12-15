@@ -13,6 +13,7 @@ import 'bank.dart';
 import 'color_toast.dart';
 import 'dev_simulator.dart';
 import 'field_book_view.dart';
+import 'intro/intro_screen.dart';
 import 'milestone_card.dart';
 import 'frame_stats.dart';
 import 'name_sheet.dart';
@@ -1555,6 +1556,16 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() {});
   }
 
+  /// For tuning: plays the opening cinematic again, over the jar.
+  void _replayIntro() => Navigator.of(context).push(
+    PageRouteBuilder<void>(
+      pageBuilder: (context, _, _) =>
+          IntroScreen(onDone: () => Navigator.of(context).pop()),
+      transitionsBuilder: (_, animation, _, child) =>
+          FadeTransition(opacity: animation, child: child),
+    ),
+  );
+
   /// Debug: a bite out of a grown plant ([TerrariumGame.biteAny]), as a
   /// critter will take, or says there's none to take.
   void _biteOne() {
@@ -1694,6 +1705,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 right: devRight + (kDebugMode ? 126 : 84),
                 child: _BiteDebug(onTap: _biteOne),
               ),
+            // In release builds too, while the opening is being tuned;
+            // under the bank, clear of the full row and the milestone.
+            Positioned(
+              top: devTop + 46,
+              left: 10,
+              child: _ReplayIntro(onTap: _replayIntro),
+            ),
             // In release builds too, while the rate is being tuned.
             Positioned(
               top: devTop,
@@ -2082,6 +2100,35 @@ class _PlayRate extends StatelessWidget {
       ),
     );
   }
+}
+
+/// For tuning: plays the opening cinematic again.
+class _ReplayIntro extends StatelessWidget {
+  const _ReplayIntro({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    excludeSemantics: true,
+    label: 'Play the opening again',
+    child: Material(
+      color: Colors.black.withValues(alpha: 0.3),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: 36,
+          child: Icon(
+            Icons.movie_outlined,
+            size: 20,
+            color: Colors.white.withValues(alpha: 0.7),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Debug: takes a bite out of a grown plant each tap, to check the

@@ -134,6 +134,14 @@ own, after this one.
 
 ## Order of work
 
+**Done so far (a first pass):** the mockup ported to the app as it stands
+(`lib/intro/`, see CLAUDE.md's **The opening**): every scene, Skipper and
+the box drawn as in the mockup, `introSeen`, Skip, the hand-off to the jar
+and a replay button. Its lines are `OpeningLines`, not yet a JSON script;
+no sounds or pixel font; the last scene is a picture of the planter, not
+the jar itself. The steps below still stand, each replacing its
+placeholder.
+
 1. The dialogue box, the script as data, `introSeen`, Skip and a black
    placeholder for every scene, so the whole thing plays from day one.
 2. Skipper's art and `SkipperVisit` in the jar: the hand-off.

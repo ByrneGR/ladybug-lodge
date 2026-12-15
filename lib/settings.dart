@@ -9,6 +9,7 @@ class Settings {
     this.playRate = 1,
     this.awayHinted = false,
     this.toolsShown,
+    this.introSeen = false,
   });
 
   factory Settings.fromJson(Map<String, Object?> json) => Settings(
@@ -25,6 +26,7 @@ class Settings {
       },
       _ => null,
     },
+    introSeen: json['introSeen'] == true,
   );
 
   /// Debug: draw the walk paths, planting spots and hill fronts.
@@ -44,6 +46,10 @@ class Settings {
   /// Null for a save from before: every tool shows.
   final Set<String>? toolsShown;
 
+  /// Whether the opening cinematic has played through or been skipped
+  /// (`IntroScreen`), so it plays only once.
+  final bool introSeen;
+
   /// The play rates the debug button steps through.
   static const playRates = [1.0, 2.0, 4.0, 6.0, 10.0];
 
@@ -52,6 +58,7 @@ class Settings {
     'playRate': playRate,
     if (awayHinted) 'awayHinted': true,
     if (toolsShown case final t?) 'toolsShown': [...t],
+    if (introSeen) 'introSeen': true,
   };
 
   Settings copyWith({
@@ -59,11 +66,13 @@ class Settings {
     double? playRate,
     bool? awayHinted,
     Set<String>? toolsShown,
+    bool? introSeen,
   }) => Settings(
     showMap: showMap ?? this.showMap,
     playRate: playRate ?? this.playRate,
     awayHinted: awayHinted ?? this.awayHinted,
     toolsShown: toolsShown ?? this.toolsShown,
+    introSeen: introSeen ?? this.introSeen,
   );
 }
 
@@ -82,6 +91,9 @@ class SettingsNotifier extends Notifier<Settings> {
 
   /// The away hint has been shown ([Settings.awayHinted]).
   void awayHinted() => _set(state.copyWith(awayHinted: true));
+
+  /// The opening has played or been skipped ([Settings.introSeen]).
+  void introSeen() => _set(state.copyWith(introSeen: true));
 
   /// [tools] have come up on the tool bar ([Settings.toolsShown]).
   void showTools(Iterable<String> tools) =>
