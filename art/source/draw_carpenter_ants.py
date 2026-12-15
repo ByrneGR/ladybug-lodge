@@ -1,0 +1,619 @@
+"""Draws the carpenter ants, the pair who come to build the jar's things,
+from data, on the palette, at fine pixels, after their mockup
+(`art/source/ant_pair_reference.webp`; `art/studies/ant_pair/first_pass.py`
+traced it at this size first).
+
+    python art/source/draw_carpenter_ants.py
+
+Two of them (`CREW`, a manifest each in `assets/content/visitors/`), one
+uniform, opposite builds:
+
+- **Burl** (`BURL`), short and round (64 pixels tall, the ladybug's own
+  height): a big head with a keen grin and set brows, sage bib overalls with
+  gold-buckled straps over a sage shirt, round baggy trousers, a belt with
+  two gold pouches (pencils in one), a hand on his hip and a gold mallet.
+- **Chip** (`CHIP`), tall and lanky (86 tall): a long neck, a bashful smile
+  and worried brows, a sage jumpsuit with a collar, a button line, a chest
+  pocket, a cargo pocket and a gold knee patch, rolled cuffs, a gold pouch on
+  his belt and a gold folding ruler. He scratches his head now and then.
+
+Both are maroon ants (chitin and shell reds) with cream faces, eyes in the
+ladybug's style (`EYE`), a gold hard hat with the antennae coming up
+through grommets, pink ball tips on them, a gaster peeking out behind, and
+brown work boots.
+
+Each is built from shapes, back to front, each with its own outline
+(`Figure.blob`, `Figure.capsule`), shaded as domes lit from the upper left
+whichever way it faces (`lit`), and stamped with its face (`Face`, hand
+drawn, the eyes kept unmirrored so their shine stays on the sun's side).
+A pose (`Pose`) says where its arms reach, how its feet step, how it bobs,
+which face it makes and which way its tool points.
+
+Its frames are its manifest's `frames`, facing right, then a row of the same
+facing left: drawn again mirrored and shaded afresh, so its light stays on
+the sun's side. Writes `art/source/visitor_<id>.png` and, laid out the
+same, its parts (`visitor_<id>_parts.png`: each pixel's part, `PARTS`, as a
+gray level); `art/pipeline/build_visitors.py` makes the maps. Rerun both
+after changing it.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
+
+# Each pixel's part, for the maps (`build_visitors.py` reads the same list).
+PARTS = ["none", "gaster", "thorax", "head", "hat", "leg", "hammer", "mark", "outline", "pants"]
+
+LIGHT = (-0.55, -0.65, 0.52)
+OUTLINE = "chitin0"
+
+# Ramps, dark to light.
+MAROON = ["chitin1", "shell0", "shell1", "coral0"]
+SAGE = ["sage0", "sage1", "sage2", "sage3"]
+CUFF = ["sage1", "sage2", "sage3"]
+GOLD = ["bark8", "bark12", "bark13", "bark16"]
+CREAM = ["cream0", "cream1", "cream2", "cream3"]
+BOOT = ["wood4", "wood8", "wood13", "wood15"]
+PINK = ["coral0", "coral1", "blush0", "blush1"]
+PANEL = ["bark13", "bark16", "cream2", "cream3"]
+
+# The face's pieces: one eye (the ladybug's, recolored: "k" its iris, "h"
+# its deep red, "o" its pink glow, "F" its shine), closed happy and shut,
+# and the colors a face's characters stand for.
+EYE = [
+    "..KKK..",
+    ".KkkkK.",
+    "KkFFkkK",
+    "KkFFkkK",
+    "KkkkkhK",
+    "KhhhhhK",
+    "KhooFhK",
+    ".KoooK.",
+    "..KKK..",
+]
+EYE_HAPPY = [
+    ".......",
+    ".......",
+    ".......",
+    "..KKK..",
+    ".K...K.",
+    "K.....K",
+    ".......",
+    ".......",
+    ".......",
+]
+EYE_SHUT = [
+    ".......",
+    ".......",
+    ".......",
+    ".......",
+    ".......",
+    ".KKKKK.",
+    "..hhh..",
+    ".......",
+    ".......",
+]
+FACE_KEY = {
+    "K": "chitin0",
+    "k": "chitin1",
+    "h": "shell0",
+    "o": "coral0",
+    "F": "cream3",
+    "d": "shell0",
+    "p": "blush0",
+    "b": "blush0",
+    "B": "blush1",
+}
+
+
+@dataclass
+class Face:
+    """A face: its brows and mouth at rest and happy (maps over the face,
+    `.` leaves the cream), and where its eyes go on it."""
+
+    rest: list[str]
+    happy: list[str]
+    eyes: tuple[tuple[int, int], tuple[int, int]]
+
+
+# Burl's: brows set, a big open grin, blush under the eyes.
+BURL_FACE = Face(
+    rest=[
+        ".KK...............KK.",
+        "...KKK.........KKK...",
+        ".....................",
+        ".....................",
+        ".....................",
+        ".....................",
+        ".....................",
+        ".....................",
+        ".....................",
+        ".....................",
+        "bB.....KKKKKKK.....Bb",
+        "bb.....KdddddK.....bb",
+        "........KdppK........",
+        ".........KKK.........",
+    ],
+    happy=[
+        ".....................",
+        ".KKK.............KKK.",
+        ".....................",
+        ".....................",
+        ".....................",
+        ".....................",
+        ".....................",
+        ".....................",
+        ".....................",
+        "......KKKKKKKKK......",
+        "bB....KdddddddK....Bb",
+        "bb.....KddpddK.....bb",
+        "........KdppK........",
+        ".........KKK.........",
+    ],
+    eyes=((1, 2), (13, 2)),
+)
+# Chip's: brows up in the middle, worried, and a small smile.
+CHIP_FACE = Face(
+    rest=[
+        "...KK.......KK...",
+        ".KK...........KK.",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        "bB....K...K....Bb",
+        "bb.....KKK.....bb",
+    ],
+    happy=[
+        ".................",
+        ".KKK.......KKK...",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        ".................",
+        "......KKKKK......",
+        "bB....KdppK....Bb",
+        "bb.....KKK.....bb",
+    ],
+    eyes=((0, 2), (10, 2)),
+)
+
+
+def lit(nx: float, ny: float, ramp: list[str], left: bool) -> str:
+    """The ramp's color for a surface facing (nx, ny) as drawn facing right,
+    lit from the upper left whichever way it faces."""
+    if left:
+        nx = -nx
+    nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
+    d = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]
+    i = int(round((d + 0.15) / 1.15 * (len(ramp) - 1)))
+    return ramp[max(0, min(len(ramp) - 1, i))]
+
+
+class Figure:
+    """One frame being drawn: shapes go on back to front, in the figure's
+    own pixels (facing right), placed on the canvas at `at` and mirrored if
+    it faces `left`."""
+
+    def __init__(self, size: tuple[int, int], at: tuple[int, int], left: bool) -> None:
+        self.w, self.h = size
+        self.at = at
+        self.left = left
+        self.color = [["" for _ in range(self.w)] for _ in range(self.h)]
+        self.part = [["none" for _ in range(self.w)] for _ in range(self.h)]
+
+    def _xy(self, x: int, y: int) -> tuple[int, int]:
+        x, y = x + self.at[0], y + self.at[1]
+        return (self.w - 1 - x if self.left else x), y
+
+    def put(self, x: int, y: int, name: str, what: str) -> None:
+        x, y = self._xy(x, y)
+        if 0 <= x < self.w and 0 <= y < self.h:
+            self.color[y][x] = name
+            self.part[y][x] = what
+
+    def get(self, x: int, y: int) -> str:
+        x, y = self._xy(x, y)
+        if 0 <= x < self.w and 0 <= y < self.h:
+            return self.part[y][x]
+        return "none"
+
+    def blob(self, cx, cy, rx, ry, ramp, what, p=2.0, keep=None, outline=True, soft=0.85) -> None:
+        """A rounded shape about (cx, cy): an ellipse (p 2) or squarer (more),
+        shaded as a dome, outlined a pixel out; [keep] limits it."""
+        for y in range(int(cy - ry - 2), int(cy + ry + 3)):
+            for x in range(int(cx - rx - 2), int(cx + rx + 3)):
+                if keep and not keep(x, y):
+                    continue
+                u, v = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+                if abs(u) ** p + abs(v) ** p <= 1:
+                    self.put(x, y, lit(u * soft, v * soft, ramp, self.left), what)
+                elif outline:
+                    uo, vo = (x + 0.5 - cx) / (rx + 1), (y + 0.5 - cy) / (ry + 1)
+                    if abs(uo) ** p + abs(vo) ** p <= 1:
+                        self.put(x, y, OUTLINE, "outline")
+
+    def capsule(self, points, r, ramp, what, outline=True, soft=0.8) -> None:
+        """A limb (or handle, or brim) along [points], [r] thick each side,
+        rounded across and outlined a pixel out."""
+        xs = [p[0] for p in points]
+        ys = [p[1] for p in points]
+        for y in range(int(min(ys) - r - 2), int(max(ys) + r + 3)):
+            for x in range(int(min(xs) - r - 2), int(max(xs) + r + 3)):
+                px, py = x + 0.5, y + 0.5
+                best, near = 1e9, (px, py)
+                for a, b in zip(points, points[1:]):
+                    dx, dy = b[0] - a[0], b[1] - a[1]
+                    n = dx * dx + dy * dy
+                    t = 0 if n == 0 else max(0.0, min(1.0, ((px - a[0]) * dx + (py - a[1]) * dy) / n))
+                    qx, qy = a[0] + t * dx, a[1] + t * dy
+                    d = math.hypot(px - qx, py - qy)
+                    if d < best:
+                        best, near = d, (qx, qy)
+                if best <= r:
+                    nx, ny = (px - near[0]) / max(r, 0.5), (py - near[1]) / max(r, 0.5)
+                    self.put(x, y, lit(nx * soft, ny * soft, ramp, self.left), what)
+                elif outline and best <= r + 1:
+                    self.put(x, y, OUTLINE, "outline")
+
+    def stamp(self, grid, x0, y0, key, what="mark", unmirrored=False) -> None:
+        """A hand-drawn map at (x0, y0); with [unmirrored] it reads the same
+        way facing left (an eye's shine stays upper left)."""
+        w = len(grid[0])
+        for dy, row in enumerate(grid):
+            for dx, ch in enumerate(row):
+                if ch not in key:
+                    continue
+                sx = w - 1 - dx if unmirrored and self.left else dx
+                self.put(x0 + sx, y0 + dy, key[ch], "outline" if key[ch] == OUTLINE else what)
+
+
+@dataclass
+class Pose:
+    """One frame's pose: its near elbow and hand, its far elbow and hand,
+    each foot's (dx, rows up), how far it bobs (rows down), which face,
+    which way its tool points from its hand, whether its far arm is in
+    front of its body, its antennae's sway, whether it holds a pencil and
+    whether its near arm and tool are behind its head."""
+
+    near: tuple[tuple[float, float], tuple[float, float]]
+    far: tuple[tuple[float, float], tuple[float, float]]
+    feet: tuple[tuple[int, int], tuple[int, int]] = ((0, 0), (0, 0))
+    bob: int = 0
+    face: str = "rest"
+    tool: tuple[float, float] | None = None
+    far_front: bool = True
+    antennae: int = 0
+    pencil: bool = False
+    behind: bool = False
+
+
+def antennae(f: Figure, roots, bob: int, sway: int) -> None:
+    """Elbowed antennae from the hat's grommets, out and up to pink balls."""
+    for (x, y), side in zip(roots, (-1, 1)):
+        y += bob
+        tip = (x + side * 5 + sway, y - 7)
+        elbow = (x + side * 2, y - 4)
+        f.capsule([(x + 0.5, y + 0.5), (elbow[0] + 0.5, elbow[1] + 0.5), (tip[0] + 0.5, tip[1] + 0.5)], 0.6, ["chitin1", "shell0"], "leg")
+        f.blob(tip[0] + side * 0.5 + 0.5, tip[1] - 0.5, 1.7, 1.7, PINK, "mark")
+    for x, y in roots:
+        y += bob
+        f.put(x, y, OUTLINE, "outline")
+        f.put(x - 1, y, GOLD[0], "hat")
+        f.put(x + 1, y, GOLD[0], "hat")
+
+
+def hat(f: Figure, cx, cy, rx, ry, brim, panel=False) -> None:
+    """The hard hat: a dome above its brim's row, a ridge up its middle (or,
+    for Chip, a pale panel at its front), and the brim, longer in front."""
+    f.blob(cx, cy, rx, ry, GOLD, "hat", p=2.1, keep=lambda x, y: y < cy)
+    if panel:
+        f.blob(cx + 1, cy - ry / 2, 3.2, ry / 2 + 0.5, PANEL, "hat", p=4, outline=False, keep=lambda x, y: y < cy)
+    else:
+        for y in range(int(cy - ry) + 1, int(cy) - 1):
+            f.put(int(cx), y, GOLD[3] if y < cy - ry / 2 else GOLD[2], "hat")
+    f.capsule([(brim[0], cy + 0.5), (brim[1], cy + 0.5)], 1.0, GOLD[:3], "hat", soft=0.9)
+
+
+def face(f: Figure, look: Face, x0: int, y0: int, mood: str) -> None:
+    """The face: its brows and mouth, then its eyes (open, happy or shut)."""
+    f.stamp(look.happy if mood == "happy" else look.rest, x0, y0, FACE_KEY)
+    eye = {"happy": EYE_HAPPY, "blink": EYE_SHUT}.get(mood, EYE)
+    for ex, ey in look.eyes:
+        f.stamp(eye, x0 + ex, y0 + ey, FACE_KEY, unmirrored=True)
+
+
+def arm(f: Figure, shoulder, elbow, hand, sleeve=0.45) -> None:
+    """An arm: a sage sleeve from the shoulder [sleeve] of the way to the
+    elbow, maroon on to the hand, which is a little ball."""
+    mid = (shoulder[0] + (elbow[0] - shoulder[0]) * sleeve, shoulder[1] + (elbow[1] - shoulder[1]) * sleeve)
+    f.capsule([mid, elbow, hand], 1.1, MAROON, "leg")
+    f.capsule([shoulder, mid], 2.0, SAGE, "thorax")
+    f.blob(hand[0], hand[1], 1.8, 1.8, MAROON, "leg")
+
+
+def boot(f: Figure, x, y) -> None:
+    """A work boot about (x, y), its toe forward (right)."""
+    f.blob(x + 1, y + 0.3, 4.2, 2.4, BOOT, "leg", p=2.4)
+    f.blob(x - 0.2, y - 1.6, 2.4, 2.0, BOOT, "leg")
+
+
+def mallet(f: Figure, hand, way) -> None:
+    """Burl's mallet: a handle from his hand along [way], a block across its end."""
+    n = math.hypot(*way)
+    ux, uy = way[0] / n, way[1] / n
+    end = (hand[0] + ux * 9, hand[1] + uy * 9)
+    f.capsule([(hand[0] - ux * 2, hand[1] - uy * 2), end], 0.8, ["bark8", "bark12", "bark13"], "hammer")
+    a = (end[0] - uy * 3.5, end[1] + ux * 3.5)
+    b = (end[0] + uy * 3.5, end[1] - ux * 3.5)
+    f.capsule([a, b], 2.2, GOLD, "hammer", soft=0.9)
+
+
+def ruler(f: Figure, a, b) -> None:
+    """Chip's folding ruler from [a] to [b]: a gold strip, ticks along it."""
+    f.capsule([a, b], 1.4, GOLD, "hammer", soft=0.7)
+    n = math.hypot(b[0] - a[0], b[1] - a[1])
+    for k in range(2, int(n) - 1, 2):
+        t = k / n
+        f.put(int(a[0] + (b[0] - a[0]) * t), int(a[1] + (b[1] - a[1]) * t), "bark8", "hammer")
+
+
+def pencil(f: Figure, hand) -> None:
+    """A stub of pencil in Chip's far hand, point down."""
+    f.capsule([(hand[0], hand[1] - 2), (hand[0] + 1, hand[1] + 3)], 0.6, ["bark12", "bark16"], "hammer")
+    f.put(int(hand[0] + 1), int(hand[1] + 4), "chitin1", "hammer")
+
+
+# ---- Burl: short and round, facing right; his feet on row 64 ---------------
+
+BURL_SHOULDERS = ((9.0, 37.0), (25.0, 37.0))
+HIP = ((5, 41), (8.5, 45.5))
+BURL = {
+    # A hand on his hip, the mallet up beside him.
+    "rest": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.2, -1)),
+    "blink": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.2, -1), face="blink"),
+    "walk1": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.3, -1), feet=((2, 0), (-2, 0)), antennae=1),
+    "walk2": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.2, -1), feet=((0, 1), (0, 0)), bob=-1),
+    "walk3": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.3, -1), feet=((-2, 0), (2, 0)), antennae=-1),
+    "walk4": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.2, -1), feet=((0, 0), (0, 1)), bob=-1),
+    # Hammering: the mallet up behind his head, then down on the thing.
+    "raise": Pose(near=((32, 33), (32, 27)), far=HIP, tool=(0.3, -1), behind=True),
+    "strike": Pose(near=((31, 42), (36, 45)), far=HIP, tool=(1, 0.55), bob=1, face="happy"),
+    # Built: the mallet held high, beaming.
+    "happy": Pose(near=((30, 32), (30, 26)), far=HIP, tool=(0.15, -1), face="happy"),
+}
+
+
+def draw_burl(f: Figure, frame: str) -> None:
+    pose = BURL[frame]
+    b = pose.bob
+    (bf, bu), (ff, fu) = pose.feet
+    # The gaster, peeking out behind.
+    f.blob(5.5, 47 + b, 5.0, 5.5, MAROON, "gaster")
+    # Boots and rolled cuffs, the back one first.
+    for dx, up, x in ((bf, bu, 12.5), (ff, fu, 22.0)):
+        boot(f, x + dx, 61 - up)
+        f.capsule([(x - 2 + dx, 57.5 - up), (x + 2.5 + dx, 57.5 - up)], 1.3, CUFF, "pants")
+    # Round baggy trousers, split between the legs.
+    f.blob(17.5, 50.5 + b, 11.5, 6.2, SAGE, "pants", p=2.3)
+    for y in range(53 + b, 57):
+        f.put(17, y, OUTLINE, "outline")
+    # The shirt, the bib and its straps, a patch on it.
+    f.blob(17.5, 40 + b, 9.5, 6.5, SAGE, "thorax", p=2.6)
+    for x in range(12, 24):
+        f.put(x, 35 + b, "sage0", "thorax")
+    for y in range(35 + b, 45 + b):
+        f.put(12, y, "sage0", "thorax")
+        f.put(23, y, "sage0", "thorax")
+    for x, y, c in ((16, 38, "cream1"), (17, 38, "cream1"), (16, 39, "cream0"), (17, 39, "cream0")):
+        f.put(x, y + b, c, "thorax")
+    for x0 in (12, 22):
+        for dx in range(2):
+            for dy in range(2):
+                f.put(x0 + dx, 35 + b + dy, GOLD[2] if dy == 0 else GOLD[1], "mark")
+    # The belt and its buckle, then the pouches (pencils in the front one).
+    for x in range(5, 31):
+        if f.get(x, 45 + b) in ("thorax", "pants") or f.get(x, 46 + b) in ("thorax", "pants"):
+            f.put(x, 45 + b, GOLD[1], "thorax")
+            f.put(x, 46 + b, GOLD[0], "thorax")
+    f.blob(17.5, 46 + b, 2.2, 1.6, GOLD, "mark", p=4)
+    f.put(17, 46 + b, "bark8", "mark")
+    for x, y in ((24, 42), (26, 43)):
+        f.capsule([(x + 0.5, y + b + 0.5), (x + 0.5, y + b + 3.5)], 0.6, ["bark12", "cream2"], "hammer")
+    f.blob(25.5, 49 + b, 3.0, 2.8, GOLD, "hammer", p=3)
+    f.capsule([(23, 47.5 + b), (28, 47.5 + b)], 0.5, ["bark8", "bark8"], "hammer", outline=False)
+    f.blob(9.5, 49 + b, 2.6, 2.6, GOLD, "hammer", p=3)
+    # The far arm, its hand on his hip.
+    sx, sy = BURL_SHOULDERS[0]
+    arm(f, (sx, sy + b), (pose.far[0][0], pose.far[0][1] + b), (pose.far[1][0], pose.far[1][1] + b))
+
+    def near_arm() -> None:
+        hx, hy = pose.near[1]
+        mallet(f, (hx, hy + b), pose.tool)
+        sx, sy = BURL_SHOULDERS[1]
+        arm(f, (sx, sy + b), (pose.near[0][0], pose.near[0][1] + b), (hx, hy + b))
+
+    if pose.behind:
+        near_arm()
+    # The head: a maroon hood round a cream face, then the hat and antennae.
+    head = (17.0, 23.5 + b, 13.5, 11.0)
+    f.blob(*head, MAROON, "head", p=2.1)
+
+    def in_head(x, y):
+        u, v = (x + 0.5 - head[0]) / head[2], (y + 0.5 - head[1]) / head[3]
+        return abs(u) ** 2.1 + abs(v) ** 2.1 <= 1
+
+    f.blob(18.5, 27 + b, 10.0, 7.8, CREAM, "head", keep=in_head, outline=False, soft=0.6)
+    face(f, BURL_FACE, 8, 18 + b, pose.face)
+    hat(f, 17, 15 + b, 12, 9, (4, 31))
+    antennae(f, ((12, 8), (22, 8)), b, pose.antennae)
+    if not pose.behind:
+        near_arm()
+
+
+# ---- Chip: tall and lanky, facing right; his feet on row 86 ----------------
+
+CHIP_SHOULDERS = ((7.5, 41.0), (19.5, 41.0))
+HANG = ((5, 48), (5.5, 54))
+HOLD = ((23, 47), (21, 51))
+LOW = ((25, 54), (28, 64))
+CHIP = {
+    # The ruler held against his chest.
+    "rest": Pose(near=HOLD, far=HANG, far_front=False),
+    "blink": Pose(near=HOLD, far=HANG, face="blink", far_front=False),
+    "walk1": Pose(near=HOLD, far=((5, 48), (7.5, 54)), feet=((3, 0), (-3, 0)), far_front=False, antennae=1),
+    "walk2": Pose(near=HOLD, far=HANG, feet=((0, 2), (0, 0)), bob=-1, far_front=False),
+    "walk3": Pose(near=HOLD, far=((4, 48), (3.5, 54)), feet=((-3, 0), (3, 0)), far_front=False, antennae=-1),
+    "walk4": Pose(near=HOLD, far=HANG, feet=((0, 0), (0, 2)), bob=-1, far_front=False),
+    # Measuring: the ruler held out low along the thing, then marked.
+    "measure": Pose(near=LOW, far=HANG, far_front=False, tool=(1, 0)),
+    "mark": Pose(near=LOW, far=((13, 52), (23, 55)), tool=(1, 0), pencil=True, bob=1, face="happy"),
+    # Bashful: a hand up scratching his head.
+    "scratch": Pose(near=HOLD, far=((0, 36), (3.5, 30))),
+    # Built: the ruler held high, both arms up.
+    "happy": Pose(near=((24, 36), (24, 30)), far=((1, 36), (3, 30)), face="happy", tool=(0.1, -1)),
+}
+
+
+def draw_chip(f: Figure, frame: str) -> None:
+    pose = CHIP[frame]
+    b = pose.bob
+
+    def far_arm() -> None:
+        sx, sy = CHIP_SHOULDERS[0]
+        (ex, ey), (hx, hy) = pose.far
+        if pose.pencil:
+            pencil(f, (hx, hy + b))
+        arm(f, (sx, sy + b), (ex, ey + b), (hx, hy + b))
+
+    # The gaster, peeking out behind.
+    f.blob(4.5, 58 + b, 5.0, 6.0, MAROON, "gaster")
+    if not pose.far_front:
+        far_arm()
+    # The legs, the back one first: long, a cargo pocket on it; the front
+    # one's knee patched. Then their rolled cuffs and boots.
+    for (dx, up), x, back in ((pose.feet[0], 10.0, True), (pose.feet[1], 17.5, False)):
+        knee = (x + dx * 0.4, 67 - up * 0.5)
+        foot = (x + dx, 77.5 - up)
+        f.capsule([(x, 56 + b), knee, foot], 2.6, SAGE, "leg", soft=0.6)
+        if back:
+            for y in range(61 + b, 65 + b):
+                f.put(int(x - 2), y, "sage0", "leg")
+            for xx in range(int(x - 2), int(x + 1)):
+                f.put(xx, 61 + b, "sage0", "leg")
+        else:
+            kx, ky = int(knee[0]) - 1, int(knee[1]) - 1
+            for yy in range(3):
+                for xx in range(3):
+                    f.put(kx + xx, ky + yy, GOLD[2] if (xx + yy) % 2 == 0 else GOLD[1], "mark")
+        f.capsule([(foot[0] - 2.5, foot[1] + 0.5), (foot[0] + 2.5, foot[1] + 0.5)], 1.3, CUFF, "leg")
+        boot(f, foot[0] + 0.5, foot[1] + 5.2)
+    # The jumpsuit's top: buttons, a chest pocket, the belt, a pouch.
+    f.blob(13.5, 47.5 + b, 7.5, 9.5, SAGE, "thorax", p=3.0, soft=0.7)
+    for y in range(43, 53, 3):
+        f.put(13, y + b, GOLD[2], "mark")
+    for xx in range(15, 19):
+        f.put(xx, 43 + b, "sage0", "thorax")
+        f.put(xx, 46 + b, "sage0", "thorax")
+    for xx in (15, 18):
+        f.put(xx, 44 + b, "sage0", "thorax")
+        f.put(xx, 45 + b, "sage0", "thorax")
+    for x in range(5, 23):
+        if f.get(x, 54 + b) == "thorax":
+            f.put(x, 54 + b, GOLD[1], "thorax")
+            f.put(x, 55 + b, GOLD[0], "thorax")
+    f.blob(13.5, 55 + b, 1.8, 1.4, GOLD, "mark", p=4)
+    f.blob(6.0, 57 + b, 2.6, 2.6, GOLD, "hammer", p=3)
+    # The neck and the collar round it, the head: a maroon hood round a
+    # cream face, then the hat and antennae.
+    f.capsule([(13.5, 34 + b), (13.5, 39 + b)], 1.8, MAROON, "head")
+    for i in range(3):
+        f.put(11 + i, 38 + b + i, "sage3", "thorax")
+        f.put(16 - i, 38 + b + i, "sage3", "thorax")
+        f.put(11 + i, 39 + b + i, "sage1", "thorax")
+        f.put(16 - i, 39 + b + i, "sage1", "thorax")
+    head = (14.0, 25.0 + b, 11.0, 10.5)
+    f.blob(*head, MAROON, "head", p=2.1)
+
+    def in_head(x, y):
+        u, v = (x + 0.5 - head[0]) / head[2], (y + 0.5 - head[1]) / head[3]
+        return abs(u) ** 2.1 + abs(v) ** 2.1 <= 1
+
+    f.blob(15.5, 29 + b, 8.6, 7.0, CREAM, "head", keep=in_head, outline=False, soft=0.6)
+    face(f, CHIP_FACE, 7, 21 + b, pose.face)
+    hat(f, 14, 17 + b, 11.5, 9, (2, 27), panel=True)
+    antennae(f, ((9, 10), (19, 10)), b, pose.antennae)
+    if pose.far_front:
+        far_arm()
+    # The ruler and the near arm.
+    hx, hy = pose.near[1]
+    if pose.tool is None:
+        ruler(f, (16, 60 + b), (27, 37 + b))
+    else:
+        tx, ty = pose.tool
+        n = math.hypot(tx, ty)
+        ruler(f, (hx - tx / n * 2, hy + b - ty / n * 2 + 1), (hx + tx / n * 17, hy + b + ty / n * 17 + 1))
+    sx, sy = CHIP_SHOULDERS[1]
+    arm(f, (sx, sy + b), (pose.near[0][0], pose.near[0][1] + b), (hx, hy + b))
+
+
+# Each ant: its drawing, its poses, and its feet's middle and row in its
+# figure (put on its manifest's `foot`).
+CREW = {
+    "ant_burl": (draw_burl, BURL, 17.5, 64),
+    "ant_chip": (draw_chip, CHIP, 14.0, 86),
+}
+
+
+def write(who: str) -> None:
+    manifest = json.load(open(ROOT / f"assets/content/visitors/{who}.json"))
+    draw, poses, middle, ground = CREW[who]
+    frames = manifest["frames"]
+    if set(frames) != set(poses):
+        raise SystemExit(f"{who}.json's frames must be its poses: {sorted(poses)}")
+    W, H = manifest["size"]
+    fx, fy = manifest["foot"]
+    at = (round(fx - middle), fy - ground)
+    sheet = Image.new("RGBA", (W * len(frames), H * 2), (0, 0, 0, 0))
+    parts = Image.new("L", sheet.size, 0)
+    for row, left in enumerate((False, True)):
+        for i, frame in enumerate(frames):
+            fig = Figure((W, H), at, left)
+            draw(fig, frame)
+            for y in range(H):
+                for x in range(W):
+                    xy = (i * W + x, row * H + y)
+                    name = fig.color[y][x]
+                    if name:
+                        h = PAL[name].lstrip("#")
+                        sheet.putpixel(xy, tuple(int(h[k : k + 2], 16) for k in (0, 2, 4)) + (255,))
+                    parts.putpixel(xy, PARTS.index(fig.part[y][x]) * 20)
+    sheet.save(ROOT / f"art/source/visitor_{who}.png")
+    parts.save(ROOT / f"art/source/visitor_{who}_parts.png")
+    print(f"wrote art/source/visitor_{who}.png and its parts")
+
+
+def main() -> None:
+    for who in CREW:
+        write(who)
+
+
+if __name__ == "__main__":
+    main()

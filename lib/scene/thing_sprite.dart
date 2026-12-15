@@ -12,7 +12,7 @@ import 'terrarium_game.dart';
 /// A thing standing on its plot ([Thing]: the trampoline), lit in its
 /// kind's [SpriteBatch] like a plant, on whole art pixels, hazed by the
 /// row it stands on and sorted by it. Its frame follows what's on it: the
-/// trampoline's leaf sags as a bug lands ([sag]). While the carpenter ant
+/// trampoline's leaf sags as a bug lands ([sag]). While the carpenter ants
 /// builds it, it shows its build frames ([building]), and once built it
 /// pops ([pop], as a plant does).
 class ThingSprite extends PositionComponent

@@ -125,10 +125,11 @@ void main() {
         for (final c in Palette.ramps['cream']!) c.toARGB32() & 0xFFFFFF,
       };
       expect(cream, hasLength(4));
-      // The other sprite-only ramps may light into cream.
+      // The other sprite-only ramps may light into cream (the ants' pale
+      // sage suits, too).
       final spriteOnly = {
         ...cream,
-        for (final f in ['blush', 'coral', 'shell', 'chitin'])
+        for (final f in ['blush', 'coral', 'shell', 'chitin', 'sage'])
           for (final c in Palette.ramps[f]!) c.toARGB32() & 0xFFFFFF,
       };
       for (var c = 0; c < ramps.width; c++) {

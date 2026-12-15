@@ -290,7 +290,7 @@ void main() {
         expect(game.takenPlots, contains(plot));
         expect(game.wantsAThing, isFalse);
         expect(gardens.last.things.single.plot, plot);
-        // Nobody jumps on it till the carpenter ant has built it.
+        // Nobody jumps on it till the carpenter ants have built it.
         expect(game.trampoline, isNull);
         clock.wind(trampoline.buildTime);
         game.update(1 / 30);

@@ -1,15 +1,15 @@
-"""Builds the jar's visitors (the carpenter ant): their sheets and maps.
+"""Builds the jar's visitors (the carpenter ants): their sheets and maps.
 
     python art/pipeline/build_visitors.py [--preview <dir>]
 
 For each kind (a manifest in `assets/content/visitors/`), reads its source,
 `art/source/visitor_<id>.png`, and its parts, `visitor_<id>_parts.png`
-(drawn by `art/source/draw_<id>.py`: its `frames`, each `size`, side by
-side, a row facing right then a row facing left, already on the palette:
+(drawn by `art/source/draw_carpenter_ants.py`: its `frames`, each `size`,
+side by side, a row facing right then a row facing left, already on the palette:
 checked here), and writes
 `assets/images/visitors/<id>.png` with its maps laid out the same, in
 `build_plants.py`'s formats:
-- `<id>_normal.png`: each body part (gaster, thorax, head, hat) a dome
+- `<id>_normal.png`: each body part (gaster, thorax, head, hat, pants) a dome
   over its own oval in its frame (`DOME`), legs and the hammer round
   across, painted lit already, so the light changes it gently
   (`RESPONSE`), its outline hardly (`OUTLINE_RESPONSE`).
@@ -34,8 +34,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "art/source"
 OUT = ROOT / "assets/images/visitors"
 
-PARTS = ["none", "gaster", "thorax", "head", "hat", "leg", "hammer", "mark", "outline"]
-DOMES = ("gaster", "thorax", "head", "hat")
+PARTS = ["none", "gaster", "thorax", "head", "hat", "leg", "hammer", "mark", "outline", "pants"]
+DOMES = ("gaster", "thorax", "head", "hat", "pants")
 DOME, ACROSS = 0.6, 0.5
 RESPONSE, OUTLINE_RESPONSE = 0.6, 0.3
 

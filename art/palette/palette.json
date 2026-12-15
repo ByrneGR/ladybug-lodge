@@ -330,6 +330,22 @@
       "hex": "#c0dc80"
     },
     {
+      "name": "sage0",
+      "hex": "#4c5439"
+    },
+    {
+      "name": "sage1",
+      "hex": "#66704c"
+    },
+    {
+      "name": "sage2",
+      "hex": "#808a62"
+    },
+    {
+      "name": "sage3",
+      "hex": "#a3ab80"
+    },
+    {
       "name": "turf0",
       "hex": "#516b33"
     },

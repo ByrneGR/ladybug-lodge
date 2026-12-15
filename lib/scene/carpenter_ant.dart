@@ -12,7 +12,7 @@ import 'scene_light.dart';
 import 'sprite_batch.dart';
 import 'terrarium_game.dart';
 
-/// The carpenter ant come to build [thing] ([BuildVisit]): lit in its own
+/// A carpenter ant come to build [thing] (two come, `TerrariumGame.builderIds`) ([BuildVisit]): lit in its own
 /// [SpriteBatch] like a critter, drawn at its feet to the nearest physical
 /// pixel so it glides, sorted and hazed by the row it stands on, and faded
 /// as it comes over the planter's rim and goes. Its [shadow] goes on the
@@ -102,7 +102,7 @@ class CarpenterAnt extends PositionComponent
   }
 }
 
-/// The carpenter ant's shadow: an oval on the ground under it, like a
+/// A carpenter ant's shadow: an oval on the ground under it, like a
 /// critter's (`CritterShadow`), drawn into the art's contact shadows, on
 /// the coarse grid, fading with it.
 class VisitorShadow extends PositionComponent

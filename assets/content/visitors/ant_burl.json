@@ -1,0 +1,50 @@
+{
+  "id": "ant_burl",
+  "name": "Burl",
+  "about": "One of the pair of carpenter ants who build the jar's things: placed, a thing starts as its makings in a pile, and the two climb in over the planter's front rim, Chip a beat behind Burl, walk to it, one each side, and work at it in turn until it's built (the thing's buildMinutes), then hop for joy and go. Burl is the foreman: short and round, a keen grin, sage bib overalls, a belt with two pouches and a gold mallet; a hand on his hip. Drawn at fine pixels after art/source/ant_pair_reference.webp by art/source/draw_carpenter_ants.py, its maps by art/pipeline/build_visitors.py. frames, side by side, a row facing right then a row facing left. foot is where it stands on its canvas, the same facing either way. speed is how fast it walks, pixels a second; stride how far it goes a walk frame. work is its loop while it builds, each frame and how long it shows, seconds: its second frame is the beat (the mallet landing, the pencil's mark). blinkEvery: every so many loops, its loop's last frame is blink. fidget, if it has one, is a frame it shows for a whole loop every fidgetEvery loops instead. reach is how far to the side of the thing's foot it stands to work on it.",
+  "size": [
+    72,
+    66
+  ],
+  "foot": [
+    36,
+    66
+  ],
+  "shadow": {
+    "halfWidth": 14,
+    "halfHeight": 3,
+    "offset": [
+      -2,
+      0
+    ]
+  },
+  "frames": [
+    "rest",
+    "blink",
+    "walk1",
+    "walk2",
+    "walk3",
+    "walk4",
+    "raise",
+    "strike",
+    "happy"
+  ],
+  "speed": 34,
+  "stride": 3,
+  "work": [
+    [
+      "raise",
+      0.24
+    ],
+    [
+      "strike",
+      0.1
+    ],
+    [
+      "rest",
+      0.18
+    ]
+  ],
+  "blinkEvery": 4,
+  "reach": 36
+}

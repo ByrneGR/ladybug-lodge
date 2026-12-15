@@ -59,7 +59,7 @@ String bugNote(
 
 /// What a bug's card says beside one of its stats at [now], given the
 /// thing in the jar that fills it ([thing], or null if there's none, and
-/// [kinds], every thing there is, and the one the carpenter ant is
+/// [kinds], every thing there is, and the one the carpenter ants are
 /// building, [building]): "Full", "Plays again in 2m", "Ready to play",
 /// "Trampoline's being built", "Wants a trampoline"; "" if nothing fills it
 /// yet.

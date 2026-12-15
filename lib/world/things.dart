@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import '../content/content.dart';
+import 'build_visit.dart';
 import 'moss_bed.dart';
 import 'plants.dart';
 import 'stats.dart';
@@ -11,7 +12,7 @@ import 'stats.dart';
 /// its plot), its [shadow], its [frames] side by side on its sheet, where
 /// a bug's feet land on it ([bounce]), the stat a go on it fills
 /// ([fills]), how long a bug rests between goes ([rest]) and how long the
-/// carpenter ant takes to build it ([buildTime]), through its
+/// carpenter ants take to build it ([buildTime]), through its
 /// [buildFrames].
 class ThingKind implements Placeable {
   const ThingKind({
@@ -86,7 +87,7 @@ class ThingKind implements Placeable {
   /// How long a bug rests between goes on it.
   final Duration rest;
 
-  /// How long the carpenter ant takes to build it, in the garden's time
+  /// How long the carpenter ants take to build it, in the garden's time
   /// (its manifest's `buildMinutes`; none, it's ready at once).
   final Duration buildTime;
 
@@ -135,7 +136,7 @@ class ThingKind implements Placeable {
 /// A thing in the jar: its kind (by id) on the plot called [plot], placed
 /// at [placedAt] (in the garden's time; null, built long ago, as things
 /// saved before building were), as saved in the garden's `things`. The
-/// carpenter ant builds it over its kind's [ThingKind.buildTime] from
+/// carpenter ants build it over its kind's [ThingKind.buildTime] from
 /// then; till it's [builtAt], no bug can use it.
 class Thing {
   const Thing(this.kind, {required this.plot, this.placedAt});
@@ -190,11 +191,12 @@ class Thing {
 }
 
 /// A kind of visitor: someone who comes into the jar to do a job and goes
-/// again, not raised there (the carpenter ant, who builds things). Read
+/// again, not raised there (the carpenter ants, who build things). Read
 /// from its manifest in `assets/content/visitors/`: its canvas ([size],
 /// [foot] where it stands, the same facing either way), its [shadow], its
-/// [frames], a row facing right then a row facing left, and how fast it
-/// walks ([speed], pixels a second).
+/// [frames], a row facing right then a row facing left, how fast it
+/// walks ([speed], pixels a second; [stride] a walk frame), what it does
+/// while it builds ([work]) and how far from a thing it stands to ([reach]).
 class VisitorKind {
   const VisitorKind({
     required this.id,
@@ -204,6 +206,9 @@ class VisitorKind {
     required this.shadow,
     required this.frames,
     required this.speed,
+    this.stride = 3,
+    this.work = WorkLoop.hammer,
+    this.reach = 30,
   });
 
   factory VisitorKind.fromJson(Map<String, Object?> map) {
@@ -220,6 +225,22 @@ class VisitorKind {
       shadow: FootShadow.fromJson(json.object('shadow').map),
       frames: frames,
       speed: json.number('speed'),
+      stride: json.number('stride', 3),
+      work: json['work'] == null
+          ? WorkLoop.hammer
+          : WorkLoop(
+              [
+                for (final s in json.list('work'))
+                  (
+                    frame: (s! as List)[0] as String,
+                    seconds: ((s as List)[1] as num).toDouble(),
+                  ),
+              ],
+              blinkEvery: json.number('blinkEvery', 0).round(),
+              fidget: json['fidget'] as String?,
+              fidgetEvery: json.number('fidgetEvery', 0).round(),
+            ),
+      reach: json.number('reach', 30),
     );
   }
 
@@ -229,7 +250,16 @@ class VisitorKind {
   final Offset foot;
   final FootShadow shadow;
   final List<String> frames;
+
+  /// How fast it walks, pixels a second, and how far it goes a walk frame.
   final double speed;
+  final double stride;
+
+  /// What it does while it builds ([WorkLoop]).
+  final WorkLoop work;
+
+  /// How far to the side of a thing's foot it stands to work on it.
+  final double reach;
 
   /// Its frame [name]'s cell on its sheet, facing left if [left] (the
   /// first, `rest`, if it has none called that).

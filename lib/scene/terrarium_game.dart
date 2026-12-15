@@ -821,7 +821,8 @@ class TerrariumGame extends FlameGame {
   /// The things standing on plots ([ThingSprite]: the trampoline).
   final thingSprites = <ThingSprite>[];
 
-  /// The carpenter ants in the jar, each building a thing ([BuildVisit]).
+  /// The carpenter ants in the jar, a pair to a thing being built
+  /// ([BuildVisit]).
   final carpenterAnts = <CarpenterAnt>[];
   final soilPatches = <SoilPatchSprite>[];
   final critterSprites = <CritterSprite>[];
@@ -1784,16 +1785,16 @@ class TerrariumGame extends FlameGame {
   ThingSprite? get trampoline =>
       thingSprites.where((t) => t.building == null).firstOrNull;
 
-  /// A thing the carpenter ant is still building, or null.
+  /// A thing the carpenter ants are still building, or null.
   ThingSprite? get beingBuilt =>
       thingSprites.where((t) => t.building != null).firstOrNull;
 
-  /// Called when the carpenter ant finishes building a thing.
+  /// Called when the carpenter ants finish building a thing.
   void Function(ThingKind kind)? onThingBuilt;
 
   /// Each frame: a thing being built shows how far along it is (its
   /// kind's build frames); once it's built it pops (not with Reduce
-  /// Motion), its carpenter ant cheers and goes, critters near it turn to
+  /// Motion), its carpenter ants cheer and go, critters near it turn to
   /// look and the screen hears of it ([onThingBuilt]). Ants that have gone
   /// are let go.
   void _updateBuilding() {
@@ -2627,7 +2628,7 @@ class TerrariumGame extends FlameGame {
   }
 
   /// Adds [thing] on its plot. If it's still being built, a carpenter ant
-  /// comes to build it ([_sendAnt]): walking in over the rim if it
+  /// pair comes to build it ([_sendAnts]): walking in over the rim if it
   /// [arrive]s (just placed), already at it hammering if not (at load).
   Future<void> _addThing(
     Thing thing, {
@@ -2649,7 +2650,7 @@ class TerrariumGame extends FlameGame {
     }
     thingSprites.add(sprite);
     world.add(sprite);
-    if (sprite.building != null) await _sendAnt(sprite, arrive: arrive);
+    if (sprite.building != null) await _sendAnts(sprite, arrive: arrive);
     if (animate) {
       for (final c in critterSprites) {
         c.wander.notice(foot);
@@ -2657,33 +2658,26 @@ class TerrariumGame extends FlameGame {
     }
   }
 
-  /// The visitor who builds things.
-  static const builderId = 'carpenter_ant';
+  /// The pair of carpenter ants who build things: the first works on the
+  /// thing's left, the second on its right.
+  static const builderIds = ['ant_burl', 'ant_chip'];
 
-  /// How far below the moss's front row the carpenter ant comes into
+  /// How far below the moss's front row the carpenter ants come into
   /// view, climbing over the planter's rim, art pixels.
   static const rimDrop = 44.0;
 
-  /// How far to the side of a thing's foot the carpenter ant stands to
-  /// build it: its hammer comes down on the thing.
-  static const builderStands = 30.0;
+  /// How long after the first the second ant sets off, seconds.
+  static const builderFollows = 0.6;
 
-  /// Sends a carpenter ant to build [thing]: in over the planter's front
-  /// rim (at the front row's nearer corner, [rimDrop] below), along the
-  /// paths to the thing's left eating spot (its right, if it has none),
-  /// then to [builderStands] beside it; already there if not [arrive].
-  Future<void> _sendAnt(ThingSprite thing, {required bool arrive}) async {
-    final kind = content.visitor(builderId);
-    if (kind == null) return;
+  /// Sends the carpenter ants ([builderIds]) to build [thing]: in over the
+  /// planter's front rim (at the front row's nearer corner, [rimDrop]
+  /// below), one after the other ([builderFollows]), along the paths to
+  /// the thing's eating spots, one each side (both to the one it has, if
+  /// it has one), then to its `reach` beside it (`VisitorKind.reach`),
+  /// where they work in turn; already there if not [arrive].
+  Future<void> _sendAnts(ThingSprite thing, {required bool arrive}) async {
     final site = thing.foot;
-    final spotLeft = map.spotNode(thing.thing.plot, PlantSide.left);
-    final spot = spotLeft ?? map.spotNode(thing.thing.plot, PlantSide.right);
-    final side = spotLeft != null ? -1.0 : 1.0;
-    final stand = ui.Offset(
-      site.dx + side * builderStands,
-      spot?.at.dy ?? site.dy + 2,
-    );
-    // In at a front corner, the nearer one, so it walks across to it.
+    // In at a front corner, the nearer one, so they walk across to it.
     final front = map.nodes.map((n) => n.at.dy).reduce(math.max);
     final row = map.nodes.where((n) => n.at.dy >= front - 1).toList()
       ..sort((a, b) => a.at.dx.compareTo(b.at.dx));
@@ -2691,26 +2685,45 @@ class TerrariumGame extends FlameGame {
         (site.dx - row.first.at.dx).abs() <= (row.last.at.dx - site.dx).abs()
         ? row.first
         : row.last;
-    final route = spot == null ? null : map.route(entry.id, spot.id);
-    final way = [
-      entry.at + const ui.Offset(0, rimDrop),
-      ...route == null ? [entry.at] : map.pathOf(route),
-      stand,
-    ];
-    final ant = CarpenterAnt(
-      kind: kind,
-      thing: thing.thing,
-      visit: BuildVisit(
-        way: way,
-        site: site,
-        speed: kind.speed,
-        there: !arrive,
-        still: reduceMotion,
-      ),
-      slot: (await _visitorBatch(kind)).add(),
-    );
-    carpenterAnts.add(ant);
-    world.add(ant);
+    for (final (i, id) in builderIds.indexed) {
+      final kind = content.visitor(id);
+      if (kind == null) continue;
+      final (side, other) = i == 0
+          ? (PlantSide.left, PlantSide.right)
+          : (PlantSide.right, PlantSide.left);
+      final spot =
+          map.spotNode(thing.thing.plot, side) ??
+          map.spotNode(thing.thing.plot, other);
+      final sign = side == PlantSide.left ? -1.0 : 1.0;
+      final stand = ui.Offset(
+        site.dx + sign * kind.reach,
+        spot?.at.dy ?? site.dy + 2,
+      );
+      final route = spot == null ? null : map.route(entry.id, spot.id);
+      final way = [
+        entry.at + const ui.Offset(0, rimDrop),
+        ...route == null ? [entry.at] : map.pathOf(route),
+        stand,
+      ];
+      final ant = CarpenterAnt(
+        kind: kind,
+        thing: thing.thing,
+        visit: BuildVisit(
+          way: way,
+          site: site,
+          speed: kind.speed,
+          stride: kind.stride,
+          work: kind.work,
+          there: !arrive,
+          still: reduceMotion,
+          delay: i * builderFollows,
+          workFrom: i / builderIds.length,
+        ),
+        slot: (await _visitorBatch(kind)).add(),
+      );
+      carpenterAnts.add(ant);
+      world.add(ant);
+    }
   }
 
   /// A visitor's frames, a row facing right then a row facing left.

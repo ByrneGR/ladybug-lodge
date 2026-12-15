@@ -72,11 +72,11 @@ def palette_colors() -> np.ndarray:
 
 def sprite_only() -> np.ndarray:
     """Which palette colors no other color steps into: the sprite-only cream,
-    blush, coral, shell, chitin, fern and nerve (the fittonia's greens) ramps, and the ink outline ramp."""
+    blush, coral, shell, chitin, fern, nerve (the fittonia's greens) and sage (the carpenter ants' work suits) ramps, and the ink outline ramp."""
     import json
 
     data = json.loads(PALETTE.read_text())
-    return np.array([c["name"].startswith(("cream", "ink", "blush", "coral", "shell", "chitin", "fern", "nerve")) for c in data["colors"]])
+    return np.array([c["name"].startswith(("cream", "ink", "blush", "coral", "shell", "chitin", "fern", "nerve", "sage")) for c in data["colors"]])
 
 
 def lab(rgb: np.ndarray) -> np.ndarray:

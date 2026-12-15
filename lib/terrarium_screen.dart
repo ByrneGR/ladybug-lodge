@@ -400,15 +400,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// A bug's stat went up a block: a moment's note, and a happy tap.
-  /// The carpenter ant has finished building [kind].
+  /// The carpenter ants have finished building [kind].
   void _thingBuilt(ThingKind kind) {
     _did(const [Milestone.trampoline]);
     HapticFeedback.mediumImpact();
     _showNote("${kind.name}'s ready!");
   }
 
-  /// What it says as a thing's placed and the carpenter ant comes.
-  static const builderHint = 'A carpenter ant is coming to build it';
+  /// What it says as a thing's placed and the carpenter ants come.
+  static const builderHint = 'The carpenter ants are coming to build it';
 
   void _grewUp(CritterSprite bug) {
     HapticFeedback.heavyImpact();
@@ -2059,7 +2059,7 @@ class _BugCard extends StatelessWidget {
   final ThingKind? thing;
   final Iterable<ThingKind> things;
 
-  /// The thing the carpenter ant is building, if any.
+  /// The thing the carpenter ants are building, if any.
   final ThingKind? building;
   final bool canFeed;
   final VoidCallback onFeed;
