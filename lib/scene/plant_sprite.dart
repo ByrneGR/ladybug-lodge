@@ -627,7 +627,9 @@ class PlantSprite extends PositionComponent
 
   /// How far its top leans with the breeze now, art pixels (right is
   /// positive): it springs toward [leanMax] times the gust where it stands
-  /// (`Breeze.gustAt`) and back, overshooting a little, as a stem would.
+  /// (`Breeze.gustAt`) and the breeze's steady breath (`Breeze.breathNow`,
+  /// so it sways a little between gusts too) and back, overshooting a
+  /// little, as a stem would.
   double get lean => _lean;
   double _lean = 0;
   double _leanSpeed = 0;
@@ -676,8 +678,9 @@ class PlantSprite extends PositionComponent
       return;
     }
     _mistOn = math.max(0, _mistOn - dt * mistEase);
+    final breeze = game.breeze;
     final target =
-        leanMax * game.breeze.gustAt(_foot) +
+        leanMax * (breeze.gustAt(_foot) + breeze.breathNow(_foot)) +
         _mistOn *
             (mistLean * _mistWay +
                 mistFlutter * math.sin((mist?.time ?? 0) * 17));

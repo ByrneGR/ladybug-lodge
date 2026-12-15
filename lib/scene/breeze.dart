@@ -43,7 +43,7 @@ class Breeze extends Component with HasGameReference<TerrariumGame> {
   static const gustReach = 34.0;
 
   /// Seconds between one gust's end and the next.
-  static const gustEvery = (6.0, 15.0);
+  static const gustEvery = (5.0, 12.0);
 
   /// Seconds before the first gust, so the jar opens still.
   static const firstGust = (2.0, 5.0);
@@ -114,6 +114,25 @@ class Breeze extends Component with HasGameReference<TerrariumGame> {
   /// How strong the gust is at [p] now: 1 at its front, easing to 0 at
   /// [gustReach] either side; 0 between gusts.
   double gustAt(Offset p) => strengthAt(p, _front);
+
+  /// The breeze's steady breath at [p] now, -1..1 of [breathMost]: between
+  /// gusts the air is never quite still, so plants and grass sway a little
+  /// all the time, a slow swell rolling across the planter the gusts' way
+  /// ([breathAt]). None with Reduce Motion (its clock holds still at 0).
+  double breathNow(Offset p) => game.reduceMotion ? 0 : breathAt(p, _time);
+
+  /// The most the breath leans things, as a share of a full gust.
+  static const breathMost = 0.4;
+
+  /// [breathNow] at [time] seconds: two slow swells, about 4.5 and 7
+  /// seconds long, rolling along [direction] (a swell about 330 and 520
+  /// pixels long, so neighbors sway nearly together), out of step.
+  static double breathAt(Offset p, double time) {
+    final a = along(p);
+    return breathMost *
+        (0.6 * math.sin(time * 1.4 - a * 0.019) +
+            0.4 * math.sin(time * 0.9 - a * 0.012 + 1.7));
+  }
 
   /// [gustAt] for a gust whose front is at [front].
   static double strengthAt(Offset p, double? front) {

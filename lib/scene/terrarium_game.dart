@@ -52,6 +52,8 @@ import 'layers/light_beams.dart';
 import 'layers/sea.dart';
 import 'layers/sun_glow.dart';
 import 'breeze.dart';
+import 'grass.dart';
+import 'layers/seed_fluff.dart';
 import 'lighting.dart';
 import 'light_pass.dart';
 import 'lit_art.dart';
@@ -984,6 +986,13 @@ class TerrariumGame extends FlameGame {
   final carpenterAnts = <CarpenterAnt>[];
   final soilPatches = <SoilPatchSprite>[];
   final critterSprites = <CritterSprite>[];
+
+  /// The grass along the walls and the rim, swaying in the breeze
+  /// ([GrassTuft]).
+  late final grassTufts = [for (final t in Tuft.place(map)) GrassTuft(t)];
+
+  /// Seeds' fluff drifting in at the window ([SeedFluff]).
+  late final SeedFluff seedFluff;
   final critterShadows = <CritterShadow>[];
   final hungerBubbles = <HungerBubble>[];
 
@@ -1292,7 +1301,9 @@ class TerrariumGame extends FlameGame {
       _beams = LightBeams(),
       _breeze = Breeze(random: ambientRandom(12)),
       DustMotes(),
+      seedFluff = SeedFluff(random: ambientRandom(13)),
     ]);
+    world.addAll(grassTufts);
     _applyDevTicker();
   }
 

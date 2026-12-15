@@ -239,7 +239,12 @@ void main() {
         for (var t = 0.0; t < 4; t += 1 / 60) {
           plant.update(1 / 60);
         }
-        expect(plant.lean.abs(), lessThan(0.05), reason: 'settled');
+        // Back to the breeze's steady breath, no more.
+        expect(
+          plant.lean.abs(),
+          lessThan(PlantSprite.leanMax * Breeze.breathMost + 0.05),
+          reason: 'settled',
+        );
       },
     );
   });
