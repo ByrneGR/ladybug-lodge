@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/nursery.dart';
+import 'package:little_critters/world/milestones.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/wallet.dart';
 
@@ -195,6 +196,16 @@ void main() {
         expect(saved.last, game.wallet);
       },
     );
+
+    testWithGame<TerrariumGame>('a collected milestone pays its dew', jar, (
+      game,
+    ) async {
+      await game.ready();
+      game.rewardMilestone(Milestone.hatch.dew, Offset.zero);
+      expect(earned, [Earning.milestone]);
+      expect(game.wallet!.dew, 30 + Milestone.hatch.dew);
+      expect(saved.last, game.wallet);
+    });
 
     testWithGame<TerrariumGame>(
       'opening pays what trickled in while away',

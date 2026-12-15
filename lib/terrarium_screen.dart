@@ -13,6 +13,7 @@ import 'bank.dart';
 import 'color_toast.dart';
 import 'dev_simulator.dart';
 import 'field_book_view.dart';
+import 'milestone_card.dart';
 import 'frame_stats.dart';
 import 'name_sheet.dart';
 import 'pixel_sprite.dart';
@@ -30,6 +31,7 @@ import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/egg_warmth.dart';
 import 'world/field_book.dart';
+import 'world/milestones.dart';
 import 'world/garden.dart';
 import 'world/garden_clock.dart';
 import 'world/litter.dart';
@@ -69,6 +71,66 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// Whether the field book is open.
   bool _bookOpen = false;
+
+  /// The first milestones (`docs/milestones-plan.md`), as saved.
+  Milestones _milestones = Milestones.fresh;
+
+  /// Whether this jar keeps milestones: the real jar, not a stress test's.
+  bool get _keepsMilestones =>
+      _stress == null && game.wallet != null && game.isLoaded;
+
+  /// Crosses off [ms] (any already crossed off are skipped) and saves.
+  void _did(Iterable<Milestone> ms) {
+    if (!mounted || !_keepsMilestones) return;
+    final next = _milestones.didAll(ms);
+    if (next == _milestones) return;
+    final wasReady = _milestones.ready;
+    setState(() => _milestones = next);
+    _saveMilestones();
+    if (!wasReady && next.ready) HapticFeedback.selectionClick();
+  }
+
+  /// Crosses off whatever is already true in the jar
+  /// ([Milestone.trueIn]): a save from before milestones, or one closed
+  /// mid-way.
+  void _didInJar() {
+    if (!mounted || !_keepsMilestones) return;
+    _did(
+      Milestone.trueIn(
+        content: game.content,
+        plants: game.plants,
+        nursery: game.nursery,
+        built: game.trampoline != null,
+      ),
+    );
+  }
+
+  /// Collects the milestone on show: its dew floats into the bank, its exp
+  /// fills the level, and a level up says so.
+  void _collectMilestone() {
+    final got = _milestones.collect();
+    if (got == null) return;
+    final level = _milestones.level;
+    setState(() => _milestones = got.milestones);
+    _saveMilestones();
+    game.rewardMilestone(got.milestone.dew, Offset.zero);
+    if (got.milestones.level > level) {
+      HapticFeedback.heavyImpact();
+      _showNote(levelNote(got.milestones.level));
+    } else {
+      HapticFeedback.mediumImpact();
+    }
+  }
+
+  /// What it says as the caretaker level goes up.
+  static String levelNote(int level) => 'Caretaker level $level!';
+
+  void _saveMilestones() => ref
+      .read(saveStoreProvider)
+      .write(Milestones.section, _milestones.toJson());
+
+  /// The first bug's name, once it has one, for the milestones.
+  String? get _firstBugName => game.nursery?.critters.firstOrNull?.name;
 
   /// The book's button, where a crossed-off moment flies to.
   final _bookKey = GlobalKey();
@@ -340,6 +402,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// A bug's stat went up a block: a moment's note, and a happy tap.
   /// The carpenter ant has finished building [kind].
   void _thingBuilt(ThingKind kind) {
+    _did(const [Milestone.trampoline]);
     HapticFeedback.mediumImpact();
     _showNote("${kind.name}'s ready!");
   }
@@ -611,6 +674,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (!mounted) return;
     HapticFeedback.lightImpact();
     setState(() => _nectarGains[_gainKey++] = 1);
+    _did(const [Milestone.nectar]);
   }
 
   /// Picks [plant]'s drop of nectar (from a tap or its card); a full jar
@@ -625,6 +689,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (!mounted) return;
     setState(() => _gains[_gainKey++] = dew);
     if (earning == Earning.away) _showNote(awayNote(dew));
+    if (Milestone.forEarning(earning) case final m?) _did([m]);
   }
 
   /// What it says as the jar opens with dew that trickled in while away.
@@ -785,6 +850,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// seed.
   void _sowDone() {
     if (!mounted) return;
+    _did(const [Milestone.sow]);
     game.startWatering();
     _hintReset?.cancel();
     setState(() => _hint = wakeHint);
@@ -874,6 +940,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   void _checkReady() {
     _maybeHintAway();
+    _didInJar();
     final now = [for (final t in JarTool.values) _ready(t)];
     final nudge = _nudgeNow();
     if (!listEquals(now, _wasReady) || nudge != _nudge) {
@@ -953,6 +1020,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           _painted = plant.colorName;
           _paintedCount++;
         });
+        _did(const [Milestone.paint]);
       }
       return;
     }
@@ -1040,6 +1108,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   @override
   void initState() {
     super.initState();
+    _milestones = Milestones.fromJson(
+      ref.read(saveStoreProvider).read(Milestones.section),
+    );
     if (!kReleaseMode && _startStress >= 0) {
       _stress = _startStress;
       game = _stressGame(_startStress);
@@ -1047,6 +1118,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       game = _jarGame();
     }
     _logLoad();
+    game.loaded.then((_) => _didInJar());
     _readyTick = Timer.periodic(
       const Duration(seconds: 1),
       (_) => _checkReady(),
@@ -1288,6 +1360,22 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 top: MediaQuery.paddingOf(context).top + 54,
                 left: 10,
                 child: BookButton(key: _bookKey, onTap: _openBook),
+              ),
+            if (_keepsMilestones &&
+                _milestones.current != null &&
+                !_trayOpen &&
+                !_cardOpen &&
+                !_bookOpen &&
+                !_namingOpen &&
+                _crossing.isEmpty)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 102,
+                left: 10,
+                child: MilestoneCard(
+                  milestones: _milestones,
+                  bug: _firstBugName,
+                  onCollect: _collectMilestone,
+                ),
               ),
             if (_painting)
               if (_painted case final text?)

@@ -185,7 +185,11 @@ enum Earning {
   raked(2),
 
   /// A dried piece of a plant's overgrowth sawn off.
-  trimmed(2);
+  trimmed(2),
+
+  /// A milestone collected (`milestones.dart`): its amount varies, so
+  /// it's given with it.
+  milestone(0);
 
   const Earning(this.dew);
 

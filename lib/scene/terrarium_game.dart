@@ -144,6 +144,11 @@ class TerrariumGame extends FlameGame {
     onEarned?.call(earning, amount, at);
   }
 
+  /// Pays a collected milestone's [dew] into the bank ([Earning.milestone]),
+  /// floating up from [at] (art pixels). Nothing for a jar with no bank.
+  void rewardMilestone(int dew, ui.Offset at) =>
+      _earn(Earning.milestone, at, dew: dew);
+
   /// The field book ([FieldBook]): each kind of plant and bug, crossed off
   /// the first time one is grown all the way up. Null for a jar with no
   /// book (the stress test's, most tests').

@@ -1,0 +1,202 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/milestone_card.dart';
+import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/milestones.dart';
+import 'package:little_critters/world/nursery.dart';
+import 'package:little_critters/world/plants.dart';
+import 'package:little_critters/world/wallet.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'content_helper.dart';
+
+void main() {
+  group('milestones', () {
+    test('one shows at a time, in order, and is collected once done', () {
+      var m = Milestones.fresh;
+      expect(m.current, Milestone.hatch);
+      expect(m.ready, isFalse);
+      expect(m.collect(), isNull, reason: 'not done yet');
+
+      m = m.did(Milestone.hatch);
+      expect(m.ready, isTrue);
+      final got = m.collect()!;
+      expect(got.milestone, Milestone.hatch);
+      m = got.milestones;
+      expect(m.exp, Milestone.hatch.exp);
+      expect(m.current, Milestone.water);
+      expect(m.collect(), isNull, reason: 'collected only once');
+    });
+
+    test('one done early comes up already crossed off', () {
+      final m = Milestones.fresh.did(Milestone.paint);
+      expect(m.current, Milestone.hatch);
+      var left = m;
+      for (final step in Milestone.values.takeWhile(
+        (s) => s != Milestone.paint,
+      )) {
+        left = left.did(step).collect()!.milestones;
+      }
+      expect(left.current, Milestone.paint);
+      expect(left.ready, isTrue);
+    });
+
+    test('collecting them all pays every reward and ends the list', () {
+      var m = Milestones.fresh.didAll(Milestone.values);
+      var dew = 0;
+      for (var got = m.collect(); got != null; got = m.collect()) {
+        dew += got.milestone.dew;
+        m = got.milestones;
+      }
+      expect(m.current, isNull);
+      expect(dew, Milestone.values.fold(0, (s, x) => s + x.dew));
+      expect(m.exp, Milestone.values.fold(0, (s, x) => s + x.exp));
+      // A new player reaches caretaker level 5.
+      expect(m.level, 5);
+    });
+
+    test('they save and load; a bad save starts fresh, never throws', () {
+      final m = Milestones.fresh
+          .didAll([Milestone.hatch, Milestone.paint])
+          .collect()!
+          .milestones;
+      expect(Milestones.fromJson(m.toJson()), m);
+      expect(Milestones.fromJson({}), Milestones.fresh);
+      expect(
+        Milestones.fromJson({'done': 'x', 'claimed': 3, 'exp': -2}),
+        Milestones.fresh,
+      );
+      final odd = Milestones.fromJson({
+        'claimed': ['hatch', 'nope'],
+        'exp': 10.7,
+      });
+      expect(odd.claimed, {Milestone.hatch});
+      expect(odd.done, {Milestone.hatch}, reason: 'collected means done');
+      expect(odd.exp, 10);
+    });
+
+    test('earnings cross off what they do', () {
+      expect(Milestone.forEarning(Earning.hatch), Milestone.hatch);
+      expect(Milestone.forEarning(Earning.water), Milestone.water);
+      expect(Milestone.forEarning(Earning.raked), Milestone.rake);
+      expect(Milestone.forEarning(Earning.critterGrew), Milestone.growUp);
+      expect(Milestone.forEarning(Earning.trickle), isNull);
+      expect(Milestone.forEarning(Earning.milestone), isNull);
+    });
+
+    test('titles name the bug once it has a name', () {
+      expect(Milestone.feed.titleFor(null), 'Feed your bug nectar');
+      expect(Milestone.feed.titleFor('Dotty'), 'Feed Dotty nectar');
+    });
+  });
+
+  group('caretaker level', () {
+    test('each level takes a little more exp than the last', () {
+      expect(Caretaker.levelOf(0), 1);
+      expect(Caretaker.levelOf(19), 1);
+      expect(Caretaker.levelOf(20), 2);
+      expect(Caretaker.expFor(3), 50);
+      expect(Caretaker.expFor(4), 90);
+      expect(Caretaker.shareOf(35), closeTo(0.5, 1e-9));
+    });
+  });
+
+  group('what the jar already has', () {
+    test('a first jar has nothing done', () {
+      final content = testContent;
+      final now = DateTime.utc(2026, 12, 14);
+      expect(
+        Milestone.trueIn(
+          content: content,
+          plants: Garden.starting(now).plants,
+          nursery: Nursery.starting(now),
+          built: false,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a save from before them has what it shows crossed off', () {
+      final content = testContent;
+      final now = DateTime.utc(2026, 12, 14);
+      final fern = content.plant('fern');
+      final grown = Plant(
+        'fern',
+        plot: 'bed2',
+        stage: fern.stages.length - 1,
+        color: 1,
+      );
+      final sprout = Plant('fittonia', plot: 'bed1');
+      final bug = Nursling('ladybug', stage: 2, checkedAt: now);
+      expect(
+        Milestone.trueIn(
+          content: content,
+          plants: [grown, sprout],
+          nursery: Nursery([bug]),
+          built: true,
+        ),
+        {
+          Milestone.hatch,
+          Milestone.sow,
+          Milestone.sprout,
+          Milestone.grow,
+          Milestone.trampoline,
+          Milestone.growUp,
+          Milestone.paint,
+        },
+      );
+    });
+  });
+
+  group('the card', () {
+    Future<void> show(
+      WidgetTester tester,
+      Milestones m,
+      VoidCallback onCollect,
+    ) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MilestoneCard(
+            milestones: m,
+            bug: 'Dotty',
+            onCollect: onCollect,
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('shows what to do and its rewards', (tester) async {
+      await show(
+        tester,
+        Milestones.fresh.did(Milestone.hatch).collect()!.milestones,
+        () {},
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Water your fern'), findsOneWidget);
+      expect(find.text(Milestone.water.hintFor('Dotty')), findsOneWidget);
+      expect(find.text('+${Milestone.water.dew}'), findsOneWidget);
+      expect(find.text('+${Milestone.water.exp} exp'), findsOneWidget);
+      expect(find.text('Lv 1'), findsOneWidget);
+    });
+
+    testWidgets('done, it says to collect, and a tap collects', (tester) async {
+      var collected = 0;
+      await show(
+        tester,
+        Milestones.fresh.did(Milestone.hatch),
+        () => collected++,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(MilestoneCard.collectHint), findsOneWidget);
+      await tester.tap(find.byType(MilestoneCard));
+      expect(collected, 1);
+    });
+
+    testWidgets('not done, a tap does nothing', (tester) async {
+      var collected = 0;
+      await show(tester, Milestones.fresh, () => collected++);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(MilestoneCard));
+      expect(collected, 0);
+    });
+  });
+}
