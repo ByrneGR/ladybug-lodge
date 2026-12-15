@@ -217,6 +217,36 @@ void main() {
     expect(sole(CritterPose.rest).length, greaterThan(6));
   });
 
+  test('the baby has a pacifier, and takes it out to eat', () async {
+    final baby = ladybug.stages[1];
+    final px = await bytesOf(await decode(baby.look.sprite));
+    final w = baby.size.width.toInt();
+    final sheet = w * baby.poses.length;
+    final gold = {
+      for (final c in [Palette.glow0, Palette.glow1, Palette.glow2])
+        c.toARGB32(),
+    };
+    // Its pacifier's gold shield and knob, over its mouth.
+    int pacifierIn(CritterPose pose) {
+      var n = 0;
+      final left = baby.frameLeft(pose).toInt();
+      for (var y = 34; y < 46; y++) {
+        for (var x = 48; x < 62; x++) {
+          final i = (y * sheet + left + x) * 4;
+          final argb =
+              px[i + 3] << 24 | px[i] << 16 | px[i + 1] << 8 | px[i + 2];
+          if (gold.contains(argb)) n++;
+        }
+      }
+      return n;
+    }
+
+    expect(pacifierIn(CritterPose.rest), greaterThan(4));
+    expect(pacifierIn(CritterPose.happy), greaterThan(4));
+    expect(pacifierIn(CritterPose.gulp), 0);
+    expect(pacifierIn(CritterPose.munch), 0);
+  });
+
   test('every move steps frame to frame, never the same picture twice '
       'in a row', () async {
     final px = await bytesOf(await decode(stage.look.sprite));

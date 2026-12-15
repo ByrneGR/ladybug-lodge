@@ -4,7 +4,9 @@
 
 The baby is a ladybug larva with the grown ladybug's own head: its hood,
 antennae and face, traced in `draw_ladybug.py` (rows above [CHIN]), with
-every face it makes (`FACES`). So it reads as the same bug, just little:
+every face it makes (`FACES`). So it reads as the same bug, just little
+and a baby: short antennae, a curl on top, rounder eyes set lower and a
+pacifier ([stubby], [baby_face], [PACIFIER]):
 a big head on a small, soft body. The body is a larva's ([SEGMENTS]):
 round segments trailing off behind it to the left, smaller toward the
 tail, in the chitin plum-browns (real ladybug larvae are near black) with
@@ -79,11 +81,94 @@ def shade(nx, ny, ramp):
     return ramp[max(0, min(len(ramp) - 1, i))]
 
 
+# What makes the head a baby's, not the grown one's: rounder eyes set
+# [EYE_DROP] rows lower (more forehead), short antennae (their stalks'
+# rows [STUBBY] dropped, the tips coming down to meet them), a curl of
+# hair on top ([CURL], its top-left at [CURL_AT]) and a pacifier over its
+# mouth ([PACIFIER]) but when it's grinning, surprised or eating.
+EYE_DROP = 1
+BABY_EYE = ["..KKK..",
+            ".KkkkK.",
+            "KFFkkkK",
+            "KFFkkhK",
+            "KkkkhhK",
+            "KhhooFK",
+            ".KoooK.",
+            "..KKK.."]
+STUBBY = (6, 7)
+CURL = ["..KKK.",
+        ".KoOoK",
+        "KoKKoK",
+        "KoK.K.",
+        ".K....."]
+CURL_AT = (15, 5)
+# A little one: a gold shield over its mouth, a cream ring hanging under
+# it.
+PACIFIER = [".KKKKKKK.",
+            "KyyyGGGgK",
+            ".KKKyKKK.",
+            "...KgK...",
+            "..KFFFK..",
+            "..KF.cK..",
+            "..KcccK..",
+            "...KKK..."]
+PACIFIER_AT = (14, 32)
+PACIFIED = {"rest", "half", "shut", "curious", "happy"}
+
+
+def baby_faces():
+    """The grown faces with the baby's eyes: its open eye rounder."""
+    faces = {}
+    for name, f in dl.FACES.items():
+        f = dict(f)
+        if f["eyes"] is dl.EYE:
+            f["eyes"] = BABY_EYE
+        if f.get("right") is dl.EYE:
+            f["right"] = BABY_EYE
+        if name in PACIFIED:
+            f["mouth"] = ([], (0, 0))
+        faces[name] = f
+    return faces
+
+
+def baby_face(cells, name):
+    """`dl.face` with the baby's faces and its eyes lower."""
+    saved = dl.FACES, dl.EYES
+    dl.FACES = baby_faces()
+    dl.EYES = [(x, y + EYE_DROP) for x, y in saved[1]]
+    try:
+        return dl.face(cells, name)
+    finally:
+        dl.FACES, dl.EYES = saved
+
+
+def stubby(cells):
+    """[cells] with the antennae's stalks shortened: rows [STUBBY] dropped
+    and the tips above them brought down."""
+    out = {}
+    n = len(STUBBY)
+    for (x, y), v in cells.items():
+        if y > 9 or 13 <= x <= 23:
+            out[(x, y)] = v
+        elif y in STUBBY:
+            continue
+        elif y < STUBBY[0]:
+            side = 1 if x <= 12 else -1
+            out[(x + side, y + n)] = v
+        else:
+            out[(x, y)] = v
+    for dy, row in enumerate(CURL):
+        for dx, ch in enumerate(row):
+            if ch != ".":
+                out[(CURL_AT[0] + dx, CURL_AT[1] + dy)] = (ch, "round_dome", False)
+    return out
+
+
 def head(face_name, sway):
-    """The grown ladybug's head with [face_name] and its antennae swayed
-    [sway], cut at its chin and outlined there: (x, y) on the canvas ->
-    (ch, part, mark)."""
-    cells = dl.face(dl.antennae(dl.body(), sway), face_name)
+    """The grown ladybug's head made a baby's, with [face_name] and its
+    antennae swayed [sway], cut at its chin and outlined there: (x, y) on
+    the canvas -> (ch, part, mark)."""
+    cells = baby_face(stubby(dl.antennae(dl.body(), sway)), face_name)
     out = {}
     for (x, y), v in cells.items():
         if y > CHIN or v[0] in dl.SHELL_COLORS:
@@ -100,6 +185,12 @@ def head(face_name, sway):
     for x, y in lowest.items():
         if out[(x, y)][1] != "outline":
             out[(x, y)] = ("K", "outline", False)
+    if face_name in PACIFIED:
+        for dy, row in enumerate(PACIFIER):
+            for dx, ch in enumerate(row):
+                if ch != ".":
+                    part = "small_dome" if dy < 2 else "flat"
+                    out[(PACIFIER_AT[0] + dx, PACIFIER_AT[1] + dy)] = (ch, part, False)
     return {(x + HX, y + HY): v for (x, y), v in out.items()}
 
 
