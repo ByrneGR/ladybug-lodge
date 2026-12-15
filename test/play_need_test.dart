@@ -134,7 +134,7 @@ void main() {
       expect(trampoline.frames.take(2), ['rest', 'sag']);
       expect(trampoline.price, isNull);
       expect(trampoline.bounceHeight, greaterThan(0));
-      expect(trampoline.rest, const Duration(minutes: 3));
+      expect(trampoline.rest, const Duration(minutes: 2));
     });
 
     test('is saved with the garden, and settled off a taken plot', () {

@@ -31,6 +31,6 @@
     10
   ],
   "fills": "happy",
-  "restMinutes": 3,
+  "restMinutes": 2,
   "buildMinutes": 1.5
 }

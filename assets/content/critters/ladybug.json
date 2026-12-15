@@ -72,7 +72,7 @@
         "happy", "crouch", "curious", "wink", "surprised",
         "gulp", "munch", "munchDown", "yum"
       ],
-      "growHours": 0.1333,
+      "growHours": 0.1,
       "needs": { "happy": 3 },
       "sips": 3
     },
@@ -96,7 +96,7 @@
         "gulp", "munch", "munchDown", "yum",
         "reach", "chomp", "tug"
       ],
-      "growHours": 0.1,
+      "growHours": 0.075,
       "sips": 2
     },
     {

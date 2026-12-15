@@ -41,7 +41,7 @@ void main() {
   group('the baby', () {
     final baby = ladybug.stages[1];
 
-    test('crawls and eats, doesn\'t fly, and is grown after 8 minutes fed', () {
+    test('crawls and eats, doesn\'t fly, and is grown after 6 minutes fed', () {
       expect(baby.name, 'baby');
       expect(baby.walks, isTrue);
       expect(baby.flight, CritterFlight.none);
@@ -49,9 +49,9 @@ void main() {
         expect(baby.has(baby.shown(p)), isTrue, reason: '$p');
       }
       // Quick, so the first session ends with it grown and flying.
-      expect(baby.growTime, const Duration(minutes: 8));
-      expect(ladybug.stageAt(const Duration(minutes: 7)), 1);
-      expect(ladybug.stageAt(const Duration(minutes: 8)), 2);
+      expect(baby.growTime, const Duration(minutes: 6));
+      expect(ladybug.stageAt(const Duration(minutes: 5)), 1);
+      expect(ladybug.stageAt(const Duration(minutes: 6)), 2);
     });
   });
 

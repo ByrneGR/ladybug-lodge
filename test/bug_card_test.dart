@@ -47,8 +47,11 @@ void main() {
 
     test('a fed baby is hungry again once its sip runs out', () {
       final fed = hatched.fed(arrived, lasts: baby.sipTime!);
-      final later = arrived.add(const Duration(minutes: 2));
-      expect(fed.checked(later).toGrowIn(ladybug), const Duration(minutes: 6));
+      final later = arrived.add(const Duration(minutes: 1, seconds: 20));
+      expect(
+        fed.checked(later).toGrowIn(ladybug),
+        const Duration(minutes: 4, seconds: 40),
+      );
       expect(bugNote(ladybug, fed, later), 'Fed · Hungry again in 40s');
       expect(
         bugNote(ladybug, fed, arrived.add(baby.sipTime!)),

@@ -47,9 +47,9 @@ void main() {
       });
     }
 
-    test('the baby grows up after 8 minutes of being fed', () {
+    test('the baby grows up after 6 minutes of being fed', () {
       final ladybug = testContent.critter('ladybug');
-      expect(ladybug.stages[1].growTime, const Duration(minutes: 8));
+      expect(ladybug.stages[1].growTime, const Duration(minutes: 6));
     });
   });
 
