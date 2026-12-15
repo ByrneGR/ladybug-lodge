@@ -290,6 +290,10 @@ class Wander {
   /// Whether it's on its way to take a bite of a plant, or taking it.
   bool get grazing => _grazeTo != null || _graze != null;
 
+  /// The plot of the plant it's on its way to bite, or biting; null if
+  /// none.
+  String? get grazingPlot => _grazeTo?.plot;
+
   /// The plot and side of the bite it's just chomped, once ([Graze.biteAt]):
   /// the plant there loses a bite. Null otherwise.
   ({String plot, PlantSide side})? takeBite() {

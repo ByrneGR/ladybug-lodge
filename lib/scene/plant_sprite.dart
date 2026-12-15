@@ -208,7 +208,26 @@ class PlantSprite extends PositionComponent
 
   /// Where its foot stands, in art pixels.
   Offset get foot => _foot;
-  final Offset _foot;
+  Offset _foot;
+
+  /// Moves it to the plot called [plot], its foot to [foot]
+  /// (`TerrariumGame.startMoving`), popping there if [animate]. Everything
+  /// else about it stays as it was.
+  void moveTo(String plot, Offset foot, {bool animate = true}) {
+    _plant = _plant.copyWith(plot: plot);
+    _foot = foot;
+    lifted = false;
+    _place();
+    _pop(animate);
+  }
+
+  /// Whether the player has picked it up to move it: it's drawn
+  /// see-through ([liftedOpacity]) where it stands, while the guide shows
+  /// where it would go.
+  bool lifted = false;
+
+  /// How opaque it's drawn while [lifted].
+  static const liftedOpacity = 0.4;
 
   void _place() {
     final topLeft = _foot - type.foot;
@@ -739,11 +758,15 @@ class PlantSprite extends PositionComponent
   static const makeWayOpacity = 0.55;
   static const makeWayFade = 2.5;
 
+  /// How fast it fades as it's picked up and back as it's put down,
+  /// shares a second: quicker than making way, so it answers the finger.
+  static const liftFade = 8.0;
+
   void _makeWay(double dt) {
     if (game.reduceMotion || !game.isLoaded) {
       _makesWay = 0;
       _aside = _asideSpeed = 0;
-      _opacity = 1;
+      _opacity = lifted ? liftedOpacity : 1;
       return;
     }
     final side = game.makeWayOf(this);
@@ -766,8 +789,12 @@ class PlantSprite extends PositionComponent
     if (_makesWay == 0 && _aside.abs() < 0.05 && _asideSpeed.abs() < 0.05) {
       _aside = _asideSpeed = 0;
     }
-    final goal = _makesWay == 0 ? 1.0 : makeWayOpacity;
-    final step = makeWayFade * dt;
+    final goal = lifted
+        ? liftedOpacity
+        : _makesWay == 0
+        ? 1.0
+        : makeWayOpacity;
+    final step = (lifted ? liftFade : makeWayFade) * dt;
     _opacity = _opacity < goal
         ? math.min(goal, _opacity + step)
         : math.max(goal, _opacity - step);

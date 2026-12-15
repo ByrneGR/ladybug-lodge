@@ -2720,6 +2720,22 @@ class TerrariumGame extends FlameGame {
     for (final t in thingSprites) t.thing.plot: t.kind,
   };
 
+  /// The most plants of one kind the garden holds at once, seeds and all,
+  /// so a full bed takes many kinds. The player can still rearrange them
+  /// ([startMoving]). Only sowing is held to it (the stress test and tests
+  /// plant what they like).
+  static const mostOfAKind = 2;
+
+  /// How many plants of the kind [kind] (an id) the garden has.
+  int countOf(String kind) =>
+      plantSprites.where((s) => s.type.id == kind).length;
+
+  /// Why another [type] can't be sown now, in a few words, or null: the
+  /// garden already has [mostOfAKind] of it.
+  String? whyNoMore(PlantType type) => countOf(type.id) >= mostOfAKind
+      ? '$mostOfAKind of $mostOfAKind planted'
+      : null;
+
   /// The kind of plant being planted ([startPlanting]), or null.
   PlantType? get planting => switch (_guide?.type) {
     final PlantType type => type,
@@ -2805,6 +2821,169 @@ class TerrariumGame extends FlameGame {
     return const PlantingTap.picked();
   }
 
+  // --- moving ---
+
+  /// Whether the Move tool is out ([startMoving]).
+  bool get moving => _moving;
+  bool _moving = false;
+
+  /// The plant picked up to move ([moveStart]), or null.
+  PlantSprite? get held => _held;
+  PlantSprite? _held;
+  PlantingGuide? _moveGuide;
+
+  /// The plot the held plant would go on if let go now, or null.
+  String? get movePick => _moveGuide?.picked;
+
+  /// From the finger to the held plant's foot, art pixels, so its foot
+  /// keeps where it was under the finger ([moveOver]).
+  ui.Offset _grab = ui.Offset.zero;
+
+  /// What the Move button says with nothing to move.
+  static const nothingToMove = 'Nothing to move yet';
+
+  /// What it says with no open plot to move to.
+  static const noRoomToMove = 'No open spot to move to';
+
+  /// Why the Move tool has nothing to do now, or null when it has: a
+  /// plant out of its seed, and an open plot.
+  String? get whyNotMoving {
+    if (!isLoaded || !plantSprites.any((s) => !s.plant.isSeed)) {
+      return nothingToMove;
+    }
+    if (map.bed.freePlots(takenPlots) == 0) return noRoomToMove;
+    return null;
+  }
+
+  /// Takes the Move tool out, after v1's re-arrange: a plant dragged from
+  /// its plot ([moveStart], [moveOver], [moveEnd]) goes to the open plot
+  /// it's let go on, as it is. False, and nothing taken out, when there's
+  /// nothing to move ([whyNotMoving]).
+  bool startMoving() {
+    if (whyNotMoving != null) return false;
+    stopPlanting();
+    _moving = true;
+    return true;
+  }
+
+  /// Puts the Move tool away, putting back anything held.
+  void stopMoving() {
+    moveCancel();
+    _moving = false;
+  }
+
+  /// Why [plant] can't be picked up to move now, in a few words, or null:
+  /// a seed is left to sprout, a plant growing up or sprouting is left to
+  /// finish, and one a bug is eating (or on its way to) to be eaten.
+  String? whyNotLift(PlantSprite plant) {
+    if (plant.plant.isSeed) return 'Let it sprout first';
+    if (plant.showingGrowth) return 'Let it finish growing';
+    final plot = plant.plant.plot;
+    if (critterSprites.any((c) => c.wander.grazingPlot == plot)) {
+      return 'Someone is nibbling it';
+    }
+    return null;
+  }
+
+  /// A finger down at [at] (art pixels) with the Move tool out: picks up
+  /// the plant there, if any. Null when it picked one up or there was none;
+  /// otherwise why it can't be moved ([whyNotLift]).
+  String? moveStart(ui.Offset at) {
+    if (!_moving || !isLoaded) return null;
+    moveCancel();
+    final plant = plantAt(at);
+    if (plant == null) return null;
+    if (whyNotLift(plant) case final why?) return why;
+    _held = plant..lifted = true;
+    _grab = plant.foot - at;
+    final type = plant.type;
+    world.add(
+      _moveGuide = PlantingGuide(
+        type,
+        from: plant.plant.plot,
+        ghost: type.stages[plant.stage].sprite,
+      )..picked = plant.plant.plot,
+    );
+    return null;
+  }
+
+  /// The finger moves to [at] (art pixels) holding a plant: the plot
+  /// under its foot ([_grab] from the finger) is picked if it can go
+  /// there. Null when it can, or isn't over a plot; otherwise why not.
+  String? moveOver(ui.Offset at) {
+    final plant = _held, guide = _moveGuide;
+    if (plant == null || guide == null) return null;
+    final plot = map.bed.plotNear(at + _grab, reach: plantReach);
+    if (plot == null) {
+      guide.picked = null;
+      return null;
+    }
+    final why = whyNotMoveTo(plant, plot);
+    guide.picked = why == null ? plot : null;
+    return why;
+  }
+
+  /// Why [plant] can't go on the plot called [plot], or null: the planting
+  /// rules, as if its own plot were empty ([MossBed.whyNot]).
+  String? whyNotMoveTo(PlantSprite plant, String plot) {
+    final from = plant.plant.plot;
+    if (plot == from) return null;
+    return map.bed.whyNot(
+      plant.type,
+      plot,
+      {...takenPlots}..remove(from),
+      growing: {...growingPlots}..remove(from),
+    );
+  }
+
+  /// The finger lifts holding a plant: it goes to the picked plot, if
+  /// any. True when it moved to another plot.
+  Future<bool> moveEnd() async {
+    final plant = _held, to = _moveGuide?.picked;
+    moveCancel();
+    if (plant == null || to == null || to == plant.plant.plot) return false;
+    return moveTo(plant, to);
+  }
+
+  /// Puts back whatever's held, where it was.
+  void moveCancel() {
+    _held?.lifted = false;
+    _held = null;
+    _moveGuide?.removeFromParent();
+    _moveGuide = null;
+  }
+
+  /// Moves [plant] to the plot called [plot], as it is: growth, bites,
+  /// color and all. It pops there (not with Reduce Motion), sweeps what
+  /// lies on its new patch, critters near it turn to look, its shadow
+  /// moves and the garden is saved. False, and nothing moved, if it can't
+  /// be moved now ([whyNotLift]) or can't go there ([whyNotMoveTo]).
+  Future<bool> moveTo(PlantSprite plant, String plot) async {
+    final i = plantSprites.indexOf(plant);
+    if (i < 0 || whyNotLift(plant) != null) return false;
+    if (whyNotMoveTo(plant, plot) != null) return false;
+    final foot = map.bed.footOf(plot);
+    plant.moveTo(plot, foot, animate: !reduceMotion);
+    for (final patch in soilPatches) {
+      if (identical(patch.plant, plant)) patch.follow();
+    }
+    plantFeet = [...plantFeet]..[i] = foot;
+    if (map.bed.plotOrNull(plot) case final p?) litter.plantedOn(p.patch);
+    _syncDebris();
+    for (final c in critterSprites) {
+      c.wander
+        ..plants = plantFeet
+        ..notice(foot);
+    }
+    onMoved?.call(plant);
+    onGardenChanged?.call(gardenNow);
+    await _redrawGround();
+    return true;
+  }
+
+  /// Called as a plant is moved to a new plot ([moveTo]).
+  void Function(PlantSprite plant)? onMoved;
+
   /// Plants a [type] on the plot called [plot], just now, at its first
   /// stage, and stops planting. It pops in (not with Reduce Motion),
   /// critters near it turn to look (`Wander.notice`), its shadow goes on
@@ -2820,6 +2999,9 @@ class TerrariumGame extends FlameGame {
     if (!isLoaded) return null;
     final why = map.bed.whyNot(type, plot, takenPlots, growing: growingPlots);
     if (why != null) return why;
+    if (sow) {
+      if (whyNoMore(type) case final full?) return full;
+    }
     // A seed the player sows is bought as it's planted.
     if (sow && !_spend(type.price)) {
       return Wallet.needMore(_wallet!.shortOf(type.price!));

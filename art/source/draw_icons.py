@@ -2,7 +2,7 @@
 
     python art/source/draw_icons.py [--preview <dir>]
 
-Each tool on the jar's button bar (plant, water, paint, feed, rake, shears) is an icon
+Each tool on the jar's button bar (plant, water, paint, feed, rake, shears, mist, move) is an icon
 of `SIZE` art pixels, built from simple shapes (`Icon.fill`), shaded with
 the light from the upper left like the jar, and outlined in `OUTLINE` all
 round (`Icon.outline`). All four share one canvas, so the bar scales them
@@ -335,7 +335,25 @@ def mist() -> Icon:
     return icon
 
 
-ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed, "rake": rake, "shears": shears, "mist": mist}
+def move() -> Icon:
+    """Four arrows out from the middle, for moving plants (v1's
+    re-arrange): cream, lit from the upper left."""
+    icon = Icon()
+    # Each arrowhead's rows from its tip, as (start, width) across it.
+    head = [(9, 2), (8, 4), (7, 6)]
+    cells: set[tuple[int, int]] = set()
+    for i, (start, width) in enumerate(head):
+        for k in range(start, start + width):
+            cells |= {(k, 1 + i), (k, 18 - i), (1 + i, k), (18 - i, k)}
+    for k in range(4, 16):
+        cells |= {(9, k), (10, k), (k, 9), (k, 10)}
+    for x, y in cells:
+        icon.px[(x, y)] = "cream3" if x + y < 19 else "cream2"
+    icon.outline()
+    return icon
+
+
+ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed, "rake": rake, "shears": shears, "mist": mist, "move": move}
 
 
 def main() -> None:

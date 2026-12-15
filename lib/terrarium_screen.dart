@@ -716,6 +716,85 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     });
   }
 
+  bool get _moving => game.moving;
+
+  /// What the hint says while the Move tool is out.
+  static const moveHint = 'Drag a plant to a new spot';
+
+  /// What it says while a plant is held over a spot it can go.
+  static const dropHint = 'Let go to plant it here';
+
+  /// The Move button: takes the Move tool out, if there's a plant to move
+  /// and somewhere to move it.
+  void _startMoving() {
+    if (!game.startMoving()) return _showNote(game.whyNotMoving!);
+    _noteReset?.cancel();
+    setState(() {
+      _note = null;
+      _hint = moveHint;
+    });
+  }
+
+  void _stopMoving() {
+    game.stopMoving();
+    _hintReset?.cancel();
+    setState(() => _hint = null);
+  }
+
+  /// A finger down with the Move tool out: picks up the plant under it,
+  /// or says why it can't be moved.
+  void _liftPlant(Offset at) {
+    final f = game.fit;
+    if (f == null) return;
+    if (game.moveStart(f.toArt(at)) case final why?) {
+      return _flashMoveHint(why);
+    }
+    if (game.held == null) return;
+    HapticFeedback.selectionClick();
+    _hintReset?.cancel();
+    setState(() => _hint = dropHint);
+  }
+
+  /// The finger moves holding a plant: the hint says whether it can go on
+  /// the spot under it, and why not; a click as it comes onto a new spot.
+  void _carryPlant(Offset at) {
+    final f = game.fit;
+    if (f == null || game.held == null) return;
+    final was = game.movePick;
+    final why = game.moveOver(f.toArt(at));
+    final now = game.movePick;
+    if (now != null && now != was) HapticFeedback.selectionClick();
+    final hint = why ?? (now == null ? moveHint : dropHint);
+    if (hint != _hint) setState(() => _hint = hint);
+  }
+
+  /// The finger lifts holding a plant: it's planted on the spot under it,
+  /// or goes back where it was.
+  Future<void> _dropPlant() async {
+    final held = game.held;
+    if (held == null) return;
+    final moved = await game.moveEnd();
+    if (!mounted) return;
+    if (moved) HapticFeedback.mediumImpact();
+    setState(() => _hint = moveHint);
+  }
+
+  void _cancelCarry() {
+    game.moveCancel();
+    if (mounted && _moving) setState(() => _hint = moveHint);
+  }
+
+  /// Shows [note] in the hint for a moment, then the Move tool's hint.
+  void _flashMoveHint(String note) {
+    _hintReset?.cancel();
+    setState(() => _hint = note);
+    _hintReset = Timer(const Duration(seconds: 2), () {
+      if (mounted && _moving && game.held == null) {
+        setState(() => _hint = moveHint);
+      }
+    });
+  }
+
   void _openTray() => setState(() {
     _trayOpen = true;
     _shopAll = false;
@@ -960,6 +1039,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_feeding) return JarTool.feed;
     if (_raking) return JarTool.rake;
     if (_trimming) return JarTool.shears;
+    if (_moving) return JarTool.move;
     return null;
   }
 
@@ -972,6 +1052,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     JarTool.feed => game.isLoaded && game.anyoneHasRoom && game.hasNectar,
     JarTool.rake => game.anyToRake,
     JarTool.shears => game.anyToTrim,
+    JarTool.move => game.whyNotMoving == null,
   };
 
   /// How many things [tool] has waiting, for its button's badge: the
@@ -994,6 +1075,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_feeding) _cancelFeeding();
     if (_raking) _stopRaking();
     if (_trimming) _stopTrimming();
+    if (_moving) _stopMoving();
     if (was == tool) return;
     switch (tool) {
       case JarTool.plant:
@@ -1010,6 +1092,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         _startRaking();
       case JarTool.shears:
         _startTrimming();
+      case JarTool.move:
+        _startMoving();
     }
   }
 
@@ -1025,6 +1109,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     }
     if (_raking) return _hint ?? rakeHint;
     if (_trimming) return _hint ?? trimHint;
+    if (_moving) return _hint ?? moveHint;
     return _feedHint ?? _note;
   }
 
@@ -1086,7 +1171,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       toTrim: game.anyToTrim,
       plants: game.plants.length,
       painted: _paintedOnce,
-      canBuy: game.content.plants.any((p) => game.canAfford(p.price)),
+      canBuy: game.content.plants.any(
+        (p) =>
+            p.price != null &&
+            game.canAfford(p.price) &&
+            game.whyNoMore(p) == null,
+      ),
       wantsThing: game.wantsAThing,
     );
   }
@@ -1096,6 +1186,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// critter there cheers.
   Future<void> _tap(Offset at) async {
     if (_raking || _misting) return;
+    if (_moving) {
+      // Plants are dragged; a tap on one says how.
+      if (game.plantAtScreen(at) != null) {
+        _flashMoveHint('Hold it and drag it to a new spot');
+      }
+      return;
+    }
     if (_trimming) {
       // The shears saw back and forth; a tap on a line says how.
       if (game.nearCut(at)) {
@@ -1387,21 +1484,29 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     ? (d) => game.rakeStart(d.localPosition)
                     : _trimming
                     ? (d) => _sawStart(d.localPosition)
+                    : _moving
+                    ? (d) => _liftPlant(d.localPosition)
                     : null,
                 onPanUpdate: _raking
                     ? (d) => _rakeStep(game.rakeMove(d.localPosition))
                     : _trimming
                     ? (d) => _sawStep(game.sawMove(d.localPosition))
+                    : _moving
+                    ? (d) => _carryPlant(d.localPosition)
                     : null,
                 onPanEnd: _raking
                     ? (_) => _rakeLifted()
                     : _trimming
                     ? (_) => _sawLifted()
+                    : _moving
+                    ? (_) => _dropPlant()
                     : null,
                 onPanCancel: _raking
                     ? _rakeLifted
                     : _trimming
                     ? _sawLifted
+                    : _moving
+                    ? _cancelCarry
                     : null,
                 child: GameWidget(key: ObjectKey(game), game: game),
               ),
@@ -1960,6 +2065,11 @@ class PixelIcon extends StatelessWidget {
   );
   static const shearsTool = (
     asset: 'assets/images/icons/tool_shears.png',
+    width: 20,
+    height: 20,
+  );
+  static const moveTool = (
+    asset: 'assets/images/icons/tool_move.png',
     width: 20,
     height: 20,
   );
@@ -2660,9 +2770,11 @@ class _Shop extends StatelessWidget {
                 _ShopTile(
                   name: kind.name,
                   price: kind.price,
-                  why: game.openSpotsFor(kind).isEmpty
-                      ? 'No room left'
-                      : whyNot(kind.price),
+                  why:
+                      game.whyNoMore(kind) ??
+                      (game.openSpotsFor(kind).isEmpty
+                          ? 'No room left'
+                          : whyNot(kind.price)),
                   picture: PixelSprite(
                     asset: 'assets/images/${kind.stages.last.sprite}',
                     size: kind.size,
@@ -2854,7 +2966,8 @@ enum JarTool {
   paint('Paint', PixelIcon.paintTool),
   feed('Feed', PixelIcon.feedTool),
   rake('Rake', PixelIcon.rakeTool),
-  shears('Shears', PixelIcon.shearsTool);
+  shears('Shears', PixelIcon.shearsTool),
+  move('Move', PixelIcon.moveTool);
 
   const JarTool(this.label, this.icon);
 

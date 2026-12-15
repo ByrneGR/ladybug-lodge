@@ -50,9 +50,19 @@ class PlantingTap {
 /// solid at the top of each glow, so it reads as part of the guide, not a
 /// plant already there.
 class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
-  PlantingGuide(this.type) : super(priority: Depth.guide);
+  PlantingGuide(this.type, {this.from, String? ghost})
+    : _ghostSprite = ghost ?? type.ghostSprite,
+      super(priority: Depth.guide);
 
   final Placeable type;
+
+  /// The plot of the plant being moved (`TerrariumGame.startMoving`), or
+  /// null while planting: it counts as open, so it can be put back.
+  final String? from;
+
+  /// The image whose first [Placeable.size] the ghost is drawn from: the
+  /// grown look while planting, the plant as it is while moving it.
+  final String _ghostSprite;
 
   /// The plot picked to plant on, or null before one is.
   String? picked;
@@ -78,13 +88,13 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
 
   @override
   Future<void> onLoad() async {
-    _ghost = await game.images.load(type.ghostSprite);
+    _ghost = await game.images.load(_ghostSprite);
   }
 
   /// How each plot of the bed looks now, by id, in the bed's order.
   Map<String, PlotLook> get looks {
-    final taken = game.takenPlots;
-    final growing = game.growingPlots;
+    final taken = {...game.takenPlots}..remove(from);
+    final growing = {...game.growingPlots}..remove(from);
     final bed = game.map.bed;
     return {
       for (final p in bed.plots)
