@@ -1251,6 +1251,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     final playRate = ref.watch(settingsProvider.select((s) => s.playRate));
     // Not the stress test's jars, which don't grow.
     if (_stress == null) game.playRate = playRate;
+    // The top right: the field book in the corner, the rest of the row
+    // (36 high) centered on it, to its left.
+    final showsBook = _stress == null && game.book != null;
+    final top = MediaQuery.paddingOf(context).top;
+    final devTop = top + 6 + (showsBook ? (BookButton.size - 36) / 2 : 0);
+    final devRight = 10.0 + (showsBook ? BookButton.size + 6 : 0);
     if (game.isLoaded) {
       game.showMap = showMap;
     } else {
@@ -1302,23 +1308,31 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 child: GameWidget(key: ObjectKey(game), game: game),
               ),
             ),
-            if (kDebugMode)
+            // The field book sits in the top right corner, the debug
+            // buttons and the play speed in a row to its left.
+            if (showsBook)
               Positioned(
                 top: MediaQuery.paddingOf(context).top + 6,
                 right: 10,
+                child: BookButton(key: _bookKey, onTap: _openBook),
+              ),
+            if (kDebugMode)
+              Positioned(
+                top: devTop,
+                right: devRight,
                 child: _MapToggle(on: showMap),
               ),
             // Not in release builds; in profile builds too, to measure.
             if (!kReleaseMode)
               Positioned(
-                top: MediaQuery.paddingOf(context).top + 6,
-                right: kDebugMode ? 52 : 10,
+                top: devTop,
+                right: devRight + (kDebugMode ? 42 : 0),
                 child: _StressToggle(level: _stress, onTap: _nextStress),
               ),
             if (!kReleaseMode)
               Positioned(
-                top: MediaQuery.paddingOf(context).top + 6,
-                right: kDebugMode ? 94 : 52,
+                top: devTop,
+                right: devRight + (kDebugMode ? 84 : 42),
                 child: _ClockSkip(
                   hours: game.skipped.inHours,
                   onTap: _skipHour,
@@ -1326,14 +1340,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               ),
             if (!kReleaseMode)
               Positioned(
-                top: MediaQuery.paddingOf(context).top + 6,
-                right: kDebugMode ? 136 : 94,
+                top: devTop,
+                right: devRight + (kDebugMode ? 126 : 84),
                 child: _BiteDebug(onTap: _biteOne),
               ),
             // In release builds too, while the rate is being tuned.
             Positioned(
-              top: MediaQuery.paddingOf(context).top + 6,
-              right: kDebugMode ? 178 : (kReleaseMode ? 10 : 136),
+              top: devTop,
+              right: devRight + (kDebugMode ? 168 : (kReleaseMode ? 0 : 126)),
               child: _PlayRate(
                 rate: playRate,
                 onTap: () => ref.read(settingsProvider.notifier).nextPlayRate(),
@@ -1355,12 +1369,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   }),
                 ),
               ),
-            if (_stress == null && game.book != null)
-              Positioned(
-                top: MediaQuery.paddingOf(context).top + 54,
-                left: 10,
-                child: BookButton(key: _bookKey, onTap: _openBook),
-              ),
             if (_keepsMilestones &&
                 _milestones.current != null &&
                 !_trayOpen &&
@@ -1369,7 +1377,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 !_namingOpen &&
                 _crossing.isEmpty)
               Positioned(
-                top: MediaQuery.paddingOf(context).top + 102,
+                top: MediaQuery.paddingOf(context).top + 54,
                 left: 10,
                 child: MilestoneCard(
                   milestones: _milestones,
