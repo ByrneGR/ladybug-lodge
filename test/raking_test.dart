@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/debris_sprite.dart';
+import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/pile_glow.dart';
 import 'package:little_critters/scene/rake_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
@@ -232,6 +233,45 @@ void main() {
       },
     );
   }
+
+  testWithGame<TerrariumGame>(
+    'a pile flung up flies out the window and off into the view',
+    jar,
+    (game) async {
+      await game.ready();
+      pileUp(game);
+      final mid = game.pileGlow.at!;
+      drag(
+        game,
+        mid + const ui.Offset(8, 30 + Rake.lift),
+        mid - const ui.Offset(-8, 20),
+        frames: 30,
+      );
+      expect(game.litter.pieces, isEmpty);
+      final flying = game.world.children
+          .query<DebrisSprite>()
+          .where((s) => s.launched)
+          .toList();
+      expect(flying, hasLength(3));
+      final out = <DebrisSprite>{};
+      for (var i = 0; i < 90; i++) {
+        game.update(1 / 60);
+        out.addAll(flying.where((s) => s.outside));
+      }
+      expect(out, hasLength(3), reason: 'every piece went out the window');
+      for (final s in out) {
+        expect(s.priority, Depth.outside, reason: 'behind the frame');
+      }
+      for (var i = 0; i < 180; i++) {
+        game.update(1 / 60);
+      }
+      expect(
+        game.world.children.query<DebrisSprite>().where((s) => s.launched),
+        isEmpty,
+        reason: 'gone into the distance',
+      );
+    },
+  );
 
   testWithGame<TerrariumGame>(
     'the rake is drawn only while the finger is down',

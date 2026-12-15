@@ -20,6 +20,11 @@ abstract final class Depth {
   /// Far birds crossing the window, in front of the clouds.
   static const birds = 4;
 
+  /// Litter flung out the window, sailing off into the view in front of
+  /// the birds (drawn only in the window's opening, so its frame stays in
+  /// front).
+  static const outside = 5;
+
   /// The depth-sorted band starts here.
   static const ground = 1000;
 

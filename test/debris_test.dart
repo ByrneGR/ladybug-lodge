@@ -223,6 +223,84 @@ void main() {
     }
   });
 
+  test('flung roughly up, a pile goes out the window, not off the top', () {
+    final opening = DebrisSprite.opening;
+    expect(
+      DebrisSprite.windowGate(const ui.Offset(170, 450), const ui.Offset(1, 0)),
+      isNull,
+      reason: 'sideways goes off the side as ever',
+    );
+    expect(
+      DebrisSprite.windowGate(
+        const ui.Offset(170, 450),
+        const ui.Offset(0.9, -0.44),
+      ),
+      isNull,
+      reason: 'mostly sideways too',
+    );
+    // From all over the moss, straight up or well off it either way.
+    for (final from in const [
+      ui.Offset(20, 200),
+      ui.Offset(176, 400),
+      ui.Offset(330, 600),
+    ]) {
+      for (final fling in const [
+        ui.Offset(0, -1),
+        ui.Offset(0.7, -0.7),
+        ui.Offset(-0.7, -0.7),
+      ]) {
+        for (final fan in const [-DebrisSprite.sweepFan, 0.0]) {
+          final gate = DebrisSprite.windowGate(from, fling, fan: fan)!;
+          expect(gate.dy, opening.bottom);
+          expect(
+            gate.dx,
+            inInclusiveRange(opening.left + 8, opening.right - 8),
+            reason: 'from $from flung $fling, through the opening',
+          );
+          // Its flight there crosses the sill inside the opening.
+          final to = gate - from;
+          final way = to / to.distance;
+          var t = 0.0;
+          var p = from;
+          while (p.dy >= opening.bottom && t < 2) {
+            t += 1 / 60;
+            p = DebrisSprite.sweptAt(from, way, t);
+          }
+          expect(t, lessThan(1.5), reason: 'it gets there quickly');
+          expect(p.dx, inInclusiveRange(opening.left, opening.right));
+        }
+      }
+    }
+  });
+
+  test('out the window, a piece sails off into the view, shrinking to a '
+      'speck and fading', () {
+    final opening = DebrisSprite.opening;
+    for (final (from, way) in const [
+      (ui.Offset(64, 148), ui.Offset(-0.6, -0.8)),
+      (ui.Offset(176, 148), ui.Offset(0, -1)),
+      (ui.Offset(288, 148), ui.Offset(0.6, -0.8)),
+    ]) {
+      var last = DebrisSprite.outsideAt(from, way, 0);
+      expect(last.scale, 1);
+      expect(last.alpha, 1);
+      final steps = <double>[];
+      for (var t = 0.05; t <= DebrisSprite.outLife; t += 0.05) {
+        final now = DebrisSprite.outsideAt(from, way, t);
+        expect(now.scale, lessThanOrEqualTo(last.scale), reason: 'receding');
+        expect(now.alpha, lessThanOrEqualTo(last.alpha));
+        if (now.alpha > 0) {
+          expect(now.at.dy, lessThan(opening.bottom), reason: 'outside');
+          expect(now.at.dy, greaterThan(opening.top), reason: 'in the view');
+        }
+        steps.add(now.scale);
+        last = now;
+      }
+      expect(steps.toSet(), {1.0, 0.5, 0.0}, reason: 'whole, half, a speck');
+      expect(last.alpha, lessThan(0.1), reason: 'gone by the end');
+    }
+  });
+
   group('falling in', () {
     test('leaves and fronds flutter; twigs drop', () {
       expect(testContent.debrisKind('leaf')!.fall, DebrisFall.flutter);

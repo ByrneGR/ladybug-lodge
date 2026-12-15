@@ -408,7 +408,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     slot
       ..cell = kind.cell(debris.look, flip: debris.flip != (_flipped ?? false))
       ..offset = p
-      ..depth = SceneLight.depthOfRow(debris.at.dy);
+      ..depth = outside ? 1 : SceneLight.depthOfRow(debris.at.dy);
     if (_flying == null) updateDepth();
   }
 
@@ -423,6 +423,10 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   /// ([trailLength]). The pile's pieces fan out across its way up to
   /// [sweepFan] of its speed, and each goes [sweepVary] faster or slower.
   /// Gone once it's [offBy] past the art, or after [flightLife].
+  ///
+  /// Flung up, or near enough ([windowFrom]), it goes out the window
+  /// ([windowGate]): each piece heads for the sill, then sails off into
+  /// the view ([outsideAt]).
   static const windup = 0.12, windupBack = 3.0;
   static const sweepSpeed = 220.0, sweepPull = 820.0, sweepPop = 70.0;
   static const swirl = 5.0, swirlRate = 16.0, spinEvery = 0.05;
@@ -437,6 +441,79 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   /// Whether it's been swept off the moss ([sweepOff]).
   bool get launched => _sweep != null;
 
+  /// Whether it's flown out the window and is off in the view
+  /// ([outsideAt]).
+  bool get outside => _sweep?.out != null;
+
+  /// The window's opening, which a piece flung up flies out of.
+  static ui.Rect get opening => TerrariumArt.windowPanes.first;
+
+  /// How near straight up a fling must be to go out the window: the
+  /// cosine of the angle from up (55°), so a fling only roughly up does.
+  static const windowFrom = 0.57;
+
+  /// How far inside the opening's sides a piece crosses the sill, and how
+  /// far a pile's pieces spread along it (at the fan's ends).
+  static const gateMargin = 24.0, gateSpread = 36.0;
+
+  /// Where a piece lying at [from], flung [way], crosses the window's
+  /// sill on its way out: where its way meets the sill, kept within the
+  /// opening, so a fling only roughly up still goes out. [fan] (-1 to 1,
+  /// of [sweepFan]) spreads a pile's pieces along it. Null if [way] isn't
+  /// up enough ([windowFrom]).
+  static ui.Offset? windowGate(
+    ui.Offset from,
+    ui.Offset way, {
+    double fan = 0,
+  }) {
+    if (-way.dy < windowFrom) return null;
+    final sill = opening.bottom;
+    final x =
+        from.dx +
+        way.dx / -way.dy * (from.dy - sill) +
+        fan / sweepFan * gateSpread;
+    return ui.Offset(
+      x.clamp(opening.left + gateMargin, opening.right - gateMargin),
+      sill,
+    );
+  }
+
+  /// Out the window, a piece sails off into the view: it carries on the
+  /// way it went out at [outSpeed], slowing as it recedes ([recede]),
+  /// drifts right with the breeze ([breeze]) and up ([rise]), rocks
+  /// ([outSway] at [outSwayRate]) and tumbles slower ([outSpinEvery]). It
+  /// shrinks: whole, then half ([halfAt]), then a speck ([speckAt]),
+  /// fading over its last [outFade] of [outLife] seconds.
+  static const outSpeed = 190.0, recede = 5.0, breeze = 14.0, rise = 6.0;
+  static const outSway = 3.0, outSwayRate = 5.0, outSpinEvery = 0.16;
+  static const halfAt = 0.35, speckAt = 0.8, outFade = 0.5, outLife = 2.2;
+
+  /// Where a piece that went out the window at [from], going [way] (a
+  /// unit step), is [t] seconds on, and how it's drawn: its [scale] (1,
+  /// 0.5, or 0 for a speck) and [alpha].
+  static ({ui.Offset at, double scale, double alpha}) outsideAt(
+    ui.Offset from,
+    ui.Offset way,
+    double t, {
+    double phase = 0,
+  }) {
+    final travel = math.log(1 + recede * t) / recede;
+    final at =
+        from +
+        way * (outSpeed * travel) +
+        ui.Offset(
+          breeze * t + outSway * math.sin(t * outSwayRate + phase),
+          -rise * t,
+        );
+    final scale = t < halfAt
+        ? 1.0
+        : t < speckAt
+        ? 0.5
+        : 0.0;
+    final alpha = ((outLife - t) / outFade).clamp(0.0, 1.0);
+    return (at: at, scale: scale, alpha: alpha);
+  }
+
   /// Its piece was swept off the moss in a glowing pile, [way] a unit
   /// step: it flies off ([windup], then whooshing off its way). [n] and
   /// [of] say which piece of the pile it is, to fan them out; [delay]
@@ -444,10 +521,15 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   void sweepOff(ui.Offset way, {int n = 0, int of = 1, double delay = 0}) {
     final r = math.Random(debris.id * 7919 + 31);
     final fan = of <= 1 ? 0.0 : (n / (of - 1) * 2 - 1) * sweepFan;
+    final gate = windowGate(at, way, fan: fan);
+    final toGate = gate == null ? null : gate - at;
     _sweep = _Sweep(
       from: at,
-      way: way,
-      fan: fan,
+      way: toGate == null || toGate.distance == 0
+          ? way
+          : toGate / toGate.distance,
+      fan: gate == null ? fan : 0,
+      window: gate != null,
       t: -delay,
       pace: 1 + (r.nextDouble() * 2 - 1) * sweepVary,
       phase: r.nextDouble() * 2 * math.pi,
@@ -492,6 +574,10 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     if (s == null) return;
     s.t += dt;
     if (s.t <= 0) return;
+    if (s.out case final out?) {
+      _stepOutside(s, out, dt);
+      return;
+    }
     _trail.add(_flying!);
     if (_trail.length > trailLength) _trail.removeAt(0);
     _flying = sweptAt(
@@ -504,11 +590,76 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     );
     final flown = s.t - windup;
     _flipped = flown > 0 && (flown / spinEvery).floor().isOdd;
+    if (s.window && _flying!.dy < opening.bottom) {
+      // Through the opening: behind the sill, off into the view.
+      final went = _flying! - _trail.last;
+      s.out = _Out(
+        from: _flying!,
+        way: went.distance == 0 ? s.way : went / went.distance,
+      );
+      _trail.clear();
+      priority = Depth.outside;
+      _follow();
+      return;
+    }
     _follow();
     final bounds = ui.Offset.zero & TerrariumArt.size;
     if (s.t >= flightLife || !bounds.inflate(offBy).contains(_flying!)) {
       removeFromParent();
     }
+  }
+
+  void _stepOutside(_Sweep s, _Out out, double dt) {
+    out.t += dt;
+    final now = outsideAt(out.from, out.way, out.t, phase: s.phase);
+    _flying = now.at;
+    out
+      ..scale = now.scale
+      ..alpha = now.alpha;
+    _flipped = (out.t / outSpinEvery).floor().isOdd;
+    _follow();
+    if (out.t >= outLife) removeFromParent();
+  }
+
+  /// A speck's colors, far off: a piece turning over in the light.
+  static const _speck = [Palette.bark5, Palette.bark7];
+
+  void _renderOutside(ui.Canvas canvas, _Out out) {
+    canvas.save();
+    canvas.clipRect(opening.shift(-topLeft));
+    if (out.alpha < 1) {
+      canvas.saveLayer(
+        null,
+        ui.Paint()..color = ui.Color.fromRGBO(0, 0, 0, out.alpha),
+      );
+    }
+    final mid = at - topLeft;
+    if (out.scale == 0) {
+      const c = TerrariumArt.coarse * 1.0;
+      final p = ui.Offset(
+        TerrariumArt.snapCoarse(at.dx) - topLeft.dx,
+        TerrariumArt.snapCoarse(at.dy) - topLeft.dy,
+      );
+      canvas.drawRect(
+        p & const ui.Size(c, c),
+        ui.Paint()
+          ..isAntiAlias = false
+          ..color = _speck[(_flipped ?? false) ? 1 : 0],
+      );
+    } else {
+      final cell = slot.batch.sheet.cell;
+      final w = (cell.width * out.scale).roundToDouble();
+      final h = (cell.height * out.scale).roundToDouble();
+      final dst = ui.Rect.fromLTWH(
+        (mid.dx - kind.middle.dx * out.scale).roundToDouble(),
+        (mid.dy - kind.middle.dy * out.scale).roundToDouble(),
+        w,
+        h,
+      );
+      slot.batch.renderPart(canvas, slot, ui.Offset.zero & cell, dst);
+    }
+    if (out.alpha < 1) canvas.restore();
+    canvas.restore();
   }
 
   @override
@@ -528,6 +679,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   @override
   void render(ui.Canvas canvas) {
     if (waiting) return;
+    if (_sweep?.out case final out?) return _renderOutside(canvas, out);
     if (_trail.isNotEmpty) {
       // Its trail of glints, faint at the tail, on whole coarse pixels.
       const c = TerrariumArt.coarse * 1.0;
@@ -583,6 +735,7 @@ class _Sweep {
     required this.from,
     required this.way,
     required this.fan,
+    required this.window,
     required this.t,
     required this.pace,
     required this.phase,
@@ -591,4 +744,20 @@ class _Sweep {
   final ui.Offset from, way;
   double t;
   final double fan, pace, phase;
+
+  /// Whether it's going out the window ([DebrisSprite.windowGate]).
+  final bool window;
+
+  /// Once through the window, its flight off into the view.
+  _Out? out;
+}
+
+/// A piece's flight off into the view, out the window
+/// ([DebrisSprite.outsideAt]): where it went through and which way, how
+/// long since ([t]), and how it's drawn now.
+class _Out {
+  _Out({required this.from, required this.way});
+
+  final ui.Offset from, way;
+  double t = 0, scale = 1, alpha = 1;
 }

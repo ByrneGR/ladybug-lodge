@@ -688,8 +688,8 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The glowing pile [pieces] was swept off the moss its [way]: each
-  /// piece whooshes up and out of the jar one just after another
-  /// ([DebrisSprite.sweepOff]), the glow bursts, the view thumps, critters
+  /// piece whooshes off the jar (or, flung up, out the window) one just
+  /// after another ([DebrisSprite.sweepOff]), the glow bursts, the view thumps, critters
   /// near cheer, it pays ([Earning.raked]) and the garden is saved. With
   /// Reduce Motion the pieces are just gone.
   void _sweptPile(List<Debris> pieces, ui.Offset way) {
