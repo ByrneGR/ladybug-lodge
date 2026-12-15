@@ -77,6 +77,29 @@
       "sips": 3
     },
     {
+      "name": "adolescent",
+      "sheet": "ladybug_adolescent",
+      "source": "ladybug_adolescent.png",
+      "parts": "ladybug_adolescent_parts.png",
+      "size": [76, 68],
+      "foot": [38, 68],
+      "mouth": [38, 38],
+      "shadow": { "halfWidth": 15, "halfHeight": 5, "offset": [2, 0] },
+      "flight": "flutter",
+      "poses": [
+        "rest", "breatheHalf", "breathe", "blinkHalf", "blink", "twitchHalf", "twitch",
+        "front", "walk0", "walk1", "walk2", "walk3", "walk4", "walk5", "walk6", "walk7",
+        "liftoff0", "liftoff1", "liftoff2", "liftoff3",
+        "fly0", "fly1", "fly2", "fly3", "fly4", "fly5",
+        "flutterLand", "stumble", "steady",
+        "happy", "crouch", "stretch", "squash", "curious", "wink", "surprised",
+        "gulp", "munch", "munchDown", "yum",
+        "reach", "chomp", "tug"
+      ],
+      "growHours": 0.1,
+      "sips": 2
+    },
+    {
       "name": "grown",
       "sheet": "ladybug",
       "source": "ladybug.png",

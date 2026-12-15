@@ -6,10 +6,12 @@ import 'idle.dart';
 /// A young critter trying its wings, which are still too soft to fly on
 /// (`CritterFlight.flutter`): on its spot, its wings slide out and its
 /// shell parts a pixel at a time ([opening], the liftoff frames), it buzzes
-/// up a little for [buzzTime], beating fast ([beatRate]) and wobbling
-/// ([wobble]), then drops back down with a bump ([closing]: a squash on
-/// landing, [CritterPose.flutterLand]) and folds its wings away again. It
-/// never leaves its spot.
+/// up a little for [buzzTime], beating fast ([beatRate]), wobbling
+/// ([wobble]) and teetering side to side ([teeter]), then drops back down
+/// with a bump ([CritterPose.flutterLand]) and stumbles ([closing]):
+/// pitched forward over its front foot, it skids a little way on
+/// ([skid], [drift]), then catches itself, leaning back with a sheepish
+/// wink as it steps back onto its spot. It never leaves its spot.
 class HopFlutter {
   HopFlutter();
 
@@ -24,13 +26,23 @@ class HopFlutter {
   /// Seconds buzzing in the air.
   static const buzzTime = 0.7;
 
-  /// Landing: the bump down, then its wings folding away and its shell
-  /// closing a pixel at a time.
+  /// Landing: the bump down, the stumble forward, then catching itself.
   static const closing = <HeldPose>[
-    (CritterPose.flutterLand, 0.12),
-    (CritterPose.liftoff1, 0.12),
-    (CritterPose.liftoff0, 0.12),
+    (CritterPose.flutterLand, 0.1),
+    (CritterPose.stumble, stumbleTime),
+    (CritterPose.steady, steadyTime),
   ];
+
+  /// Seconds pitched forward, skidding on, and catching itself.
+  static const stumbleTime = 0.4;
+  static const steadyTime = 0.5;
+
+  /// How far it skids on past its spot as it stumbles, in art pixels (it
+  /// steps back as it catches itself).
+  static const skid = 3.0;
+
+  /// How far it teeters side to side while buzzing, in art pixels.
+  static const teeter = 1.5;
 
   static final _openTime = IdleAnimation.timeOf(opening);
   static final _closeTime = IdleAnimation.timeOf(closing);
@@ -73,6 +85,26 @@ class HopFlutter {
       0,
       height * arc + wobble * arc * math.sin(2 * math.pi * wobbles * k),
     );
+  }
+
+  /// How far it's drawn ahead of its spot, in art pixels, facing [way]
+  /// (1 right, -1 left): teetering in the air, skidding on as it
+  /// stumbles, easing back as it catches itself. Drawn only: its spot
+  /// stays.
+  double drift(int way) {
+    if (airborne) {
+      final k = (_t - _buzzFrom) / buzzTime;
+      return way * teeter * math.sin(math.pi * k) * math.sin(5 * math.pi * k);
+    }
+    final from = _buzzTo + IdleAnimation.timeOf(closing.take(1).toList());
+    final t = _t - from;
+    if (t <= 0 || done) return 0;
+    if (t < stumbleTime) {
+      final k = t / stumbleTime;
+      return way * skid * (1 - (1 - k) * (1 - k));
+    }
+    final k = math.min(1.0, (t - stumbleTime) / steadyTime);
+    return way * skid * (1 - k * k * (3 - 2 * k));
   }
 
   /// The frame it shows now.

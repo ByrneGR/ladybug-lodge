@@ -25,8 +25,9 @@ void main() {
 
   test('its stage, eggs left out', () {
     expect(stageLabel(baby), 'Baby');
-    expect(stageCount(ladybug, baby), (1, 2));
-    expect(stageCount(ladybug, grown), (2, 2));
+    expect(stageLabel(ladybug.stages[2]), 'Adolescent');
+    expect(stageCount(ladybug, baby), (1, 3));
+    expect(stageCount(ladybug, grown), (3, 3));
   });
 
   group('how it\'s doing', () {
@@ -58,7 +59,7 @@ void main() {
     test('a grown one finds its own food: a bite of a plant fills it', () {
       final up = Nursling(
         'ladybug',
-        stage: 2,
+        stage: 3,
         checkedAt: arrived,
         arrivedAt: arrived,
       );

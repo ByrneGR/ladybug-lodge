@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/wander.dart';
@@ -20,8 +21,11 @@ void main() {
   final stage = ladybug.grown;
 
   test('it\'s drawn at fine pixels, on a canvas with room for its wings', () {
-    // An egg, a baby, then grown.
-    expect([for (final s in ladybug.stages) s.name], ['egg', 'baby', 'grown']);
+    // An egg, a baby, an adolescent, then grown.
+    expect(
+      [for (final s in ladybug.stages) s.name],
+      ['egg', 'baby', 'adolescent', 'grown'],
+    );
     expect(stage.size, const ui.Size(76, 68));
     // On the ground at its canvas's bottom, in the middle.
     expect(stage.foot, const ui.Offset(38, 68));
@@ -32,7 +36,9 @@ void main() {
     expect(stage.flutters, isFalse);
     expect(stage.poses, [
       for (final p in CritterPose.values)
-        if (p != CritterPose.flutterLand && !CritterPose.egg.contains(p)) p,
+        if (!CritterPose.tryingWings.contains(p) &&
+            !CritterPose.egg.contains(p))
+          p,
     ]);
   });
 
@@ -103,6 +109,89 @@ void main() {
       expect(headTop(CritterPose.squash), headTop(CritterPose.crouch) + 1);
     },
   );
+
+  group('the adolescent', () {
+    final young = ladybug.stages[2];
+
+    test('walks and only tries its wings, landing in a stumble', () {
+      expect(young.name, 'adolescent');
+      expect(young.size, stage.size);
+      expect(young.foot, stage.foot);
+      expect(young.walks, isTrue);
+      expect(young.flies, isFalse);
+      expect(young.flutters, isTrue);
+      expect(young.sipsNectar, isTrue);
+      for (final p in [...CritterPose.tryingWings, ...CritterPose.buzz]) {
+        expect(young.has(p), isTrue, reason: '$p');
+      }
+    });
+
+    test(
+      'is the same bug as grown, with no spots and a slimmer shell',
+      () async {
+        final w = stage.size.width.toInt(), h = stage.size.height.toInt();
+        Future<int Function(int, int)> rest(CritterStage s) async {
+          final px = await bytesOf(await decode(s.look.sprite));
+          final sheet = w * s.poses.length;
+          final left = s.frameLeft(CritterPose.rest).toInt();
+          return (x, y) {
+            final i = (y * sheet + left + x) * 4;
+            return (px[i] << 24) |
+                (px[i + 1] << 16) |
+                (px[i + 2] << 8) |
+                px[i + 3];
+          };
+        }
+
+        final a = await rest(young), g = await rest(stage);
+        // Its head, face and antennae, pixel for pixel.
+        for (var y = 0; y < 38; y++) {
+          for (var x = 0; x < w; x++) {
+            expect(a(x, y), g(x, y), reason: '($x, $y)');
+          }
+        }
+        // Across its shell, inside the outline, nothing but reds and the
+        // seam (the grown one's spots break it up); a column in each side.
+        final reds = {
+          for (final c in [
+            Palette.shell0,
+            Palette.shell1,
+            Palette.shell2,
+            Palette.shell3,
+            Palette.shell4,
+          ])
+            (c.toARGB32() & 0xFFFFFF) << 8 | 0xFF,
+        };
+        int width(int Function(int, int) at, int y) {
+          final xs = [
+            for (var x = 0; x < w; x++)
+              if (at(x, y) & 0xFF != 0) x,
+          ];
+          return xs.last - xs.first + 1;
+        }
+
+        int notRed(int Function(int, int) at, int y) {
+          final xs = [
+            for (var x = 0; x < w; x++)
+              if (at(x, y) & 0xFF != 0) x,
+          ];
+          return [
+            for (var x = xs.first + 2; x < xs.last - 1; x++)
+              if (!reds.contains(at(x, y))) x,
+          ].length;
+        }
+
+        var spotted = 0;
+        for (var y = 48; y < 60; y++) {
+          expect(notRed(a, y), lessThanOrEqualTo(2), reason: 'row $y');
+          spotted += notRed(g, y);
+          expect(width(a, y), width(g, y) - 2, reason: 'row $y');
+        }
+        expect(spotted, greaterThan(30), reason: 'the grown one has spots');
+        expect(h, 68);
+      },
+    );
+  });
 
   test('walking, a planted foot slides back a stride a frame', () async {
     final px = await bytesOf(await decode(stage.look.sprite));

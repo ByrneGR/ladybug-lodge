@@ -103,6 +103,14 @@ enum CritterPose {
   /// body squashed a pixel onto its feet.
   flutterLand,
 
+  /// Landing a hop-flutter badly: pitched forward over its front foot, its
+  /// back foot off the ground, eyes wide and its wings drooping askew.
+  stumble,
+
+  /// Catching itself after a [stumble]: leaning back, feet planted wide,
+  /// its wings folded away and a sheepish wink.
+  steady,
+
   /// Happy: eyes shut in upturned curves, a grin and rosier cheeks (tapped,
   /// or now and then at rest).
   happy,
@@ -235,6 +243,10 @@ enum CritterPose {
   /// [munch], and licks its lips, [yum]).
   static const biting = [reach, chomp, tug];
 
+  /// Landing from trying its soft wings: the bump down, a stumble and
+  /// catching itself (an adolescent's; a flyer never needs them).
+  static const tryingWings = [flutterLand, stumble, steady];
+
   /// An egg's frames: rocking, then hatching.
   static const egg = [wobbleLeft, wobbleRight, crack, burst];
 
@@ -257,7 +269,7 @@ enum CritterPose {
   /// (null for the frames every sheet with them needs): a half frame its
   /// whole one, [front] the standing frame, [crouch] and [stretch] the
   /// happy face, [squash] the crouch, pushing off and touching down the
-  /// last takeoff frame, a hop-flutter's landing the breath out, the wink the happy one, surprise and the eating faces the
+  /// last takeoff frame, a hop-flutter's landing the breath out, a stumble surprise and catching itself a wink, the wink the happy one, surprise and the eating faces the
   /// nearest face it has (curious, or happy), a bite's frames the eating
   /// face each leans with (open wide, then chewing), and a kick, reach or happy
   /// flight frame the plain wing beat ([wings]).
@@ -272,6 +284,8 @@ enum CritterPose {
     pushOff => liftoff3,
     touchdown => liftoff3,
     flutterLand => breathe,
+    stumble => surprised,
+    steady => wink,
     wink => happy,
     surprised => curious,
     gulp => curious,

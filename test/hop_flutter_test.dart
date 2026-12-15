@@ -16,7 +16,7 @@ void main() {
   const map = TerrariumMap.planter;
   const dt = 1 / 60;
 
-  test('it cracks open, buzzes up and drops back with a bump', () {
+  test('it cracks open, buzzes up, drops back with a bump and stumbles', () {
     final f = HopFlutter();
     final poses = <CritterPose>[];
     var top = 0.0;
@@ -29,15 +29,31 @@ void main() {
     // Its wings slide out and its shell parts a pixel at a time.
     expect(poses.take(4), CritterPose.liftoff);
     expect(poses.where(CritterPose.fly.contains), isNotEmpty);
-    // Down with a squash, then folding away the way it opened.
-    expect(poses.sublist(poses.length - 3), [
-      CritterPose.flutterLand,
-      CritterPose.liftoff1,
-      CritterPose.liftoff0,
-    ]);
+    // Down with a squash, pitched forward, then catching itself.
+    expect(poses.sublist(poses.length - 3), CritterPose.tryingWings);
     expect(top, inInclusiveRange(HopFlutter.height, HopFlutter.height + 1));
     expect(f.pose, CritterPose.rest);
     expect(f.lift, 0);
+  });
+
+  test('it teeters in the air and skids on as it stumbles, then steps back '
+      'to its spot', () {
+    for (final way in [1, -1]) {
+      final f = HopFlutter();
+      var furthest = 0.0, teetered = false;
+      while (!f.done) {
+        final d = f.drift(way);
+        if (f.airborne && d * way < 0) teetered = true;
+        if (f.pose == CritterPose.stumble || f.pose == CritterPose.steady) {
+          expect(d * way, greaterThanOrEqualTo(0), reason: 'ahead, not back');
+        }
+        furthest = math.max(furthest, d * way);
+        f.update(dt);
+      }
+      expect(teetered, isTrue);
+      expect(furthest, closeTo(HopFlutter.skid, 0.2));
+      expect(f.drift(way), 0, reason: 'back on its spot');
+    }
   });
 
   test('every frame is held long enough to see, at 30 fps or slower', () {

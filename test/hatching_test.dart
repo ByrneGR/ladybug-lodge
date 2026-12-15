@@ -317,7 +317,8 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a baby fed long enough grows up while the jar is open, and flies',
+      'a baby fed long enough grows up while the jar is open: an '
+      'adolescent tries its wings, then grown, it flies',
       () => jar(
         Nursery([
           Nursling(
@@ -337,17 +338,28 @@ void main() {
         final c = game.critterSprites.single;
         expect(c.stage.name, 'baby');
         expect(c.egg, isNull);
-        clock.wind(const Duration(minutes: 2));
-        // It glows, ready, and waits for a tap; tapped once it's on the
-        // ground and not busy, it grows up.
-        for (var i = 0; i < 200 && !game.growUp(c); i++) {
-          game.update(TerrariumGame.growCheckEvery);
-          await game.growing;
+        Future<void> growUp() async {
+          // It glows, ready, and waits for a tap; tapped once it's on the
+          // ground and not busy, it grows up.
+          for (var i = 0; i < 200 && !game.growUp(c); i++) {
+            game.update(TerrariumGame.growCheckEvery);
+            await game.growing;
+          }
+          await game.grewUp;
         }
-        await game.grewUp;
+
+        clock.wind(const Duration(minutes: 2));
+        await growUp();
+        expect(c.stage.name, 'adolescent');
+        expect(c.wander.canFly, isFalse);
+        expect(c.wander.canFlutter, isTrue);
+        expect(saved.last.critters.single.stage, 2);
+        // Fed on through its sips, it grows up again, and flies.
+        clock.wind(ladybug.stages[2].growTime!);
+        await growUp();
         expect(c.stage.name, 'grown');
         expect(c.wander.canFly, isTrue);
-        expect(saved.last.critters.single.stage, 2);
+        expect(saved.last.critters.single.stage, 3);
         // Hatched before names, it was given one as the jar opened.
         expect(ladybug.names, contains(saved.last.critters.single.name));
       },

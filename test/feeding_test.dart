@@ -358,7 +358,7 @@ void main() {
             baby(),
             Nursling(
               'ladybug',
-              stage: 2,
+              stage: 3,
               checkedAt: arrived,
               arrivedAt: arrived,
             ),
