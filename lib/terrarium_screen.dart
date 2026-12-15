@@ -963,8 +963,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What it says as an incubating egg stirs, its home ready.
   static const stirredNote = 'Your egg is stirring! Hold it to warm it';
 
-  /// What a first jar says as it opens: the egg's here, its home isn't.
-  static const welcomeNote = "An egg! Let's get its home ready";
+  /// What a first jar says as it opens: the egg's here and wants warming
+  /// (the first milestone).
+  static const welcomeNote = 'An egg! Hold it to keep it warm';
 
   /// What it says as a breeze blows the "tidy up" step's leaves in.
   static const breezeNote = 'A breeze blew some leaves in';
@@ -1448,7 +1449,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         }
         _revealTools();
       }
-      // A first jar: the egg's here, its home isn't yet.
+      // A first jar: the egg's here, wanting warming.
       if (mounted && _firstJar && _stress == null) {
         _showNote(welcomeNote, forHow: const Duration(seconds: 5));
       }

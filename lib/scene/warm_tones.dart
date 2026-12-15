@@ -22,6 +22,10 @@ abstract final class WarmTones {
   /// Hot to golden: the warmth settling after a warming.
   static const afterglow = [Palette.shell4, Palette.glow2, Palette.glow3];
 
+  /// An egg that wants warming glows in and out in this warm orange
+  /// (`CritterSprite.wantsWarmth`).
+  static const beckon = Palette.glow3;
+
   /// The empty part of the ring: a faint soft peach.
   static const track = Palette.dirt6;
 

@@ -330,11 +330,19 @@ class CritterSprite extends PositionComponent
   /// (`TerrariumGame.growUp`), so it glows.
   bool ready = false;
 
-  /// Whether it glows now: picked out to feed, an egg ready to hatch or
-  /// being warmed, or a bug ready to grow up (so it's plain it wants a
-  /// tap).
+  /// Whether it glows now: picked out to feed, an egg ready to hatch,
+  /// wanting warming ([wantsWarmth]) or being warmed, or a bug ready to
+  /// grow up (so it's plain it wants a tap).
   bool get shining =>
-      glowing || ready || (egg?.ready ?? false) || _warmGlow > 0;
+      glowing || ready || (egg?.ready ?? false) || _warmGlow > 0 || wantsWarmth;
+
+  /// Whether it's an egg that wants warming now
+  /// ([EggWarmth.wantsWarming]): it glows in and out in
+  /// [WarmTones.beckon], so it's plain it wants a finger on it.
+  bool get wantsWarmth {
+    final e = egg;
+    return e != null && !e.hatching && e.warmth.wantsWarming;
+  }
 
   /// How warm an egg being warmed looks, 0 to 1 ([EggWarmth.glow]); 0 for
   /// a bug or a hatching egg.
@@ -391,9 +399,12 @@ class CritterSprite extends PositionComponent
       (ui.Offset.zero & stage.size).inflate(TerrariumArt.coarse * 1.0),
       ui.Paint()
         ..colorFilter = ui.ColorFilter.mode(
-          (_warmGlow > 0 ? WarmTones.of(egg!.warmth) : glowColor).withValues(
-            alpha: a,
-          ),
+          (_warmGlow > 0
+                  ? WarmTones.of(egg!.warmth)
+                  : wantsWarmth
+                  ? WarmTones.beckon
+                  : glowColor)
+              .withValues(alpha: a),
           ui.BlendMode.srcIn,
         ),
     );

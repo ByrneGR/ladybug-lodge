@@ -2294,12 +2294,15 @@ class TerrariumGame extends FlameGame {
   bool get homeReady => thingSprites.isNotEmpty;
 
   /// Whether [n], an egg, is still incubating: snug in its shell, not
-  /// wanting warming, until its [homeReady] or it's been in the jar
-  /// [EggWarmth.incubateFor] (so a jar without a trampoline still
-  /// hatches). A nursling with no arrival time is never incubating.
+  /// wanting warming. A new egg takes its first warming at once (the
+  /// first milestone), then incubates until its [homeReady] or it's been
+  /// in the jar [EggWarmth.incubateFor] (so a jar without a trampoline
+  /// still hatches). A nursling with no arrival time is never incubating.
   bool _incubating(Nursling? n) {
     final arrived = n?.arrivedAt;
-    if (n == null || arrived == null || homeReady) return false;
+    if (n == null || arrived == null || n.warmed == 0 || homeReady) {
+      return false;
+    }
     return gardenTime.difference(arrived) < EggWarmth.incubateFor;
   }
 

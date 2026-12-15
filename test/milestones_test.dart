@@ -14,23 +14,23 @@ void main() {
   group('milestones', () {
     test('one shows at a time, in order, and is collected once done', () {
       var m = Milestones.fresh;
-      expect(m.current, Milestone.sow);
+      expect(m.current, Milestone.warm);
       expect(m.ready, isFalse);
       expect(m.collect(), isNull, reason: 'not done yet');
 
-      m = m.did(Milestone.sow);
+      m = m.did(Milestone.warm);
       expect(m.ready, isTrue);
       final got = m.collect()!;
-      expect(got.milestone, Milestone.sow);
+      expect(got.milestone, Milestone.warm);
       m = got.milestones;
-      expect(m.exp, Milestone.sow.exp);
-      expect(m.current, Milestone.water);
+      expect(m.exp, Milestone.warm.exp);
+      expect(m.current, Milestone.sow);
       expect(m.collect(), isNull, reason: 'collected only once');
     });
 
     test('one done early comes up already crossed off', () {
       final m = Milestones.fresh.did(Milestone.paint);
-      expect(m.current, Milestone.sow);
+      expect(m.current, Milestone.warm);
       var left = m;
       for (final step in Milestone.values.takeWhile(
         (s) => s != Milestone.paint,
@@ -57,7 +57,7 @@ void main() {
 
     test('they save and load; a bad save starts fresh, never throws', () {
       final m = Milestones.fresh
-          .didAll([Milestone.sow, Milestone.paint])
+          .didAll([Milestone.warm, Milestone.paint])
           .collect()!
           .milestones;
       expect(Milestones.fromJson(m.toJson()), m);
@@ -86,11 +86,11 @@ void main() {
 
     test('the first steps get a home ready, then the egg hatches', () {
       expect(Milestone.values.take(6), [
+        Milestone.warm,
         Milestone.sow,
         Milestone.water,
         Milestone.rake,
         Milestone.trampoline,
-        Milestone.warm,
         Milestone.hatch,
       ]);
       expect(Milestone.forEarning(Earning.sprout), Milestone.water);
@@ -124,8 +124,8 @@ void main() {
   group('the tool bar', () {
     test('a milestone has come up once it shows or is done', () {
       final m = Milestones.fresh.did(Milestone.rake);
-      expect(m.reached(Milestone.sow), isTrue, reason: 'on show');
-      expect(m.reached(Milestone.water), isFalse);
+      expect(m.reached(Milestone.warm), isTrue, reason: 'on show');
+      expect(m.reached(Milestone.sow), isFalse);
       expect(m.reached(Milestone.rake), isTrue, reason: 'done early');
       final all = Milestones(
         done: {...Milestone.values},
@@ -287,7 +287,10 @@ void main() {
     testWidgets('shows what to do and its rewards', (tester) async {
       await show(
         tester,
-        Milestones.fresh.did(Milestone.sow).collect()!.milestones,
+        const Milestones(
+          done: {Milestone.warm, Milestone.sow},
+          claimed: {Milestone.warm, Milestone.sow},
+        ),
         () {},
       );
       await tester.pumpAndSettle();
@@ -302,7 +305,7 @@ void main() {
       var collected = 0;
       await show(
         tester,
-        Milestones.fresh.did(Milestone.sow),
+        Milestones.fresh.did(Milestone.warm),
         () => collected++,
       );
       await tester.pumpAndSettle();
@@ -313,10 +316,14 @@ void main() {
 
     testWidgets('not done, a tap opens how to do it', (tester) async {
       var collected = 0;
-      final m = Milestones.fresh.did(Milestone.sow).did(Milestone.water);
+      final m = Milestones.fresh.didAll([
+        Milestone.warm,
+        Milestone.sow,
+        Milestone.water,
+      ]);
       await show(
         tester,
-        m.collect()!.milestones.collect()!.milestones,
+        m.collect()!.milestones.collect()!.milestones.collect()!.milestones,
         () => collected++,
       );
       await tester.pumpAndSettle();

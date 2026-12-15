@@ -217,9 +217,31 @@ void main() {
       )..onHatched = hatchedBugs.add;
     }
 
+    /// A new egg that's had its first warming a while back.
+    Nursery warmedOnce() => Nursery([
+      Nursery.starting(arrived).critters.single
+          .warmedOnce(arrived.subtract(const Duration(hours: 1))),
+    ]);
+
     testWithGame<TerrariumGame>(
-      'a new egg incubates till its home is ready: a trampoline wakes it',
+      'a new egg wants its first warming at once, glowing for it',
       () => jar(Nursery.starting(arrived)),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        game.update(dt);
+        expect(game.homeReady, isFalse);
+        expect(game.incubating(c), isFalse);
+        expect(game.wantsWarming(c), isTrue);
+        expect(c.wantsWarmth, isTrue);
+        expect(c.shining, isTrue, reason: 'it glows to be warmed');
+        expect(c.glow, greaterThan(0));
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'once warmed, it incubates till its home is ready: a trampoline wakes it',
+      () => jar(warmedOnce()),
       (game) async {
         await game.ready();
         final c = game.critterSprites.single;
@@ -252,7 +274,7 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'with no trampoline, an egg still stirs once it\'s waited long enough',
-      () => jar(Nursery.starting(arrived)),
+      () => jar(warmedOnce()),
       (game) async {
         await game.ready();
         final c = game.critterSprites.single;
@@ -280,7 +302,8 @@ void main() {
         expect(game.wantsWarming(c), isTrue);
         expect(game.hungerBubbles.single.showing, isTrue);
         expect(game.hungerBubbles.single.wantsWarmth, isTrue);
-        expect(c.shining, isFalse, reason: 'not ready yet');
+        expect(c.egg!.ready, isFalse, reason: 'not ready to hatch yet');
+        expect(c.shining, isTrue, reason: 'it glows to be warmed');
       },
     );
 

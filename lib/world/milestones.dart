@@ -9,15 +9,15 @@ import 'wallet.dart';
 /// collected for dewdrops and exp. After v1's starter quests.
 ///
 /// The first six are getting a home ready for the egg
-/// (`docs/onboarding-plan.md`): a plant, its first watering, tidying the
-/// moss, a trampoline, then warming the egg once and hatching it. Their rewards pay for the
+/// (`docs/onboarding-plan.md`): warming the egg once, a plant, its first
+/// watering, tidying the moss, a trampoline, then hatching it. Their rewards pay for the
 /// trampoline ([trampolineBudget]).
 enum Milestone {
+  warm(dew: 5, exp: 10),
   sow(dew: 5, exp: 15),
   water(dew: 5, exp: 10),
   rake(dew: 10, exp: 15),
   trampoline(dew: 5, exp: 15),
-  warm(dew: 5, exp: 10),
   hatch(dew: 10, exp: 20),
   feed(dew: 3, exp: 10),
   grow(dew: 10, exp: 20),
@@ -34,7 +34,7 @@ enum Milestone {
 
   /// The milestones before [trampoline], whose rewards alone (with what
   /// the cheaper seed leaves of a first jar's dew) pay for it.
-  static const beforeTrampoline = [sow, water, rake];
+  static const beforeTrampoline = [warm, sow, water, rake];
 
   /// What the milestones before [trampoline] pay in all.
   static int get trampolineBudget =>
@@ -156,7 +156,7 @@ enum Milestone {
         'The carpenter ants come up the ladder and build it.',
       ],
       warm => [
-        'Get its home ready first, and the egg starts to stir.',
+        'When the egg glows and shivers, it wants warming.',
         'Hold a finger on the egg until its ring fills all the way.',
       ],
       hatch => [
