@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
+import 'package:little_critters/scene/ladder.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/moss_bed.dart';
 import 'package:little_critters/world/terrarium_map.dart';
@@ -185,6 +186,15 @@ void main() {
       for (final name in [kind.sheet, kind.normal, kind.occlusion, kind.haze]) {
         want[name] = sheet;
       }
+    }
+    // The ladder the visitors climb: beside the left side, then mirrored.
+    for (final name in [
+      Ladder.sheet,
+      Ladder.normal,
+      Ladder.occlusion,
+      Ladder.haze,
+    ]) {
+      want[name] = ui.Size(Ladder.size.width * 2, Ladder.size.height);
     }
     for (final MapEntry(key: name, value: size) in want.entries) {
       expect(await sizeOf(name), size, reason: name);

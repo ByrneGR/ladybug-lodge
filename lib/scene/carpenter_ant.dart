@@ -14,9 +14,9 @@ import 'terrarium_game.dart';
 
 /// A carpenter ant come to build [thing] (two come, `TerrariumGame.builderIds`) ([BuildVisit]): lit in its own
 /// [SpriteBatch] like a critter, drawn at its feet to the nearest physical
-/// pixel so it glides, sorted and hazed by the row it stands on, and faded
-/// as it comes over the planter's rim and goes. Its [shadow] goes on the
-/// ground under it. Gone once its visit is done.
+/// pixel so it glides, sorted and hazed by the row it stands on (on the
+/// ladder, just in front of it: `BuildVisit.sortY`). Its [shadow] goes on
+/// the ground under it (none on the ladder). Gone once its visit is done.
 class CarpenterAnt extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   CarpenterAnt({
@@ -63,7 +63,7 @@ class CarpenterAnt extends PositionComponent
   }
 
   @override
-  double get footY => visit.at.dy;
+  double get footY => visit.sortY;
 
   @override
   void onMount() {
@@ -125,8 +125,8 @@ class VisitorShadow extends PositionComponent
     );
   }
 
-  /// How much of it shows, in quarters, so the art's relit only so often.
-  double get _fade => (ant.visit.opacity * 4).round() / 4;
+  /// How much of it shows: none while it's on the ladder, off the ground.
+  double get _fade => ant.visit.climbing ? 0 : ant.visit.opacity;
 
   ui.Offset get feet => ui.Offset(
     TerrariumArt.snapCoarse(ant.visit.at.dx),
@@ -134,7 +134,7 @@ class VisitorShadow extends PositionComponent
   );
 
   @override
-  double get footY => ant.footY - 1 / 16;
+  double get footY => ant.visit.at.dy - 1 / 16;
 
   @override
   Object get look => (feet, _fade, ant.visit.left, priority);

@@ -608,20 +608,131 @@ def draw_chip(f: Figure, frame: str) -> None:
     arm(f, (sx, sy + b), (pose.near[0][0], pose.near[0][1] + b), (hx, hy + b))
 
 
+# ---- Climbing a ladder, seen from behind ----------------------------------
+#
+# On the ladder an ant has its back to us: no face, the back of its hood
+# and hat, its straps or seams, its gaster round over its seat and its
+# hands up on the ladder's rails (`draw_ladder.py`: `RAILS` either side of
+# its middle, which leans `SLANT` across a row up; rungs `RUNG` apart), one
+# high and one low, the foot on the other side up a rung. `climb1` has its
+# left hand up, `climb2` its right. Its feet stay on the ladder's middle.
+
+RAILS = 17
+RUNG = 9
+SLANT = 10 / 90
+
+
+def climb_pose(frame: str, middle: float, ground: int, reach: int):
+    """Its hands (left, right) and how far up each foot is, for [frame]:
+    the high hand [reach] rungs up from its feet, the low one a rung under
+    it, on the rails either side of [middle], leaning with the ladder."""
+    high, low = ground - reach * RUNG, ground - (reach - 1) * RUNG
+    left_up = frame == "climb1"
+
+    def on(side: int, y: float) -> tuple[float, float]:
+        return (middle + side * RAILS + (ground - y) * SLANT, y)
+
+    hands = (on(-1, high if left_up else low), on(1, low if left_up else high))
+    feet = (0 if left_up else RUNG, RUNG if left_up else 0)
+    return hands, feet
+
+
+def back_boot(f: Figure, x, y) -> None:
+    """A work boot from behind: its heel, round."""
+    f.blob(x, y - 1.6, 3.4, 2.3, BOOT, "leg", p=2.3)
+
+
+def draw_burl_climbing(f: Figure, frame: str) -> None:
+    (lh, rh), (lf, rf) = climb_pose(frame, 17.5, 64, 5)
+    # His arms reach up to the rails, behind his head.
+    for (sx, sy), hand, out in ((BURL_SHOULDERS[0], lh, -1), (BURL_SHOULDERS[1], rh, 1)):
+        elbow = ((sx + hand[0]) / 2 + out * 2, (sy + hand[1]) / 2 + 3)
+        arm(f, (sx, sy), elbow, hand)
+    # The seat of his trousers, his shirt's back and the straps crossing it.
+    f.blob(17.5, 50.0, 10.5, 5.5, SAGE, "pants", p=2.3)
+    f.blob(17.5, 40, 9.5, 6.5, SAGE, "thorax", p=2.6)
+    for i in range(11):
+        f.put(12 + i, 35 + i, "sage0", "thorax")
+        f.put(23 - i, 35 + i, "sage0", "thorax")
+    for x in range(5, 31):
+        if f.get(x, 45) in ("thorax", "pants") or f.get(x, 46) in ("thorax", "pants"):
+            f.put(x, 45, GOLD[1], "thorax")
+            f.put(x, 46, GOLD[0], "thorax")
+    # The pouches at his hips (his mallet's tucked away).
+    f.blob(6.5, 48, 2.6, 2.6, GOLD, "hammer", p=3)
+    f.blob(28.5, 48, 2.6, 2.6, GOLD, "hammer", p=3)
+    # His gaster, round over his seat.
+    f.blob(17.5, 50.5, 6.0, 5.0, MAROON, "gaster")
+    # His stubby legs, one up a rung, and his boots' heels.
+    for x, up in ((11.0, lf), (24.0, rf)):
+        out = -1 if x < 17 else 1
+        if up:
+            f.capsule([(x, 53), (x + out * 2, 55)], 2.6, SAGE, "pants", soft=0.6)
+            f.capsule([(x + out * 2 - 2, 55.5), (x + out * 2 + 2, 55.5)], 1.3, CUFF, "pants")
+            back_boot(f, x + out * 2, 58.5)
+        else:
+            f.capsule([(x, 54), (x, 59)], 2.8, SAGE, "pants", soft=0.6)
+            f.capsule([(x - 2, 59.5), (x + 2, 59.5)], 1.3, CUFF, "pants")
+            back_boot(f, x, 64)
+    # The back of his head, his hat and antennae.
+    f.blob(17.5, 33.5, 4.0, 2.5, MAROON, "head")
+    f.blob(17.0, 23.5, 13.5, 11.0, MAROON, "head", p=2.1)
+    hat(f, 17, 15, 12, 9, (5, 29))
+    antennae(f, ((12, 8), (22, 8)), 0, 0)
+
+
+def draw_chip_climbing(f: Figure, frame: str) -> None:
+    (lh, rh), (lf, rf) = climb_pose(frame, 14.0, 86, 7)
+    # His arms up to the rails, behind his head.
+    for (sx, sy), hand, out in ((CHIP_SHOULDERS[0], lh, -1), (CHIP_SHOULDERS[1], rh, 1)):
+        elbow = ((sx + hand[0]) / 2 + out * 2, (sy + hand[1]) / 2 + 3)
+        arm(f, (sx, sy), elbow, hand)
+    # His long legs, one up a rung, the cuffs rolled, his boots' heels.
+    for x, up in ((10.5, lf), (17.5, rf)):
+        knee = (x + (-3 if x < 14 else 3) * (up > 0), 67 - up * 0.7)
+        foot = (x, 80.5 - up)
+        f.capsule([(x, 56), knee, foot], 2.6, SAGE, "leg", soft=0.6)
+        f.capsule([(x - 2.5, foot[1]), (x + 2.5, foot[1])], 1.3, CUFF, "leg")
+        back_boot(f, x, 86 - up)
+    # The jumpsuit's back, its seam, the belt, his ruler slung across it.
+    f.blob(13.5, 47.5, 7.5, 9.5, SAGE, "thorax", p=3.0, soft=0.7)
+    for y in range(41, 54):
+        f.put(13, y, "sage0", "thorax")
+    for x in range(5, 23):
+        if f.get(x, 54) == "thorax":
+            f.put(x, 54, GOLD[1], "thorax")
+            f.put(x, 55, GOLD[0], "thorax")
+    ruler(f, (6, 41), (22, 53))
+    f.blob(21.5, 57, 2.6, 2.6, GOLD, "hammer", p=3)
+    # His gaster, round over his seat.
+    f.blob(14.0, 59.5, 6.0, 6.0, MAROON, "gaster")
+    # His neck and collar, the back of his head, the hat and antennae.
+    f.capsule([(13.5, 34), (13.5, 39)], 1.8, MAROON, "head")
+    for x in range(9, 19):
+        f.put(x, 38, "sage3", "thorax")
+        f.put(x, 39, "sage1", "thorax")
+    f.blob(14.0, 25.0, 11.0, 10.5, MAROON, "head", p=2.1)
+    hat(f, 14, 17, 11.5, 9, (3, 25))
+    antennae(f, ((9, 10), (19, 10)), 0, 0)
+
+
+CLIMBS = ("climb1", "climb2")
+
+
 # Each ant: its drawing, its poses, and its feet's middle and row in its
 # figure (put on its manifest's `foot`).
 CREW = {
-    "ant_burl": (draw_burl, BURL, 17.5, 64),
-    "ant_chip": (draw_chip, CHIP, 14.0, 86),
+    "ant_burl": (draw_burl, draw_burl_climbing, BURL, 17.5, 64),
+    "ant_chip": (draw_chip, draw_chip_climbing, CHIP, 14.0, 86),
 }
 
 
 def write(who: str) -> None:
     manifest = json.load(open(ROOT / f"assets/content/visitors/{who}.json"))
-    draw, poses, middle, ground = CREW[who]
+    draw, climbing, poses, middle, ground = CREW[who]
     frames = manifest["frames"]
-    if set(frames) != set(poses):
-        raise SystemExit(f"{who}.json's frames must be its poses: {sorted(poses)}")
+    if set(frames) != set(poses) | set(CLIMBS):
+        raise SystemExit(f"{who}.json's frames must be its poses and {CLIMBS}: {sorted(poses)}")
     W, H = manifest["size"]
     fx, fy = manifest["foot"]
     at = (round(fx - middle), fy - ground)
@@ -630,7 +741,7 @@ def write(who: str) -> None:
     for row, left in enumerate((False, True)):
         for i, frame in enumerate(frames):
             fig = Figure((W, H), at, left)
-            draw(fig, frame)
+            (climbing if frame in CLIMBS else draw)(fig, frame)
             for y in range(H):
                 for x in range(W):
                     xy = (i * W + x, row * H + y)

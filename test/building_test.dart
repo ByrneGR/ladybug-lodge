@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/bug_note.dart';
+import 'package:little_critters/scene/ladder.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/build_visit.dart';
 import 'package:little_critters/world/garden.dart';
@@ -12,11 +14,12 @@ import 'package:little_critters/world/things.dart';
 
 import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock;
+import 'terrarium_art_test.dart' show pixelsOf;
 
 final placed = DateTime.utc(2026, 12, 13, 9);
 
-/// Things aren't ready at once: the pair of carpenter ants come in over
-/// the rim and build them.
+/// Things aren't ready at once: the pair of carpenter ants come in up a
+/// ladder over the rim and build them.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final trampoline = testContent.thing('trampoline')!;
@@ -78,20 +81,88 @@ void main() {
       const Offset(40, 50),
     ];
 
-    test('it fades in over the rim, walks to the thing and faces it', () {
+    test('it walks to the thing and faces it', () {
       final v = BuildVisit(way: way, site: const Offset(80, 48), speed: 20);
-      expect(v.opacity, 0);
-      expect(v.frame, startsWith('walk'));
-      for (var i = 0; i < 30; i++) {
-        v.update(0.1);
-      }
       expect(v.opacity, 1);
-      for (var i = 0; i < 60; i++) {
+      expect(v.frame, startsWith('walk'));
+      for (var i = 0; i < 90; i++) {
         v.update(0.1);
       }
       expect(v.phase, BuildPhase.building);
       expect(v.at, const Offset(40, 50));
       expect(v.left, isFalse);
+    });
+
+    // In along the floor, up a ladder of ten rungs, along the moss.
+    final climb = [
+      const Offset(-60, 200),
+      const Offset(0, 200),
+      const Offset(0, 110),
+      const Offset(40, 110),
+    ];
+    const gaits = [Gait.floor, Gait.climb];
+
+    test('it climbs the ladder a rung at a time, its back to us, in front '
+        'of it', () {
+      final v = BuildVisit(
+        way: climb,
+        site: const Offset(80, 108),
+        speed: 20,
+        gaits: gaits,
+        rung: 9,
+      );
+      final frames = <String>{};
+      var onRung = 0, up = 0;
+      for (var i = 0; i < 600 && v.phase == BuildPhase.arriving; i++) {
+        v.update(1 / 30);
+        if (!v.climbing) {
+          if (v.phase == BuildPhase.arriving) {
+            expect(v.frame, startsWith('walk'));
+          }
+          continue;
+        }
+        frames.add(v.frame);
+        expect(v.at.dx, 0);
+        expect(v.sortY, greaterThan(200), reason: 'in front of the ladder');
+        up++;
+        final rise = (200 - v.at.dy) % 9;
+        if (rise < 2 || rise > 7) onRung++;
+      }
+      expect(v.phase, BuildPhase.building);
+      expect(frames, {'climb1', 'climb2'});
+      // A pull up, a pause: its feet spend most of the climb by a rung.
+      expect(onRung / up, greaterThan(0.55));
+      // Slower than it walks: 90 rows at its climbing pace.
+      expect(up / 30, closeTo(90 / (20 * BuildVisit.climbShare), 0.2));
+    });
+
+    test('it goes back down the ladder and scampers off', () {
+      final v = BuildVisit(
+        way: climb,
+        site: const Offset(80, 108),
+        speed: 20,
+        gaits: gaits,
+        there: true,
+      );
+      v.finish();
+      v.update(BuildVisit.cheerFor);
+      expect(v.phase, BuildPhase.leaving);
+      var climbed = false;
+      double? floorAt;
+      for (var i = 0; i < 900 && !v.done; i++) {
+        v.update(1 / 30);
+        climbed |= v.climbing;
+        if (climbed && !v.climbing && v.at.dy == 200 && floorAt == null) {
+          floorAt = v.at.dx;
+          final before = v.at.dx;
+          v.update(0.5);
+          final pace = (before - v.at.dx) / 0.5;
+          expect(pace, closeTo(20 * BuildVisit.scamper, 1));
+        }
+      }
+      expect(climbed, isTrue);
+      expect(floorAt, isNotNull);
+      expect(v.done, isTrue);
     });
 
     test('it hammers till it\'s built, cheers, then goes back out', () {
@@ -190,7 +261,16 @@ void main() {
         }
         if (w.blinkEvery > 0) expect(ant.frames, contains('blink'));
         if (w.fidget case final f?) expect(ant.frames, contains(f));
-        for (final f in ['rest', 'walk1', 'walk2', 'walk3', 'walk4', 'happy']) {
+        for (final f in [
+          'rest',
+          'walk1',
+          'walk2',
+          'walk3',
+          'walk4',
+          'happy',
+          'climb1',
+          'climb2',
+        ]) {
           expect(ant.frames, contains(f), reason: ant.id);
         }
         expect(ant.stride, greaterThan(0));
@@ -252,16 +332,56 @@ void main() {
         expect(game.beingBuilt!.building, 'build0');
         final builders = game.carpenterAnts;
         expect([for (final b in builders) b.kind], crew);
-        for (final b in builders) {
-          expect(b.visit.phase, BuildPhase.arriving);
-        }
-
-        // They walk over, one each side of it, and get to work.
-        bool working() =>
-            builders.every((b) => b.visit.phase == BuildPhase.building);
-        for (var t = 0.0; t < 40 && !working(); t += 1 / 30) {
+        // It stays up while they come (not taken down as they load).
+        for (var i = 0; i < 5; i++) {
           game.update(1 / 30);
         }
+        final ladder = game.ladder!;
+        expect(ladder.goingAway, isFalse);
+        // Beside the planter, on the floor off its side, its top on the
+        // rim, clear of the tool bar (over the front's top rows only).
+        expect(
+          ladder.foot.dx < 0 || ladder.foot.dx > TerrariumArt.size.width,
+          isTrue,
+        );
+        expect(ladder.top.dy, lessThan(590));
+        game.update(0);
+        expect(ladder.isMounted, isTrue);
+        for (final b in builders) {
+          expect(b.visit.phase, BuildPhase.arriving);
+          // From off-screen, along the floor to the ladder's foot.
+          expect(b.visit.at.dy, ladder.foot.dy);
+          expect(
+            b.visit.at.dx < TerrariumArt.roomRect.left ||
+                b.visit.at.dx > TerrariumArt.roomRect.right,
+            isTrue,
+          );
+        }
+
+        // They climb the ladder, walk over, one each side of it, and get
+        // to work.
+        bool working() =>
+            builders.every((b) => b.visit.phase == BuildPhase.building);
+        var climbed = false;
+        for (var t = 0.0; t < 40 && !working(); t += 1 / 30) {
+          game.update(1 / 30);
+          for (final b in builders) {
+            if (!b.visit.climbing) continue;
+            climbed = true;
+            final along =
+                (ladder.foot.dy - b.visit.at.dy) /
+                (ladder.foot.dy - ladder.top.dy);
+            final x = ladder.foot.dx + (ladder.top.dx - ladder.foot.dx) * along;
+            expect(b.visit.at.dx, closeTo(x, 1e-6), reason: 'on the ladder');
+            expect(
+              b.visit.left,
+              ladder.top.dx < ladder.foot.dx,
+              reason: 'facing the planter',
+            );
+            expect(b.priority, greaterThan(ladder.priority));
+          }
+        }
+        expect(climbed, isTrue);
         expect(working(), isTrue);
         final site = game.beingBuilt!.foot.dx;
         expect(builders.first.visit.at.dx, lessThan(site));
@@ -288,6 +408,12 @@ void main() {
         }
         game.update(1 / 30);
         expect(game.carpenterAnts, isEmpty);
+        // Then the ladder's taken down.
+        expect(game.ladder, isNull);
+        for (var t = 0.0; t < 1 && ladder.isMounted; t += 1 / 30) {
+          game.update(1 / 30);
+        }
+        expect(ladder.isMounted, isFalse);
       },
     );
 
@@ -305,6 +431,7 @@ void main() {
         expect(game.trampoline, isNull);
         expect(game.beingBuilt, isNotNull);
         expect(game.carpenterAnts, hasLength(2));
+        expect(game.ladder!.opacity, 1, reason: 'already up');
         for (final a in game.carpenterAnts) {
           expect(a.visit.phase, BuildPhase.building);
         }
@@ -324,7 +451,26 @@ void main() {
         await game.ready();
         expect(game.trampoline, isNotNull);
         expect(game.carpenterAnts, isEmpty);
+        expect(game.ladder, isNull);
       },
     );
+  });
+
+  test('its rungs are where a climbing ant\'s feet stop', () async {
+    final (image, px) = await pixelsOf('assets/images/${Ladder.sheet}');
+    expect(image.width, Ladder.size.width * 2);
+    bool solid(int x, int y) => px[(y * image.width + x) * 4 + 3] > 0;
+    final slant =
+        (Ladder.top.dx - Ladder.foot.dx) / (Ladder.foot.dy - Ladder.top.dy);
+    expect(Ladder.foot.dy - Ladder.top.dy, Ladder.rung * Ladder.rungs);
+    for (var k = 1; k <= Ladder.rungs; k++) {
+      final rise = k * Ladder.rung;
+      final x = (Ladder.foot.dx + rise * slant - Ladder.origin.dx).round();
+      final y = (Ladder.foot.dy - rise - Ladder.origin.dy).round();
+      expect(solid(x, y), isTrue, reason: 'rung $k');
+      expect(solid(x, y + 4), isFalse, reason: 'under rung $k');
+      // And mirrored, for the right side.
+      expect(solid(image.width - 1 - x, y), isTrue, reason: 'rung $k, right');
+    }
   });
 }

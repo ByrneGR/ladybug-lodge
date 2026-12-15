@@ -15,7 +15,10 @@ checked here), and writes
   (`RESPONSE`), its outline hardly (`OUTLINE_RESPONSE`).
 - `<id>_occlusion.png`: none.
 - `<id>_haze.png`: 1, none on the outline (`build_plants.OUTLINE_HAZE`).
-Rerun after its draw script.
+It also builds the ladder they climb in and out by (`art/source/ladder.png`
+and its parts, drawn by `art/source/draw_ladder.py`: a frame beside the
+left side and one mirrored, its own size) into `assets/images/visitors/ladder.png` and its maps, the same way.
+Rerun after either draw script.
 """
 
 from __future__ import annotations
@@ -67,15 +70,16 @@ def normals(part: np.ndarray) -> np.ndarray:
     return n / np.linalg.norm(n, axis=2, keepdims=True)
 
 
-def build(kind: dict) -> dict[str, np.ndarray]:
-    cw, ch = kind["size"]
-    frames = len(kind["frames"])
-    rgba, _ = load(SOURCE / f"visitor_{kind['id']}.png")
-    part = np.asarray(Image.open(SOURCE / f"visitor_{kind['id']}_parts.png")) // 20
-    if rgba.shape[:2] != (ch * 2, cw * frames) or part.shape != (ch * 2, cw * frames):
-        sys.exit(f"visitor_{kind['id']}.png must be 2 rows of {frames} frames of {cw} x {ch}")
+def build(source: str, size: tuple[int, int], frames: int, rows: int = 2) -> dict[str, np.ndarray]:
+    """The sheet `art/source/<source>.png` ([rows] rows of [frames] frames
+    of [size]) and its maps."""
+    cw, ch = size
+    rgba, _ = load(SOURCE / f"{source}.png")
+    part = np.asarray(Image.open(SOURCE / f"{source}_parts.png")) // 20
+    if rgba.shape[:2] != (ch * rows, cw * frames) or part.shape != (ch * rows, cw * frames):
+        sys.exit(f"{source}.png must be {rows} rows of {frames} frames of {cw} x {ch}")
     n = np.zeros(part.shape + (3,))
-    for row in range(2):
+    for row in range(rows):
         for i in range(frames):
             cell = (slice(row * ch, (row + 1) * ch), slice(i * cw, (i + 1) * cw))
             n[cell] = normals(part[cell])
@@ -93,9 +97,11 @@ def build(kind: dict) -> dict[str, np.ndarray]:
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     out_dir = Path(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv else None
-    for kind in manifests("visitors"):
-        sheets = build(kind)
-        name = kind["id"]
+    ladder = Image.open(SOURCE / "ladder.png")
+    sources = [(k["id"], f"visitor_{k['id']}", tuple(k["size"]), len(k["frames"]), 2) for k in manifests("visitors")]
+    sources.append(("ladder", "ladder", (ladder.width // 2, ladder.height), 2, 1))
+    for name, source, size, frames, rows in sources:
+        sheets = build(source, size, frames, rows)
         Image.fromarray(sheets["rgba"]).save(OUT / f"{name}.png", optimize=True)
         for k in ("normal", "occlusion", "haze"):
             Image.fromarray(sheets[k]).save(OUT / f"{name}_{k}.png", optimize=True)

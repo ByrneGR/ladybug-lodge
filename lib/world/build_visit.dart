@@ -1,9 +1,23 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+/// How a [BuildVisit] goes along one stretch of its way.
+enum Gait {
+  /// Walking, on the moss.
+  walk,
+
+  /// Climbing the ladder on the planter's front, its back to us: a rung at
+  /// a time, at [BuildVisit.climbShare] of its pace.
+  climb,
+
+  /// Walking along the room's floor, to or from off-screen: scampering
+  /// ([BuildVisit.scamper] its pace) on the way out.
+  floor,
+}
+
 /// What a [BuildVisit] is doing.
 enum BuildPhase {
-  /// Walking in along its way, from over the planter's rim.
+  /// Coming in along its way: over the floor, up the ladder, over the rim.
   arriving,
 
   /// At the thing, at work on it (its [WorkLoop]).
@@ -91,13 +105,15 @@ class WorkLoop {
 }
 
 /// A carpenter ant's visit to build a thing (two come, one each side): it
-/// waits [delay] (the second follows the first in), climbs in over the
-/// planter's front rim and walks its [way] to the thing (fading in as it
-/// comes over the rim, [fadeOver]), its legs stepping a walk frame every
-/// [stride], faces it ([site]) and works its [work] loop until it's told
-/// the thing's built ([finish]); then it hops for joy ([cheerFor],
-/// [hopHeight]) and walks back out the way it came, fading as it goes over
-/// the rim. Its work starts [workFrom] of a loop in (a half: the pair take
+/// waits [delay] (the second follows the first in), then goes its way to
+/// the thing, each stretch at its [Gait] (`gaits`, the stretch from each
+/// point of its way to the next; walking if it has none): in from
+/// off-screen along the floor, up the ladder a rung ([rung]) at a time
+/// with its back to us (`climb1`, `climb2`), over the rim and along the
+/// paths, its legs stepping a walk frame every [stride]. There it faces it
+/// ([site]) and works its [work] loop until it's told the thing's built
+/// ([finish]); then it hops for joy ([cheerFor], [hopHeight]) and goes back
+/// out the way it came: down the ladder and scampering off. Its work starts [workFrom] of a loop in (a half: the pair take
 /// turns). With [still] (Reduce Motion) it walks but doesn't work its
 /// tool or hop. In art pixels and seconds; [frame] is the manifest frame
 /// it shows.
@@ -106,6 +122,8 @@ class BuildVisit {
     required List<Offset> way,
     required this.site,
     required this.speed,
+    this.gaits = const [],
+    this.rung = 9,
     this.stride = 3,
     this.work = WorkLoop.hammer,
     bool there = false,
@@ -126,6 +144,10 @@ class BuildVisit {
 
   final List<Offset> _way;
 
+  /// How it goes along each stretch of its way, from each point to the
+  /// next (walking past the last).
+  final List<Gait> gaits;
+
   /// Where the thing it's building stands: it faces it.
   final Offset site;
 
@@ -135,8 +157,14 @@ class BuildVisit {
   /// Whether it's held still (Reduce Motion): no swinging or hopping.
   final bool still;
 
-  /// How far along its way it fades in from (and out to), art pixels.
-  static const fadeOver = 18.0;
+  /// How far apart the ladder's rungs are, art pixels: it climbs one at a
+  /// time, its feet stopping on each.
+  final double rung;
+
+  /// Its pace climbing, of its walking pace, and scampering off along the
+  /// floor.
+  static const climbShare = 0.8;
+  static const scamper = 1.7;
 
   /// How far it walks a walk frame, art pixels: its legs keep pace.
   final double stride;
@@ -169,8 +197,15 @@ class BuildVisit {
   int get strikes => _strikes;
   int _strikes = 0;
 
-  /// Whether it faces left.
-  bool get left => _left;
+  /// Whether it faces left: on the ladder, toward the planter (the way
+  /// the ladder leans), up or down.
+  bool get left {
+    if (!climbing) return _left;
+    final index = _gaitAt(_along).index;
+    final a = _way[index], b = _way[index + 1];
+    final top = a.dy < b.dy ? a : b, foot = a.dy < b.dy ? b : a;
+    return top.dx < foot.dx;
+  }
 
   /// Where its feet are now.
   Offset get at => _pointAt(_along);
@@ -186,21 +221,62 @@ class BuildVisit {
   /// Whether it's still waiting to set off (not yet in view).
   bool get waiting => _wait > 0;
 
-  /// How much it shows, 0 to 1: fading in over the rim, and out.
-  double get opacity {
-    if (_phase == BuildPhase.done || waiting) return 0;
-    return (_along / fadeOver).clamp(0.0, 1.0);
+  /// How much it shows: none till it sets off, or once it's gone.
+  double get opacity => _phase == BuildPhase.done || waiting ? 0 : 1;
+
+  /// Whether it's on the ladder.
+  bool get climbing => _gaitAt(_along).gait == Gait.climb && _moving;
+
+  bool get _moving =>
+      _phase == BuildPhase.arriving || _phase == BuildPhase.leaving;
+
+  /// The row it sorts by: its feet's, but on the ladder just in front of
+  /// the ladder's foot (the lower of two climbing in front).
+  double get sortY {
+    if (!climbing) return at.dy;
+    final index = _gaitAt(_along).index;
+    final a = _way[index], b = _way[index + 1];
+    final foot = math.max(a.dy, b.dy), top = math.min(a.dy, b.dy);
+    final down = foot > top ? (at.dy - top) / (foot - top) : 0.0;
+    return foot + 0.5 + down * 0.5;
   }
 
   /// The frame it shows now (its manifest's).
   String get frame => switch (_phase) {
-    BuildPhase.arriving || BuildPhase.leaving => 'walk${_walkFrame + 1}',
+    BuildPhase.arriving || BuildPhase.leaving =>
+      climbing ? 'climb${_climbFrame + 1}' : 'walk${_walkFrame + 1}',
     BuildPhase.building => still ? 'rest' : work.frameAt(_clock + _workFrom),
     BuildPhase.cheering => 'happy',
     BuildPhase.done => 'rest',
   };
 
   int get _walkFrame => (_along / stride).floor() % 4;
+
+  /// Which hand's up: it swaps halfway up each rung.
+  int get _climbFrame => (_gaitAt(_along).into / rung).round() % 2;
+
+  /// The stretch of its way [along] is on: its gait, the index of its
+  /// first point and how far into it.
+  ({Gait gait, int index, double into}) _gaitAt(double along) {
+    var left = along;
+    for (var i = 1; i < _way.length; i++) {
+      final d = (_way[i] - _way[i - 1]).distance;
+      if (left < d || i == _way.length - 1) {
+        return (gait: _gait(i - 1), index: i - 1, into: left.clamp(0.0, d));
+      }
+      left -= d;
+    }
+    return (gait: Gait.walk, index: 0, into: 0);
+  }
+
+  Gait _gait(int i) => i < gaits.length ? gaits[i] : Gait.walk;
+
+  /// How fast it goes along [gait], arriving or leaving.
+  double _speedOf(Gait gait) => switch (gait) {
+    Gait.walk => speed,
+    Gait.climb => speed * climbShare,
+    Gait.floor => _phase == BuildPhase.leaving ? speed * scamper : speed,
+  };
 
   /// The thing's built: it cheers, then goes.
   void finish() {
@@ -252,7 +328,8 @@ class BuildVisit {
   void _walk(double dt, {required bool forward}) {
     final before = at;
     final total = _length(_way);
-    _along = (_along + (forward ? speed : -speed) * dt).clamp(0.0, total);
+    final pace = _speedOf(_gaitAt(_along).gait);
+    _along = (_along + (forward ? pace : -pace) * dt).clamp(0.0, total);
     final dx = at.dx - before.dx;
     if (dx.abs() > 0.01) _left = dx < 0;
   }
@@ -262,7 +339,14 @@ class BuildVisit {
     for (var i = 1; i < _way.length; i++) {
       final a = _way[i - 1], b = _way[i];
       final d = (b - a).distance;
-      if (left <= d && d > 0) return Offset.lerp(a, b, left / d)!;
+      if (left <= d && d > 0) {
+        // On the ladder it stops on each rung: a pull up, a pause.
+        if (_gait(i - 1) == Gait.climb && rung > 0) {
+          final n = (left / rung).floor(), f = left / rung - n;
+          left = math.min(d, rung * (n + f * f * (3 - 2 * f)));
+        }
+        return Offset.lerp(a, b, left / d)!;
+      }
       left -= d;
     }
     return _way.last;

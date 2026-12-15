@@ -37,6 +37,7 @@ import 'critter_sprite.dart';
 import 'debris_heap.dart';
 import 'debris_sprite.dart';
 import 'carpenter_ant.dart';
+import 'ladder.dart';
 import 'depth.dart';
 import 'hunger_bubble.dart';
 import 'nectar_guide.dart';
@@ -984,6 +985,10 @@ class TerrariumGame extends FlameGame {
   /// The carpenter ants in the jar, a pair to a thing being built
   /// ([BuildVisit]).
   final carpenterAnts = <CarpenterAnt>[];
+
+  /// The ladder the carpenter ants climb in and out by, while they're
+  /// here.
+  LadderSprite? ladder;
   final soilPatches = <SoilPatchSprite>[];
   final critterSprites = <CritterSprite>[];
 
@@ -2018,9 +2023,13 @@ class TerrariumGame extends FlameGame {
   /// kind's build frames); once it's built it pops (not with Reduce
   /// Motion), its carpenter ants cheer and go, critters near it turn to
   /// look and the screen hears of it ([onThingBuilt]). Ants that have gone
-  /// are let go.
+  /// are let go, and once they all have, the ladder's taken away.
   void _updateBuilding() {
     carpenterAnts.removeWhere((a) => a.visit.done);
+    if (carpenterAnts.isEmpty && ladder != null) {
+      ladder!.putAway();
+      ladder = null;
+    }
     final at = gardenTime;
     for (final t in thingSprites) {
       if (t.building == null) continue;
@@ -2850,7 +2859,7 @@ class TerrariumGame extends FlameGame {
   }
 
   /// Adds [thing] on its plot. If it's still being built, a carpenter ant
-  /// pair comes to build it ([_sendAnts]): walking in over the rim if it
+  /// pair comes to build it ([_sendAnts]): climbing in by the ladder if it
   /// [arrive]s (just placed), already at it hammering if not (at load).
   Future<void> _addThing(
     Thing thing, {
@@ -2884,29 +2893,31 @@ class TerrariumGame extends FlameGame {
   /// thing's left, the second on its right.
   static const builderIds = ['ant_burl', 'ant_chip'];
 
-  /// How far below the moss's front row the carpenter ants come into
-  /// view, climbing over the planter's rim, art pixels.
-  static const rimDrop = 44.0;
+  /// How far back from the front-most nodes the ladder's corner nodes may
+  /// be, art pixels (the front lane's ends sit behind the plots' spots).
+  static const cornerReach = 40.0;
 
   /// How long after the first the second ant sets off, seconds.
-  static const builderFollows = 0.6;
+  static const builderFollows = 1.2;
 
-  /// Sends the carpenter ants ([builderIds]) to build [thing]: in over the
-  /// planter's front rim (at the front row's nearer corner, [rimDrop]
-  /// below), one after the other ([builderFollows]), along the paths to
-  /// the thing's eating spots, one each side (both to the one it has, if
-  /// it has one), then to its `reach` beside it (`VisitorKind.reach`),
-  /// where they work in turn; already there if not [arrive].
+  /// Sends the carpenter ants ([builderIds]) to build [thing]: they put the
+  /// [Ladder] up beside the planter's nearer side (nearer the front row's
+  /// end node, where they step onto the moss), come in along the floor from
+  /// off-screen that side, one after the other ([builderFollows]), climb it, step over the
+  /// rim and walk the paths to the thing's eating spots, one each side
+  /// (both to the one it has, if it has one), then to its `reach` beside
+  /// it (`VisitorKind.reach`), where they work in turn; already there if
+  /// not [arrive]. They leave the same way, down the ladder.
   Future<void> _sendAnts(ThingSprite thing, {required bool arrive}) async {
     final site = thing.foot;
-    // In at a front corner, the nearer one, so they walk across to it.
+    // In at a front corner, the nearer one, so they walk across to it:
+    // the ends of the front of the moss's nodes.
     final front = map.nodes.map((n) => n.at.dy).reduce(math.max);
-    final row = map.nodes.where((n) => n.at.dy >= front - 1).toList()
+    final row = map.nodes.where((n) => n.at.dy >= front - cornerReach).toList()
       ..sort((a, b) => a.at.dx.compareTo(b.at.dx));
-    final entry =
-        (site.dx - row.first.at.dx).abs() <= (row.last.at.dx - site.dx).abs()
-        ? row.first
-        : row.last;
+    final fromLeft =
+        (site.dx - row.first.at.dx).abs() <= (row.last.at.dx - site.dx).abs();
+    final entry = fromLeft ? row.first : row.last;
     for (final (i, id) in builderIds.indexed) {
       final kind = content.visitor(id);
       if (kind == null) continue;
@@ -2922,8 +2933,15 @@ class TerrariumGame extends FlameGame {
         spot?.at.dy ?? site.dy + 2,
       );
       final route = spot == null ? null : map.route(entry.id, spot.id);
+      final off = fromLeft
+          ? TerrariumArt.roomRect.left - kind.size.width
+          : TerrariumArt.roomRect.right + kind.size.width;
+      final foot = Ladder.sideOf(Ladder.foot, left: fromLeft);
+      final top = Ladder.sideOf(Ladder.top, left: fromLeft);
       final way = [
-        entry.at + const ui.Offset(0, rimDrop),
+        ui.Offset(off, foot.dy),
+        foot,
+        top,
         ...route == null ? [entry.at] : map.pathOf(route),
         stand,
       ];
@@ -2934,6 +2952,8 @@ class TerrariumGame extends FlameGame {
           way: way,
           site: site,
           speed: kind.speed,
+          gaits: const [Gait.floor, Gait.climb],
+          rung: (top - foot).distance / Ladder.rungs,
           stride: kind.stride,
           work: kind.work,
           there: !arrive,
@@ -2946,7 +2966,33 @@ class TerrariumGame extends FlameGame {
       carpenterAnts.add(ant);
       world.add(ant);
     }
+    // Up once they're on their way, so it's never taken down for want of
+    // ants while they load.
+    if (ladder == null && carpenterAnts.isNotEmpty) {
+      final up = LadderSprite(
+        left: fromLeft,
+        slot: (await _ladderBatch()).add(),
+        still: reduceMotion || !arrive,
+      );
+      ladder = up;
+      world.add(up);
+    }
   }
+
+  /// The ladder: beside the left side, then mirrored for the right.
+  Future<SpriteBatch> _ladderBatch() => _batch('ladder', () async {
+    final colors = await images.load(Ladder.sheet);
+    return SpriteSheet(
+      colors: colors,
+      index: await PaletteIndex.of(colors),
+      normal: await images.load(Ladder.normal),
+      occlusion: await images.load(Ladder.occlusion),
+      haze: await images.load(Ladder.haze),
+      cell: Ladder.size,
+      columns: 2,
+      footRow: Ladder.foot.dy,
+    );
+  });
 
   /// A visitor's frames, a row facing right then a row facing left.
   Future<SpriteBatch> _visitorBatch(VisitorKind kind) =>
