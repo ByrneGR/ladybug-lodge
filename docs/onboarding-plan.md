@@ -6,7 +6,7 @@ A new player's first minutes are getting a little home ready for their first bab
 
 ## The steps
 
-The first five milestones (`Milestone`, in order). Each is crossed off by what the game already reports, so one done early comes up already crossed off.
+The first six milestones (`Milestone`, in order). Each is crossed off by what the game already reports, so one done early comes up already crossed off.
 
 | # | Milestone | Hint | Done when | Dew |
 |---|---|---|---|---|
@@ -14,7 +14,8 @@ The first five milestones (`Milestone`, in order). Each is crossed off by what t
 | 2 | Wake the seed | Tap Water, then the seed | a plant is watered (the seed sprouts) | 5 |
 | 3 | Tidy up the moss | Rake the leaves into a pile, then fling it | a pile is swept off | 10 |
 | 4 | Build a trampoline | Something to play on · Tap Plant | a trampoline is placed (the ants come) | 5 |
-| 5 | Hatch and name your baby | Hold a finger on the egg to warm it | the egg hatches (the name sheet follows) | 10 |
+| 5 | Warm your egg | Hold a finger on the egg | its first warming is done | 5 |
+| 6 | Hatch and name your baby | Keep it warm till it hatches | the egg hatches (the name sheet follows) | 10 |
 
 Then feeding, growing a plant up, misting, nectar, growing the bug up, painting and trimming, as before.
 

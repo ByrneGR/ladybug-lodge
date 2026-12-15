@@ -1044,6 +1044,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// name sheet says the rest.
   void _eggWarmed(CritterSprite egg, int done) {
     HapticFeedback.heavyImpact();
+    _did(const [Milestone.warm]);
     if (done < EggWarmth.warmingsToHatch) {
       _showNote(warmedNote(done, EggWarmth.warmingsToHatch));
     }

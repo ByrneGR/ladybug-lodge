@@ -84,11 +84,12 @@ void main() {
     });
 
     test('the first steps get a home ready, then the egg hatches', () {
-      expect(Milestone.values.take(5), [
+      expect(Milestone.values.take(6), [
         Milestone.sow,
         Milestone.water,
         Milestone.rake,
         Milestone.trampoline,
+        Milestone.warm,
         Milestone.hatch,
       ]);
       expect(Milestone.forEarning(Earning.sprout), Milestone.water);
@@ -165,6 +166,7 @@ void main() {
           built: true,
         ),
         {
+          Milestone.warm,
           Milestone.hatch,
           Milestone.sow,
           Milestone.water,
@@ -175,6 +177,20 @@ void main() {
         },
       );
     });
+  });
+
+  test('an egg warmed once has the warming crossed off', () {
+    final now = DateTime.utc(2026, 12, 14);
+    final egg = Nursery.starting(now).critters.single.warmedOnce(now);
+    expect(
+      Milestone.trueIn(
+        content: testContent,
+        plants: const [],
+        nursery: Nursery([egg]),
+        built: false,
+      ),
+      {Milestone.warm},
+    );
   });
 
   group('the card', () {

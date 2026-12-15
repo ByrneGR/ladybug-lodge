@@ -8,15 +8,16 @@ import 'wallet.dart';
 /// steps, shown one at a time, each crossed off once it's done and
 /// collected for dewdrops and exp. After v1's starter quests.
 ///
-/// The first five are getting a home ready for the egg
+/// The first six are getting a home ready for the egg
 /// (`docs/onboarding-plan.md`): a plant, its first watering, tidying the
-/// moss, a trampoline, and then the hatching. Their rewards pay for the
+/// moss, a trampoline, then warming the egg once and hatching it. Their rewards pay for the
 /// trampoline ([trampolineBudget]).
 enum Milestone {
   sow(dew: 5, exp: 15),
   water(dew: 5, exp: 10),
   rake(dew: 10, exp: 15),
   trampoline(dew: 5, exp: 15),
+  warm(dew: 5, exp: 10),
   hatch(dew: 10, exp: 20),
   feed(dew: 3, exp: 10),
   grow(dew: 10, exp: 20),
@@ -80,6 +81,7 @@ enum Milestone {
     }
 
     return {
+      if (bugs.any((n) => n.warmed > 0 || past(n, 0))) warm,
       if (bugs.any((n) => past(n, 0))) hatch,
       if (sown.isNotEmpty) sow,
       if (sprouted > 0) water,
@@ -97,6 +99,7 @@ enum Milestone {
     water => 'Wake the seed',
     rake => 'Tidy up the moss',
     trampoline => 'Build a trampoline',
+    warm => 'Warm your egg',
     hatch => 'Hatch and name your baby',
     feed => 'Feed ${bug ?? 'your bug'} nectar',
     grow => 'Grow a plant all the way up',
@@ -113,7 +116,8 @@ enum Milestone {
     water => 'Tap Water, then the seed',
     rake => 'Rake the leaves into a pile, then fling it',
     trampoline => 'Something to play on · Tap Plant',
-    hatch => 'Hold a finger on the egg to warm it',
+    warm => 'Hold a finger on the egg',
+    hatch => 'Keep it warm till it hatches',
     feed => 'Tap Feed, then ${bug ?? 'your bug'}',
     grow => "Water it each time it's dry",
     mist => 'Tap Mist, then sweep over it',
@@ -150,6 +154,10 @@ enum Milestone {
         'Tap Plant and pick the trampoline under Things.',
         'Tap a spot, then tap it again to set it there.',
         'The carpenter ants come up the ladder and build it.',
+      ],
+      warm => [
+        'Get its home ready first, and the egg starts to stir.',
+        'Hold a finger on the egg until its ring fills all the way.',
       ],
       hatch => [
         'Hold a finger on the egg until its ring fills all the way.',
