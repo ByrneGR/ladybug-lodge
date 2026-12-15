@@ -39,6 +39,9 @@ canvas#cv{display:block;width:100%;height:100%;image-rendering:pixelated}
 .title .blink{animation:blink 1.1s steps(2) infinite;color:var(--cream);position:absolute;bottom:7%}
 @keyframes blink{50%{opacity:0}}
 .start{position:absolute;inset:0;display:grid;place-items:center;background:#120b08}
+.skipbtn{all:unset;position:absolute;top:3%;right:2.5%;cursor:pointer;background:#2c2238cc;color:var(--cream);font:500 max(13px,2.6cqw)/1 "Pixelify Sans",monospace;padding:1.4cqw 2.4cqw;min-height:max(20px,4cqw);display:flex;align-items:center;border-radius:99px;box-shadow:inset 0 0 0 max(1px,.3cqw) #fbf1dc55}
+.skipbtn:hover{background:#2c2238}
+.skipbtn:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .start button{all:unset;cursor:pointer;background:var(--cream);color:var(--ink);font:700 max(16px,3.6cqw)/1 "Pixelify Sans",monospace;padding:2.4cqw 4.4cqw;border-radius:2cqw;box-shadow:0 .8cqw 0 #b8344c}
 .start button:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
 [hidden]{display:none!important}
@@ -77,6 +80,7 @@ canvas#cv{display:block;width:100%;height:100%;image-rendering:pixelated}
         <p>Insect Rescue Center</p>
         <p class="blink">Tap to start</p>
       </div>
+      <button class="skipbtn" id="skipbtn" hidden aria-label="Skip the cinematic">Skip ▸▸</button>
       <div class="start" id="start"><button id="play">Play the opening</button></div>
     </div>
   </div>
@@ -87,7 +91,7 @@ canvas#cv{display:block;width:100%;height:100%;image-rendering:pixelated}
     <span class="sep"></span>
     <button id="mute">Sound on</button>
   </div>
-  <p class="keys">Keys: Space, Enter or Z to advance · arrows and Enter for choices.</p>
+  <p class="keys">Keys: Space, Enter or Z to advance · arrows and Enter for choices · Esc to skip.</p>
 
   <div class="notes">
     <section>
@@ -549,6 +553,7 @@ addEventListener('keydown', e => {
     else if (['Enter', ' ', 'z', 'Z'].includes(e.key)) { pending.pick(); e.preventDefault(); }
     return;
   }
+  if (e.key === 'Escape' && !$('skipbtn').hidden) { e.preventDefault(); start(CH.length - 1); return; }
   if (['Enter', ' ', 'z', 'Z'].includes(e.key)) { e.preventDefault(); if (!e.repeat) advance(); }
 });
 
@@ -705,7 +710,7 @@ const CH = [
       ctx.fillStyle = '#24170f'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#2e1e14'; for (let y = 0; y < H; y += 16) ctx.fillRect(0, y, W, 2);
       const f = !RM && (clock % 2.4) < .5 ? 1 + Math.floor(clock * 8) % 2 : 0;
-      egg(f, 240, 244, 2);
+      egg(f, 240, 256, 2);
     });
     fx.fade = 1; fx.iris = 400;
     els.title.hidden = false;
@@ -719,7 +724,8 @@ const CH = [
 /* ---------- running ---------- */
 const chapBar = $('chapters');
 CH.forEach((c, i) => { const b = document.createElement('button'); b.textContent = c.label; b.onclick = () => start(i); chapBar.append(b); });
-const markChapter = i => [...chapBar.children].forEach((b, j) => b.classList.toggle('on', j === i));
+const markChapter = i => { [...chapBar.children].forEach((b, j) => b.classList.toggle('on', j === i)); $('skipbtn').hidden = i === CH.length - 1; };
+$('skipbtn').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); start(CH.length - 1); };
 
 function resetUI() {
   els.box.hidden = els.narr.hidden = els.choice.hidden = els.hint.hidden = els.title.hidden = true;
