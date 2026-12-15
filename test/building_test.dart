@@ -8,6 +8,7 @@ import 'package:little_critters/scene/ladder.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/build_visit.dart';
 import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/ladder_trip.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/stats.dart';
 import 'package:little_critters/world/things.dart';
@@ -332,12 +333,8 @@ void main() {
         expect(game.beingBuilt!.building, 'build0');
         final builders = game.carpenterAnts;
         expect([for (final b in builders) b.kind], crew);
-        // It stays up while they come (not taken down as they load).
-        for (var i = 0; i < 5; i++) {
-          game.update(1 / 30);
-        }
         final ladder = game.ladder!;
-        expect(ladder.goingAway, isFalse);
+        final trip = ladder.trip;
         // Beside the planter, on the floor off its side, its top on the
         // rim, clear of the tool bar (over the front's top rows only).
         expect(
@@ -347,16 +344,38 @@ void main() {
         expect(ladder.top.dy, lessThan(590));
         game.update(0);
         expect(ladder.isMounted, isTrue);
+        // They run in from off-screen below, carrying it overhead between
+        // them, their backs to us, it behind them, Burl at its foot end.
+        expect(trip.phase, TripPhase.carryIn);
         for (final b in builders) {
           expect(b.visit.phase, BuildPhase.arriving);
-          // From off-screen, along the floor to the ladder's foot.
-          expect(b.visit.at.dy, ladder.foot.dy);
-          expect(
-            b.visit.at.dx < TerrariumArt.roomRect.left ||
-                b.visit.at.dx > TerrariumArt.roomRect.right,
-            isTrue,
-          );
+          expect(b.at.dy, greaterThan(TerrariumArt.roomRect.bottom));
         }
+        var lastY = double.infinity;
+        while (trip.phase == TripPhase.carryIn) {
+          final (burl, chip) = (builders.first, builders.last);
+          expect(burl.at.dy, lessThan(chip.at.dy), reason: 'Burl in front');
+          expect(burl.at.dy, lessThan(lastY), reason: 'running in');
+          lastY = burl.at.dy;
+          expect(burl.held!.frame, startsWith('climb'));
+          expect(ladder.priority, lessThan(burl.priority));
+          expect(ladder.priority, lessThan(chip.priority));
+          expect(ladder.slot.cell, Ladder.cellOf('raise0', left: trip.left));
+          game.update(1 / 30);
+        }
+        // Its foot on the floor, they walk it up and lean it on the rim.
+        final shown = <String>{};
+        while (trip.phase != TripPhase.up) {
+          shown.add(trip.frame);
+          game.update(1 / 30);
+        }
+        expect(shown, containsAll(['raise0', 'raise5', 'raise9', 'lean']));
+        expect(trip.anchor, ladder.foot);
+        expect(
+          (builders.first.at - ladder.foot).distance,
+          lessThan(1),
+          reason: 'Burl at its foot',
+        );
 
         // They climb the ladder, walk over, one each side of it, and get
         // to work.
@@ -406,14 +425,25 @@ void main() {
         ) {
           game.update(1 / 30);
         }
+        // Back down, they take it down and run off with it toward us.
         game.update(1 / 30);
-        expect(game.carpenterAnts, isEmpty);
-        // Then the ladder's taken down.
-        expect(game.ladder, isNull);
-        for (var t = 0.0; t < 1 && ladder.isMounted; t += 1 / 30) {
+        expect(game.carpenterAnts, hasLength(2));
+        expect(trip.phase, isNot(TripPhase.up));
+        var ranOut = false;
+        for (var t = 0.0; t < 30 && ladder.isMounted; t += 1 / 30) {
+          if (trip.phase == TripPhase.carryOut) {
+            ranOut = true;
+            for (final b in pair) {
+              expect(b.held!.frame, startsWith('carry'), reason: 'facing us');
+            }
+          }
           game.update(1 / 30);
         }
+        expect(ranOut, isTrue);
         expect(ladder.isMounted, isFalse);
+        expect(game.ladder, isNull);
+        game.update(1 / 30);
+        expect(game.carpenterAnts, isEmpty);
       },
     );
 
@@ -431,7 +461,7 @@ void main() {
         expect(game.trampoline, isNull);
         expect(game.beingBuilt, isNotNull);
         expect(game.carpenterAnts, hasLength(2));
-        expect(game.ladder!.opacity, 1, reason: 'already up');
+        expect(game.ladder!.trip.phase, TripPhase.up, reason: 'already up');
         for (final a in game.carpenterAnts) {
           expect(a.visit.phase, BuildPhase.building);
         }
@@ -458,19 +488,76 @@ void main() {
 
   test('its rungs are where a climbing ant\'s feet stop', () async {
     final (image, px) = await pixelsOf('assets/images/${Ladder.sheet}');
-    expect(image.width, Ladder.size.width * 2);
+    final (w, h) = (Ladder.size.width.toInt(), Ladder.size.height.toInt());
+    expect(image.width, w * Ladder.frames.length);
+    expect(image.height, h * 2);
     bool solid(int x, int y) => px[(y * image.width + x) * 4 + 3] > 0;
+    final up = Ladder.frames.indexOf('up');
+    final origin = Ladder.foot - Ladder.anchor;
     final slant =
         (Ladder.top.dx - Ladder.foot.dx) / (Ladder.foot.dy - Ladder.top.dy);
     expect(Ladder.foot.dy - Ladder.top.dy, Ladder.rung * Ladder.rungs);
+    expect(Ladder.top - Ladder.foot, LadderTrip.topFromFoot);
     for (var k = 1; k <= Ladder.rungs; k++) {
       final rise = k * Ladder.rung;
-      final x = (Ladder.foot.dx + rise * slant - Ladder.origin.dx).round();
-      final y = (Ladder.foot.dy - rise - Ladder.origin.dy).round();
-      expect(solid(x, y), isTrue, reason: 'rung $k');
-      expect(solid(x, y + 4), isFalse, reason: 'under rung $k');
+      final x = (Ladder.foot.dx + rise * slant - origin.dx).round();
+      final y = (Ladder.foot.dy - rise - origin.dy).round();
+      expect(solid(up * w + x, y), isTrue, reason: 'rung $k');
+      expect(solid(up * w + x, y + 4), isFalse, reason: 'under rung $k');
       // And mirrored, for the right side.
-      expect(solid(image.width - 1 - x, y), isTrue, reason: 'rung $k, right');
+      expect(
+        solid(up * w + w - 1 - x, h + y),
+        isTrue,
+        reason: 'rung $k, right',
+      );
     }
+  });
+
+  group('the ladder trip', () {
+    LadderTrip trip({bool left = true}) => LadderTrip(
+      foot: Ladder.foot,
+      offRow: 920,
+      pace: 50,
+      left: left,
+      width: TerrariumArt.size.width,
+    );
+
+    test('it\'s carried in, raised and leant on the rim on time', () {
+      final t = trip();
+      final upIn = t.upIn;
+      expect(upIn, closeTo((920 - 638) / 50 + 1.6 + 0.4, 1e-9));
+      var time = 0.0;
+      while (!t.isUp) {
+        t.update(1 / 60);
+        time += 1 / 60;
+        // Chip's always behind Burl, under it.
+        final burl = t.hold(0, waiting: true, done: false)!.at;
+        final chip = t.hold(1, waiting: true, done: false)!.at;
+        expect(chip.dy, greaterThanOrEqualTo(burl.dy));
+      }
+      expect(time, closeTo(upIn, 1 / 30));
+      expect(t.frame, 'up');
+      expect(t.hold(1, waiting: true, done: false)!.at, t.chipFrom);
+      // Up, their visits have them.
+      expect(t.hold(0, waiting: false, done: false), isNull);
+      // It stays up till it's taken down.
+      t.update(5);
+      expect(t.isUp, isTrue);
+      t.takeDown();
+      while (!t.gone) {
+        t.update(1 / 60);
+      }
+      expect(t.anchor.dy, 920);
+    });
+
+    test('beside the right side, it\'s mirrored', () {
+      final (l, r) = (trip(), trip(left: false));
+      for (var i = 0; i < 200; i++) {
+        l.update(1 / 30);
+        r.update(1 / 30);
+        expect(r.anchor.dx, TerrariumArt.size.width - l.anchor.dx);
+        expect(r.frame, l.frame);
+      }
+    });
   });
 }

@@ -6,18 +6,18 @@ enum Gait {
   /// Walking, on the moss.
   walk,
 
-  /// Climbing the ladder on the planter's front, its back to us: a rung at
+  /// Climbing the ladder beside the planter, its back to us: a rung at
   /// a time, at [BuildVisit.climbShare] of its pace.
   climb,
 
-  /// Walking along the room's floor, to or from off-screen: scampering
+  /// Walking along the room's floor, to the ladder's foot: scampering
   /// ([BuildVisit.scamper] its pace) on the way out.
   floor,
 }
 
 /// What a [BuildVisit] is doing.
 enum BuildPhase {
-  /// Coming in along its way: over the floor, up the ladder, over the rim.
+  /// Coming in along its way: up the ladder, over the rim.
   arriving,
 
   /// At the thing, at work on it (its [WorkLoop]).
@@ -107,13 +107,14 @@ class WorkLoop {
 /// A carpenter ant's visit to build a thing (two come, one each side): it
 /// waits [delay] (the second follows the first in), then goes its way to
 /// the thing, each stretch at its [Gait] (`gaits`, the stretch from each
-/// point of its way to the next; walking if it has none): in from
-/// off-screen along the floor, up the ladder a rung ([rung]) at a time
+/// point of its way to the next; walking if it has none): from where the
+/// ladder's trip leaves it (`LadderTrip`), up the ladder a rung ([rung]) at a time
 /// with its back to us (`climb1`, `climb2`), over the rim and along the
 /// paths, its legs stepping a walk frame every [stride]. There it faces it
 /// ([site]) and works its [work] loop until it's told the thing's built
 /// ([finish]); then it hops for joy ([cheerFor], [hopHeight]) and goes back
-/// out the way it came: down the ladder and scampering off. Its work starts [workFrom] of a loop in (a half: the pair take
+/// out the way it came: down the ladder, back to where it set off, done
+/// (the trip takes it from there). Its work starts [workFrom] of a loop in (a half: the pair take
 /// turns). With [still] (Reduce Motion) it walks but doesn't work its
 /// tool or hop. In art pixels and seconds; [frame] is the manifest frame
 /// it shows.

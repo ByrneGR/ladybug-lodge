@@ -19,6 +19,7 @@ import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/field_book.dart';
 import '../world/gathering.dart';
+import '../world/ladder_trip.dart';
 import '../world/litter.dart';
 import '../world/rake.dart';
 import '../world/saw.dart';
@@ -2023,12 +2024,14 @@ class TerrariumGame extends FlameGame {
   /// kind's build frames); once it's built it pops (not with Reduce
   /// Motion), its carpenter ants cheer and go, critters near it turn to
   /// look and the screen hears of it ([onThingBuilt]). Ants that have gone
-  /// are let go, and once they all have, the ladder's taken away.
+  /// are let go once they've carried the ladder off, which they do once
+  /// they're all back down it.
   void _updateBuilding() {
-    carpenterAnts.removeWhere((a) => a.visit.done);
-    if (carpenterAnts.isEmpty && ladder != null) {
-      ladder!.putAway();
-      ladder = null;
+    carpenterAnts.removeWhere((a) => a.gone);
+    final up = ladder;
+    if (up != null) {
+      if (carpenterAnts.every((a) => a.visit.done)) up.trip.takeDown();
+      if (up.trip.gone) ladder = null;
     }
     final at = gardenTime;
     for (final t in thingSprites) {
@@ -3082,14 +3085,20 @@ class TerrariumGame extends FlameGame {
   /// How long after the first the second ant sets off, seconds.
   static const builderFollows = 1.2;
 
-  /// Sends the carpenter ants ([builderIds]) to build [thing]: they put the
-  /// [Ladder] up beside the planter's nearer side (nearer the front row's
-  /// end node, where they step onto the moss), come in along the floor from
-  /// off-screen that side, one after the other ([builderFollows]), climb it, step over the
-  /// rim and walk the paths to the thing's eating spots, one each side
-  /// (both to the one it has, if it has one), then to its `reach` beside
-  /// it (`VisitorKind.reach`), where they work in turn; already there if
-  /// not [arrive]. They leave the same way, down the ladder.
+  /// How far past the room's bottom they carry the ladder in from and off
+  /// to, art pixels: far enough that none of them shows.
+  static const carryOffBy = 20.0;
+
+  /// Sends the carpenter ants ([builderIds]) to build [thing]: they run in
+  /// from off-screen below carrying the [Ladder] and put it up beside the
+  /// planter's nearer side (nearer the front row's end node, where they
+  /// step onto the moss) ([LadderTrip]), climb it one after the other
+  /// ([builderFollows]), step over the rim and walk the paths to the
+  /// thing's eating spots, one each side (both to the one it has, if it
+  /// has one), then to its `reach` beside it (`VisitorKind.reach`), where
+  /// they work in turn; already there, the ladder up, if not [arrive].
+  /// They leave the same way, down the ladder, then take it down and run
+  /// off with it.
   Future<void> _sendAnts(ThingSprite thing, {required bool arrive}) async {
     final site = thing.foot;
     // In at a front corner, the nearer one, so they walk across to it:
@@ -3100,6 +3109,16 @@ class TerrariumGame extends FlameGame {
     final fromLeft =
         (site.dx - row.first.at.dx).abs() <= (row.last.at.dx - site.dx).abs();
     final entry = fromLeft ? row.first : row.last;
+    final lead = content.visitor(builderIds.first);
+    final trip = LadderTrip(
+      foot: Ladder.foot,
+      offRow: TerrariumArt.roomRect.bottom + carryOffBy,
+      pace: (lead?.speed ?? 30) * BuildVisit.scamper,
+      left: fromLeft,
+      width: TerrariumArt.size.width,
+      there: !arrive,
+    );
+    final ants = <CarpenterAnt>[];
     for (final (i, id) in builderIds.indexed) {
       final kind = content.visitor(id);
       if (kind == null) continue;
@@ -3115,13 +3134,10 @@ class TerrariumGame extends FlameGame {
         spot?.at.dy ?? site.dy + 2,
       );
       final route = spot == null ? null : map.route(entry.id, spot.id);
-      final off = fromLeft
-          ? TerrariumArt.roomRect.left - kind.size.width
-          : TerrariumArt.roomRect.right + kind.size.width;
       final foot = Ladder.sideOf(Ladder.foot, left: fromLeft);
       final top = Ladder.sideOf(Ladder.top, left: fromLeft);
       final way = [
-        ui.Offset(off, foot.dy),
+        if (i > 0) trip.chipFrom,
         foot,
         top,
         ...route == null ? [entry.at] : map.pathOf(route),
@@ -3134,34 +3150,38 @@ class TerrariumGame extends FlameGame {
           way: way,
           site: site,
           speed: kind.speed,
-          gaits: const [Gait.floor, Gait.climb],
+          gaits: i > 0 ? const [Gait.floor, Gait.climb] : const [Gait.climb],
           rung: (top - foot).distance / Ladder.rungs,
           stride: kind.stride,
           work: kind.work,
           there: !arrive,
           still: reduceMotion,
-          delay: i * builderFollows,
+          delay: trip.upIn + i * builderFollows,
           workFrom: i / builderIds.length,
         ),
         slot: (await _visitorBatch(kind)).add(),
+        trip: trip,
+        index: i,
       );
+      ants.add(ant);
+    }
+    if (ants.isEmpty) return;
+    // All together once they've all loaded, so the trip never starts
+    // without them nor is taken down for want of them.
+    final carried = LadderSprite(
+      trip: trip,
+      slot: (await _ladderBatch()).add(),
+    );
+    ladder = carried;
+    for (final ant in ants) {
       carpenterAnts.add(ant);
       world.add(ant);
     }
-    // Up once they're on their way, so it's never taken down for want of
-    // ants while they load.
-    if (ladder == null && carpenterAnts.isNotEmpty) {
-      final up = LadderSprite(
-        left: fromLeft,
-        slot: (await _ladderBatch()).add(),
-        still: reduceMotion || !arrive,
-      );
-      ladder = up;
-      world.add(up);
-    }
+    world.add(carried);
   }
 
-  /// The ladder: beside the left side, then mirrored for the right.
+  /// The ladder's frames: beside the left side, then mirrored for the
+  /// right.
   Future<SpriteBatch> _ladderBatch() => _batch('ladder', () async {
     final colors = await images.load(Ladder.sheet);
     return SpriteSheet(
@@ -3171,7 +3191,7 @@ class TerrariumGame extends FlameGame {
       occlusion: await images.load(Ladder.occlusion),
       haze: await images.load(Ladder.haze),
       cell: Ladder.size,
-      columns: 2,
+      columns: Ladder.frames.length,
       footRow: Ladder.foot.dy,
     );
   });

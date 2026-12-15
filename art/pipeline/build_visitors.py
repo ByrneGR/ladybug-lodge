@@ -16,8 +16,9 @@ checked here), and writes
 - `<id>_occlusion.png`: none.
 - `<id>_haze.png`: 1, none on the outline (`build_plants.OUTLINE_HAZE`).
 It also builds the ladder they climb in and out by (`art/source/ladder.png`
-and its parts, drawn by `art/source/draw_ladder.py`: a frame beside the
-left side and one mirrored, its own size) into `assets/images/visitors/ladder.png` and its maps, the same way.
+and its parts, drawn by `art/source/draw_ladder.py`: its frames, carried,
+swinging up and leaning, beside the left side, then a row of them
+mirrored, its own size) into `assets/images/visitors/ladder.png` and its maps, the same way.
 Rerun after either draw script.
 """
 
@@ -32,6 +33,9 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from build_plants import OUTLINE_HAZE, encode, encode_gray, load  # noqa: E402
 from content import manifests  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "source"))
+from draw_ladder import FRAMES as LADDER_FRAMES, SIZE as LADDER_SIZE  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "art/source"
@@ -97,9 +101,8 @@ def build(source: str, size: tuple[int, int], frames: int, rows: int = 2) -> dic
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     out_dir = Path(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv else None
-    ladder = Image.open(SOURCE / "ladder.png")
     sources = [(k["id"], f"visitor_{k['id']}", tuple(k["size"]), len(k["frames"]), 2) for k in manifests("visitors")]
-    sources.append(("ladder", "ladder", (ladder.width // 2, ladder.height), 2, 1))
+    sources.append(("ladder", "ladder", LADDER_SIZE, len(LADDER_FRAMES), 2))
     for name, source, size, frames, rows in sources:
         sheets = build(source, size, frames, rows)
         Image.fromarray(sheets["rgba"]).save(OUT / f"{name}.png", optimize=True)

@@ -4,6 +4,7 @@ import 'package:flame/components.dart';
 
 import '../art/terrarium_art.dart';
 import '../world/build_visit.dart';
+import '../world/ladder_trip.dart';
 import '../world/plants.dart';
 import '../world/things.dart';
 import 'depth.dart';
@@ -12,11 +13,14 @@ import 'scene_light.dart';
 import 'sprite_batch.dart';
 import 'terrarium_game.dart';
 
-/// A carpenter ant come to build [thing] (two come, `TerrariumGame.builderIds`) ([BuildVisit]): lit in its own
-/// [SpriteBatch] like a critter, drawn at its feet to the nearest physical
-/// pixel so it glides, sorted and hazed by the row it stands on (on the
-/// ladder, just in front of it: `BuildVisit.sortY`). Its [shadow] goes on
-/// the ground under it (none on the ladder). Gone once its visit is done.
+/// A carpenter ant come to build [thing] (two come, `TerrariumGame.builderIds`):
+/// carrying the ladder in and out on its [trip] ([LadderTrip], which has it
+/// while it [holds] it) and in between on its [visit] ([BuildVisit]): lit
+/// in its own [SpriteBatch] like a critter, drawn at its feet to the
+/// nearest physical pixel so it glides, sorted and hazed by the row it
+/// stands on (on the ladder, just in front of it: `BuildVisit.sortY`). Its
+/// [shadow] goes on the ground under it (none on the ladder). Gone once
+/// its visit is done and its trip's over.
 class CarpenterAnt extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   CarpenterAnt({
@@ -24,6 +28,8 @@ class CarpenterAnt extends PositionComponent
     required this.visit,
     required this.thing,
     required this.slot,
+    this.trip,
+    this.index = 0,
   }) {
     size = Vector2(kind.size.width, kind.size.height);
     _place();
@@ -31,6 +37,27 @@ class CarpenterAnt extends PositionComponent
 
   final VisitorKind kind;
   final BuildVisit visit;
+
+  /// The ladder's trip in and out (none: it comes and goes by its visit
+  /// alone), and which of the pair it is on it (0, Burl, at its foot).
+  final LadderTrip? trip;
+  final int index;
+
+  /// Where the trip has it, if it has it now.
+  AntPose? get held =>
+      trip?.hold(index, waiting: visit.waiting, done: visit.done);
+
+  /// Its feet now.
+  ui.Offset get at => held?.at ?? visit.at;
+
+  /// Whether it faces left.
+  bool get left => held?.left ?? visit.left;
+
+  /// Whether it's on the ladder, climbing.
+  bool get climbing => held == null && visit.climbing;
+
+  /// Whether it's gone: its visit done and its trip over.
+  bool get gone => visit.done && (trip?.gone ?? true);
 
   /// What it's building.
   final Thing thing;
@@ -44,26 +71,28 @@ class CarpenterAnt extends PositionComponent
   /// Its feet, to the nearest physical pixel.
   ui.Offset get physicalAt {
     final scale = game.isMounted ? (game.fit?.scale ?? 1) : 1;
-    final a = visit.at;
+    final a = at;
+    final lift = held == null ? visit.lift : 0.0;
     return ui.Offset(
       (a.dx * scale).roundToDouble() / scale,
-      ((a.dy - visit.lift) * scale).roundToDouble() / scale,
+      ((a.dy - lift) * scale).roundToDouble() / scale,
     );
   }
 
   void _place() {
-    final p = isMounted ? physicalAt : visit.at;
+    final p = isMounted ? physicalAt : at;
     final topLeft = p - kind.foot;
+    final pose = held;
     position = Vector2(topLeft.dx, topLeft.dy);
     slot
-      ..cell = kind.cellOf(visit.frame, left: visit.left)
+      ..cell = kind.cellOf(pose?.frame ?? visit.frame, left: left)
       ..offset = topLeft
-      ..depth = SceneLight.depthOfRow(visit.at.dy);
+      ..depth = SceneLight.depthOfRow(at.dy);
     updateDepth();
   }
 
   @override
-  double get footY => visit.sortY;
+  double get footY => held?.sortY ?? visit.sortY;
 
   @override
   void onMount() {
@@ -74,7 +103,7 @@ class CarpenterAnt extends PositionComponent
   @override
   void update(double dt) {
     visit.update(dt);
-    if (visit.done) {
+    if (gone) {
       removeFromParent();
       return;
     }
@@ -83,7 +112,7 @@ class CarpenterAnt extends PositionComponent
 
   @override
   void render(ui.Canvas canvas) {
-    final o = visit.opacity;
+    final o = held != null ? 1.0 : visit.opacity;
     if (o <= 0) return;
     if (o >= 1) return slot.render(canvas);
     canvas.saveLayer(
@@ -117,27 +146,28 @@ class VisitorShadow extends PositionComponent
     return FootShadow(
       halfWidth: s.halfWidth,
       halfHeight: s.halfHeight,
-      offset: ui.Offset(
-        ant.visit.left ? -s.offset.dx : s.offset.dx,
-        s.offset.dy,
-      ),
+      offset: ui.Offset(ant.left ? -s.offset.dx : s.offset.dx, s.offset.dy),
       steps: s.steps * _fade,
     );
   }
 
   /// How much of it shows: none while it's on the ladder, off the ground.
-  double get _fade => ant.visit.climbing ? 0 : ant.visit.opacity;
+  double get _fade => ant.climbing
+      ? 0
+      : ant.held != null
+      ? 1
+      : ant.visit.opacity;
 
   ui.Offset get feet => ui.Offset(
-    TerrariumArt.snapCoarse(ant.visit.at.dx),
-    TerrariumArt.snapCoarse(ant.visit.at.dy),
+    TerrariumArt.snapCoarse(ant.at.dx),
+    TerrariumArt.snapCoarse(ant.at.dy),
   );
 
   @override
-  double get footY => ant.visit.at.dy - 1 / 16;
+  double get footY => ant.at.dy - 1 / 16;
 
   @override
-  Object get look => (feet, _fade, ant.visit.left, priority);
+  Object get look => (feet, _fade, ant.left, priority);
 
   @override
   ui.Rect get area {

@@ -616,6 +616,12 @@ def draw_chip(f: Figure, frame: str) -> None:
 # its middle, which leans `SLANT` across a row up; rungs `RUNG` apart), one
 # high and one low, the foot on the other side up a rung. `climb1` has its
 # left hand up, `climb2` its right. Its feet stay on the ladder's middle.
+#
+# Running in with the ladder carried overhead between them, pointing away
+# from us, they run with their backs to us in these too, swapping grips.
+# Running out with it, toward us, they face us (`carry1` and `carry2`):
+# beaming, a hand on each rail beside their heads (`carry_pose`: `CARRY`
+# rows up from their feet, level), their feet running.
 
 RAILS = 17
 RUNG = 9
@@ -716,14 +722,139 @@ def draw_chip_climbing(f: Figure, frame: str) -> None:
     antennae(f, ((9, 10), (19, 10)), 0, 0)
 
 
-CLIMBS = ("climb1", "climb2")
+# How high their hands are, carrying the ladder: rows above their feet.
+CARRY = {"ant_burl": 42, "ant_chip": 62}
 
 
-# Each ant: its drawing, its poses, and its feet's middle and row in its
+def carry_pose(frame: str, middle: float, ground: int, lift: int):
+    """Its hands (left, right), level on the rails either side of
+    [middle], [lift] up from its feet, and how far up each foot is,
+    running: `carry1` the left up, `carry2` the right."""
+    y = ground - lift
+    hands = ((middle - RAILS, y), (middle + RAILS, y))
+    return hands, ((4, 0) if frame == "carry1" else (0, 4))
+
+
+def draw_burl_carrying(f: Figure, frame: str) -> None:
+    """Burl running toward us, the ladder overhead: his face, his bib and
+    buckles, his belt and pouches."""
+    (lh, rh), (lf, rf) = carry_pose(frame, 17.5, 64, CARRY["ant_burl"])
+    b = -1 if max(lf, rf) else 0
+    for (sx, sy), hand, out in ((BURL_SHOULDERS[0], lh, -1), (BURL_SHOULDERS[1], rh, 1)):
+        elbow = ((sx + hand[0]) / 2 + out * 3, (sy + hand[1]) / 2 + 2)
+        arm(f, (sx, sy + b), elbow, hand)
+    # His stubby legs running, his boots' toes toward us.
+    for x, up in ((11.5, lf), (23.5, rf)):
+        f.capsule([(x, 54 + b), (x, 58.5 - up)], 2.8, SAGE, "pants", soft=0.6)
+        f.capsule([(x - 2, 58.5 - up), (x + 2, 58.5 - up)], 1.3, CUFF, "pants")
+        f.blob(x, 62 - up, 3.4, 2.4, BOOT, "leg", p=2.3)
+    # Round baggy trousers, split between the legs.
+    f.blob(17.5, 50.5 + b, 11.5, 6.2, SAGE, "pants", p=2.3)
+    for y in range(53 + b, 57 + b):
+        f.put(17, y, OUTLINE, "outline")
+    # The shirt, the bib and its patch, the straps' buckles.
+    f.blob(17.5, 40 + b, 9.5, 6.5, SAGE, "thorax", p=2.6)
+    for x in range(12, 24):
+        f.put(x, 35 + b, "sage0", "thorax")
+    for y in range(35 + b, 45 + b):
+        f.put(12, y, "sage0", "thorax")
+        f.put(23, y, "sage0", "thorax")
+    for x, y, c in ((17, 38, "cream1"), (18, 38, "cream1"), (17, 39, "cream0"), (18, 39, "cream0")):
+        f.put(x, y + b, c, "thorax")
+    for x0 in (12, 22):
+        for dx in range(2):
+            for dy in range(2):
+                f.put(x0 + dx, 35 + b + dy, GOLD[2] if dy == 0 else GOLD[1], "mark")
+    # The belt and its buckle, the pouches at his hips.
+    for x in range(5, 31):
+        if f.get(x, 45 + b) in ("thorax", "pants") or f.get(x, 46 + b) in ("thorax", "pants"):
+            f.put(x, 45 + b, GOLD[1], "thorax")
+            f.put(x, 46 + b, GOLD[0], "thorax")
+    f.blob(17.5, 46 + b, 2.2, 1.6, GOLD, "mark", p=4)
+    f.put(17, 46 + b, "bark8", "mark")
+    f.blob(6.5, 49 + b, 2.6, 2.6, GOLD, "hammer", p=3)
+    f.blob(28.5, 49 + b, 2.6, 2.6, GOLD, "hammer", p=3)
+    # His head, his face to us, beaming, his hat and antennae.
+    head = (17.5, 23.5 + b, 13.5, 11.0)
+    f.blob(*head, MAROON, "head", p=2.1)
+
+    def in_head(x, y):
+        u, v = (x + 0.5 - head[0]) / head[2], (y + 0.5 - head[1]) / head[3]
+        return abs(u) ** 2.1 + abs(v) ** 2.1 <= 1
+
+    f.blob(17.5, 27 + b, 10.5, 7.8, CREAM, "head", keep=in_head, outline=False, soft=0.6)
+    face(f, BURL_FACE, 7, 18 + b, "happy")
+    hat(f, 17.5, 15 + b, 12, 9, (5.5, 29.5))
+    antennae(f, ((12, 8), (23, 8)), b, 0)
+    # His hands, on the rails.
+    for hand in (lh, rh):
+        f.blob(hand[0], hand[1], 1.8, 1.8, MAROON, "leg")
+
+
+def draw_chip_carrying(f: Figure, frame: str) -> None:
+    """Chip running toward us, the ladder overhead: his face, his collar,
+    buttons and pocket, his belt, his patched knee."""
+    (lh, rh), (lf, rf) = carry_pose(frame, 14.0, 86, CARRY["ant_chip"])
+    b = -1 if max(lf, rf) else 0
+    for (sx, sy), hand, out in ((CHIP_SHOULDERS[0], lh, -1), (CHIP_SHOULDERS[1], rh, 1)):
+        elbow = ((sx + hand[0]) / 2 + out * 3, (sy + hand[1]) / 2 + 2)
+        arm(f, (sx, sy + b), elbow, hand)
+    # His long legs running, the near knee patched, cuffs and boots.
+    for x, up, patch in ((10.5, lf, False), (17.5, rf, True)):
+        knee = (x, 67 - up * 0.8 + b)
+        foot = (x, 80.5 - up)
+        f.capsule([(x, 56 + b), knee, foot], 2.6, SAGE, "leg", soft=0.6)
+        if patch:
+            kx, ky = int(knee[0]) - 1, int(knee[1]) - 1
+            for yy in range(3):
+                for xx in range(3):
+                    f.put(kx + xx, ky + yy, GOLD[2] if (xx + yy) % 2 == 0 else GOLD[1], "mark")
+        f.capsule([(x - 2.5, foot[1]), (x + 2.5, foot[1])], 1.3, CUFF, "leg")
+        f.blob(x, 84 - up, 3.4, 2.4, BOOT, "leg", p=2.3)
+    # The jumpsuit, its buttons and pocket, the belt.
+    f.blob(13.5, 47.5 + b, 7.5, 9.5, SAGE, "thorax", p=3.0, soft=0.7)
+    for y in range(43, 53, 3):
+        f.put(13, y + b, GOLD[2], "mark")
+    for xx in range(16, 20):
+        f.put(xx, 44 + b, "sage0", "thorax")
+        f.put(xx, 47 + b, "sage0", "thorax")
+    for yy in (45, 46):
+        f.put(16, yy + b, "sage0", "thorax")
+        f.put(19, yy + b, "sage0", "thorax")
+    for x in range(5, 23):
+        if f.get(x, 54 + b) == "thorax":
+            f.put(x, 54 + b, GOLD[1], "thorax")
+            f.put(x, 55 + b, GOLD[0], "thorax")
+    f.blob(13.5, 55 + b, 1.8, 1.4, GOLD, "mark", p=4)
+    # His neck and collar, his head, his face to us, his hat and antennae.
+    f.capsule([(13.5, 34 + b), (13.5, 39 + b)], 1.8, MAROON, "head")
+    for i in range(3):
+        for c, dy in (("sage3", 0), ("sage1", 1)):
+            f.put(9 + i, 38 + i + dy + b, c, "thorax")
+            f.put(18 - i, 38 + i + dy + b, c, "thorax")
+    head = (14.0, 25.0 + b, 11.0, 10.5)
+    f.blob(*head, MAROON, "head", p=2.1)
+
+    def in_head(x, y):
+        u, v = (x + 0.5 - head[0]) / head[2], (y + 0.5 - head[1]) / head[3]
+        return abs(u) ** 2.1 + abs(v) ** 2.1 <= 1
+
+    f.blob(14.0, 29 + b, 8.6, 7.0, CREAM, "head", keep=in_head, outline=False, soft=0.6)
+    face(f, CHIP_FACE, 6, 21 + b, "happy")
+    hat(f, 14, 17 + b, 11.5, 9, (2.5, 25.5), panel=True)
+    antennae(f, ((9, 10), (19, 10)), b, 0)
+    for hand in (lh, rh):
+        f.blob(hand[0], hand[1], 1.8, 1.8, MAROON, "leg")
+
+
+CLIMBS = ("climb1", "climb2", "carry1", "carry2")
+
+
+# Each ant: its drawing, its climbing and carrying drawings, its poses, and its feet's middle and row in its
 # figure (put on its manifest's `foot`).
 CREW = {
-    "ant_burl": (draw_burl, draw_burl_climbing, BURL, 17.5, 64),
-    "ant_chip": (draw_chip, draw_chip_climbing, CHIP, 14.0, 86),
+    "ant_burl": (draw_burl, (draw_burl_climbing, draw_burl_carrying), BURL, 17.5, 64),
+    "ant_chip": (draw_chip, (draw_chip_climbing, draw_chip_carrying), CHIP, 14.0, 86),
 }
 
 
@@ -741,7 +872,10 @@ def write(who: str) -> None:
     for row, left in enumerate((False, True)):
         for i, frame in enumerate(frames):
             fig = Figure((W, H), at, left)
-            (climbing if frame in CLIMBS else draw)(fig, frame)
+            if frame in CLIMBS:
+                climbing[frame.startswith("carry")](fig, frame)
+            else:
+                draw(fig, frame)
             for y in range(H):
                 for x in range(W):
                     xy = (i * W + x, row * H + y)
