@@ -2,7 +2,7 @@
 
 *Built (2026-12-14): the list, the card, dewdrops and exp, the caretaker level, saving. Next: play it through in a fresh build and tune the rewards and order; give exp other sources (everyday care, as v1's caretaker rank did) once there's something a level unlocks.*
 
-A new player is shown the jar's first steps as milestones, one at a time on a little card under the bank: what to do and a hint how. Doing it crosses it off; tapping the card collects its reward, dewdrops and exp, and the next one comes up. They follow the first session (`docs/first-session-plan.md`) from the egg to the baby growing up and a little past it, so they teach every tool once.
+A new player is shown the jar's first steps as milestones, one at a time on a small light pill centered at the top: what to do and a hint how. Doing it crosses it off; tapping the card collects its reward, dewdrops and exp, and the next one comes up. They follow the first session (`docs/first-session-plan.md`) from the egg to the baby growing up and a little past it, so they teach every tool once.
 
 ## What v1 did, and what we keep
 
@@ -37,7 +37,7 @@ In order. Each is done by something the game already reports (`Earning`, or a ca
 
 ## On screen
 
-`MilestoneCard` (`lib/milestone_card.dart`), under the field book's button, hidden whenever the tool bar is (a card, the shop, the book or the naming sheet open): a checkbox, the title, then the hint and its rewards (a dewdrop and the dew, then the exp). Done, its box ticks, the title is struck through in pen (`CrossedOutName`), the card turns gold and says "Tap to collect"; tapped, the reward floats into the bank (`TerrariumGame.rewardMilestone`, `Earning.milestone`), the exp bar fills and the next card pops in. With Reduce Motion no strike or pop: it just changes. Once all are collected the card is gone.
+`MilestoneCard` (`lib/milestone_card.dart`), a small cream pill centered on the screen under the top row (the bank, the field book), after v1's quest pill, so it never covers the jar; hidden whenever the tool bar is (a card, the shop, the book or the naming sheet open): a checkbox, the title, then the hint and its rewards on one line (a dewdrop and the dew, then the exp), and the level's exp as a hairline along its foot. Done, its box ticks, the title is struck through in pen (`CrossedOutName`), the pill turns a warmer cream with a gold edge and says "Tap to collect"; tapped, the reward floats into the bank (`TerrariumGame.rewardMilestone`, `Earning.milestone`), the exp line fills and the next card pops in. With Reduce Motion no strike or pop: it just changes. Once all are collected the card is gone.
 
 ## Saving
 

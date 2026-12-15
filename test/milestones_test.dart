@@ -175,7 +175,7 @@ void main() {
       expect(find.text(Milestone.water.hintFor('Dotty')), findsOneWidget);
       expect(find.text('+${Milestone.water.dew}'), findsOneWidget);
       expect(find.text('+${Milestone.water.exp} exp'), findsOneWidget);
-      expect(find.text('Lv 1'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Water your fern')), findsOneWidget);
     });
 
     testWidgets('done, it says to collect, and a tap collects', (tester) async {

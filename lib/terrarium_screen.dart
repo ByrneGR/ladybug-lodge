@@ -1381,13 +1381,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 !_bookOpen &&
                 !_namingOpen &&
                 _crossing.isEmpty)
+              // Centered on the screen under the top row, out of the jar.
               Positioned(
                 top: MediaQuery.paddingOf(context).top + 54,
                 left: 10,
-                child: MilestoneCard(
-                  milestones: _milestones,
-                  bug: _firstBugName,
-                  onCollect: _collectMilestone,
+                right: 10,
+                child: Center(
+                  child: MilestoneCard(
+                    milestones: _milestones,
+                    bug: _firstBugName,
+                    onCollect: _collectMilestone,
+                  ),
                 ),
               ),
             if (_painting)
