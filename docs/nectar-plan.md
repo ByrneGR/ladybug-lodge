@@ -1,6 +1,6 @@
 # Nectar: babies are hand-fed, grown bugs graze
 
-*Built: the nectar jar (3 starting drops, a cap of 10, on the bank's pill), sips (the ladybug's baby takes 3), the Feed tool for babies only, and the card's sip slots; grazing, with the fittonia's bites (grown bugs arrive full, walk to a grown fittonia when hungry and take a bite, and catch up while away), its card note and the leaf bubble. Then nectar from plants, changed from below by choice: every grown plant makes it, and only while its soil is wet (see "Built: nectar from wet soil"). Not yet: the drop arcing from the jar into the mouth.*
+*Built: the nectar jar (6 starting drops since 2026-12-14, two babies' sips; 3 at first, a cap of 10, on the bank's pill), sips (the ladybug's baby takes 3), the Feed tool for babies only, and the card's sip slots; grazing, with the fittonia's bites (grown bugs arrive full, walk to a grown fittonia when hungry and take a bite, and catch up while away), its card note and the leaf bubble. Then nectar from plants, changed from below by choice: every grown plant makes it, and only while its soil is wet (see "Built: nectar from wet soil"). Not yet: the drop arcing from the jar into the mouth.*
 
 Today the Feed button pours nectar from nowhere, so the garden and the nursery are two separate games. This plan ties them together. What you grow decides what you can raise. Raising a bug becomes two kinds of feeding, one for each half of its life:
 

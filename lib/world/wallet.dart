@@ -18,12 +18,16 @@ class Wallet {
 
   static const section = 'wallet';
 
-  /// What a first jar starts with.
-  static const startingDew = 5;
+  /// What a first jar starts with: enough for either seed in the shop
+  /// (the fern's 20) from the first minute, so the player picks their
+  /// first plant rather than waits for one, but a third of the egg's 60,
+  /// so a second bug is still saved up for.
+  static const startingDew = 20;
 
-  /// The nectar a first jar starts with: the first baby's sips, before
-  /// anything makes nectar.
-  static const startingNectar = 3;
+  /// The nectar a first jar starts with: two babies' sips (3 each), the
+  /// first one's and a second egg's, since a bug's food plant makes its
+  /// first drop only half an hour or so of wet soil after it's grown.
+  static const startingNectar = 6;
 
   /// The most nectar the jar holds.
   static const nectarMost = 10;

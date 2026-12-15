@@ -32,7 +32,9 @@ Small, frequent amounts for the everyday care, bigger ones for the moments. All 
 | A bug grows up a stage | 12 | the biggest moment there is |
 | Raking a plot clear | 2 | the daily chore pays a little |
 
-A first jar starts with **5**.
+A first jar starts with **20**: enough for either seed from the first minute, so the first thing the shop shows is a choice, not a wait. It's a third of the egg's price, so a second bug is still saved up for. (It started with 5, so the first plant was earned at about 2:30; with the egg now hatched by hand in seconds and the moss starting bare, the early minutes paid less than planned, and a shop of dimmed seeds was the first thing a new player saw.)
+
+It also starts with **6 nectar**: the first baby's three sips and a second egg's three. A grown plant makes its first drop only after half an hour or more of wet soil (the fittonia's 0.5h, the fern's 0.75h), so without the spare three a second egg bought in the first session would hatch into a baby nobody could feed for a while.
 
 ## What it costs
 
@@ -47,10 +49,8 @@ Prices are data: each manifest's `price` (dew); a kind with none isn't sold.
 
 ## How it paces the first session
 
-Against the timeline in `first-session-plan.md` (before the trickle, which adds about 3 a minute on top, so each comes about a minute sooner):
-
-- **By 2:30** (the fittonia): 5 to start, two fern waterings (2), the hatch (5), the first feeding (1), raking both plots beside the fern (4) and the fiddlehead (3) make 20. The fittonia is 15. ✓
-- **By 7:00** (the second fern): the 5 left, the fittonia's seed (1 + 2 sprouting), about five more waterings (5), the fittonia's pair (3) and the fern's crook (3) make about 19–21. The fern is 20. ✓
+- **From 0:00**: 20 to start buys either seed. Say the fittonia (15), the ladybug's cheaper food.
+- **By 3:00** (the second plant): the 5 left, the trickle (9), two fern waterings (2), the hatch (5), the first feeding (1) and the fern's fiddlehead (3) make 25. The fern is 20. ✓
 - **After**: the trickle (3 a minute playing, up to 48 a night away), the baby growing up (12), stages on hour timers (3 each, 8 grown) and the daily raking (2–6) save toward the **second ladybug egg (60)**: about 20 minutes of play, or a night away and a little play. A grown ladybug's food, the fittonia, is cheapest on purpose.
 
 ## The pieces

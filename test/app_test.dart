@@ -6,6 +6,7 @@ import 'package:little_critters/main.dart';
 import 'package:little_critters/save/save_store.dart';
 import 'package:little_critters/settings.dart';
 import 'package:little_critters/terrarium_screen.dart';
+import 'package:little_critters/world/wallet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -82,7 +83,7 @@ void main() {
   });
 
   testWidgets('the bank shows the saved dewdrops, a first jar its starting '
-      'few', (tester) async {
+      'ones', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
@@ -93,7 +94,10 @@ void main() {
     );
     await tester.pump();
     expect(
-      find.bySemanticsLabel('5 dewdrops, 3 nectar. Open the shop'),
+      find.bySemanticsLabel(
+        '${Wallet.startingDew} dewdrops, ${Wallet.startingNectar} nectar. '
+        'Open the shop',
+      ),
       findsOneWidget,
     );
 

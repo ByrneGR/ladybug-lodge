@@ -46,12 +46,6 @@ void main() {
       expect(w, const Wallet(9, nectar: 4));
     });
 
-    test('a first jar has a little nectar for its first baby\'s sips', () {
-      final type = testContent.critter('ladybug');
-      expect(Wallet.starting.nectar, Wallet.startingNectar);
-      expect(Wallet.startingNectar, greaterThanOrEqualTo(type.stages[1].sips));
-    });
-
     test('nectar is a drop a sip, never below none or over the cap', () {
       const w = Wallet(5, nectar: 1);
       expect(w.sipped(), const Wallet(5));
@@ -108,35 +102,39 @@ void main() {
       expect(ladybug.price, isNotNull);
     });
 
-    test("pace the first session: the fittonia by 2:30, a second fern by "
-        '7:00, and an egg is a longer goal', () {
-      // What the first ten minutes pay, as in docs/money-plan.md, and the
-      // trickle while the jar is open. (No raking: the first litter drifts
-      // in after a wait of five minutes or more.)
+    test('a first jar can buy either seed at once, and the other soon, '
+        'but an egg is saved up for', () {
+      for (final p in [fern, fittonia]) {
+        expect(
+          Wallet.startingDew,
+          greaterThanOrEqualTo(p.price!),
+          reason: p.id,
+        );
+      }
+      // The fittonia first, then what the first three minutes pay and the
+      // trickle while the jar is open (no raking: the moss starts bare).
       int trickle(int seconds) => seconds ~/ Wallet.openEvery.inSeconds;
-      final byFittonia =
-          Wallet.startingDew +
-          trickle(150) +
+      final byThree =
+          Wallet.startingDew -
+          fittonia.price! +
+          trickle(180) +
           2 * Earning.water.dew +
           Earning.hatch.dew +
           Earning.feed.dew +
           Earning.stage.dew;
-      expect(byFittonia, greaterThanOrEqualTo(fittonia.price!));
+      expect(byThree, greaterThanOrEqualTo(fern.price!));
       expect(
         Wallet.startingDew,
-        lessThan(fittonia.price!),
-        reason: 'the first plant is earned, not given',
+        lessThan(ladybug.price! ~/ 2),
+        reason: 'a second bug is earned, not given',
       );
-      final bySecondFern =
-          byFittonia -
-          fittonia.price! +
-          trickle(420 - 150) +
-          Earning.water.dew +
-          Earning.sprout.dew +
-          5 * Earning.water.dew +
-          2 * Earning.stage.dew;
-      expect(bySecondFern, greaterThanOrEqualTo(fern.price! - 1));
       expect(ladybug.price!, greaterThan(2 * fern.price!));
+    });
+
+    test('a first jar has nectar for two babies\' sips', () {
+      final sips = testContent.critter('ladybug').stages[1].sips;
+      expect(Wallet.startingNectar, greaterThanOrEqualTo(2 * sips));
+      expect(Wallet.startingNectar, lessThanOrEqualTo(Wallet.nectarMost));
     });
   });
 
