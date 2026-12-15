@@ -2,7 +2,9 @@
 /// of warmth fills over [holdFor] seconds ([fill]), with a heartbeat that
 /// quickens as it fills ([beat]). Let go early ([lift]) and the ring eases
 /// back down at [coolRate] a second; nothing is lost, so it's just held
-/// again. Once full it's a warming ([done] goes up): it rests cozy for
+/// again. Once full it holds there a moment at its hottest ([peakFor],
+/// [peaking]; lifting then loses nothing), then it's a warming ([done]
+/// goes up, [warmFor] after the press): it rests cozy for
 /// [cozyFor] and won't fill again until the finger is lifted and pressed
 /// anew. Then it's toasty for [restFor] of garden time ([restLeft], which
 /// the jar sets from `Nursling.warmedAt`): held then it doesn't fill. Once
@@ -32,14 +34,20 @@ class EggWarmth {
   /// seconds of garden time.
   static const restFor = 20.0;
 
+  /// How long a full ring holds at its hottest before the warming lands.
+  static const peakFor = 0.4;
+
+  /// A whole warming, from press to landing.
+  static const warmFor = holdFor + peakFor;
+
   /// How fast the ring eases back once let go, a share of it a second.
   static const coolRate = 0.35;
 
   /// How long it rests cozy (glowing full) after a warming.
   static const cozyFor = 1.5;
 
-  /// How fast its glow fades after that, a share a second.
-  static const fadeRate = 0.5;
+  /// How fast its golden afterglow fades after that, a share a second.
+  static const fadeRate = 0.4;
 
   /// The heartbeat's gap, slow at an empty ring and quicker at a full one.
   static const slowBeat = 0.9, quickBeat = 0.35;
@@ -65,6 +73,7 @@ class EggWarmth {
   bool _lifted = true;
 
   double _cozy = 0;
+  double _peak = 0;
   double _afterglow = 0;
   double _untilBeat = 0;
   bool _beat = false, _warmed = false;
@@ -83,17 +92,59 @@ class EggWarmth {
   /// Whether it's toasty from its last warming, not wanting another yet.
   bool get resting => restLeft > 0 && !complete;
 
+  /// Whether it's full and holding at its hottest, about to land.
+  bool get peaking => _peak > 0;
+
   /// Whether the ring is filling now.
   bool get filling =>
-      holding && _lifted && !complete && !cozy && !resting && !incubating;
+      holding &&
+      _lifted &&
+      !complete &&
+      !cozy &&
+      !resting &&
+      !incubating &&
+      !peaking;
 
   /// Whether it wants warming now: incubated, rested, not held, not done.
   bool get wantsWarming =>
-      !complete && !resting && !cozy && !holding && !incubating;
+      !complete && !resting && !cozy && !holding && !incubating && !peaking;
 
   /// How warm it looks, 0 to 1: the ring, full while it rests cozy, then
   /// fading.
-  double get glow => cozy ? 1 : (fill > _afterglow ? fill : _afterglow);
+  double get glow =>
+      cozy || peaking ? 1 : (fill > _afterglow ? fill : _afterglow);
+
+  /// How hot its warmth looks, 0 (a soft peach) to 1 (a warm coral-red):
+  /// the ring's fill, hottest while it peaks.
+  double get heat => cozy || peaking ? 1 : fill;
+
+  /// How far its warmth has cooled to gold after a warming, 0 to 1: eased
+  /// over its cozy spell, then gold while its afterglow fades.
+  double get cooled {
+    if (cozy) {
+      final k = 1 - _cozy / cozyFor;
+      return k * k * (3 - 2 * k);
+    }
+    return _afterglow > 0 && _afterglow >= fill ? 1 : 0;
+  }
+
+  /// How strong its heartbeat is, 0 to 1: barely there at an empty ring,
+  /// pronounced as it nears full.
+  double get beatStrength => fill * fill;
+
+  /// How long a heartbeat's pulse lasts at [beatStrength] [s].
+  static double pulseFor(double s) => 0.12 + 0.16 * s;
+
+  /// The current heartbeat's pulse, 0 to 1: a quick rise, a soft fall.
+  double get pulse {
+    if (!filling) return 0;
+    final k = sinceBeat / pulseFor(beatStrength);
+    if (k >= 1) return 0;
+    const rise = 0.15;
+    if (k < rise) return k / rise;
+    final f = 1 - (k - rise) / (1 - rise);
+    return f * f;
+  }
 
   /// The gap to the next heartbeat at the ring's [fill].
   double get beat => slowBeat + (quickBeat - slowBeat) * fill;
@@ -129,6 +180,17 @@ class EggWarmth {
   void update(double dt) {
     sinceBeat += dt;
     if (sinceWarmed case final s?) sinceWarmed = s + dt;
+    if (_peak > 0) {
+      _peak -= dt;
+      if (_peak <= 0) {
+        _peak = 0;
+        done++;
+        _warmed = true;
+        sinceWarmed = 0;
+        _cozy = cozyFor;
+      }
+      return;
+    }
     if (_cozy > 0) {
       _cozy -= dt;
       if (_cozy <= 0) {
@@ -151,10 +213,7 @@ class EggWarmth {
       _untilBeat = beat;
     }
     if (fill >= 1) {
-      done++;
-      _warmed = true;
-      sinceWarmed = 0;
-      _cozy = cozyFor;
+      _peak = peakFor;
       _lifted = false;
     }
   }

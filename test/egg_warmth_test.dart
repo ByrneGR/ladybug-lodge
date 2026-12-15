@@ -20,8 +20,13 @@ void main() {
     final w = EggWarmth()..press();
     run(w, EggWarmth.holdFor / 2);
     expect(w.fill, closeTo(0.5, 0.05));
-    final (_, warmings) = run(w, EggWarmth.holdFor / 2 + 0.1);
-    expect(warmings, 1);
+    final (_, held) = run(w, EggWarmth.holdFor / 2 + 0.05);
+    expect(held, 0, reason: 'full, it holds at its hottest a moment');
+    expect(w.peaking, isTrue);
+    expect(w.heat, 1);
+    w.lift();
+    final (_, warmings) = run(w, EggWarmth.peakFor);
+    expect(warmings, 1, reason: 'lifting while it peaks loses nothing');
     expect(w.done, 1);
     expect(w.cozy, isTrue);
   });
@@ -54,7 +59,7 @@ void main() {
     w
       ..lift()
       ..press();
-    final (_, second) = run(w, EggWarmth.holdFor + 0.2);
+    final (_, second) = run(w, EggWarmth.warmFor + 0.2);
     expect(second, 1);
     expect(w.done, 2);
   });
@@ -64,7 +69,7 @@ void main() {
     for (var i = 0; i < EggWarmth.warmingsToHatch; i++) {
       expect(w.complete, isFalse);
       w.press();
-      run(w, EggWarmth.holdFor + EggWarmth.cozyFor + 0.2);
+      run(w, EggWarmth.warmFor + EggWarmth.cozyFor + 0.2);
       w.lift();
     }
     expect(w.complete, isTrue);
@@ -86,7 +91,7 @@ void main() {
     expect(w.wantsWarming, isTrue, reason: 'rested, it wants warming');
     w.press();
     expect(w.wantsWarming, isFalse, reason: 'held');
-    run(w, EggWarmth.holdFor + 0.1);
+    run(w, EggWarmth.warmFor + 0.1);
     expect(w.done, 1);
   });
 
@@ -97,9 +102,31 @@ void main() {
 
   test('after its cozy spell its glow fades rather than snapping off', () {
     final w = EggWarmth()..press();
-    run(w, EggWarmth.holdFor + EggWarmth.cozyFor + 0.1);
+    run(w, EggWarmth.warmFor + EggWarmth.cozyFor + 0.1);
     expect(w.glow, greaterThan(0.8));
+    expect(w.cooled, 1, reason: 'its warmth has settled to gold');
     run(w, 3);
     expect(w.glow, 0);
+  });
+
+  test('after a warming it cools from its hottest to gold', () {
+    final w = EggWarmth()..press();
+    run(w, EggWarmth.warmFor + 0.05);
+    expect(w.cozy, isTrue);
+    final early = w.cooled;
+    run(w, EggWarmth.cozyFor / 2);
+    expect(w.cooled, greaterThan(early));
+    expect(w.cooled, lessThan(1));
+  });
+
+  test('its heartbeat is faint at first and stronger near full', () {
+    final w = EggWarmth()..press();
+    w.update(dt);
+    final firstPulse = [for (var i = 0; i < 6; i++) (w..update(dt)).pulse];
+    final first = firstPulse.reduce((a, b) => a > b ? a : b);
+    expect(w.beatStrength, lessThan(0.05), reason: 'barely there at first');
+    expect(first, greaterThan(0), reason: 'but felt');
+    run(w, EggWarmth.holdFor * 0.85);
+    expect(w.beatStrength, greaterThan(0.6));
   });
 }

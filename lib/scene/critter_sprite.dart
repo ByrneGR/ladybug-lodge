@@ -16,6 +16,7 @@ import 'plant_sprite.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
 import 'terrarium_game.dart';
+import 'warm_tones.dart';
 
 /// A critter living on the paths ([Wander]): resting on a node with its idle
 /// loop, then walking or flying to another, in the depth-sorted band by the
@@ -345,19 +346,29 @@ class CritterSprite extends PositionComponent
 
   static const glowColor = Palette.cream3;
 
-  /// An egg's glow while it's warmed: a warm gold, not the cream.
-  static const warmColor = Palette.glow3;
+  /// An egg's glow while it's warmed isn't the cream: it's the ring's own
+  /// color ([WarmTones.of]), deepening as it fills and settling to gold.
   static const glowPulse = 1.6;
   static const glowFaint = 0.45, glowBright = 0.9;
+
+  /// How opaque a warmed egg's glow is at an empty ring and a full one.
+  static const warmFaint = 0.2, warmBright = 0.92;
   double _glowTime = 0;
 
   /// How opaque its glow is now (0 when it isn't [shining]).
   double get glow {
     if (!shining) return 0;
-    // Warmed, it glows as warm as its ring is full, steady.
+    // Warmed, it glows as warm as its ring is full, brightening on each
+    // heartbeat (more as it nears full), then its golden afterglow fades.
     final warm = _warmGlow;
     if (warm > 0 && !glowing && !ready && !(egg?.ready ?? false)) {
-      return glowFaint * 0.5 + (glowBright - glowFaint * 0.5) * warm;
+      final w = egg!.warmth;
+      if (w.cooled >= 1) return warmBright * warm;
+      final beat = reduceMotion ? 0.0 : w.pulse * (0.3 + 0.7 * w.beatStrength);
+      return math.min(
+        1.0,
+        warmFaint + (warmBright - warmFaint) * warm + 0.12 * beat,
+      );
     }
     if (reduceMotion) return glowBright;
     final k = (1 - math.cos(2 * math.pi * _glowTime / glowPulse)) / 2;
@@ -380,7 +391,9 @@ class CritterSprite extends PositionComponent
       (ui.Offset.zero & stage.size).inflate(TerrariumArt.coarse * 1.0),
       ui.Paint()
         ..colorFilter = ui.ColorFilter.mode(
-          (_warmGlow > 0 ? warmColor : glowColor).withValues(alpha: a),
+          (_warmGlow > 0 ? WarmTones.of(egg!.warmth) : glowColor).withValues(
+            alpha: a,
+          ),
           ui.BlendMode.srcIn,
         ),
     );

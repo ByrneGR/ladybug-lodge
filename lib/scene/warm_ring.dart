@@ -10,20 +10,27 @@ import 'critter_sprite.dart';
 import 'depth.dart';
 import 'nectar_treat.dart';
 import 'terrarium_game.dart';
+import 'warm_tones.dart';
 
 /// The ring of warmth round an egg being warmed ([EggWarmth]): an unbroken
 /// band of coarse pixels ([cellsFor]) with a fine-pixel ink edge so it
-/// reads on the moss, pale where it's empty and gold where it's filled,
-/// clockwise from the top, a cream spark at the leading edge. On each
-/// heartbeat it swells a coarse pixel and flashes ([swellFor]); above it a
-/// pip per warming ([EggWarmth.warmingsToHatch]: done gold, the one being
-/// warmed blinking, the rest pale). A warming bursts: a cream ring rushes
-/// out and fades ([burstFor]) and hearts float up off the egg ([hearts]).
+/// reads on the moss, clockwise from the top. It starts as a faint, soft
+/// peach ([WarmTones.track]); what's filled deepens with it through amber
+/// and orange to a warm coral-red ([WarmTones.heat]), its leading cell a
+/// step hotter. Each heartbeat ([EggWarmth.pulse]) warms it a step, barely
+/// at first and more as it fills: near full it swells a coarse pixel with
+/// a soft halo round it ([haloAlpha]). Full, it holds red with its halo
+/// ([EggWarmth.peaking]), then the warming lands: warmth rushes out in two
+/// rings cooling to gold ([burstFor]) and hearts float up off the egg
+/// ([hearts]), while the ring itself cools to gold and fades
+/// ([WarmTones.afterglow]). Above it a pip per warming
+/// ([EggWarmth.warmingsToHatch]: done gold, the one being warmed glowing
+/// its heat, the rest faint).
 ///
 /// It shows while the egg is held, its ring is still easing back, or it's
 /// glowing cozy after a warming; over everything on the ground
 /// ([Depth.guide]) so a plant in front never hides it. With Reduce Motion
-/// it fills as ever, but doesn't swell, burst or blink.
+/// it fills and deepens as ever, but doesn't pulse, swell, burst or blink.
 class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
   WarmRing({required this.critter}) : super(priority: Depth.guide);
 
@@ -35,25 +42,33 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
 
   static const double px = TerrariumArt.coarse * 1.0;
 
-  /// How long a heartbeat's swell and flash last, in seconds.
-  static const swellFor = 0.14;
+  /// How strong a heartbeat must be ([EggWarmth.beatStrength]) before it
+  /// swells the ring a coarse pixel, rather than only warming it a step.
+  static const swellFrom = 0.55;
 
-  /// A warming's burst: how long the ring rushes out, and how far.
-  static const burstFor = 0.6, burstReach = 14.0;
+  /// The halo a coarse pixel round the ring: its most on a beat (times the
+  /// beat's strength), and while it holds full.
+  static const haloAlpha = 0.5, peakHalo = 0.55;
+
+  /// A warming's burst: how long each ring rushes out, how far, and when
+  /// the second, softer one follows.
+  static const burstFor = 0.7, burstReach = 16.0, echoAfter = 0.14;
 
   /// The hearts floating up off a warming: each one's start (seconds after
   /// it lands) and how far across from the egg's middle it rises.
-  static const hearts = [(0.0, -9.0), (0.12, 1.0), (0.24, 10.0)];
-  static const heartLife = 0.8, heartRise = 18.0;
+  static const hearts = [
+    (0.04, -2.0),
+    (0.16, -12.0),
+    (0.26, 10.0),
+    (0.4, -6.0),
+    (0.52, 4.0),
+  ];
+  static const heartLife = 1.1, heartRise = 22.0;
 
   /// How far above the ring's top its pips sit, and the gap between them.
   static const pipsAbove = 4.0, pipGap = 6.0;
 
-  static const track = Palette.cream1,
-      lit = Palette.glow3,
-      flash = Palette.cream2,
-      spark = Palette.cream3,
-      edge = Palette.ink0;
+  static const edge = Palette.ink0, done = Palette.glow3;
 
   static final _cells = <(double, double), List<ui.Offset>>{};
 
@@ -128,26 +143,45 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
     final burst = w.sinceWarmed;
     if (!calm && burst != null) _renderBurst(canvas, mid, burst);
     if (!showing) return;
-    final beat = !calm && w.sinceBeat < swellFor;
-    final grow = beat ? px : 0.0;
+    final full = w.peaking || w.cozy;
+    final fill = full ? 1.0 : w.fill;
+    final pulse = calm ? 0.0 : w.pulse;
+    final strength = w.beatStrength;
+    final grow = pulse > 0.3 && strength >= swellFrom ? px : 0.0;
     final cells = cellsFor(radius.dx + grow, radius.dy + grow);
-    final fill = w.cozy ? 1.0 : w.fill;
     final on = (fill * cells.length).floor();
+    // Cooling after a warming, the ring fades out as it goes gold.
+    final cooled = w.cooled;
+    final fade = cooled < 0.4 ? 1.0 : 1 - (cooled - 0.4) / 0.6;
     final paint = ui.Paint()..isAntiAlias = false;
+    // A soft halo round it on a strong beat, and while it holds full.
+    final halo = w.peaking ? peakHalo : haloAlpha * pulse * strength * fade;
+    if (halo > 0.02) {
+      paint.color = WarmTones.of(w).withValues(alpha: halo);
+      for (final c in cellsFor(radius.dx + grow + px, radius.dy + grow + px)) {
+        canvas.drawRect(_cell(mid + c), paint);
+      }
+    }
     // The ink edge first, a fine pixel round every cell, so the colors
-    // drawn over it leave it only on the outside.
-    paint.color = edge;
+    // drawn over it leave it only on the outside; faint while it is.
+    paint.color = edge.withValues(alpha: (0.3 + 0.7 * w.heat) * fade);
     for (final c in cells) {
       canvas.drawRect(_cell(mid + c).inflate(1), paint);
     }
+    final lift = pulse > 0.4 ? 1 : 0;
+    final lit = cooled > 0
+        ? WarmTones.coolingAt(cooled)
+        : WarmTones.heatAt(w.heat, lift: lift);
+    final lead = WarmTones.heatAt(w.heat, lift: 1);
+    final track = WarmTones.track.withValues(
+      alpha: (0.85 + 0.15 * w.heat) * fade,
+    );
     for (final (i, c) in cells.indexed) {
       paint.color = i >= on
           ? track
-          : (i == on - 1 && fill < 1)
-          ? spark
-          : (beat || w.cozy && !calm && _blink(4))
-          ? flash
-          : lit;
+          : (i == on - 1 && w.filling)
+          ? lead.withValues(alpha: fade)
+          : lit.withValues(alpha: fade);
       canvas.drawRect(_cell(mid + c), paint);
     }
     _renderPips(canvas, mid, w, paint);
@@ -155,45 +189,66 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
 
   ui.Rect _cell(ui.Offset at) => ui.Rect.fromLTWH(at.dx, at.dy, px, px);
 
-  bool _blink(double perSecond) => (_time * perSecond).floor().isEven;
-
   void _renderPips(ui.Canvas canvas, ui.Offset mid, EggWarmth w, ui.Paint p) {
     const n = EggWarmth.warmingsToHatch;
     final y = TerrariumArt.snapCoarse(-radius.dy - pipsAbove - px);
     final left = -(n - 1) * pipGap / 2;
+    // The pip being warmed breathes softly a step hotter and back, not a
+    // blink.
+    final breath = !game.reduceMotion && math.sin(_time * math.pi * 2 / 1.2) > 0
+        ? 1
+        : 0;
     for (var i = 0; i < n; i++) {
       final at = mid + ui.Offset(TerrariumArt.snapCoarse(left + i * pipGap), y);
-      p.color = edge;
+      final warming = i == w.done && (w.filling || w.peaking);
+      final faint = i >= w.done && !warming;
+      p.color = edge.withValues(alpha: faint ? 0.6 : 1);
       canvas.drawRect(_cell(at).inflate(1), p);
-      final warming = i == w.done && w.filling;
       p.color = i < w.done
-          ? lit
+          ? done
           : warming
-          ? (game.reduceMotion || _blink(3) ? Palette.glow1 : spark)
-          : track;
+          ? WarmTones.heatAt(
+              math.max(w.heat, 0.4),
+              lift: w.peaking ? 0 : breath,
+            )
+          : WarmTones.track;
       canvas.drawRect(_cell(at), p);
     }
   }
 
   void _renderBurst(ui.Canvas canvas, ui.Offset mid, double t) {
     final p = ui.Paint()..isAntiAlias = false;
-    if (t < burstFor) {
-      final k = t / burstFor;
-      final out = TerrariumArt.snapCoarse(burstReach * (1 - (1 - k) * (1 - k)));
-      p.color = spark.withValues(alpha: 1 - k);
+    // Two rings of warmth rushing out, easing as they go, cooling from
+    // coral-red to gold and fading; the second softer, just behind.
+    for (final (after, reach, strength) in [
+      (0.0, burstReach, 1.0),
+      (echoAfter, burstReach * 0.75, 0.55),
+    ]) {
+      final k = (t - after) / burstFor;
+      if (k < 0 || k >= 1) continue;
+      final out = TerrariumArt.snapCoarse(reach * (1 - (1 - k) * (1 - k)));
+      final a = strength * (1 - k) * (1 - k * 0.5);
+      p.color = WarmTones.coolingAt(k * 1.2).withValues(alpha: a);
       for (final c in cellsFor(radius.dx + out, radius.dy + out)) {
         canvas.drawRect(_cell(mid + c), p);
       }
     }
     final heart = NectarTreat.heartPixels;
-    for (final (start, across) in hearts) {
+    for (final (i, (start, across)) in hearts.indexed) {
       final age = t - start;
       if (age < 0 || age > heartLife) continue;
       final k = age / heartLife;
-      final x = TerrariumArt.snapCoarse(across - heart.first.length * px / 2);
-      final y = TerrariumArt.snapCoarse(-radius.dy * 0.6 - heartRise * k);
+      // Each drifts up, slowing, and sways a coarse pixel side to side.
+      final sway = math.sin(age * 5 + i * 1.7) * px;
+      final x = TerrariumArt.snapCoarse(
+        across + sway - heart.first.length * px / 2,
+      );
+      final rise = heartRise * (1 - (1 - k) * (1 - k));
+      final y = TerrariumArt.snapCoarse(-radius.dy * 0.6 - rise);
       final top = mid + ui.Offset(x, y);
-      final fade = k < 0.7 ? 1.0 : 1 - (k - 0.7) / 0.3;
+      final fade = k < 0.12
+          ? k / 0.12
+          : (k < 0.65 ? 1.0 : 1 - (k - 0.65) / 0.35);
       for (var r = 0; r < heart.length; r++) {
         for (var c = 0; c < heart[r].length; c++) {
           final color = NectarTreat.colors[heart[r][c]];

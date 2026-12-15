@@ -310,7 +310,7 @@ void main() {
           expect(c.shining, isTrue, reason: 'held: it glows warm');
           expect(ring.showing, isTrue);
           expect(bubble.showing, isFalse, reason: 'held: the ring shows');
-          for (var t = 0.0; t < EggWarmth.holdFor + 0.2; t += dt) {
+          for (var t = 0.0; t < EggWarmth.warmFor + 0.2; t += dt) {
             game.update(dt);
           }
           warmth.lift();
