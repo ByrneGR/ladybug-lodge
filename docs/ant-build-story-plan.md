@@ -74,8 +74,8 @@ that make them land. Times are a first pass for the storyboard.
 | 10 | **Test** (5s) | presses the leaf with both hands, it springs his hands up; he looks at it, and a small smile | pokes it with one finger, a tiny nod, phew | built (`rest`) |
 | 11 | **Cheer, and off** | no hop: a wink and a thumbs up to Chip | hops for joy, wipes his brow | |
 
-About 60 seconds of building, more than today's 45: the build length goes
-up to fit, and we'll tune it later.
+About 70 seconds of building after they arrive: the build is 1¾ minutes
+to fit, and we'll tune it later.
 
 ## What it needs
 
@@ -102,8 +102,20 @@ rest), each also facing left:
 **Props in the scene**, drawn on whole pixels: the tape's ribbon (taut,
 sagging, zipping back), two stakes and their X's, the pebble.
 
-**In the game, later:** a build becomes a script of beats (data, like
-`WorkLoop`), each with each ant's spot, its frames and how long, and the
-thing's frame. `BuildVisit` plays it in place of the work loop. A build
-opened partway through starts at the beat it's on; one finished while the
-jar was closed is just there.
+**In the game** (done): the story is data, written once by
+`art/pipeline/build_story.py` (its beats, each ant's keys, the props, each
+frame's hand) into the trampoline's manifest (`story`) and
+`docs/ant-build-story/img/story.js`, which the storyboard plays, adding the
+walk in and the cheer and walk off that the game's visit does. In the game
+it starts as they get to the spot (Survey) and ends as the thing is built
+(Test); a `BuildShow` plays it pinned to the build's end, filling any time
+left with more swings of the mallet on the last leg (its `loop`), so opened
+partway through it's at the beat it's on, and one finished while the jar
+was closed is just there. The trampoline's build is now 1¾ minutes: about
+25 s to come in by the ladder, 69 s of story, the rest more hammering.
+Beside a wall it plays mirrored if that keeps them from covering each
+other, and the parts of it furthest out are drawn in so it stays on the
+moss.
+
+**Later:** stretch the build by more than hammering (a fidget, a tea break),
+and stories for other things.

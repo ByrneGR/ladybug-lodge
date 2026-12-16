@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import '../content/content.dart';
+import 'build_story.dart';
 import 'build_visit.dart';
 import 'moss_bed.dart';
 import 'plants.dart';
@@ -13,7 +14,7 @@ import 'stats.dart';
 /// a bug's feet land on it ([bounce]), the stat a go on it fills
 /// ([fills]), how long a bug rests between goes ([rest]) and how long the
 /// carpenter ants take to build it ([buildTime]), through its
-/// [buildFrames].
+/// [buildFrames], and what they do building it ([story]).
 class ThingKind implements Placeable {
   const ThingKind({
     required this.id,
@@ -27,6 +28,7 @@ class ThingKind implements Placeable {
     required this.rest,
     this.buildTime = Duration.zero,
     this.price,
+    this.story,
   });
 
   factory ThingKind.fromJson(Map<String, Object?> map) {
@@ -54,8 +56,17 @@ class ThingKind implements Placeable {
         final num p => p.round(),
         _ => null,
       },
+      story: switch (map['story']) {
+        final Map<String, Object?> s => BuildStory.fromJson(s),
+        _ => null,
+      },
     );
   }
+
+  /// What the carpenter ants do while they build it, beat by beat (its
+  /// manifest's `story`, written by `art/pipeline/build_story.py`); none,
+  /// they just work their `work` loops at it.
+  final BuildStory? story;
 
   @override
   final String id;
@@ -209,6 +220,7 @@ class VisitorKind {
     this.stride = 3,
     this.work = WorkLoop.hammer,
     this.cheer = BuildVisit.defaultCheer,
+    this.cheerHop = true,
     this.reach = 30,
   });
 
@@ -251,6 +263,7 @@ class VisitorKind {
       cheer: json['cheer'] == null
           ? BuildVisit.defaultCheer
           : steps(json['cheer']),
+      cheerHop: json['cheerHop'] != false,
       reach: json.number('reach', 30),
     );
   }
@@ -270,6 +283,9 @@ class VisitorKind {
   /// (`BuildVisit.cheer`).
   final WorkLoop work;
   final List<WorkStep> cheer;
+
+  /// Whether it hops for joy as it cheers (Randy, gruff, doesn't).
+  final bool cheerHop;
 
   /// How far to the side of a thing's foot it stands to work on it.
   final double reach;

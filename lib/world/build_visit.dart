@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'build_story.dart';
+
 /// How a [BuildVisit] goes along one stretch of its way.
 enum Gait {
   /// Walking, on the moss.
@@ -197,9 +199,12 @@ class WorkLoop {
 /// with its back to us (`climb1`, `climb2`), over the rim and along the
 /// paths, its legs stepping a walk frame every [stride]. There it faces it
 /// ([site]) and works its [work] loop until it's told the thing's built
-/// ([finish]); then it hops for joy ([cheerFor], [hopHeight], its [cheer]) and goes back
-/// out the way it came: down the ladder, back to where it set off, done
-/// (the trip takes it from there). Its work starts [workFrom] of a loop in (a half: the pair take
+/// ([finish]), or, if the thing has a story, does whatever the story has
+/// it doing ([acting], set each frame by the game: `BuildStory`); then it
+/// cheers where it stands ([cheerFor], its [cheer], hopping [hopHeight]
+/// if it [hop]s) and goes back out the way it came: back to its way's end
+/// if the story took it elsewhere, down the ladder, back to where it set
+/// off, done (the trip takes it from there). Its work starts [workFrom] of a loop in (a half: the pair take
 /// turns). With [still] (Reduce Motion) it walks but doesn't work its
 /// tool or hop. In art pixels and seconds; [frame] is the manifest frame
 /// it shows.
@@ -213,6 +218,7 @@ class BuildVisit {
     this.stride = 3,
     this.work = WorkLoop.hammer,
     this.cheer = defaultCheer,
+    this.hop = true,
     bool there = false,
     this.still = false,
     double delay = 0,
@@ -268,6 +274,22 @@ class BuildVisit {
   final List<WorkStep> cheer;
   static const defaultCheer = [(frame: 'happy', seconds: cheerFor)];
 
+  /// Whether it hops for joy as it cheers.
+  final bool hop;
+
+  /// What the thing's story has it doing now, from the thing's foot
+  /// ([site]), while it's building (the game sets it each frame); none,
+  /// it works its [work] loop at its way's end.
+  StoryPose? acting;
+
+  /// Where it stands cheering, and walks back from to its way's end
+  /// leaving, when the story left it somewhere else; null once it's
+  /// back on its way.
+  Offset? _off;
+
+  /// How far it's walked back to its way, for its legs.
+  double _offWalked = 0;
+
   /// How long it has still to wait before setting off.
   double _wait;
 
@@ -296,6 +318,7 @@ class BuildVisit {
   /// Whether it faces left: on the ladder, toward the planter (the way
   /// the ladder leans), up or down.
   bool get left {
+    if (_acting case final a?) return a.left;
     if (!climbing) return _left;
     final index = _gaitAt(_along).index;
     final a = _way[index], b = _way[index + 1];
@@ -304,17 +327,44 @@ class BuildVisit {
   }
 
   /// Where its feet are now.
-  Offset get at => _pointAt(_along);
+  Offset get at {
+    if (_acting case final a?) return site + a.at;
+    return _off ?? _pointAt(_along);
+  }
+
+  /// What the story has it doing, if it's building by one.
+  StoryPose? get _acting => _phase == BuildPhase.building ? acting : null;
+
+  /// How long it takes to get from the start of its way to its end, not
+  /// counting its wait, seconds.
+  double get travelTime {
+    var t = 0.0;
+    for (var i = 1; i < _way.length; i++) {
+      final pace = switch (_gait(i - 1)) {
+        Gait.walk || Gait.floor => speed,
+        Gait.climb => speed * climbShare,
+        Gait.over => speed * overShare,
+      };
+      t += (_way[i] - _way[i - 1]).distance / pace;
+    }
+    return t;
+  }
 
   /// How high it is off the ground (hopping for joy, or over the rim).
   double get lift {
+    if (_acting case final a?) return still ? 0 : a.lift;
     final over = _overAt;
     if (over != null) return still ? 0 : overHop * math.sin(math.pi * over);
-    if (_phase != BuildPhase.cheering || still || _clock >= hopFor) return 0;
+    if (_phase != BuildPhase.cheering || still || !hop || _clock >= hopFor) {
+      return 0;
+    }
     return hopHeight * math.sin(math.pi * _clock / hopFor);
   }
 
   bool get done => _phase == BuildPhase.done;
+
+  /// Whether it's at the thing, building.
+  bool get building => _phase == BuildPhase.building;
 
   /// Whether it's still waiting to set off (not yet in view).
   bool get waiting => _wait > 0;
@@ -338,11 +388,13 @@ class BuildVisit {
   }
 
   bool get _moving =>
-      _phase == BuildPhase.arriving || _phase == BuildPhase.leaving;
+      (_phase == BuildPhase.arriving || _phase == BuildPhase.leaving) &&
+      _off == null;
 
   /// The row it sorts by: its feet's, but on the ladder just in front of
   /// the ladder's foot (the lower of two climbing in front).
   double get sortY {
+    if (_acting != null) return at.dy + 0.5;
     if (overRim) return at.dy + 0.5;
     if (!climbing) return at.dy;
     final index = _gaitAt(_along).index;
@@ -354,6 +406,9 @@ class BuildVisit {
 
   /// The frame it shows now (its manifest's).
   String get frame => switch (_phase) {
+    BuildPhase.leaving when _off != null =>
+      'walk${(_offWalked / stride).floor() % 4 + 1}',
+    BuildPhase.building when _acting != null => _acting!.frame,
     BuildPhase.arriving || BuildPhase.leaving =>
       climbing
           ? 'climb${_climbFrame + 1}'
@@ -424,6 +479,13 @@ class BuildVisit {
       _phase = BuildPhase.leaving;
       return;
     }
+    // Cheering where the story left it, then back to its way from there.
+    final here = at;
+    if (_acting case final a?) _left = a.left;
+    if ((here - _way.last).distance > 0.5) {
+      _off = here;
+      _offWalked = 0;
+    }
     _phase = BuildPhase.cheering;
     _clock = 0;
   }
@@ -451,6 +513,21 @@ class BuildVisit {
         _clock += dt;
         if (_clock >= cheerFor) _phase = BuildPhase.leaving;
       case BuildPhase.leaving:
+        if (_off case final from?) {
+          // Back to its way's end first, a walk.
+          final to = _way.last;
+          final d = (to - from).distance;
+          final step = speed * dt;
+          _offWalked += math.min(step, d);
+          if (d > 0.01) _left = to.dx < from.dx;
+          if (step >= d) {
+            _off = null;
+            _walk(dt - d / speed, forward: false);
+          } else {
+            _off = from + (to - from) * (step / d);
+          }
+          return;
+        }
         _walk(dt, forward: false);
         if (_along <= 0) _phase = BuildPhase.done;
       case BuildPhase.done:

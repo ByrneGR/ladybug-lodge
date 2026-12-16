@@ -72,6 +72,18 @@ class ThingSprite extends PositionComponent
 
   void _show() => slot.cell = kind.cellOf(_building ?? (_sag ? 'sag' : 'rest'));
 
+  /// How far aside it's drawn, whole art pixels: it wobbles springing
+  /// into place as the carpenter ants build it.
+  int get wobble => _wobble;
+  int _wobble = 0;
+  set wobble(int to) {
+    if (to == _wobble) return;
+    _wobble = to;
+    final p = topLeft + ui.Offset(to.toDouble(), 0);
+    position = Vector2(p.dx, p.dy);
+    slot.offset = p;
+  }
+
   double? _popTime;
 
   /// Whether it's popping, just built.

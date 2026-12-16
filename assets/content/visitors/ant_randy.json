@@ -162,13 +162,10 @@
   "fidgetEvery": 5,
   "cheer": [
     [
-      "happy",
-      0.5
-    ],
-    [
       "thumbsup",
-      0.9
+      1.4
     ]
   ],
+  "cheerHop": false,
   "reach": 36
 }

@@ -1,0 +1,228 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flame/components.dart';
+
+import '../art/palette.dart';
+import '../world/build_story.dart';
+import 'carpenter_ant.dart';
+import 'depth.dart';
+import 'terrarium_game.dart';
+import 'thing_sprite.dart';
+
+/// A thing's [BuildStory] playing in the jar: while the carpenter ants
+/// are at it, each frame it tells each ant what the story has it doing
+/// ([act]) and the thing which build frame it shows, and it draws the
+/// story's props round it (the tape, pebble, X marks and stakes behind
+/// them, [BuildProps]; the leaf and the mallet's sparks in front).
+///
+/// It's pinned to the build's end: [timeAt] is how far into the story it
+/// is, counting back from when the thing's ready ([readyAt]) in real
+/// seconds (garden seconds over the play rate), played with [loops] more
+/// times through its loop to fill the build. So opened mid-build it's
+/// wherever it'd be, and it ends as the thing's built.
+class BuildShow {
+  BuildShow({
+    required this.story,
+    required this.thing,
+    required this.loops,
+    required this.readyAt,
+    this.arriveIn = 0,
+    this.squeeze = StorySqueeze.none,
+  });
+
+  /// How long after the thing's placed the ants get to it, coming in by
+  /// the ladder (as near as walking it out says), seconds.
+  final double arriveIn;
+
+  final BuildStory story;
+  final ThingSprite thing;
+
+  /// How many more times through its loop it plays.
+  final int loops;
+
+  /// When the thing's ready, on the garden's clock.
+  final DateTime readyAt;
+
+  /// How it's fitted beside the thing's plot.
+  final StorySqueeze squeeze;
+
+  /// Its length as it plays, seconds.
+  double get length => story.lengthWith(loops);
+
+  /// How far into it, played as it plays, it is at garden time [now] with
+  /// the garden's clock running [rate] times as fast.
+  double timeAt(DateTime now, double rate) {
+    final left = readyAt.difference(now).inMicroseconds / 1e6;
+    return length - left / math.max(rate, 1e-6);
+  }
+
+  /// [timeAt] as it is in the story played once.
+  double storyTime(DateTime now, double rate) =>
+      story.timeIn(math.max(0, timeAt(now, rate)), loops);
+
+  /// Sets what each of [ants] (by their kind's id) is doing at [t] into
+  /// the story played once, and the thing's frame and wobble; with [still]
+  /// (Reduce Motion) nothing hops, cycles or wobbles.
+  StoryScene act(double t, List<CarpenterAnt> ants, {bool still = false}) {
+    final poses = <String, StoryPose>{};
+    for (final a in ants) {
+      final p = story.poseOf(a.kind.id, t, still: still, squeeze: squeeze);
+      a.visit.acting = a.visit.building ? p : null;
+      if (p != null && a.visit.building) poses[a.kind.id] = p;
+    }
+    ui.Offset? hand(String who) {
+      final pose = poses[who];
+      if (pose == null) return null;
+      final kind = ants.firstWhere((a) => a.kind.id == who).kind;
+      return story.handOf(who, pose, kind.size.width, kind.foot);
+    }
+
+    final scene = story.sceneAt(t, hand, still: still, squeeze: squeeze);
+    thing
+      ..building = scene.frame == 'rest' || scene.frame == 'sag'
+          ? (thing.kind.frames.contains(scene.frame) ? scene.frame : 'rest')
+          : scene.frame
+      ..wobble = scene.wobble;
+    behind.scene = scene;
+    front.scene = scene;
+    return scene;
+  }
+
+  /// Its props behind the ants and in front of them.
+  late final behind = BuildProps(this, front: false);
+  late final front = BuildProps(this, front: true);
+}
+
+/// A [BuildShow]'s props, drawn on whole art pixels in palette colors
+/// (unlit, like the jar's other little effects) round the thing's foot:
+/// behind everyone ([front] false: the X marks, the pebble, the stakes
+/// and the tape, which runs behind the ants to their hands), or in front
+/// (the leaf held between their hands, the mallet's sparks).
+class BuildProps extends PositionComponent
+    with DepthSorted, HasGameReference<TerrariumGame> {
+  BuildProps(this.show, {required this.front}) {
+    updateDepth();
+  }
+
+  final BuildShow show;
+  final bool front;
+
+  /// What it shows now (set by [BuildShow.act]).
+  StoryScene? scene;
+
+  ui.Offset get site => show.thing.foot;
+
+  /// How far behind or in front of the thing's row it sorts: behind any
+  /// ant the story has standing a few rows back, in front of any a couple
+  /// in front.
+  static const behindBy = 6.0;
+  static const frontBy = 6.0;
+
+  @override
+  double get footY => site.dy + (front ? frontBy : -behindBy);
+
+  /// The colors: the tape's gold and its underside, a pencil mark, the
+  /// pebble, the stakes' wood, light and flag, the leaf, a spark.
+  static const tape = Palette.bark14;
+  static const tapeUnder = Palette.bark5;
+  static const mark = Palette.wood4;
+  static const pebble = Palette.rock1;
+  static const pebbleLit = Palette.rock8;
+  static const stake = Palette.bark3;
+  static const stakeLit = Palette.dirt2;
+  static const flag = Palette.shell3;
+  static const leaf = Palette.fern3;
+  static const leafUnder = Palette.fern1;
+  static const spark = Palette.cream3;
+
+  /// How tall a stake stands, art pixels.
+  static const stakeHeight = 7;
+
+  /// How high over the ground the mallet's spark shows.
+  static const sparkUp = 12;
+
+  /// How much of its slack a tape sags, at its middle.
+  static const sag = 0.7;
+
+  @override
+  void render(ui.Canvas canvas) {
+    final s = scene;
+    if (s == null) return;
+    final sx = site.dx.roundToDouble(), sy = site.dy.roundToDouble();
+    final paint = ui.Paint();
+    void dot(double x, double y, ui.Color c) {
+      paint.color = c;
+      canvas.drawRect(
+        ui.Rect.fromLTWH(x.roundToDouble(), y.roundToDouble(), 1, 1),
+        paint,
+      );
+    }
+
+    void line(ui.Offset a, ui.Offset b, ui.Color c) {
+      final n = math.max((b.dx - a.dx).abs(), (b.dy - a.dy).abs()).ceil();
+      for (var i = 0; i <= math.max(n, 1); i++) {
+        final p = ui.Offset.lerp(a, b, i / math.max(n, 1))!;
+        dot(p.dx, p.dy, c);
+      }
+    }
+
+    if (front) {
+      if (s.leaf case final l?) {
+        final a = ui.Offset(sx, sy) + l.from, b = ui.Offset(sx, sy) + l.to;
+        line(a, b, leaf);
+        line(a.translate(0, 1), b.translate(0, 1), leafUnder);
+      }
+      for (final tap in s.taps) {
+        final x = sx + tap.x, y = sy - sparkUp;
+        for (final d in const [(0, -2), (-2, 0), (2, 0), (0, 2)]) {
+          dot(x + d.$1, y + d.$2, spark);
+        }
+      }
+      return;
+    }
+    for (final x in s.marks) {
+      for (var d = -2; d <= 2; d++) {
+        dot(sx + x + d, sy + 3 + d, mark);
+        dot(sx + x + d, sy + 3 - d, mark);
+      }
+    }
+    if (s.pebble case final x?) {
+      paint.color = pebble;
+      canvas.drawRect(ui.Rect.fromLTWH(sx + x - 2, sy - 1, 4, 3), paint);
+      paint.color = pebbleLit;
+      canvas.drawRect(ui.Rect.fromLTWH(sx + x - 1, sy - 1, 3, 2), paint);
+    }
+    for (final st in s.stakes) {
+      final h = (stakeHeight * st.up).round();
+      if (h <= 0) continue;
+      final x = sx + st.x, y = sy + 3;
+      paint.color = stake;
+      canvas.drawRect(ui.Rect.fromLTWH(x - 1, y - h, 3, h.toDouble()), paint);
+      paint.color = stakeLit;
+      canvas.drawRect(ui.Rect.fromLTWH(x, y - h, 1, h.toDouble()), paint);
+      if (h > 5) {
+        paint.color = flag;
+        canvas.drawRect(ui.Rect.fromLTWH(x - 1, y - h, 3, 2), paint);
+      }
+    }
+    if (s.tape case final t?) {
+      final a = ui.Offset(sx, sy) + t.from, b = ui.Offset(sx, sy) + t.to;
+      final n = math.max(2, (b.dx - a.dx).abs().round());
+      // It never droops below the ground a little in front of the foot.
+      final ground = sy + 2;
+      var last = a;
+      for (var i = 1; i <= n; i++) {
+        final u = i / n;
+        final y = math.min(
+          a.dy + (b.dy - a.dy) * u + math.sin(math.pi * u) * t.slack * sag,
+          ground,
+        );
+        final p = ui.Offset(a.dx + (b.dx - a.dx) * u, y);
+        line(last, p, tape);
+        dot(p.dx, p.dy + 1, tapeUnder);
+        last = p;
+      }
+    }
+  }
+}

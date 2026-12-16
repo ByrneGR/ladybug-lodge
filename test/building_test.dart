@@ -520,11 +520,23 @@ void main() {
         }
         expect(climbed, isTrue);
         expect(working(), isTrue);
-        final site = game.beingBuilt!.foot.dx;
-        expect(builders.first.visit.at.dx, lessThan(site));
-        expect(builders.last.visit.at.dx, greaterThan(site));
-        expect(builders.first.visit.left, isFalse);
-        expect(builders.last.visit.left, isTrue);
+        // Where its story starts them, playing it.
+        final show = game.buildShows.single;
+        final site = game.beingBuilt!.foot;
+        for (final b in builders) {
+          final first = show.story.poseOf(b.kind.id, 0, squeeze: show.squeeze)!;
+          expect((b.visit.at - (site + first.at)).distance, lessThan(1.5));
+        }
+        // It's pinned to when the thing's ready: here, the clock still,
+        // they've got to it about as it starts, with its loop filling the
+        // rest of the build.
+        expect(show.loops, greaterThan(0));
+        expect(show.timeAt(game.gardenTime, game.playRate), lessThan(1));
+        game.update(1 / 30);
+        for (final b in builders) {
+          expect(b.visit.acting, isNotNull, reason: 'playing its story');
+        }
+        expect(game.beingBuilt!.building, 'build0');
         final pair = [...builders];
 
         clock.wind(trampoline.buildTime);

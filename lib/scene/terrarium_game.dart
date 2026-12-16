@@ -13,6 +13,7 @@ import '../content/content.dart';
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/bounce.dart';
+import '../world/build_story.dart';
 import '../world/build_visit.dart';
 import '../world/critter_names.dart';
 import '../world/critters.dart';
@@ -38,6 +39,7 @@ import '../world/wander.dart';
 import 'critter_sprite.dart';
 import 'debris_heap.dart';
 import 'debris_sprite.dart';
+import 'build_show.dart';
 import 'carpenter_ant.dart';
 import 'ladder.dart';
 import 'depth.dart';
@@ -1013,6 +1015,10 @@ class TerrariumGame extends FlameGame {
   /// The ladder the carpenter ants climb in and out by, while they're
   /// here.
   LadderSprite? ladder;
+
+  /// The build stories playing ([BuildShow]), one a thing being built
+  /// whose kind has one.
+  final buildShows = <BuildShow>[];
   final soilPatches = <SoilPatchSprite>[];
   final critterSprites = <CritterSprite>[];
 
@@ -2056,9 +2062,18 @@ class TerrariumGame extends FlameGame {
     final at = gardenTime;
     for (final t in thingSprites) {
       if (t.building == null) continue;
+      final show = buildShows.where((s) => s.thing == t).firstOrNull;
       if (!t.thing.builtAt(t.kind, at)) {
-        t.building = t.kind.buildFrameAt(t.thing.buildShare(t.kind, at));
+        if (show == null) {
+          t.building = t.kind.buildFrameAt(t.thing.buildShare(t.kind, at));
+        }
         continue;
+      }
+      if (show != null) {
+        buildShows.remove(show);
+        show.behind.removeFromParent();
+        show.front.removeFromParent();
+        t.wobble = 0;
       }
       t.building = null;
       if (!reduceMotion) t.pop();
@@ -3217,6 +3232,27 @@ class TerrariumGame extends FlameGame {
         (site.dx - row.first.at.dx).abs() <= (row.last.at.dx - site.dx).abs();
     final entry = fromLeft ? row.first : row.last;
     final lead = content.visitor(builderIds.first);
+    final story = thing.kind.story;
+    final squeeze = story == null
+        ? StorySqueeze.none
+        : StorySqueeze.fit(
+            story,
+            site,
+            MossEdges.leftAt(site.dy),
+            MossEdges.rightAt(site.dy),
+          );
+    LadderTrip tripFor({required bool there}) => LadderTrip(
+      foot: Ladder.foot,
+      offRow: TerrariumArt.roomRect.bottom + carryOffBy,
+      pace: (lead?.speed ?? 30) * BuildVisit.scamper,
+      left: fromLeft,
+      width: TerrariumArt.size.width,
+      there: there,
+    );
+    // How long after they're placed they'd get to it, coming in: when
+    // the story can start, the same at load as when placed.
+    final upIn = tripFor(there: false).upIn;
+    var arriveIn = 0.0;
     final trip = LadderTrip(
       foot: Ladder.foot,
       offRow: TerrariumArt.roomRect.bottom + carryOffBy,
@@ -3236,10 +3272,10 @@ class TerrariumGame extends FlameGame {
           map.spotNode(thing.thing.plot, side) ??
           map.spotNode(thing.thing.plot, other);
       final sign = side == PlantSide.left ? -1.0 : 1.0;
-      final stand = ui.Offset(
-        site.dx + sign * kind.reach,
-        spot?.at.dy ?? site.dy + 2,
-      );
+      final first = story?.poseOf(id, 0, squeeze: squeeze);
+      final stand = first != null
+          ? site + first.at
+          : ui.Offset(site.dx + sign * kind.reach, spot?.at.dy ?? site.dy + 2);
       final route = spot == null ? null : map.route(entry.id, spot.id);
       final foot = Ladder.sideOf(Ladder.foot, left: fromLeft);
       final top = Ladder.sideOf(Ladder.top, left: fromLeft);
@@ -3266,6 +3302,7 @@ class TerrariumGame extends FlameGame {
           stride: kind.stride,
           work: kind.work,
           cheer: kind.cheer,
+          hop: kind.cheerHop,
           there: !arrive,
           still: reduceMotion,
           delay: trip.upIn + i * builderFollows,
@@ -3276,8 +3313,35 @@ class TerrariumGame extends FlameGame {
         index: i,
       );
       ants.add(ant);
+      final coming = BuildVisit(
+        way: way,
+        site: site,
+        speed: kind.speed,
+        gaits: ant.visit.gaits,
+        rung: ant.visit.rung,
+      );
+      arriveIn = math.max(
+        arriveIn,
+        upIn + i * builderFollows + coming.travelTime,
+      );
     }
     if (ants.isEmpty) return;
+    final ready = thing.thing.readyAt(thing.kind);
+    if (story != null && ready != null) {
+      final build = thing.kind.buildTime.inMicroseconds / 1e6;
+      final show = BuildShow(
+        story: story,
+        thing: thing,
+        loops: story.loopsFor(build / math.max(playRate, 1e-6) - arriveIn),
+        readyAt: ready,
+        arriveIn: arriveIn,
+        squeeze: squeeze,
+      );
+      buildShows.add(show);
+      world
+        ..add(show.behind)
+        ..add(show.front);
+    }
     // All together once they've all loaded, so the trip never starts
     // without them nor is taken down for want of them.
     final carried = LadderSprite(
@@ -3290,6 +3354,18 @@ class TerrariumGame extends FlameGame {
       world.add(ant);
     }
     world.add(carried);
+  }
+
+  /// Plays each [BuildShow]: each ant at the thing does what its story
+  /// has it doing now, and the thing shows its frame.
+  void _actStories() {
+    for (final show in buildShows) {
+      final ants = [
+        for (final a in carpenterAnts)
+          if (a.thing == show.thing.thing) a,
+      ];
+      show.act(show.storyTime(gardenTime, playRate), ants, still: reduceMotion);
+    }
   }
 
   /// The ladder's frames: beside the left side, then mirrored for the
@@ -4197,6 +4273,7 @@ class TerrariumGame extends FlameGame {
     // The ladder's trip moves on before anything is placed by it, so the
     // ants carrying it and it are drawn where the same moment has them.
     ladder?.trip.update(dt);
+    if (isLoaded) _actStories();
     super.update(dt);
     if (_feeding) _updateFeeding();
     if (isLoaded) {
