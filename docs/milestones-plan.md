@@ -28,7 +28,7 @@ In order. Each is done by something the game already reports (`Earning`, or a ca
 | 8 | Sweep up the leaves | Rake them into a pile, then sweep | a pile is swept | 5 | 15 |
 | 9 | Get a trampoline | It's free · Tap your dewdrops for the shop | a thing is built | 5 | 15 |
 | 10 | Help Dotty grow up | Fed and happy, then tap it | a bug grows up | 15 | 30 |
-| 11 | Paint a plant | Tap Paint, then a plant | a plant is painted | 3 | 10 |
+| 11 | Change a plant's color | Tap Paint, then a plant | a plant is painted | 3 | 10 |
 | 12 | Give a plant a trim | Saw across its dotted line | a dried piece is sawn | 5 | 15 |
 
 70 dewdrops and 170 exp in all. The 70 is about one more seed after the first and most of a second egg, on top of what care pays.

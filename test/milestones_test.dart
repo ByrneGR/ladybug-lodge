@@ -120,6 +120,7 @@ void main() {
     test('titles name the bug once it has a name', () {
       expect(Milestone.feed.titleFor(null), 'Feed your bug nectar');
       expect(Milestone.feed.titleFor('Dotty'), 'Feed Dotty nectar');
+      expect(Milestone.paint.titleFor(null), "Change a plant's color");
     });
   });
 

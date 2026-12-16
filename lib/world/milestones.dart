@@ -106,7 +106,7 @@ enum Milestone {
     mist => 'Mist a grown plant',
     nectar => 'Pick nectar',
     growUp => 'Help ${bug ?? 'your bug'} grow up',
-    paint => 'Paint a plant',
+    paint => "Change a plant's color",
     trim => 'Give a plant a trim',
   };
 
