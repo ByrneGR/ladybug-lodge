@@ -9,23 +9,33 @@ import '../world/egg_warmth.dart';
 import 'critter_sprite.dart';
 import 'depth.dart';
 import 'nectar_treat.dart';
+import 'press_hint.dart';
 import 'terrarium_game.dart';
 import 'warm_tones.dart';
 
-/// The ring of warmth round an egg being warmed ([EggWarmth]): an unbroken
-/// band of coarse pixels ([cellsFor]) with a fine-pixel ink edge so it
-/// reads on the moss, clockwise from the top. It starts as a faint, soft
-/// peach ([WarmTones.track]); what's filled deepens with it through amber
-/// and orange to a warm coral-red ([WarmTones.heat]), its leading cell a
-/// step hotter. Each heartbeat ([EggWarmth.pulse]) warms it a step, barely
-/// at first and more as it fills: near full it swells a coarse pixel with
-/// a soft halo round it ([haloAlpha]). Full, it holds red with its halo
+/// The ring of warmth round an egg being warmed ([EggWarmth]): a smooth
+/// band [thickness] fine pixels wide ([RingPixels]), outlined in ink
+/// inside and out by one unbroken line so it reads on the moss, filling
+/// clockwise from the top. Its empty track is a soft peach
+/// ([WarmTones.track], its inner row a step deeper); what's filled starts
+/// amber and deepens with it through orange to a warm coral-red
+/// ([fillStep], [WarmTones.heat]), its inner row a step deeper so it
+/// reads as a rounded band and its leading edge a step hotter. Each
+/// heartbeat ([EggWarmth.pulse]) warms it a step, barely at first and more
+/// as it fills: near full it swells a pixel with a soft halo round it
+/// ([haloAlpha]). Full, it holds red with its halo
 /// ([EggWarmth.peaking]), then the warming lands: warmth rushes out in two
 /// rings cooling to gold ([burstFor]) and hearts float up off the egg
 /// ([hearts]), while the ring itself cools to gold and fades
-/// ([WarmTones.afterglow]). Above it a pip per warming
-/// ([EggWarmth.warmingsToHatch]: done gold, the one being warmed glowing
-/// its heat, the rest faint).
+/// ([WarmTones.afterglow]). Above it a round pip per warming ([pip],
+/// [EggWarmth.warmingsToHatch]: done gold, the one being warmed glowing
+/// its heat, the rest faint). All of it but the hearts is on fine pixels.
+///
+/// While the egg wants warming and isn't held ([hinting]) the ring shows
+/// as a faint hint of itself: its empty track alone, breathing softly, so
+/// it's plain what a finger on the egg will fill; on an egg's first
+/// warming a finger ([PressHint]) presses on the egg over it, the track
+/// brightening as it presses. That replaces a bubble over the egg.
 ///
 /// It shows while the egg is held, its ring is still easing back, or it's
 /// glowing cozy after a warming; over everything on the ground
@@ -36,23 +46,25 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
 
   final CritterSprite critter;
 
-  /// Its half width and height round the egg's middle, in art pixels, and
-  /// how far up from the egg's foot its middle is.
-  static const radius = ui.Offset(18, 20), rise = 14.0;
+  /// Its outer half width and height round the egg's middle, in art
+  /// pixels, how far up from the egg's foot its middle is, and how wide its
+  /// band is.
+  static const radius = (19, 21), rise = 14.0, thickness = 3;
 
+  /// The floating hearts' pixels: coarse, as [NectarTreat] draws them.
   static const double px = TerrariumArt.coarse * 1.0;
 
   /// How strong a heartbeat must be ([EggWarmth.beatStrength]) before it
-  /// swells the ring a coarse pixel, rather than only warming it a step.
+  /// swells the ring a pixel, rather than only warming it a step.
   static const swellFrom = 0.55;
 
-  /// The halo a coarse pixel round the ring: its most on a beat (times the
+  /// The halo round the ring's outline: its most on a beat (times the
   /// beat's strength), and while it holds full.
   static const haloAlpha = 0.5, peakHalo = 0.55;
 
-  /// A warming's burst: how long each ring rushes out, how far, and when
-  /// the second, softer one follows.
-  static const burstFor = 0.7, burstReach = 16.0, echoAfter = 0.14;
+  /// A warming's burst: how long each ring rushes out, how far (whole
+  /// pixels), and when the second, softer one follows.
+  static const burstFor = 0.7, burstReach = 16, echoAfter = 0.14;
 
   /// The hearts floating up off a warming: each one's start (seconds after
   /// it lands) and how far across from the egg's middle it rises.
@@ -65,51 +77,23 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
   ];
   static const heartLife = 1.1, heartRise = 22.0;
 
-  /// How far above the ring's top its pips sit, and the gap between them.
-  static const pipsAbove = 4.0, pipGap = 6.0;
+  /// How far above the ring's top its pips sit, and the gap between their
+  /// middles, in art pixels.
+  static const pipsAbove = 4, pipGap = 8;
+
+  /// A pip, a row a string: `o` its outline, `c` its color.
+  static const pip = ['.ooo.', 'occco', 'occco', 'occco', '.ooo.'];
+
+  /// The [WarmTones.heat] step what's filled shows at [heat] (0 to 1):
+  /// amber from the start, so it stands out from the peach track, deepening
+  /// to coral-red; [lift] steps hotter.
+  static int fillStep(double heat, {int lift = 0}) =>
+      (2 + (heat.clamp(0.0, 1.0) * 3).round() + lift).clamp(
+        0,
+        WarmTones.heat.length - 1,
+      );
 
   static const edge = Palette.ink0, done = Palette.glow3;
-
-  static final _cells = <(double, double), List<ui.Offset>>{};
-
-  /// The ring's cells for half sizes [rx] and [ry], as top-left offsets
-  /// from its (snapped) middle on the coarse grid, in order clockwise from
-  /// the top: unbroken (each touches the last, sideways or corner to
-  /// corner), each once, and a clean line a pixel thick, as a pixel artist
-  /// draws one: no corner doubled up where it steps diagonally.
-  static List<ui.Offset> cellsFor(double rx, double ry) =>
-      _cells.putIfAbsent((rx, ry), () {
-        final cells = <ui.Offset>[];
-        final seen = <ui.Offset>{};
-        const steps = 720;
-        for (var i = 0; i < steps; i++) {
-          final a = -math.pi / 2 + 2 * math.pi * i / steps;
-          final c = ui.Offset(
-            TerrariumArt.snapCoarse(rx * math.cos(a)),
-            TerrariumArt.snapCoarse(ry * math.sin(a)),
-          );
-          if (seen.add(c)) cells.add(c);
-        }
-        // Drop each cell that makes an L with its neighbors (a step across,
-        // then one up or down): the two either side already touch corner
-        // to corner.
-        for (var i = 0; i < cells.length && cells.length > 8;) {
-          final a = cells[(i - 1 + cells.length) % cells.length];
-          final b = cells[i], c = cells[(i + 1) % cells.length];
-          final ab = b - a, bc = c - b;
-          final elbow =
-              (ab.dx == 0) != (bc.dx == 0) && (ab.dy == 0) != (bc.dy == 0);
-          final touch =
-              (c - a).dx.abs() <= TerrariumArt.coarse &&
-              (c - a).dy.abs() <= TerrariumArt.coarse;
-          if (elbow && touch && !(b.dx == 0 || b.dy == 0)) {
-            cells.removeAt(i);
-          } else {
-            i++;
-          }
-        }
-        return cells;
-      });
 
   EggWarmth? get _warmth {
     final egg = critter.egg;
@@ -124,14 +108,30 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
     return w.holding || w.fill > 0 || w.cozy;
   }
 
-  double _time = 0;
+  /// Whether it shows as a hint now: the egg wants warming and the ring
+  /// itself isn't showing.
+  bool get hinting =>
+      critter.isMounted && !showing && game.wantsWarming(critter);
+
+  /// Whether the [PressHint] finger shows with the hint.
+  bool get pressing => hinting && game.showsPressHint(critter);
+
+  /// How far above the egg's foot the top of its shell is, where the
+  /// finger's tip presses, in art pixels.
+  static const shellTop = 26.0;
+
+  double _time = 0, _hintTime = 0;
 
   @override
-  void update(double dt) => _time += dt;
+  void update(double dt) {
+    _time += dt;
+    // The finger starts each hint hovering, at the top of its cycle.
+    _hintTime = hinting ? _hintTime + dt : 0;
+  }
 
   ui.Offset get _middle => ui.Offset(
-    TerrariumArt.snapCoarse(critter.at.dx),
-    TerrariumArt.snapCoarse(critter.at.dy - rise),
+    critter.at.dx.roundToDouble(),
+    (critter.at.dy - rise).roundToDouble(),
   );
 
   @override
@@ -142,14 +142,17 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
     final mid = _middle;
     final burst = w.sinceWarmed;
     if (!calm && burst != null) _renderBurst(canvas, mid, burst);
+    if (hinting) {
+      _renderHint(canvas, mid, calm);
+      return;
+    }
     if (!showing) return;
     final full = w.peaking || w.cozy;
     final fill = full ? 1.0 : w.fill;
     final pulse = calm ? 0.0 : w.pulse;
     final strength = w.beatStrength;
-    final grow = pulse > 0.3 && strength >= swellFrom ? px : 0.0;
-    final cells = cellsFor(radius.dx + grow, radius.dy + grow);
-    final on = (fill * cells.length).floor();
+    final grow = pulse > 0.3 && strength >= swellFrom ? 1 : 0;
+    final ring = RingPixels.of(radius.$1 + grow, radius.$2 + grow, thickness);
     // Cooling after a warming, the ring fades out as it goes gold.
     final cooled = w.cooled;
     final fade = cooled < 0.4 ? 1.0 : 1 - (cooled - 0.4) / 0.6;
@@ -158,61 +161,99 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
     final halo = w.peaking ? peakHalo : haloAlpha * pulse * strength * fade;
     if (halo > 0.02) {
       paint.color = WarmTones.of(w).withValues(alpha: halo);
-      for (final c in cellsFor(radius.dx + grow + px, radius.dy + grow + px)) {
-        canvas.drawRect(_cell(mid + c), paint);
+      final round = RingPixels.of(
+        radius.$1 + grow + 3,
+        radius.$2 + grow + 3,
+        2,
+      );
+      for (final b in round.band) {
+        canvas.drawRect(_pixel(mid + b.at), paint);
       }
     }
-    // The ink edge first, a fine pixel round every cell, so the colors
-    // drawn over it leave it only on the outside; faint while it is.
-    paint.color = edge.withValues(alpha: (0.3 + 0.7 * w.heat) * fade);
-    for (final c in cells) {
-      canvas.drawRect(_cell(mid + c).inflate(1), paint);
+    paint.color = edge.withValues(alpha: (0.6 + 0.4 * w.heat) * fade);
+    for (final e in ring.edge) {
+      canvas.drawRect(_pixel(mid + e), paint);
     }
     final lift = pulse > 0.4 ? 1 : 0;
-    final lit = cooled > 0
-        ? WarmTones.coolingAt(cooled)
-        : WarmTones.heatAt(w.heat, lift: lift);
-    final lead = WarmTones.heatAt(w.heat, lift: 1);
-    final track = WarmTones.track.withValues(
-      alpha: (0.85 + 0.15 * w.heat) * fade,
-    );
-    for (final (i, c) in cells.indexed) {
-      paint.color = i >= on
-          ? track
-          : (i == on - 1 && w.filling)
-          ? lead.withValues(alpha: fade)
-          : lit.withValues(alpha: fade);
-      canvas.drawRect(_cell(mid + c), paint);
+    final step = fillStep(w.heat, lift: lift);
+    final head = w.filling ? fillStep(w.heat, lift: lift + 1) : step;
+    final inner = thickness - 1;
+    for (final b in ring.band) {
+      final ui.Color color;
+      if (b.along >= fill) {
+        color = b.row == inner ? WarmTones.heat[1] : WarmTones.track;
+      } else if (cooled > 0) {
+        color = WarmTones.coolingAt(cooled);
+      } else {
+        final lead = fill - b.along < leadShare ? head : step;
+        color =
+            WarmTones.heat[math.min(
+              lead + (b.row == inner ? 1 : 0),
+              WarmTones.heat.length - 1,
+            )];
+      }
+      paint.color = color.withValues(alpha: fade);
+      canvas.drawRect(_pixel(mid + b.at), paint);
     }
     _renderPips(canvas, mid, w, paint);
   }
 
+  /// How much of the way round its leading edge is, drawn a step hotter.
+  static const leadShare = 0.025;
+
+  void _renderHint(ui.Canvas canvas, ui.Offset mid, bool calm) {
+    final finger = pressing;
+    final press = finger ? PressHint.pressAt(_hintTime, calm: calm) : 0.0;
+    final alpha = PressHint.trackAlpha(_hintTime, press, calm: calm);
+    final ring = RingPixels.of(radius.$1, radius.$2, thickness);
+    final paint = ui.Paint()..isAntiAlias = false;
+    paint.color = edge.withValues(alpha: alpha * 0.5);
+    for (final e in ring.edge) {
+      canvas.drawRect(_pixel(mid + e), paint);
+    }
+    final inner = thickness - 1;
+    for (final b in ring.band) {
+      paint.color = (b.row == inner ? WarmTones.heat[1] : WarmTones.track)
+          .withValues(alpha: alpha);
+      canvas.drawRect(_pixel(mid + b.at), paint);
+    }
+    if (finger) {
+      final shell = ui.Offset(critter.at.dx, critter.at.dy - shellTop);
+      PressHint.render(canvas, shell, press);
+    }
+  }
+
   ui.Rect _cell(ui.Offset at) => ui.Rect.fromLTWH(at.dx, at.dy, px, px);
+
+  ui.Rect _pixel(ui.Offset at) => ui.Rect.fromLTWH(at.dx, at.dy, 1, 1);
 
   void _renderPips(ui.Canvas canvas, ui.Offset mid, EggWarmth w, ui.Paint p) {
     const n = EggWarmth.warmingsToHatch;
-    final y = TerrariumArt.snapCoarse(-radius.dy - pipsAbove - px);
-    final left = -(n - 1) * pipGap / 2;
+    final size = pip.length;
+    final top = -radius.$2 - pipsAbove - size;
+    final left = -((n - 1) * pipGap) ~/ 2 - size ~/ 2;
     // The pip being warmed breathes softly a step hotter and back, not a
     // blink.
     final breath = !game.reduceMotion && math.sin(_time * math.pi * 2 / 1.2) > 0
         ? 1
         : 0;
     for (var i = 0; i < n; i++) {
-      final at = mid + ui.Offset(TerrariumArt.snapCoarse(left + i * pipGap), y);
+      final at = mid + ui.Offset((left + i * pipGap) * 1.0, top * 1.0);
       final warming = i == w.done && (w.filling || w.peaking);
       final faint = i >= w.done && !warming;
-      p.color = edge.withValues(alpha: faint ? 0.6 : 1);
-      canvas.drawRect(_cell(at).inflate(1), p);
-      p.color = i < w.done
+      final fill = i < w.done
           ? done
           : warming
-          ? WarmTones.heatAt(
-              math.max(w.heat, 0.4),
-              lift: w.peaking ? 0 : breath,
-            )
+          ? WarmTones.heat[fillStep(w.heat, lift: w.peaking ? 0 : breath)]
           : WarmTones.track;
-      canvas.drawRect(_cell(at), p);
+      for (var y = 0; y < size; y++) {
+        for (var x = 0; x < size; x++) {
+          final ch = pip[y][x];
+          if (ch == '.') continue;
+          p.color = ch == 'o' ? edge.withValues(alpha: faint ? 0.6 : 1) : fill;
+          canvas.drawRect(_pixel(at + ui.Offset(x * 1.0, y * 1.0)), p);
+        }
+      }
     }
   }
 
@@ -221,16 +262,17 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
     // Two rings of warmth rushing out, easing as they go, cooling from
     // coral-red to gold and fading; the second softer, just behind.
     for (final (after, reach, strength) in [
-      (0.0, burstReach, 1.0),
+      (0.0, burstReach * 1.0, 1.0),
       (echoAfter, burstReach * 0.75, 0.55),
     ]) {
       final k = (t - after) / burstFor;
       if (k < 0 || k >= 1) continue;
-      final out = TerrariumArt.snapCoarse(reach * (1 - (1 - k) * (1 - k)));
+      final out = (reach * (1 - (1 - k) * (1 - k))).round();
       final a = strength * (1 - k) * (1 - k * 0.5);
       p.color = WarmTones.coolingAt(k * 1.2).withValues(alpha: a);
-      for (final c in cellsFor(radius.dx + out, radius.dy + out)) {
-        canvas.drawRect(_cell(mid + c), p);
+      final ring = RingPixels.of(radius.$1 + out, radius.$2 + out, 2);
+      for (final b in ring.band) {
+        canvas.drawRect(_pixel(mid + b.at), p);
       }
     }
     final heart = NectarTreat.heartPixels;
@@ -244,7 +286,7 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
         across + sway - heart.first.length * px / 2,
       );
       final rise = heartRise * (1 - (1 - k) * (1 - k));
-      final y = TerrariumArt.snapCoarse(-radius.dy * 0.6 - rise);
+      final y = TerrariumArt.snapCoarse(-radius.$2 * 0.6 - rise);
       final top = mid + ui.Offset(x, y);
       final fade = k < 0.12
           ? k / 0.12
@@ -259,4 +301,60 @@ class WarmRing extends PositionComponent with HasGameReference<TerrariumGame> {
       }
     }
   }
+}
+
+/// A pixel of a [RingPixels] band: where it is from the ring's middle, how
+/// far round it is clockwise from the top ([along], 0 to 1) and its row
+/// across the band ([row]: 0 its outside, up to its thickness less one).
+typedef RingPixel = ({ui.Offset at, double along, int row});
+
+/// A ring drawn as a pixel artist would, on whole fine pixels: an
+/// elliptical [band] (outer half sizes `rx` and `ry`, `thickness` wide),
+/// in order clockwise from the top, and its [edge], the pixels just
+/// outside it either side: one unbroken line round its outside and one
+/// round its inside, with nothing drawn between its pixels.
+class RingPixels {
+  RingPixels._(this.band, this.edge);
+
+  final List<RingPixel> band;
+  final List<ui.Offset> edge;
+
+  static final _cache = <(int, int, int), RingPixels>{};
+
+  static RingPixels of(int rx, int ry, int thickness) =>
+      _cache.putIfAbsent((rx, ry, thickness), () {
+        final band = <RingPixel>[];
+        final inBand = <(int, int)>{};
+        final ix = rx - thickness, iy = ry - thickness;
+        for (var y = -ry - 1; y <= ry; y++) {
+          for (var x = -rx - 1; x <= rx; x++) {
+            final cx = x + 0.5, cy = y + 0.5;
+            final d = math.sqrt((cx / rx) * (cx / rx) + (cy / ry) * (cy / ry));
+            if (d > 1) continue;
+            if (ix > 0 &&
+                iy > 0 &&
+                (cx / ix) * (cx / ix) + (cy / iy) * (cy / iy) <= 1) {
+              continue;
+            }
+            final along = (math.atan2(cx, -cy) / (2 * math.pi)) % 1;
+            final row = math.min(
+              thickness - 1,
+              ((1 - d) * math.min(rx, ry)).floor(),
+            );
+            band.add((at: ui.Offset(x * 1.0, y * 1.0), along: along, row: row));
+            inBand.add((x, y));
+          }
+        }
+        band.sort((a, b) => a.along.compareTo(b.along));
+        final edge = <(int, int)>{};
+        for (final (x, y) in inBand) {
+          for (final (dx, dy) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
+            final n = (x + dx, y + dy);
+            if (!inBand.contains(n)) edge.add(n);
+          }
+        }
+        return RingPixels._(band, [
+          for (final (x, y) in edge) ui.Offset(x * 1.0, y * 1.0),
+        ]);
+      });
 }

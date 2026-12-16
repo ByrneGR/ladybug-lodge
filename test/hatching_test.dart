@@ -318,10 +318,13 @@ void main() {
         expect(game.canEat(c), isFalse);
         expect(game.isHungry(c), isFalse);
         expect(game.anyoneHasRoom, isFalse);
-        // It wants warming: its bubble holds a flame.
+        // It wants warming: no bubble, its ring hints at it with a finger
+        // pressing, as it's never been warmed.
         expect(game.wantsWarming(c), isTrue);
-        expect(game.hungerBubbles.single.showing, isTrue);
-        expect(game.hungerBubbles.single.wantsWarmth, isTrue);
+        expect(game.hungerBubbles.single.showing, isFalse);
+        final ring = game.world.children.whereType<WarmRing>().single;
+        expect(ring.hinting, isTrue);
+        expect(ring.pressing, isTrue);
         expect(c.egg!.ready, isFalse, reason: 'not ready to hatch yet');
         expect(c.shining, isTrue, reason: 'it glows to be warmed');
       },
@@ -347,12 +350,15 @@ void main() {
         final ring = game.world.children.whereType<WarmRing>().single;
         final bubble = game.hungerBubbles.single;
         for (var i = 0; i < EggWarmth.warmingsToHatch; i++) {
-          expect(bubble.showing, isTrue, reason: 'it wants warming');
+          expect(bubble.showing, isFalse, reason: 'an egg has no bubble');
+          expect(ring.hinting, isTrue, reason: 'it wants warming');
+          // The finger shows only until its first warming.
+          expect(ring.pressing, i == 0);
           final warmth = c.egg!.warmth..press();
           game.update(dt);
           expect(c.shining, isTrue, reason: 'held: it glows warm');
           expect(ring.showing, isTrue);
-          expect(bubble.showing, isFalse, reason: 'held: the ring shows');
+          expect(ring.hinting, isFalse, reason: 'held: the ring itself');
           for (var t = 0.0; t < EggWarmth.warmFor + 0.2; t += dt) {
             game.update(dt);
           }
@@ -362,13 +368,13 @@ void main() {
             expect(saved.last.critters.single.warmedAt, isNotNull);
             expect(c.egg!.hatching, isFalse);
             // Toasty, it rests: held again, its ring doesn't fill, and it
-            // shows no bubble.
+            // shows no hint.
             for (var t = 0.0; t < EggWarmth.cozyFor + 2.5; t += dt) {
               game.update(dt);
             }
             expect(warmth.resting, isTrue);
             expect(game.wantsWarming(c), isFalse);
-            expect(bubble.showing, isFalse);
+            expect(ring.hinting, isFalse);
             expect(game.warmRestLeft(c), greaterThan(Duration.zero));
             warmth.press();
             for (var t = 0.0; t < 1; t += dt) {

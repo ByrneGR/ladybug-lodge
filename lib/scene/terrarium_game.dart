@@ -77,6 +77,7 @@ import 'soil_surprise.dart';
 import 'sprout_burst.dart';
 import 'sprite_batch.dart';
 import 'thing_sprite.dart';
+import 'press_hint.dart';
 import 'warm_ring.dart';
 import 'watering.dart';
 
@@ -2230,12 +2231,27 @@ class TerrariumGame extends FlameGame {
 
   /// Whether [critter] is an egg being raised that wants warming now
   /// ([EggWarmth.wantsWarming]: rested since its last warming, not held):
-  /// it shows a bubble with a flame ([HungerBubble.warm]) and hops about.
+  /// its ring shows as a faint hint of itself ([WarmRing.hinting]) and it
+  /// glows and shivers.
   bool wantsWarming(CritterSprite critter) {
     final egg = critter.egg;
     if (egg == null || egg.hatching || egg.ready) return false;
     if (nurslingOf(critter) == null) return false;
     return egg.warmth.wantsWarming;
+  }
+
+  /// Whether [critter]'s hint shows a finger pressing on it
+  /// ([PressHint]): it wants warming, has never been warmed, and no other
+  /// bug being raised has been warmed or hatched, so the player has never
+  /// done it.
+  bool showsPressHint(CritterSprite critter) {
+    if (!wantsWarming(critter) || critter.egg!.warmth.done > 0) return false;
+    for (final other in critterSprites) {
+      if (identical(other, critter) || nurslingOf(other) == null) continue;
+      final egg = other.egg;
+      if (egg == null || egg.warmth.done > 0) return false;
+    }
+    return true;
   }
 
   /// How long [critter], an egg, rests toasty before it wants warming
