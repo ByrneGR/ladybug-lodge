@@ -1,6 +1,6 @@
 # First milestones
 
-*Since (2026-12-15): the first six are now getting a home ready for the egg (`docs/onboarding-plan.md`): warm (its first warming), sow, water (which the sprout crosses off too), rake, hatch, feed; then trampoline (moved after feeding), grow, mist, nectar, growUp, paint, trim. The table below is the first pass.*
+*Since (2026-12-15): the first six are now getting a home ready for the egg (`docs/onboarding-plan.md`): warm (its first warming), sow, water (which the sprout crosses off too), rake, hatch, feed; then trampoline (moved after feeding; now "See what Dotty wants": open the bug's card to see what it wants, then get it the trampoline), grow, mist, nectar, growUp, paint, trim. The table below is the first pass.*
 
 *Built (2026-12-14): the list, the card, dewdrops and exp, the caretaker level, saving. Next: play it through in a fresh build and tune the rewards and order; give exp other sources (everyday care, as v1's caretaker rank did) once there's something a level unlocks.*
 

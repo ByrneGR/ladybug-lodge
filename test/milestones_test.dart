@@ -121,6 +121,11 @@ void main() {
       expect(Milestone.feed.titleFor(null), 'Feed your bug nectar');
       expect(Milestone.feed.titleFor('Dotty'), 'Feed Dotty nectar');
       expect(Milestone.paint.titleFor(null), "Change a plant's color");
+      expect(Milestone.trampoline.titleFor('Dotty'), 'See what Dotty wants');
+      expect(
+        Milestone.trampoline.hintFor('Dotty'),
+        'Tap Dotty to open its card',
+      );
     });
   });
 

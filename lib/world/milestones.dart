@@ -11,7 +11,8 @@ import 'wallet.dart';
 /// The first six are getting a home ready for the egg
 /// (`docs/onboarding-plan.md`): warming the egg once, a plant, its first
 /// watering, tidying the moss, then hatching it and feeding the baby;
-/// then a trampoline, which their rewards pay for ([trampolineBudget]).
+/// then seeing what the baby wants on its card and getting it a
+/// trampoline, which their rewards pay for ([trampolineBudget]).
 enum Milestone {
   warm(dew: 5, exp: 10),
   sow(dew: 5, exp: 15),
@@ -98,7 +99,7 @@ enum Milestone {
     sow => 'Plant something for your egg',
     water => 'Wake the seed',
     rake => 'Tidy up the moss',
-    trampoline => 'Build a trampoline',
+    trampoline => 'See what ${bug ?? 'your bug'} wants',
     warm => 'Warm your egg',
     hatch => 'Hatch and name your baby',
     feed => 'Feed ${bug ?? 'your bug'} nectar',
@@ -115,7 +116,7 @@ enum Milestone {
     sow => 'Tap Plant and pick a seed',
     water => 'Tap Water, then the seed',
     rake => 'Rake the leaves into a pile, then fling it',
-    trampoline => 'Something to play on · Tap Plant',
+    trampoline => 'Tap ${bug ?? 'your bug'} to open its card',
     warm => 'Hold a finger on the egg',
     hatch => 'Keep it warm till it hatches',
     feed => 'Tap Feed, then ${bug ?? 'your bug'}',
@@ -151,8 +152,11 @@ enum Milestone {
             'it sails out the window.',
       ],
       trampoline => [
-        'Tap Plant and pick the trampoline under Things.',
-        'Tap a spot, then tap it again to set it there.',
+        'Tap $who to open its card.',
+        'Under Happy, Friends and Cozy it says what would help $who '
+            'grow. Right now it wants a trampoline.',
+        'Tap Plant and pick the trampoline under Things. Tap a spot, '
+            'then tap it again to set it there.',
         'The carpenter ants come up the ladder and build it.',
       ],
       warm => [
