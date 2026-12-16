@@ -15,11 +15,11 @@ uniform, opposite builds:
 - **Chip** (`CHIP`), tall and lanky (86 tall): a long neck, a bashful smile
   and worried brows, a sage jumpsuit with a collar, a button line, a chest
   pocket, a cargo pocket and a gold knee patch, rolled cuffs, a gold pouch on
-  his belt and a gold folding ruler. He scratches his head now and then.
+  his belt and a handsaw. He scratches his head now and then.
 
 Both are maroon ants (chitin and shell reds) with cream faces, eyes in the
-ladybug's style (`EYES_6`, `EYES_5`: as big for their faces as
-the ladybug's for its), a gold hard hat with the antennae coming up
+ladybug's style (`EYES_5`, both of them: set wholly on the cream of
+the face, never over the hood), a gold hard hat with the antennae coming up
 through grommets, pink ball tips on them, a gaster peeking out behind, and
 brown work boots.
 
@@ -28,7 +28,11 @@ Each is built from shapes, back to front, each with its own outline
 whichever way it faces (`lit`), and stamped with its face (`Face`, hand
 drawn, the eyes kept unmirrored so their shine stays on the sun's side).
 A pose (`Pose`) says where its arms reach, how its feet step, how it bobs,
-which face it makes and which way its tool points.
+which face it makes (`MOODS`) and which way its tool points; its head may
+lean forward or back of its body, and little extras may pop up round it
+(`EXTRAS`: sweat, stars, a note). Burl hits his thumb now and then, and
+Chip sneezes and gets his saw stuck, tugs it free and stares as it twangs (their manifests'
+`fidgets`).
 
 Its frames are its manifest's `frames`, facing right, then a row of the same
 facing left: drawn again mirrored and shaded afresh, so its light stays on
@@ -68,7 +72,10 @@ PANEL = ["bark13", "bark16", "cream2", "cream3"]
 
 # The face's pieces: an eye in the ladybug's style, recolored ("k" its
 # iris, "h" its deep red, "o" its pink glow, "F" its shine), open, closed
-# happy and shut, at two sizes. The ladybug's 7 x 9 eye is about 0.29 of
+# happy, shut, squeezed tight (`squeeze`: a ">" for the near eye as drawn
+# facing right, mirrored for the other, so both point in), wide with a
+# little pupil (`wide`: startled) and half-lidded (`squint`: focused, or
+# about to sneeze), at two sizes. The ladybug's 7 x 9 eye is about 0.29 of
 # its face's width and 0.5 of its height; an ant's face is smaller under
 # its hat, so its eyes are too, keeping those shares (`Face.eye`).
 EYES_6 = {
@@ -102,6 +109,36 @@ EYES_6 = {
         "......",
         "......",
     ],
+    "squeeze": [
+        "......",
+        "K.....",
+        ".KK...",
+        "...KK.",
+        ".KK...",
+        "K.....",
+        "......",
+        "......",
+    ],
+    "wide": [
+        ".KKKK.",
+        "K....K",
+        "K.kk.K",
+        "K.kF.K",
+        "K....K",
+        "K....K",
+        ".KKKK.",
+        "......",
+    ],
+    "squint": [
+        "......",
+        "......",
+        "......",
+        "KKKKKK",
+        "KkkFkK",
+        "KhhohK",
+        ".KKKK.",
+        "......",
+    ],
 }
 EYES_5 = {
     "open": [
@@ -131,6 +168,33 @@ EYES_5 = {
         ".....",
         ".....",
     ],
+    "squeeze": [
+        ".....",
+        "K....",
+        ".KK..",
+        "...K.",
+        ".KK..",
+        "K....",
+        ".....",
+    ],
+    "wide": [
+        ".KKK.",
+        "K...K",
+        "K.k.K",
+        "K.F.K",
+        "K...K",
+        ".KKK.",
+        ".....",
+    ],
+    "squint": [
+        ".....",
+        ".....",
+        "KKKKK",
+        "KkFkK",
+        "KhohK",
+        ".KKK.",
+        ".....",
+    ],
 }
 FACE_KEY = {
     "K": "chitin0",
@@ -144,90 +208,186 @@ FACE_KEY = {
     "B": "blush1",
 }
 
+# Each mood: its brows-and-mouth map, then each eye (the near one as drawn
+# facing right first). A face without the mood's map uses its rest map.
+MOODS = {
+    "rest": ("rest", "open", "open"),
+    "blink": ("rest", "blink", "blink"),
+    "happy": ("happy", "happy", "happy"),
+    # Putting his back into it, and the mallet landing.
+    "grit": ("grit", "squeeze", "squeeze"),
+    "hup": ("happy", "squeeze", "squeeze"),
+    # Hit his thumb, and blowing on it.
+    "ouch": ("ouch", "squeeze", "squeeze"),
+    "blow": ("blow", "squint", "squint"),
+    # A wink and a grin, and whistling while he leans on his mallet.
+    "wink": ("happy", "open", "happy"),
+    "whistle": ("whistle", "happy", "happy"),
+    # Tongue out, measuring; startled, bonked, sheepish, puzzled.
+    "focus": ("focus", "squint", "squint"),
+    "surprised": ("surprised", "wide", "wide"),
+    "bonk": ("bonk", "squeeze", "squeeze"),
+    "sheepish": ("sheepish", "happy", "happy"),
+    "puzzled": ("puzzled", "open", "open"),
+    "dizzy": ("bonk", "wide", "wide"),
+    # A sneeze coming on, and coming.
+    "ahh": ("ahh", "squint", "squint"),
+    "ahh2": ("ahh2", "blink", "blink"),
+    "choo": ("choo", "squeeze", "squeeze"),
+}
+
 
 @dataclass
 class Face:
-    """A face: its brows and mouth at rest and happy (maps over the face,
-    `.` leaves the cream), where its eyes go on it and which eyes."""
+    """A face: its brows and mouth for each mood (`MOODS`; maps over the
+    face, `.` leaves the cream), where its eyes go on it and which eyes."""
 
-    rest: list[str]
-    happy: list[str]
+    maps: dict[str, list[str]]
     eyes: tuple[tuple[int, int], tuple[int, int]]
     eye: dict[str, list[str]]
 
 
-# Burl's: brows set, a big open grin, blush under the eyes.
+def mood_map(brows: list[str], mouth: list[str], w: int, h: int) -> list[str]:
+    """A face's map: [brows] on its top rows, [mouth] on its bottom ones."""
+    rows = brows + ["." * w] * (h - len(brows) - len(mouth)) + mouth
+    assert len(rows) == h and all(len(r) == w for r in rows), rows
+    return rows
+
+
+def burl_map(brows, mouth):
+    return mood_map(brows, mouth, 21, 14)
+
+
+def chip_map(brows, mouth):
+    return mood_map(brows, mouth, 17, 13)
+
+
+BURL_SET = [".....................", "...KK...........KK...", ".....KKK.....KKK....."]
+BURL_HIGH = [".....................", "....KKK.......KKK....", "....................."]
+
+# Burl's: brows set, a big open grin, blush under the eyes; gritted teeth
+# swinging, a howl when he hits his thumb, puffed cheeks blowing on it,
+# a little "o" whistling.
 BURL_FACE = Face(
-    rest=[
-        ".KK...............KK.",
-        "...KKK.........KKK...",
-        ".....................",
-        ".....................",
-        ".....................",
-        ".....................",
-        ".....................",
-        ".....................",
-        ".....................",
-        ".....................",
-        "bB.....KKKKKKK.....Bb",
-        "bb.....KdddddK.....bb",
-        "........KdppK........",
-        ".........KKK.........",
-    ],
-    happy=[
-        ".....................",
-        ".KKK.............KKK.",
-        ".....................",
-        ".....................",
-        ".....................",
-        ".....................",
-        ".....................",
-        ".....................",
-        ".....................",
-        "......KKKKKKKKK......",
-        "bB....KdddddddK....Bb",
-        "bb.....KddpddK.....bb",
-        "........KdppK........",
-        ".........KKK.........",
-    ],
-    eyes=((2, 2), (13, 2)),
-    eye=EYES_6,
-)
-# Chip's: brows up in the middle, worried, and a small smile.
-CHIP_FACE = Face(
-    rest=[
-        "...KK.......KK...",
-        ".KK...........KK.",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        "bB....K...K....Bb",
-        "bb.....KKK.....bb",
-    ],
-    happy=[
-        ".................",
-        ".KKK.......KKK...",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        ".................",
-        "......KKKKK......",
-        "bB....KdppK....Bb",
-        "bb.....KKK.....bb",
-    ],
-    eyes=((1, 3), (11, 3)),
+    maps={
+        "rest": burl_map(
+            BURL_SET,
+            [
+                "bB.....KKKKKKK.....Bb",
+                "bb.....KdddddK.....bb",
+                "........KdppK........",
+                ".........KKK.........",
+            ],
+        ),
+        "happy": burl_map(
+            BURL_HIGH,
+            [
+                "......KKKKKKKKK......",
+                "bB....KdddddddK....Bb",
+                "bb.....KddpddK.....bb",
+                "........KdppK........",
+                ".........KKK.........",
+            ],
+        ),
+        "grit": burl_map(
+            ["...K.............K...", "....KK.........KK....", "......KKK...KKK......"],
+            [
+                "......KKKKKKKKK......",
+                "bB....KFFFFFFFK....Bb",
+                "bb....KKKKKKKKK....bb",
+                "......KFFFFFFFK......",
+                ".......KKKKKKK.......",
+            ],
+        ),
+        "ouch": burl_map(
+            ["......KK.....KK......", "....KK.........KK....", "....................."],
+            [
+                ".......KKKKKKK.......",
+                "bB....KdddddddK....Bb",
+                "bb....KddpppddK....bb",
+                ".......KKKKKKK.......",
+                ".....................",
+            ],
+        ),
+        "blow": burl_map(
+            BURL_SET,
+            [
+                "Bb.......KKK.......bB",
+                "BB......KdddK......BB",
+                "bb.......KKK.......bb",
+                ".....................",
+            ],
+        ),
+        "whistle": burl_map(
+            BURL_HIGH,
+            [
+                "bB..........KKK....Bb",
+                "bb..........KdK....bb",
+                "............KKK......",
+                ".....................",
+            ],
+        ),
+    },
+    eyes=((4, 3), (12, 3)),
     eye=EYES_5,
 )
+
+CHIP_WORRY = ["...KK.......KK...", ".KK...........KK."]
+CHIP_HIGH = [".KKK.......KKK...", "................."]
+CHIP_SMILE = ["......KKKKK......", "bB....KdppK....Bb", "bb.....KKK.....bb"]
+
+# Chip's: brows up in the middle, worried, and a small smile; his tongue
+# poking out as he measures, startled, bonked, puzzled, and a sneeze.
+CHIP_FACE = Face(
+    maps={
+        "rest": chip_map(CHIP_WORRY, [".................", "bB....K...K....Bb", "bb.....KKK.....bb"]),
+        "happy": chip_map([".................", ".KKK.......KKK..."], CHIP_SMILE),
+        "sheepish": chip_map(CHIP_WORRY, CHIP_SMILE),
+        "focus": chip_map(
+            [".................", ".KKK.......KKK...", "....K.....K......"],
+            [".................", "bB....KKKKKK...Bb", "bb........Kpp..bb"],
+        ),
+        "surprised": chip_map(CHIP_HIGH, [".......KKK.......", "bB....KdddK....Bb", "bb.....KKK.....bb"]),
+        "bonk": chip_map(CHIP_WORRY, [".................", "bB....K.K.K....Bb", "bb.....K.K.....bb"]),
+        "puzzled": chip_map(
+            ["...........KK....", ".KKK.....KK......"],
+            [".................", "bB.....KKK.....Bb", "bb........K....bb"],
+        ),
+        "ahh": chip_map(CHIP_HIGH, [".......KKK.......", "bB.....KdK.....Bb", "bb.....KKK.....bb"]),
+        "ahh2": chip_map(CHIP_HIGH, ["......KKKKK......", "bB....KdddK....Bb", "bb.....KKK.....bb"]),
+        "choo": chip_map(
+            [".................", "..KK.......KK....", "....K.....K......"],
+            ["......KKKKK......", "bB...KdddddK...Bb", "bb....KKKKK....bb"],
+        ),
+    },
+    eyes=((2, 3), (10, 3)),
+    eye=EYES_5,
+)
+
+# Little extras round a face (`Pose.extras`), each a map and whether it's
+# writing that reads the same facing left (a note, a question, a bang).
+EXTRA_KEY = {
+    "K": "chitin0",
+    "c": "dusk4",
+    "C": "cream3",
+    "g": "bark16",
+    "G": "bark12",
+    "w": "cream3",
+}
+EXTRAS = {
+    # A bead of sweat.
+    "sweat": ([".K.", "KcK", "KCK", ".K."], False),
+    # A star, seen after a bonk.
+    "star": ([".g.", "gGg", ".g."], False),
+    "note": (["..KK.", "..K.K", "..K..", "KKK..", "KK..."], True),
+    "question": (["KKK", "..K", ".K.", "...", ".K."], True),
+    "bang": (["KK", "KK", "KK", "..", "KK"], True),
+    # A sneeze's spray, and a puff of breath.
+    "spray": (["w...w", "..w..", "w..w.", ".w..."], False),
+    "puff": (["..w", ".w.", "w.w"], False),
+    # Sawdust spilling from the cut.
+    "dust": (["G.g..", ".g..G", "g.G.g", ".G.g."], False),
+}
 
 
 def lit(nx: float, ny: float, ramp: list[str], left: bool) -> str:
@@ -324,8 +484,11 @@ class Pose:
     """One frame's pose: its near elbow and hand, its far elbow and hand,
     each foot's (dx, rows up), how far it bobs (rows down), which face,
     which way its tool points from its hand, whether its far arm is in
-    front of its body, its antennae's sway, whether it holds a pencil and
-    whether its near arm and tool are behind its head."""
+    front of its body, its antennae's sway and whether its near arm and tool are behind its head; how far its head
+    leans forward (or back), whether its far arm comes over its body
+    (Burl: `over`), with a thumb up, how long its saw's blade is, whether
+    it's twanging (`wobble`), and
+    its extras (name, x, y)."""
 
     near: tuple[tuple[float, float], tuple[float, float]]
     far: tuple[tuple[float, float], tuple[float, float]]
@@ -335,8 +498,13 @@ class Pose:
     tool: tuple[float, float] | None = None
     far_front: bool = True
     antennae: int = 0
-    pencil: bool = False
     behind: bool = False
+    head_dx: int = 0
+    over: bool = False
+    thumb: bool = False
+    reach: float = 17
+    wobble: int = 0
+    extras: tuple[tuple[str, int, int], ...] = ()
 
 
 def antennae(f: Figure, roots, bob: int, sway: int) -> None:
@@ -367,11 +535,25 @@ def hat(f: Figure, cx, cy, rx, ry, brim, panel=False) -> None:
 
 
 def face(f: Figure, look: Face, x0: int, y0: int, mood: str) -> None:
-    """The face: its brows and mouth, then its eyes (open, happy or shut)."""
-    f.stamp(look.happy if mood == "happy" else look.rest, x0, y0, FACE_KEY)
-    eye = look.eye.get(mood, look.eye["open"])
-    for ex, ey in look.eyes:
-        f.stamp(eye, x0 + ex, y0 + ey, FACE_KEY, unmirrored=True)
+    """The face for [mood] (`MOODS`): its brows and mouth, then its eyes
+    (a squeezed one mirrored for the far side, so both point in)."""
+    grid, near, far = MOODS[mood]
+    if grid not in look.maps:
+        raise SystemExit(f"no {grid} map for the mood {mood}")
+    f.stamp(look.maps[grid], x0, y0, FACE_KEY)
+    for (ex, ey), which, side in zip(look.eyes, (near, far), (0, 1)):
+        eye = look.eye[which]
+        shine = any("F" in row for row in eye)
+        if not shine and side == 1:
+            eye = [row[::-1] for row in eye]
+        f.stamp(eye, x0 + ex, y0 + ey, FACE_KEY, unmirrored=shine)
+
+
+def extras(f: Figure, pose: "Pose") -> None:
+    """The pose's extras (`EXTRAS`) where it puts them, bobbing with it."""
+    for name, x, y in pose.extras:
+        grid, writing = EXTRAS[name]
+        f.stamp(grid, x, y + pose.bob, EXTRA_KEY, unmirrored=writing)
 
 
 def arm(f: Figure, shoulder, elbow, hand, sleeve=0.45) -> None:
@@ -400,19 +582,64 @@ def mallet(f: Figure, hand, way) -> None:
     f.capsule([a, b], 2.2, GOLD, "hammer", soft=0.9)
 
 
-def ruler(f: Figure, a, b) -> None:
-    """Chip's folding ruler from [a] to [b]: a gold strip, ticks along it."""
-    f.capsule([a, b], 1.4, GOLD, "hammer", soft=0.7)
-    n = math.hypot(b[0] - a[0], b[1] - a[1])
-    for k in range(2, int(n) - 1, 2):
-        t = k / n
-        f.put(int(a[0] + (b[0] - a[0]) * t), int(a[1] + (b[1] - a[1]) * t), "bark8", "hammer")
+STEEL = ["room52", "room85", "room99", "room115"]
+GRIP = ["wood4", "wood8", "wood13"]
 
 
-def pencil(f: Figure, hand) -> None:
-    """A stub of pencil in Chip's far hand, point down."""
-    f.capsule([(hand[0], hand[1] - 2), (hand[0] + 1, hand[1] + 3)], 0.6, ["bark12", "bark16"], "hammer")
-    f.put(int(hand[0] + 1), int(hand[1] + 4), "chitin1", "hammer")
+def saw(f: Figure, hand, way, length=17, wobble=0) -> None:
+    """Chip's handsaw from his hand along [way]: a wooden grip round his
+    hand, a steel blade [length] long tapering to its tip, its spine on
+    top (as drawn facing right) and its teeth along the other edge; with
+    [wobble] (1 or 2, its two phases) the blade's twanging in waves."""
+    n = math.hypot(*way)
+    ux, uy = way[0] / n, way[1] / n
+    # Across the blade, toward its teeth: the side of its way that's down.
+    vx, vy = -uy, ux
+    if vy < 0 or (vy == 0 and vx < 0):
+        vx, vy = -vx, -vy
+
+    def bend(t: float) -> float:
+        if not wobble:
+            return 0.0
+        return 1.6 * (t / length) * math.sin(t / length * 2 * math.pi * 1.5 + (0 if wobble == 1 else math.pi))
+
+    def width(t: float) -> float:
+        return 6.0 - 2.6 * t / length
+
+    x0, x1 = hand[0] - 6, hand[0] + ux * length + 8
+    y0, y1 = hand[1] - 6, hand[1] + uy * length + 8
+    blade = {}
+    for y in range(int(min(y0, y1, hand[1] - 8)) - 8, int(max(y0, y1, hand[1] + 8)) + 8):
+        for x in range(int(min(x0, x1, hand[0] - 8)) - 8, int(max(x0, x1, hand[0] + 8)) + 8):
+            px, py = x + 0.5 - hand[0], y + 0.5 - hand[1]
+            t = px * ux + py * uy
+            sv = px * vx + py * vy - bend(t)
+            if 2.0 <= t <= length and -1.0 <= sv <= width(t) - 1.0:
+                blade[(x, y)] = (t, sv)
+    for (x, y), (t, sv) in blade.items():
+        k = (sv + 1.0) / width(t)
+        f.put(x, y, STEEL[3] if k < 0.25 else STEEL[2] if k < 0.6 else STEEL[1], "hammer")
+    # Its outline a pixel out, the teeth's edge a zigzag of dark.
+    for (x, y), (t, sv) in list(blade.items()):
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            q = (x + dx, y + dy)
+            if q in blade:
+                continue
+            qx, qy = q[0] + 0.5 - hand[0], q[1] + 0.5 - hand[1]
+            qs = qx * vx + qy * vy - bend(qx * ux + qy * uy)
+            teeth = qs > sv
+            if teeth and (q[0] + q[1]) % 2 == 0:
+                f.put(*q, STEEL[0], "hammer")
+            elif f.get(*q) != "hammer":
+                f.put(*q, OUTLINE, "outline")
+    # A glint near the tip, then the wooden handle: a loop round his hand,
+    # its heel sticking out behind it.
+    tx, ty = hand[0] + ux * (length - 4) + vx * 0.5, hand[1] + uy * (length - 4) + vy * 0.5
+    f.put(int(tx), int(ty), "room115", "hammer")
+    gx, gy = hand[0] - ux * 1.5 + vx * 1.5, hand[1] - uy * 1.5 + vy * 1.5
+    f.blob(gx, gy, 3.4, 3.4, GRIP, "hammer", p=2.2)
+    f.capsule([(gx - ux * 2 + vx * 2.5, gy - uy * 2 + vy * 2.5), (gx - ux * 3.5 + vx * 3.5, gy - uy * 3.5 + vy * 3.5)], 1.0, GRIP, "hammer")
+    f.put(int(gx + 0.3), int(gy + 0.3), "wood4", "hammer")
 
 
 # ---- Burl: short and round, facing right; his feet on row 64 ---------------
@@ -423,13 +650,71 @@ BURL = {
     # A hand on his hip, the mallet up beside him.
     "rest": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.2, -1)),
     "blink": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.2, -1), face="blink"),
-    "walk1": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.3, -1), feet=((2, 0), (-2, 0)), antennae=1),
-    "walk2": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.2, -1), feet=((0, 1), (0, 0)), bob=-1),
-    "walk3": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.3, -1), feet=((-2, 0), (2, 0)), antennae=-1),
-    "walk4": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.2, -1), feet=((0, 0), (0, 1)), bob=-1),
-    # Hammering: the mallet up behind his head, then down on the thing.
-    "raise": Pose(near=((32, 33), (32, 27)), far=HIP, tool=(0.3, -1), behind=True),
-    "strike": Pose(near=((31, 42), (36, 45)), far=HIP, tool=(1, 0.55), bob=1, face="happy"),
+    # A strut: the mallet swinging with his step, his hand on his hip.
+    "walk1": Pose(near=((30, 41), (33, 42)), far=HIP, tool=(0.55, -1), feet=((2, 0), (-2, 0)), antennae=1),
+    "walk2": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.25, -1), feet=((0, 1), (0, 0)), bob=-1),
+    "walk3": Pose(near=((28, 41), (29, 43)), far=HIP, tool=(-0.05, -1), feet=((-2, 0), (2, 0)), antennae=-1),
+    "walk4": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.25, -1), feet=((0, 0), (0, 1)), bob=-1),
+    # Hammering: the mallet up behind his head, cocked back as he leans
+    # into it, down on the thing with a "hup!", and bouncing off it.
+    "raise": Pose(near=((32, 33), (32, 27)), far=HIP, tool=(0.3, -1), behind=True, face="grit"),
+    "windup": Pose(
+        near=((33, 29), (34, 22)), far=HIP, tool=(-0.15, -1), behind=True, face="grit", head_dx=-1, antennae=-1
+    ),
+    "strike": Pose(near=((31, 42), (36, 45)), far=HIP, tool=(1, 0.55), bob=1, face="hup", head_dx=1, antennae=2),
+    "recoil": Pose(near=((31, 40), (35, 39)), far=HIP, tool=(0.9, -0.45), antennae=1),
+    # Whacked his thumb: hopping, shaking it, then blowing on it.
+    "ouch": Pose(
+        near=((28, 45), (30, 50)),
+        far=((2, 38), (0, 31)),
+        tool=(0.2, 1),
+        feet=((0, 0), (0, 3)),
+        face="ouch",
+        antennae=-2,
+        extras=(("star", -5, 25), ("star", 2, 21)),
+    ),
+    "ouch2": Pose(
+        near=((28, 45), (30, 50)),
+        far=((3, 37), (1, 29)),
+        tool=(0.2, 1),
+        feet=((0, 3), (0, 0)),
+        bob=-2,
+        face="ouch",
+        antennae=2,
+        extras=(("star", -4, 22), ("star", -6, 30)),
+    ),
+    "blow": Pose(
+        near=((28, 45), (30, 50)),
+        far=((14, 41), (22, 33)),
+        tool=(0.2, 1),
+        over=True,
+        face="blow",
+        extras=(("puff", 24, 27),),
+    ),
+    # A wink and a thumbs up, the mallet over his shoulder.
+    "thumbsup": Pose(
+        near=((28, 37), (27, 32)),
+        far=((19, 43), (30, 39)),
+        tool=(-0.45, -1),
+        behind=True,
+        over=True,
+        thumb=True,
+        face="wink",
+        extras=(("star", 32, 25),),
+    ),
+    # Whistling, leaning on his mallet, tapping a foot.
+    "whistle": Pose(
+        near=((30, 45), (32, 46)), far=HIP, tool=(0.2, 1), face="whistle", antennae=1, extras=(("note", 33, 14),)
+    ),
+    "whistle2": Pose(
+        near=((30, 45), (32, 46)),
+        far=HIP,
+        tool=(0.2, 1),
+        feet=((0, 0), (0, 2)),
+        face="whistle",
+        antennae=-1,
+        extras=(("note", 36, 9),),
+    ),
     # Built: the mallet held high, beaming.
     "happy": Pose(near=((30, 32), (30, 26)), far=HIP, tool=(0.15, -1), face="happy"),
 }
@@ -474,9 +759,16 @@ def draw_burl(f: Figure, frame: str) -> None:
     f.blob(25.5, 49 + b, 3.0, 2.8, GOLD, "hammer", p=3)
     f.capsule([(23, 47.5 + b), (28, 47.5 + b)], 0.5, ["bark8", "bark8"], "hammer", outline=False)
     f.blob(9.5, 49 + b, 2.6, 2.6, GOLD, "hammer", p=3)
-    # The far arm, its hand on his hip.
-    sx, sy = BURL_SHOULDERS[0]
-    arm(f, (sx, sy + b), (pose.far[0][0], pose.far[0][1] + b), (pose.far[1][0], pose.far[1][1] + b))
+    # The far arm, its hand on his hip (or up over his body).
+    def far_arm() -> None:
+        sx, sy = BURL_SHOULDERS[0]
+        hand = (pose.far[1][0], pose.far[1][1] + b)
+        arm(f, (sx, sy + b), (pose.far[0][0], pose.far[0][1] + b), hand)
+        if pose.thumb:
+            f.capsule([(hand[0] - 0.3, hand[1] - 1.5), (hand[0] - 0.3, hand[1] - 4.5)], 0.8, MAROON, "leg")
+
+    if not pose.over:
+        far_arm()
 
     def near_arm() -> None:
         hx, hy = pose.near[1]
@@ -487,19 +779,23 @@ def draw_burl(f: Figure, frame: str) -> None:
     if pose.behind:
         near_arm()
     # The head: a maroon hood round a cream face, then the hat and antennae.
-    head = (17.0, 23.5 + b, 13.5, 11.0)
+    d = pose.head_dx
+    head = (17.0 + d, 23.5 + b, 13.5, 11.0)
     f.blob(*head, MAROON, "head", p=2.1)
 
     def in_head(x, y):
         u, v = (x + 0.5 - head[0]) / head[2], (y + 0.5 - head[1]) / head[3]
         return abs(u) ** 2.1 + abs(v) ** 2.1 <= 1
 
-    f.blob(18.5, 27 + b, 10.0, 7.8, CREAM, "head", keep=in_head, outline=False, soft=0.6)
-    face(f, BURL_FACE, 8, 18 + b, pose.face)
-    hat(f, 17, 15 + b, 12, 9, (4, 31))
-    antennae(f, ((12, 8), (22, 8)), b, pose.antennae)
+    f.blob(18.0 + d, 26.5 + b, 10.8, 8.6, CREAM, "head", keep=in_head, outline=False, soft=0.6)
+    face(f, BURL_FACE, 8 + d, 18 + b, pose.face)
+    hat(f, 17 + d, 15 + b, 12, 9, (4 + d, 31 + d))
+    antennae(f, ((12 + d, 8), (22 + d, 8)), b, pose.antennae)
+    if pose.over:
+        far_arm()
     if not pose.behind:
         near_arm()
+    extras(f, pose)
 
 
 # ---- Chip: tall and lanky, facing right; his feet on row 86 ----------------
@@ -507,22 +803,94 @@ def draw_burl(f: Figure, frame: str) -> None:
 CHIP_SHOULDERS = ((7.5, 41.0), (19.5, 41.0))
 HANG = ((5, 48), (5.5, 54))
 HOLD = ((23, 47), (21, 51))
-LOW = ((25, 54), (28, 64))
+# His far hand steadying the work while he saws; the saw's way down, as
+# carried, and in the cut.
+STEADY = ((12, 50), (17, 58))
+DOWN = (0.3, 1)
+SAW = (1, 0.5)
 CHIP = {
-    # The ruler held against his chest.
-    "rest": Pose(near=HOLD, far=HANG, far_front=False),
-    "blink": Pose(near=HOLD, far=HANG, face="blink", far_front=False),
-    "walk1": Pose(near=HOLD, far=((5, 48), (7.5, 54)), feet=((3, 0), (-3, 0)), far_front=False, antennae=1),
-    "walk2": Pose(near=HOLD, far=HANG, feet=((0, 2), (0, 0)), bob=-1, far_front=False),
-    "walk3": Pose(near=HOLD, far=((4, 48), (3.5, 54)), feet=((-3, 0), (3, 0)), far_front=False, antennae=-1),
-    "walk4": Pose(near=HOLD, far=HANG, feet=((0, 0), (0, 2)), bob=-1, far_front=False),
-    # Measuring: the ruler held out low along the thing, then marked.
-    "measure": Pose(near=LOW, far=HANG, far_front=False, tool=(1, 0)),
-    "mark": Pose(near=LOW, far=((13, 52), (23, 55)), tool=(1, 0), pencil=True, bob=1, face="happy"),
-    # Bashful: a hand up scratching his head.
-    "scratch": Pose(near=HOLD, far=((0, 36), (3.5, 30))),
-    # Built: the ruler held high, both arms up.
-    "happy": Pose(near=((24, 36), (24, 30)), far=((1, 36), (3, 30)), face="happy", tool=(0.1, -1)),
+    # The saw hanging from his hand, teeth forward.
+    "rest": Pose(near=HOLD, far=HANG, far_front=False, tool=DOWN),
+    "blink": Pose(near=HOLD, far=HANG, face="blink", far_front=False, tool=DOWN),
+    # A lanky lope: a long arm swinging, a big bob, antennae bouncing.
+    "walk1": Pose(near=HOLD, far=((5, 48), (8.5, 54)), feet=((3, 0), (-3, 0)), far_front=False, antennae=1, tool=DOWN),
+    "walk2": Pose(near=HOLD, far=HANG, feet=((0, 2), (0, 0)), bob=-2, far_front=False, antennae=-1, tool=DOWN),
+    "walk3": Pose(near=HOLD, far=((4, 48), (2.5, 54)), feet=((-3, 0), (3, 0)), far_front=False, antennae=-1, tool=DOWN),
+    "walk4": Pose(near=HOLD, far=HANG, feet=((0, 0), (0, 2)), bob=-2, far_front=False, antennae=1, tool=DOWN),
+    # Sawing: his tongue out, the saw drawn back, then pushed through the
+    # cut with his whole lanky body behind it, sawdust spilling.
+    "sawback": Pose(near=((17, 50), (21, 56)), far=STEADY, tool=SAW, reach=20, head_dx=-1, face="focus"),
+    "sawpush": Pose(
+        near=((25, 50), (31, 57)),
+        far=STEADY,
+        tool=SAW,
+        reach=20,
+        bob=1,
+        head_dx=2,
+        face="focus",
+        antennae=1,
+        extras=(("dust", 42, 68),),
+    ),
+    # Puzzled: a hand up scratching his head.
+    "scratch": Pose(near=HOLD, far=((0, 36), (3.5, 30)), face="puzzled", tool=DOWN, extras=(("question", 27, 9),)),
+    "scratch2": Pose(
+        near=HOLD, far=((0, 35), (5, 28.5)), face="puzzled", antennae=1, tool=DOWN, extras=(("question", 28, 8),)
+    ),
+    # The saw sticks in the cut: he tugs, leaning back, then it pops free,
+    # flies up and twangs, its blade wobbling, while he stares at it.
+    "stuck": Pose(
+        near=((25, 51), (31, 57)), far=STEADY, tool=SAW, reach=20, head_dx=-2, face="bonk", antennae=-2
+    ),
+    "tug": Pose(
+        near=((23, 52), (30, 57)),
+        far=((14, 52), (27, 57)),
+        tool=SAW,
+        reach=20,
+        bob=1,
+        head_dx=-3,
+        feet=((-2, 0), (2, 1)),
+        face="bonk",
+        antennae=-3,
+        extras=(("sweat", 25, 19),),
+    ),
+    "pop": Pose(
+        near=((25, 45), (27, 38)),
+        far=((3, 46), (0, 40)),
+        tool=(0.55, -1),
+        reach=20,
+        bob=-1,
+        head_dx=-2,
+        feet=((-3, 0), (-1, 2)),
+        face="surprised",
+        antennae=3,
+        extras=(("bang", 1, 2),),
+    ),
+    "wobble1": Pose(
+        near=((25, 47), (25, 41)), far=HANG, far_front=False, tool=(0.8, -1), reach=20, wobble=1, face="dizzy",
+        antennae=2,
+    ),
+    "wobble2": Pose(
+        near=((25, 47), (25, 41)), far=HANG, far_front=False, tool=(0.8, -1), reach=20, wobble=2, face="dizzy",
+        antennae=-1,
+    ),
+    "sheepish": Pose(near=HOLD, far=((0, 36), (3.5, 30)), face="sheepish", tool=DOWN, extras=(("sweat", 26, 19),)),
+    # A sneeze coming on (his head going back), and coming.
+    "ahh": Pose(near=HOLD, far=HANG, far_front=False, bob=-1, head_dx=-1, face="ahh", antennae=-1, tool=DOWN),
+    "ahh2": Pose(near=HOLD, far=HANG, far_front=False, bob=-2, head_dx=-2, face="ahh2", antennae=-2, tool=DOWN),
+    "choo": Pose(
+        near=HOLD,
+        far=HANG,
+        far_front=False,
+        bob=2,
+        head_dx=2,
+        face="choo",
+        antennae=3,
+        tool=DOWN,
+        extras=(("spray", 26, 29), ("spray", 30, 25)),
+    ),
+    # Built: the saw held high, both arms up; then a wipe of his brow.
+    "happy": Pose(near=((24, 36), (24, 30)), far=((1, 36), (3, 30)), face="happy", tool=(0.25, -1)),
+    "phew": Pose(near=HOLD, far=((0, 34), (9, 21)), face="sheepish", tool=DOWN, extras=(("sweat", 26, 18),)),
 }
 
 
@@ -533,8 +901,6 @@ def draw_chip(f: Figure, frame: str) -> None:
     def far_arm() -> None:
         sx, sy = CHIP_SHOULDERS[0]
         (ex, ey), (hx, hy) = pose.far
-        if pose.pencil:
-            pencil(f, (hx, hy + b))
         arm(f, (sx, sy + b), (ex, ey + b), (hx, hy + b))
 
     # The gaster, peeking out behind.
@@ -577,35 +943,32 @@ def draw_chip(f: Figure, frame: str) -> None:
     f.blob(6.0, 57 + b, 2.6, 2.6, GOLD, "hammer", p=3)
     # The neck and the collar round it, the head: a maroon hood round a
     # cream face, then the hat and antennae.
-    f.capsule([(13.5, 34 + b), (13.5, 39 + b)], 1.8, MAROON, "head")
+    d = pose.head_dx
+    f.capsule([(13.5 + d, 34 + b), (13.5, 39 + b)], 1.8, MAROON, "head")
     for i in range(3):
         f.put(11 + i, 38 + b + i, "sage3", "thorax")
         f.put(16 - i, 38 + b + i, "sage3", "thorax")
         f.put(11 + i, 39 + b + i, "sage1", "thorax")
         f.put(16 - i, 39 + b + i, "sage1", "thorax")
-    head = (14.0, 25.0 + b, 11.0, 10.5)
+    head = (14.0 + d, 25.0 + b, 11.0, 10.5)
     f.blob(*head, MAROON, "head", p=2.1)
 
     def in_head(x, y):
         u, v = (x + 0.5 - head[0]) / head[2], (y + 0.5 - head[1]) / head[3]
         return abs(u) ** 2.1 + abs(v) ** 2.1 <= 1
 
-    f.blob(15.5, 29 + b, 8.6, 7.0, CREAM, "head", keep=in_head, outline=False, soft=0.6)
-    face(f, CHIP_FACE, 7, 21 + b, pose.face)
-    hat(f, 14, 17 + b, 11.5, 9, (2, 27), panel=True)
-    antennae(f, ((9, 10), (19, 10)), b, pose.antennae)
+    f.blob(15.5 + d, 29 + b, 8.6, 7.0, CREAM, "head", keep=in_head, outline=False, soft=0.6)
+    face(f, CHIP_FACE, 7 + d, 21 + b, pose.face)
+    hat(f, 14 + d, 17 + b, 11.5, 9, (2 + d, 27 + d), panel=True)
+    antennae(f, ((9 + d, 10), (19 + d, 10)), b, pose.antennae)
     if pose.far_front:
         far_arm()
-    # The ruler and the near arm.
+    # The saw and the near arm.
     hx, hy = pose.near[1]
-    if pose.tool is None:
-        ruler(f, (16, 60 + b), (27, 37 + b))
-    else:
-        tx, ty = pose.tool
-        n = math.hypot(tx, ty)
-        ruler(f, (hx - tx / n * 2, hy + b - ty / n * 2 + 1), (hx + tx / n * 17, hy + b + ty / n * 17 + 1))
+    saw(f, (hx, hy + b), pose.tool, pose.reach, pose.wobble)
     sx, sy = CHIP_SHOULDERS[1]
     arm(f, (sx, sy + b), (pose.near[0][0], pose.near[0][1] + b), (hx, hy + b))
+    extras(f, pose)
 
 
 # ---- Climbing a ladder, seen from behind ----------------------------------
@@ -700,7 +1063,7 @@ def draw_chip_climbing(f: Figure, frame: str) -> None:
         f.capsule([(x, 56), knee, foot], 2.6, SAGE, "leg", soft=0.6)
         f.capsule([(x - 2.5, foot[1]), (x + 2.5, foot[1])], 1.3, CUFF, "leg")
         back_boot(f, x, 86 - up)
-    # The jumpsuit's back, its seam, the belt, his ruler slung across it.
+    # The jumpsuit's back, its seam, the belt, his saw slung across it.
     f.blob(13.5, 47.5, 7.5, 9.5, SAGE, "thorax", p=3.0, soft=0.7)
     for y in range(41, 54):
         f.put(13, y, "sage0", "thorax")
@@ -708,7 +1071,7 @@ def draw_chip_climbing(f: Figure, frame: str) -> None:
         if f.get(x, 54) == "thorax":
             f.put(x, 54, GOLD[1], "thorax")
             f.put(x, 55, GOLD[0], "thorax")
-    ruler(f, (6, 41), (22, 53))
+    saw(f, (6, 42), (1, 0.75), 18)
     f.blob(21.5, 57, 2.6, 2.6, GOLD, "hammer", p=3)
     # His gaster, round over his seat.
     f.blob(14.0, 59.5, 6.0, 6.0, MAROON, "gaster")
@@ -785,7 +1148,7 @@ def draw_burl_carrying(f: Figure, frame: str) -> None:
     f.blob(17.5, 27 + b, 10.5, 7.8, CREAM, "head", keep=in_head, outline=False, soft=0.6)
     face(f, BURL_FACE, 7, 18 + b, "happy")
     hat(f, 17.5, 15 + b, 12, 9, (5.5, 29.5))
-    antennae(f, ((12, 8), (23, 8)), b, 0)
+    antennae(f, ((12, 8), (23, 8)), b, 1 if lf else -1)
     # His hands, on the rails.
     for hand in (lh, rh):
         f.blob(hand[0], hand[1], 1.8, 1.8, MAROON, "leg")
@@ -840,11 +1203,13 @@ def draw_chip_carrying(f: Figure, frame: str) -> None:
         return abs(u) ** 2.1 + abs(v) ** 2.1 <= 1
 
     f.blob(14.0, 29 + b, 8.6, 7.0, CREAM, "head", keep=in_head, outline=False, soft=0.6)
-    face(f, CHIP_FACE, 6, 21 + b, "happy")
+    face(f, CHIP_FACE, 6, 21 + b, "sheepish")
     hat(f, 14, 17 + b, 11.5, 9, (2.5, 25.5), panel=True)
-    antennae(f, ((9, 10), (19, 10)), b, 0)
+    antennae(f, ((9, 10), (19, 10)), b, 1 if lf else -1)
     for hand in (lh, rh):
         f.blob(hand[0], hand[1], 1.8, 1.8, MAROON, "leg")
+    # Puffing a little at the back end: a bead of sweat flying off.
+    f.stamp(EXTRAS["sweat"][0], 26 if lf else 27, 17 + b if lf else 15 + b, EXTRA_KEY)
 
 
 CLIMBS = ("climb1", "climb2", "carry1", "carry2")

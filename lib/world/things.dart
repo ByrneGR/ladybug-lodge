@@ -208,11 +208,19 @@ class VisitorKind {
     required this.speed,
     this.stride = 3,
     this.work = WorkLoop.hammer,
+    this.cheer = BuildVisit.defaultCheer,
     this.reach = 30,
   });
 
   factory VisitorKind.fromJson(Map<String, Object?> map) {
     final json = Json(map);
+    List<WorkStep> steps(Object? list) => [
+      for (final s in list! as List)
+        (
+          frame: (s! as List)[0] as String,
+          seconds: ((s as List)[1] as num).toDouble(),
+        ),
+    ];
     final frames = [for (final f in json.list('frames')) f! as String];
     if (frames.isEmpty || frames.first != 'rest') {
       throw FormatException('frames must start with rest: $frames');
@@ -229,17 +237,20 @@ class VisitorKind {
       work: json['work'] == null
           ? WorkLoop.hammer
           : WorkLoop(
-              [
-                for (final s in json.list('work'))
-                  (
-                    frame: (s! as List)[0] as String,
-                    seconds: ((s as List)[1] as num).toDouble(),
-                  ),
-              ],
+              steps(json['work']),
+              beatFrame: json['beat'] as String?,
               blinkEvery: json.number('blinkEvery', 0).round(),
-              fidget: json['fidget'] as String?,
+              fidgets: [
+                for (final f in (json['fidgets'] as List?) ?? const [])
+                  steps(f),
+                if (json['fidget'] case final String f)
+                  [(frame: f, seconds: WorkLoop.timeOf(steps(json['work'])))],
+              ],
               fidgetEvery: json.number('fidgetEvery', 0).round(),
             ),
+      cheer: json['cheer'] == null
+          ? BuildVisit.defaultCheer
+          : steps(json['cheer']),
       reach: json.number('reach', 30),
     );
   }
@@ -255,8 +266,10 @@ class VisitorKind {
   final double speed;
   final double stride;
 
-  /// What it does while it builds ([WorkLoop]).
+  /// What it does while it builds ([WorkLoop]), and once it's built
+  /// (`BuildVisit.cheer`).
   final WorkLoop work;
+  final List<WorkStep> cheer;
 
   /// How far to the side of a thing's foot it stands to work on it.
   final double reach;

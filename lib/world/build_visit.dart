@@ -37,15 +37,18 @@ enum BuildPhase {
 typedef WorkStep = ({String frame, double seconds});
 
 /// What an ant does while it builds, over and over (its manifest's `work`):
-/// its [steps], the second of them the [beat] (Burl's mallet landing,
-/// Chip's pencil mark); every [blinkEvery] loops its last step shows
-/// `blink`, and every [fidgetEvery] loops it shows [fidget] for the whole
-/// loop instead (Chip scratching his head), with no beat. Each 0: never.
+/// its [steps], one of them the [beat] (Burl's mallet landing, Chip's
+/// pencil mark; the second step if none is named); every [blinkEvery]
+/// loops its last step shows `blink`; and every [fidgetEvery] loops it
+/// plays one of its [fidgets] instead, in turn, with no beat: a little
+/// loop of its own (Burl whacking his thumb, Chip sneezing), as long as it
+/// takes. Each 0: never.
 class WorkLoop {
   const WorkLoop(
     this.steps, {
+    this.beatFrame,
     this.blinkEvery = 0,
-    this.fidget,
+    this.fidgets = const [],
     this.fidgetEvery = 0,
   });
 
@@ -57,48 +60,124 @@ class WorkLoop {
   ]);
 
   final List<WorkStep> steps;
+
+  /// The frame that's its beat (none: its second step).
+  final String? beatFrame;
   final int blinkEvery;
-  final String? fidget;
+  final List<List<WorkStep>> fidgets;
   final int fidgetEvery;
 
-  /// One whole loop, seconds.
-  double get time => steps.fold(0.0, (t, s) => t + s.seconds);
+  static double _total(List<WorkStep> steps) => timeOf(steps);
+
+  /// How long [steps] take, seconds.
+  static double timeOf(List<WorkStep> steps) =>
+      steps.fold(0.0, (t, s) => t + s.seconds);
+
+  /// One whole loop of its work, seconds.
+  double get time => _total(steps);
+
+  /// The step that's its beat.
+  int get beatIndex {
+    final named = beatFrame == null
+        ? -1
+        : steps.indexWhere((s) => s.frame == beatFrame);
+    if (named >= 0) return named;
+    return steps.length > 1 ? 1 : 0;
+  }
 
   /// How far into a loop its beat comes, seconds.
-  double get beat => steps.isEmpty ? 0 : steps.first.seconds;
+  double get beat => _total(steps.take(beatIndex).toList());
+
+  /// Every frame it shows at work, fidgets and blinks included.
+  Set<String> get frames => {
+    for (final s in steps) s.frame,
+    for (final f in fidgets)
+      for (final s in f) s.frame,
+    if (blinkEvery > 0) 'blink',
+  };
+
+  /// The fidget loop [n] plays, if it's one.
+  List<WorkStep>? fidgetOn(int n) {
+    if (fidgets.isEmpty || fidgetEvery <= 0) return null;
+    if (n % fidgetEvery != fidgetEvery - 1) return null;
+    return fidgets[(n ~/ fidgetEvery) % fidgets.length];
+  }
 
   /// Whether loop [n] is a fidget.
-  bool fidgetsOn(int n) =>
-      fidget != null && fidgetEvery > 0 && n % fidgetEvery == fidgetEvery - 1;
+  bool fidgetsOn(int n) => fidgetOn(n) != null;
+
+  /// How long loop [n] takes.
+  double _timeOf(int n) {
+    final f = fidgetOn(n);
+    return f == null ? time : _total(f);
+  }
+
+  /// How many loops make up its whole pattern of blinks and fidgets, and
+  /// how long that takes.
+  int get _period {
+    int gcd(int a, int b) => b == 0 ? a : gcd(b, a % b);
+    final a = fidgets.isEmpty || fidgetEvery <= 0
+        ? 1
+        : fidgetEvery * fidgets.length;
+    final b = blinkEvery > 0 ? blinkEvery : 1;
+    return a * b ~/ gcd(a, b);
+  }
+
+  double get _periodTime {
+    var t = 0.0;
+    for (var n = 0; n < _period; n++) {
+      t += _timeOf(n);
+    }
+    return t;
+  }
+
+  /// Which loop [t] seconds in is in, when it started and how long it is.
+  ({int n, double start}) _loopAt(double t) {
+    final whole = _periodTime;
+    final cycles = (t / whole).floor();
+    var start = cycles * whole;
+    var n = cycles * _period;
+    while (true) {
+      final d = _timeOf(n);
+      if (t < start + d || d <= 0) return (n: n, start: start);
+      start += d;
+      n++;
+    }
+  }
 
   /// The frame [t] seconds into its work.
   String frameAt(double t) {
-    final total = time;
-    if (total <= 0 || steps.isEmpty) return 'rest';
-    final n = (t / total).floor();
-    if (fidgetsOn(n)) return fidget!;
-    var at = t - n * total;
-    for (final (i, s) in steps.indexed) {
+    if (time <= 0 || steps.isEmpty) return 'rest';
+    final (:n, :start) = _loopAt(t);
+    final fidget = fidgetOn(n);
+    var at = t - start;
+    final list = fidget ?? steps;
+    for (final (i, s) in list.indexed) {
       if (at < s.seconds) {
-        final last = i == steps.length - 1;
-        if (last && blinkEvery > 0 && n % blinkEvery == blinkEvery - 1) {
+        final last = i == list.length - 1;
+        if (fidget == null &&
+            last &&
+            blinkEvery > 0 &&
+            n % blinkEvery == blinkEvery - 1) {
           return 'blink';
         }
         return s.frame;
       }
       at -= s.seconds;
     }
-    return steps.last.frame;
+    return list.last.frame;
   }
 
   /// How many beats come between [from] and [to] seconds into its work.
   int beatsBetween(double from, double to) {
-    final total = time;
-    if (total <= 0 || to <= from) return 0;
+    if (time <= 0 || to <= from) return 0;
+    var (:n, :start) = _loopAt(from);
     var beats = 0;
-    for (var n = (from / total).floor(); n * total + beat < to; n++) {
-      final at = n * total + beat;
+    while (start + beat < to) {
+      final at = start + beat;
       if (at >= from && !fidgetsOn(n)) beats++;
+      start += _timeOf(n);
+      n++;
     }
     return beats;
   }
@@ -112,7 +191,7 @@ class WorkLoop {
 /// with its back to us (`climb1`, `climb2`), over the rim and along the
 /// paths, its legs stepping a walk frame every [stride]. There it faces it
 /// ([site]) and works its [work] loop until it's told the thing's built
-/// ([finish]); then it hops for joy ([cheerFor], [hopHeight]) and goes back
+/// ([finish]); then it hops for joy ([cheerFor], [hopHeight], its [cheer]) and goes back
 /// out the way it came: down the ladder, back to where it set off, done
 /// (the trip takes it from there). Its work starts [workFrom] of a loop in (a half: the pair take
 /// turns). With [still] (Reduce Motion) it walks but doesn't work its
@@ -127,6 +206,7 @@ class BuildVisit {
     this.rung = 9,
     this.stride = 3,
     this.work = WorkLoop.hammer,
+    this.cheer = defaultCheer,
     bool there = false,
     this.still = false,
     double delay = 0,
@@ -172,6 +252,11 @@ class BuildVisit {
 
   /// What it does while it builds.
   final WorkLoop work;
+
+  /// What it does once it's built, frame by frame over [cheerFor] (it
+  /// holds the last): its manifest's `cheer`.
+  final List<WorkStep> cheer;
+  static const defaultCheer = [(frame: 'happy', seconds: cheerFor)];
 
   /// How long it has still to wait before setting off.
   double _wait;
@@ -247,9 +332,18 @@ class BuildVisit {
     BuildPhase.arriving || BuildPhase.leaving =>
       climbing ? 'climb${_climbFrame + 1}' : 'walk${_walkFrame + 1}',
     BuildPhase.building => still ? 'rest' : work.frameAt(_clock + _workFrom),
-    BuildPhase.cheering => 'happy',
+    BuildPhase.cheering => still ? 'happy' : _cheerFrame,
     BuildPhase.done => 'rest',
   };
+
+  String get _cheerFrame {
+    var at = _clock;
+    for (final s in cheer) {
+      if (at < s.seconds) return s.frame;
+      at -= s.seconds;
+    }
+    return cheer.isEmpty ? 'happy' : cheer.last.frame;
+  }
 
   int get _walkFrame => (_along / stride).floor() % 4;
 

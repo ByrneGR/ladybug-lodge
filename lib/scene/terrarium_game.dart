@@ -3208,6 +3208,7 @@ class TerrariumGame extends FlameGame {
           rung: (top - foot).distance / Ladder.rungs,
           stride: kind.stride,
           work: kind.work,
+          cheer: kind.cheer,
           there: !arrive,
           still: reduceMotion,
           delay: trip.upIn + i * builderFollows,

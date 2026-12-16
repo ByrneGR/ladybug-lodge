@@ -1,7 +1,7 @@
 {
   "id": "ant_chip",
   "name": "Chip",
-  "about": "One of the pair of carpenter ants who build the jar's things: placed, a thing starts as its makings in a pile, and the two run in from off-screen carrying a ladder overhead (their climb1 and climb2 frames, seen from behind), stand it against the planter's side, climb it one after the other and step over its rim, walk to it, one each side, and work at it in turn until it's built (the thing's buildMinutes), then hop for joy and go back down the ladder, take it down and run off with it toward us (carry1 and carry2). Chip is his partner: tall and lanky, a bashful smile, a sage jumpsuit with a patched knee and a gold folding ruler; he measures and marks while Burl hammers, and scratches his head now and then. Drawn at fine pixels after art/source/ant_pair_reference.webp by art/source/draw_carpenter_ants.py, its maps by art/pipeline/build_visitors.py. frames, side by side, a row facing right then a row facing left. foot is where it stands on its canvas, the same facing either way. speed is how fast it walks, pixels a second; stride how far it goes a walk frame. work is its loop while it builds, each frame and how long it shows, seconds: its second frame is the beat (the mallet landing, the pencil's mark). blinkEvery: every so many loops, its loop's last frame is blink. fidget, if it has one, is a frame it shows for a whole loop every fidgetEvery loops instead. reach is how far to the side of the thing's foot it stands to work on it.",
+  "about": "One of the pair of carpenter ants who build the jar's things: placed, a thing starts as its makings in a pile, and the two run in from off-screen carrying a ladder overhead (their climb1 and climb2 frames, seen from behind), stand it against the planter's side, climb it one after the other and step over its rim, walk to it, one each side, and work at it in turn until it's built (the thing's buildMinutes), then hop for joy and go back down the ladder, take it down and run off with it toward us (carry1 and carry2). Chip is his partner: tall and lanky, a bashful smile, a sage jumpsuit with a patched knee and a handsaw; he saws (his tongue poking out, sawdust spilling) while Burl hammers, and now and then scratches his head, sneezes, or gets his saw stuck, tugs it free and stares as it twangs. Drawn at fine pixels after art/source/ant_pair_reference.webp by art/source/draw_carpenter_ants.py, its maps by art/pipeline/build_visitors.py. frames, side by side, a row facing right then a row facing left. foot is where it stands on its canvas, the same facing either way. speed is how fast it walks, pixels a second; stride how far it goes a walk frame. work is its loop while it builds, each frame and how long it shows, seconds; beat is the frame that lands (the mallet striking, the saw's push), its second if none. blinkEvery: every so many loops, its loop's last frame is blink. fidgets are its gags, each a little loop of frames of its own, played in turn every fidgetEvery loops instead of its work, with no beat. cheer is what it does once the thing's built, frames and seconds (it hops at the start). reach is how far to the side of the thing's foot it stands to work on it.",
   "size": [
     64,
     88
@@ -25,10 +25,21 @@
     "walk2",
     "walk3",
     "walk4",
-    "measure",
-    "mark",
+    "sawback",
+    "sawpush",
     "scratch",
+    "scratch2",
+    "stuck",
+    "tug",
+    "pop",
+    "wobble1",
+    "wobble2",
+    "sheepish",
+    "ahh",
+    "ahh2",
+    "choo",
     "happy",
+    "phew",
     "climb1",
     "climb2",
     "carry1",
@@ -38,20 +49,146 @@
   "stride": 4,
   "work": [
     [
-      "measure",
-      0.24
+      "sawback",
+      0.16
     ],
     [
-      "mark",
-      0.1
+      "sawpush",
+      0.15
     ],
     [
-      "rest",
-      0.18
+      "sawback",
+      0.16
+    ],
+    [
+      "sawpush",
+      0.15
     ]
   ],
+  "beat": "sawpush",
   "blinkEvery": 3,
-  "fidget": "scratch",
-  "fidgetEvery": 5,
+  "fidgets": [
+    [
+      [
+        "scratch",
+        0.3
+      ],
+      [
+        "scratch2",
+        0.24
+      ],
+      [
+        "scratch",
+        0.24
+      ],
+      [
+        "scratch2",
+        0.24
+      ],
+      [
+        "blink",
+        0.12
+      ]
+    ],
+    [
+      [
+        "ahh",
+        0.3
+      ],
+      [
+        "ahh2",
+        0.45
+      ],
+      [
+        "ahh",
+        0.15
+      ],
+      [
+        "ahh2",
+        0.35
+      ],
+      [
+        "choo",
+        0.3
+      ],
+      [
+        "rest",
+        0.15
+      ],
+      [
+        "sheepish",
+        0.6
+      ]
+    ],
+    [
+      [
+        "sawback",
+        0.16
+      ],
+      [
+        "sawpush",
+        0.12
+      ],
+      [
+        "stuck",
+        0.35
+      ],
+      [
+        "tug",
+        0.3
+      ],
+      [
+        "stuck",
+        0.15
+      ],
+      [
+        "tug",
+        0.35
+      ],
+      [
+        "pop",
+        0.25
+      ],
+      [
+        "wobble1",
+        0.1
+      ],
+      [
+        "wobble2",
+        0.1
+      ],
+      [
+        "wobble1",
+        0.1
+      ],
+      [
+        "wobble2",
+        0.1
+      ],
+      [
+        "wobble1",
+        0.1
+      ],
+      [
+        "wobble2",
+        0.12
+      ],
+      [
+        "sheepish",
+        0.7
+      ]
+    ]
+  ],
+  "fidgetEvery": 4,
+  "cheer": [
+    [
+      "happy",
+      0.5
+    ],
+    [
+      "phew",
+      0.9
+    ]
+  ],
   "reach": 30
 }

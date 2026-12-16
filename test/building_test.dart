@@ -242,7 +242,9 @@ void main() {
           (frame: 'rest', seconds: 0.2),
         ],
         blinkEvery: 2,
-        fidget: 'scratch',
+        fidgets: [
+          [(frame: 'scratch', seconds: 0.5)],
+        ],
         fidgetEvery: 3,
       );
       expect(loop.frameAt(0.1), 'measure');
@@ -253,15 +255,69 @@ void main() {
       expect(loop.beatsBetween(0, 1.5), 2);
     });
 
+    test('its gags take turns, each as long as it takes, with no beat', () {
+      const loop = WorkLoop(
+        [
+          (frame: 'raise', seconds: 0.1),
+          (frame: 'windup', seconds: 0.1),
+          (frame: 'strike', seconds: 0.1),
+          (frame: 'rest', seconds: 0.2),
+        ],
+        beatFrame: 'strike',
+        fidgets: [
+          [(frame: 'ouch', seconds: 0.4), (frame: 'blow', seconds: 0.6)],
+          [(frame: 'whistle', seconds: 0.3)],
+        ],
+        fidgetEvery: 2,
+      );
+      expect(loop.beat, closeTo(0.2, 1e-9), reason: 'the named beat');
+      // A loop of work, the thumb gag (a whole second), a loop of work,
+      // the whistle, and round again.
+      expect(loop.frameAt(0.25), 'strike');
+      expect(loop.frameAt(0.6), 'ouch');
+      expect(loop.frameAt(1.2), 'blow');
+      expect(loop.frameAt(1.55), 'raise');
+      expect(loop.frameAt(2.05), 'whistle');
+      expect(loop.frameAt(2.35), 'raise', reason: 'round again');
+      expect(loop.frameAt(2.3 + 0.25), 'strike');
+      expect(loop.frameAt(2.3 + 0.6), 'ouch');
+      expect(loop.beatsBetween(0, 2.3), 2, reason: 'no beat in a gag');
+      expect(loop.beatsBetween(0, 2.3 * 10), 20);
+    });
+
+    test('once built, it plays its cheer and holds the last of it', () {
+      final v = BuildVisit(
+        way: way,
+        site: const Offset(80, 48),
+        speed: 20,
+        there: true,
+        cheer: const [
+          (frame: 'happy', seconds: 0.5),
+          (frame: 'thumbsup', seconds: 0.5),
+        ],
+      );
+      v.finish();
+      expect(v.frame, 'happy');
+      v.update(0.7);
+      expect(v.frame, 'thumbsup');
+      v.update(0.6);
+      expect(v.frame, 'thumbsup');
+    });
+
     test('each ant works with frames it has, and walks without sliding', () {
       for (final ant in crew) {
         final w = ant.work;
         expect(w.steps.length, greaterThanOrEqualTo(2), reason: ant.id);
-        for (final s in w.steps) {
+        expect(ant.frames, containsAll(w.frames), reason: ant.id);
+        for (final s in ant.cheer) {
           expect(ant.frames, contains(s.frame), reason: ant.id);
         }
-        if (w.blinkEvery > 0) expect(ant.frames, contains('blink'));
-        if (w.fidget case final f?) expect(ant.frames, contains(f));
+        expect(
+          w.steps.map((s) => s.frame),
+          contains(w.steps[w.beatIndex].frame),
+        );
+        // Comic relief: more than one face at work, and a gag or two.
+        expect(w.fidgets.length, greaterThanOrEqualTo(2), reason: ant.id);
         for (final f in [
           'rest',
           'walk1',
