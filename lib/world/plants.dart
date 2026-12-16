@@ -375,7 +375,12 @@ class PlantType implements Placeable {
     this.growFrames = 1,
     this.price,
     this.overgrowth,
+    this.fact,
   }) : name = name ?? id;
+
+  /// A fun fact about it, for its field book page once it's crossed off
+  /// (the manifest's `fact`).
+  final String? fact;
 
   /// What its seeds cost in the shop, in dewdrops (the manifest's
   /// `price`); null if it isn't sold.
@@ -432,6 +437,7 @@ class PlantType implements Placeable {
       overgrowth: map['overgrowth'] == null
           ? null
           : PlantOvergrowth.fromJson(json.object('overgrowth').map),
+      fact: map['fact'] as String?,
     );
   }
 

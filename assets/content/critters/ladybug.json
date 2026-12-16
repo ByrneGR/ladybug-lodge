@@ -59,6 +59,7 @@
     },
     {
       "name": "baby",
+      "fact": "Baby ladybugs look nothing like their parents: they're spiky little crawlers that can gobble dozens of aphids in a day.",
       "sheet": "ladybug_baby",
       "source": "ladybug_baby.png",
       "parts": "ladybug_baby_parts.png",
@@ -78,6 +79,7 @@
     },
     {
       "name": "adolescent",
+      "fact": "A ladybug is pale and spotless when it first comes out, and its spots fill in over a few hours as its shell hardens.",
       "sheet": "ladybug_adolescent",
       "source": "ladybug_adolescent.png",
       "parts": "ladybug_adolescent_parts.png",
@@ -101,6 +103,7 @@
     },
     {
       "name": "grown",
+      "fact": "A ladybug's bright red warns birds it tastes awful. Frightened, it oozes a smelly yellow juice from its knees!",
       "sheet": "ladybug",
       "source": "ladybug.png",
       "parts": "ladybug_parts.png",

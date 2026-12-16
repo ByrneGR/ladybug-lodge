@@ -2,6 +2,7 @@
   "id": "fern",
   "price": 20,
   "name": "Fern",
+  "fact": "Ferns are older than the dinosaurs! They don't grow from seeds at all, but from specks of dust-like spores under their fronds.",
   "about": "A lush Boston fern, the starter plant: a curl in the soil that stands up as a fiddlehead, unrolls into a crook, opens its first fronds and grows into a clump of arching fronds as wide as the log, a fiddlehead always in its middle. Made by art/source/draw_fern.py from a painting snapped to the game's pixels. Foliage: build_plants.py reads it as one leafy dome. Grown, its back and low fronds dry out now and then (overgrowth, below), for the shears. Each stage's growHours is how long its soil has to be wet to reach the next; one watering (waterings: 1) grows it a whole stage, so the player sees a whole stage of frames grow at once. growFrames: each stage but the last is drawn that many frames toward the next (fern_<stage>_g<k>.png), so it's seen growing.",
   "shape": "foliage",
   "wetHours": 4,

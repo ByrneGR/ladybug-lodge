@@ -224,16 +224,29 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// ([CrossedOffMoment]), the one showing first.
   final _crossing = <BookPage>[];
 
-  /// A kind was grown all the way up for the first time: a happy tap and
-  /// its moment, or with Reduce Motion a note.
+  /// Pages just crossed off, by id: the book opens on them, marked new.
+  final _fresh = <String>{};
+
+  /// A page was crossed off for the first time (a plant grown all the way
+  /// up, a bug hatched or grown up a stage): a happy tap and its moment,
+  /// then the book opens on its entry; with Reduce Motion the book opens
+  /// on it at once.
   void _crossedOff(BookPage page) {
     if (!mounted) return;
     HapticFeedback.mediumImpact();
+    _fresh.add(page.id);
     if (game.reduceMotion) {
-      _showNote(crossedNote(page.name));
+      _openBook();
       return;
     }
     setState(() => _crossing.add(page));
+  }
+
+  /// A crossed-off moment ended, in the book's button: the next one, or
+  /// once they're all done, the book opens on them.
+  void _crossingDone() {
+    setState(() => _crossing.removeAt(0));
+    if (_crossing.isEmpty) _openBook();
   }
 
   /// A plant was drawn growing all the way up: a heavy tap, and a note
@@ -247,10 +260,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What the note says as a plant grows all the way up.
   static String grownNote(String name) => '$name is all grown!';
 
-  /// What the note says as a kind is crossed off, with Reduce Motion.
-  static String crossedNote(String name) =>
-      '$name crossed off in your field book!';
-
   void _openBook() {
     _closeCard();
     setState(() {
@@ -259,7 +268,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     });
   }
 
-  void _closeBook() => setState(() => _bookOpen = false);
+  void _closeBook() => setState(() {
+    _bookOpen = false;
+    _fresh.clear();
+  });
 
   /// While planting, what the hint at the bottom says.
   String? _hint;
@@ -436,8 +448,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// hatched, or (`false`) asked to be renamed from its card.
   final _naming = <(CritterSprite, bool)>[];
 
-  /// Whether the naming sheet is up (not while a crossed-off moment plays).
-  bool get _namingOpen => _naming.isNotEmpty && _crossing.isEmpty;
+  /// Whether the naming sheet is up (not while a crossed-off moment plays
+  /// or the book is open on it).
+  bool get _namingOpen => _naming.isNotEmpty && _crossing.isEmpty && !_bookOpen;
 
   /// [bug] came out of its egg, named already: the sheet asks the player
   /// to keep its name or give their own.
@@ -1896,6 +1909,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                             game.content.critters,
                           )
                         : const [],
+                    fresh: Set.of(_fresh),
                     onClose: _closeBook,
                   ),
                 ),
@@ -1906,7 +1920,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   key: ValueKey(_crossing.first.id),
                   page: _crossing.first,
                   target: _bookKey,
-                  onDone: () => setState(() => _crossing.removeAt(0)),
+                  onDone: _crossingDone,
                 ),
               ),
             if (_namingOpen) ...[

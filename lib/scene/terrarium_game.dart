@@ -166,7 +166,8 @@ class TerrariumGame extends FlameGame {
   final void Function(FieldBook book)? onBookChanged;
 
   /// Called when a page is crossed off as the player watches (a plant
-  /// drawn reaching its last stage, a bug growing up), for the screen's
+  /// drawn reaching its last stage, a bug hatching or growing up a
+  /// stage), for the screen's
   /// moment. Not for pages crossed off quietly at load.
   void Function(BookPage page)? onCrossedOff;
 
@@ -1249,12 +1250,13 @@ class TerrariumGame extends FlameGame {
       final raised = [
         for (final n in settled.critters) away(n).checked(opened),
       ];
-      // A kind already grown up (a save from before the book) is crossed
-      // off quietly.
+      // A stage already reached (a save from before the book, or from
+      // before its pages a stage) is crossed off quietly.
       for (final n in raised) {
         final type = content.critter(n.kind);
-        if (n.stage < type.stages.length - 1) continue;
-        _crossOff(BookPage.bug(type), quietly: true);
+        for (var s = type.firstAfterEgg; s <= n.stage; s++) {
+          _crossOff(BookPage.bug(type, type.stages[s]), quietly: true);
+        }
       }
       _critters = [
         for (final (i, n) in raised.indexed)
@@ -1982,20 +1984,16 @@ class TerrariumGame extends FlameGame {
     final stage = up.stageIn(type);
     final next = type.stages[stage];
     if (Grazing.grazes(type, next)) _nurslings[i] = up.ate(gardenTime);
-    grewUp = _grewUp(critter, next, last: stage >= type.stages.length - 1);
+    grewUp = _grewUp(critter, next);
     return true;
   }
 
-  Future<void> _grewUp(
-    CritterSprite critter,
-    CritterStage next, {
-    required bool last,
-  }) async {
+  Future<void> _grewUp(CritterSprite critter, CritterStage next) async {
     final slot = (await _critterBatch(next)).add();
     critter.growTo(next, slot, animate: !reduceMotion);
     critter.wander.cheer(toward: critter.wander.facing);
     _earn(Earning.critterGrew, critter.at);
-    if (last) _crossOff(BookPage.bug(critter.type));
+    _crossOff(BookPage.bug(critter.type, next));
     for (final c in critterSprites) {
       if (!identical(c, critter)) c.wander.notice(critter.at);
     }
@@ -2389,9 +2387,7 @@ class TerrariumGame extends FlameGame {
           );
     }
     _earn(Earning.hatch, critter.at);
-    if (_nurslings[i] != null && type.firstAfterEgg >= type.stages.length - 1) {
-      _crossOff(BookPage.bug(type));
-    }
+    if (_nurslings[i] != null) _crossOff(BookPage.bug(type, next));
     critter.wander.cheer(toward: Facing.right);
     for (final c in critterSprites) {
       if (!identical(c, critter)) c.wander.notice(critter.at);

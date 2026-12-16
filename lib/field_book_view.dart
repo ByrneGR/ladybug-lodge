@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,8 +19,8 @@ abstract final class _Book {
   static const pen = Palette.coral1;
 }
 
-/// [page]'s kind grown all the way up, crisp: a plant's last stage, a
-/// bug's grown stage's first frame. A [silhouette] is its shape alone, in
+/// [page]'s picture, crisp: a plant's last stage, the first frame of a
+/// bug's stage. A [silhouette] is its shape alone, in
 /// one soft brown, for a page not yet crossed off.
 class BookPicture extends StatelessWidget {
   const BookPicture({
@@ -41,10 +42,10 @@ class BookPicture extends StatelessWidget {
         size: plant.size,
         zoom: zoom,
       ),
-      BookPage(:final bug?) => PixelSprite(
-        asset: 'assets/images/${bug.grown.look.sprite}',
-        size: bug.grown.size,
-        frames: bug.grown.poses.length,
+      BookPage(:final stage?) => PixelSprite(
+        asset: 'assets/images/${stage.look.sprite}',
+        size: stage.size,
+        frames: stage.poses.length,
         zoom: zoom,
       ),
       _ => const SizedBox.shrink(),
@@ -174,14 +175,17 @@ String crossedOnLabel(DateTime at) {
   return '${months[local.month - 1]} ${local.day}';
 }
 
-/// The field book, open: a page for every kind of plant and bug, a line
-/// each, crossed off in pen once one has been grown all the way up (its
-/// picture in color, the day it was), the rest a faint silhouette.
-class FieldBookSheet extends StatelessWidget {
+/// The field book, open, kept like a yearbook: an entry for every kind of
+/// plant and each stage of every bug ([BookPage]), crossed off in pen
+/// once it's been grown or raised (its portrait in color, the day it was
+/// and a fun fact), the rest a faint silhouette. It opens on the [fresh]
+/// entries, just crossed off, marked new.
+class FieldBookSheet extends StatefulWidget {
   const FieldBookSheet({
     required this.book,
     required this.pages,
     required this.onClose,
+    this.fresh = const {},
     super.key,
   });
 
@@ -189,17 +193,69 @@ class FieldBookSheet extends StatelessWidget {
   final List<BookPage> pages;
   final VoidCallback onClose;
 
+  /// The ids of pages just crossed off: marked new, and scrolled to.
+  final Set<String> fresh;
+
   /// What it says under the count.
-  static const hint = 'Grow each one all the way up to cross it off';
+  static const hint = 'Grow each plant and raise each bug to cross them off';
+
+  @override
+  State<FieldBookSheet> createState() => _FieldBookSheetState();
+}
+
+class _FieldBookSheetState extends State<FieldBookSheet> {
+  /// The first fresh entry, to scroll to.
+  final _freshKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _showFresh();
+  }
+
+  @override
+  void didUpdateWidget(FieldBookSheet old) {
+    super.didUpdateWidget(old);
+    if (!setEquals(old.fresh, widget.fresh)) _showFresh();
+  }
+
+  void _showFresh() {
+    if (widget.fresh.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final entry = _freshKey.currentContext;
+      if (entry == null || !entry.mounted) return;
+      Scrollable.ensureVisible(
+        entry,
+        alignment: 0.2,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final pages = widget.pages;
+    final book = widget.book;
     final plants = pages.where((p) => p.plant != null).toList();
     final bugs = pages.where((p) => p.bug != null).toList();
     final done = book.countIn(pages);
+    final firstFresh = pages
+        .where((p) => widget.fresh.contains(p.id))
+        .firstOrNull;
+    var n = 0;
+    Widget entry(BookPage p) => BookLine(
+      key: identical(p, firstFresh) ? _freshKey : null,
+      page: p,
+      crossedAt: book.crossedAt(p.id),
+      fresh: widget.fresh.contains(p.id),
+      tilt: (n++).isEven ? -1 : 1,
+    );
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.8,
       ),
       padding: EdgeInsets.fromLTRB(
         20,
@@ -236,12 +292,15 @@ class FieldBookSheet extends StatelessWidget {
               ),
               IconButton(
                 tooltip: 'Close',
-                onPressed: onClose,
+                onPressed: widget.onClose,
                 icon: const Icon(Icons.close, color: _Book.soft),
               ),
             ],
           ),
-          const Text(hint, style: TextStyle(color: _Book.soft, fontSize: 13)),
+          const Text(
+            FieldBookSheet.hint,
+            style: TextStyle(color: _Book.soft, fontSize: 13),
+          ),
           const SizedBox(height: 10),
           Flexible(
             child: Container(
@@ -251,17 +310,22 @@ class FieldBookSheet extends StatelessWidget {
                 border: Border.all(color: _Book.edge, width: 2),
               ),
               margin: const EdgeInsets.only(right: 8),
-              child: ListView(
-                shrinkWrap: true,
+              clipBehavior: Clip.antiAlias,
+              // Every entry is built, so a fresh one can be scrolled to.
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                children: [
-                  if (plants.isNotEmpty) const _Heading('Plants'),
-                  for (final p in plants)
-                    BookLine(page: p, crossedAt: book.crossedAt(p.id)),
-                  if (bugs.isNotEmpty) const _Heading('Bugs'),
-                  for (final p in bugs)
-                    BookLine(page: p, crossedAt: book.crossedAt(p.id)),
-                ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (plants.isNotEmpty) const _Heading('Plants'),
+                    for (final p in plants) entry(p),
+                    for (final kind in {for (final b in bugs) b.bug!}) ...[
+                      _Heading('Bugs · ${kind.name}'),
+                      for (final p in bugs.where((b) => b.bug == kind))
+                        entry(p),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -277,71 +341,258 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-    child: Text(
-      text,
-      style: const TextStyle(
-        color: Palette.wood6,
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.5,
-      ),
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+    child: Row(
+      children: [
+        Text(
+          text,
+          style: const TextStyle(
+            color: Palette.wood6,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(width: 8),
+        const Expanded(child: Divider(color: Palette.wood6, thickness: 1)),
+      ],
     ),
   );
 }
 
-/// One line of the book: a kind's picture and name, crossed off in pen
-/// with a tick and the day once [crossedAt] is set.
+/// One entry of the book, as in a yearbook: its portrait, taped in a
+/// little crooked ([tilt]), and its name, crossed off in pen with a tick,
+/// the day and its fun fact once [crossedAt] is set. A [fresh] one, just
+/// crossed off, glows gold and is stamped new.
 class BookLine extends StatelessWidget {
-  const BookLine({required this.page, required this.crossedAt, super.key});
+  const BookLine({
+    required this.page,
+    required this.crossedAt,
+    this.fresh = false,
+    this.tilt = 1,
+    super.key,
+  });
 
   final BookPage page;
   final DateTime? crossedAt;
+  final bool fresh;
 
-  /// The picture's box, in logical pixels: every kind's grown picture
-  /// fits in it.
+  /// Which way its portrait leans: -1 left, 1 right.
+  final int tilt;
+
+  /// The portrait's box, in logical pixels: every picture fits in it.
   static const pictureBox = Size(84, 72);
+
+  /// What it says in place of the fact before it's crossed off.
+  static const factHidden = 'Cross it off to learn a fun fact';
+
+  /// What it says under the name: "Hatched Dec 13", "Not grown yet".
+  String get dayLabel {
+    final at = crossedAt;
+    if (at != null) return '${page.crossedVerb} ${crossedOnLabel(at)}';
+    return page.plant != null ? 'Not grown yet' : 'Not raised yet';
+  }
 
   @override
   Widget build(BuildContext context) {
     final at = crossedAt;
     final done = at != null;
+    final fact = page.fact;
     return Semantics(
-      label: done
-          ? '${page.name}, crossed off ${crossedOnLabel(at)}'
-          : '${page.name}, not grown yet',
+      label: [
+        if (done)
+          '${page.name}, crossed off ${crossedOnLabel(at)}'
+        else
+          '${page.name}, ${dayLabel.toLowerCase()}',
+        if (fresh) 'new',
+        if (done && fact != null) 'Fun fact: $fact',
+      ].join('. '),
       excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(
-          children: [
-            SizedBox.fromSize(
-              size: pictureBox,
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: BookPicture(page: page, silhouette: !done),
-                ),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.fromLTRB(6, 8, 4, 8),
+        decoration: BoxDecoration(
+          color: fresh ? Palette.cream2.withValues(alpha: 0.6) : null,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: fresh ? Palette.glow3 : Colors.transparent,
+            width: 2,
+          ),
+          boxShadow: [
+            if (fresh)
+              BoxShadow(
+                color: Palette.glow2.withValues(alpha: 0.45),
+                blurRadius: 12,
               ),
-            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Portrait(page: page, done: done, fresh: fresh, tilt: tilt),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CrossedOutName(name: page.name, crossed: done ? 1 : 0),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: CrossedOutName(
+                          name: page.name,
+                          crossed: done ? 1 : 0,
+                        ),
+                      ),
+                      if (done) const _Tick(),
+                    ],
+                  ),
                   const SizedBox(height: 2),
                   Text(
-                    done ? 'Grown ${crossedOnLabel(at)}' : 'Not grown yet',
+                    dayLabel,
                     style: const TextStyle(color: Palette.wood6, fontSize: 12),
                   ),
+                  if (fact != null) ...[
+                    const SizedBox(height: 6),
+                    if (done) ...[
+                      const Text(
+                        'FUN FACT',
+                        style: TextStyle(
+                          color: _Book.pen,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        fact,
+                        style: const TextStyle(
+                          color: _Book.ink,
+                          fontFamily: 'Georgia',
+                          fontStyle: FontStyle.italic,
+                          fontSize: 13,
+                          height: 1.3,
+                        ),
+                      ),
+                    ] else
+                      Text(
+                        factHidden,
+                        style: TextStyle(
+                          color: Palette.wood6.withValues(alpha: 0.7),
+                          fontStyle: FontStyle.italic,
+                          fontSize: 12,
+                        ),
+                      ),
+                  ],
                 ],
               ),
             ),
-            if (done) const _Tick() else const SizedBox(width: 28),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// An entry's portrait: its picture on a cream card in a white frame, a
+/// strip of tape over its top, leaning a little; a faint silhouette in a
+/// plain frame till it's crossed off, and a fresh one stamped "New!".
+class _Portrait extends StatelessWidget {
+  const _Portrait({
+    required this.page,
+    required this.done,
+    required this.fresh,
+    required this.tilt,
+  });
+
+  final BookPage page;
+  final bool done;
+  final bool fresh;
+  final int tilt;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = Container(
+      padding: const EdgeInsets.fromLTRB(5, 5, 5, 12),
+      decoration: BoxDecoration(
+        color: done ? Palette.cream3 : Palette.cream2,
+        border: Border.all(
+          color: done ? Palette.wood6 : Palette.wood6.withValues(alpha: 0.4),
+        ),
+        boxShadow: [
+          if (done)
+            BoxShadow(
+              color: Palette.wood0.withValues(alpha: 0.25),
+              offset: const Offset(1, 2),
+              blurRadius: 2,
+            ),
+        ],
+      ),
+      child: Container(
+        color: done ? Palette.cream1 : Palette.cream2,
+        child: SizedBox.fromSize(
+          size: BookLine.pictureBox,
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: BookPicture(page: page, silhouette: !done),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!done) return photo;
+    return Transform.rotate(
+      angle: 0.035 * tilt,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          photo,
+          // A strip of tape over its top.
+          Positioned(
+            top: -6,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Transform.rotate(
+                angle: -0.08 * tilt,
+                child: Container(
+                  width: 38,
+                  height: 12,
+                  color: Palette.blush2.withValues(alpha: 0.75),
+                ),
+              ),
+            ),
+          ),
+          if (fresh)
+            Positioned(
+              right: -10,
+              bottom: -4,
+              child: Transform.rotate(
+                angle: -0.25,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _Book.page,
+                    border: Border.all(color: _Book.pen, width: 2),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Text(
+                    'New!',
+                    style: TextStyle(
+                      color: _Book.pen,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -594,8 +845,8 @@ class _CrossedOffMomentState extends State<CrossedOffMoment>
                       offset: Offset(0, 12 * (1 - words)),
                       child: Column(
                         children: [
-                          const Text(
-                            'Grown all the way up!',
+                          Text(
+                            widget.page.headline,
                             style: TextStyle(
                               color: Palette.glow3,
                               fontWeight: FontWeight.w700,

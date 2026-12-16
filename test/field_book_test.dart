@@ -51,6 +51,32 @@ void main() {
       expect(pages.map((p) => p.id), contains('plant:fern'));
       expect(pages.map((p) => p.id), contains('bug:ladybug'));
     });
+
+    test("has a page for each of a bug's stages out of its egg", () {
+      final ladybug = testContent.critter('ladybug');
+      final pages = BookPage.stagesOf(ladybug);
+      expect(pages.map((p) => p.id), [
+        'bug:ladybug:baby',
+        'bug:ladybug:adolescent',
+        'bug:ladybug',
+      ]);
+      expect(pages.map((p) => p.name), [
+        'Baby Ladybug',
+        'Adolescent Ladybug',
+        'Ladybug',
+      ]);
+      expect(pages.map((p) => p.headline), [
+        'Hatched!',
+        'Grew up!',
+        'Grown all the way up!',
+      ]);
+    });
+
+    test('every page has a fun fact', () {
+      for (final p in BookPage.all(testContent.plants, testContent.critters)) {
+        expect(p.fact, isNotEmpty, reason: p.id);
+      }
+    });
   });
 
   group('in the jar', () {
@@ -144,7 +170,7 @@ void main() {
         await game.grewUp;
         expect(c.stage.name, 'grown');
         expect(moments, ['bug:ladybug']);
-        expect(saved, hasLength(1));
+        expect(saved, hasLength(2), reason: 'its young page quietly at load');
       },
     );
 
@@ -179,6 +205,30 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
+      "a bug's stages reached already are crossed off quietly at load",
+      () => jar(
+        nursery: Nursery([
+          Nursling(
+            'ladybug',
+            stage: 2,
+            arrivedAt: opened,
+            fedFor: Duration.zero,
+            fedUntil: opened,
+            checkedAt: opened,
+          ),
+        ]),
+      ),
+      (game) async {
+        await game.ready();
+        final book = game.book!;
+        expect(book.has('bug:ladybug:baby'), isTrue);
+        expect(book.has('bug:ladybug:adolescent'), isTrue);
+        expect(book.has('bug:ladybug'), isFalse);
+        expect(moments, isEmpty);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
       'a jar with no book crosses nothing off',
       () => TerrariumGame(
         critters: const [],
@@ -207,9 +257,52 @@ void main() {
     );
     expect(find.text('1 of ${pages.length} crossed off'), findsOneWidget);
     expect(
-      find.bySemanticsLabel('Fern, crossed off ${crossedOnLabel(opened)}'),
+      find.bySemanticsLabel(
+        RegExp('^Fern, crossed off ${crossedOnLabel(opened)}\\. Fun fact'),
+      ),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel('Ladybug, not grown yet'), findsOneWidget);
+    expect(find.bySemanticsLabel('Ladybug, not raised yet'), findsOneWidget);
+    expect(find.text(testContent.plant('fern').fact!), findsOneWidget);
+    expect(find.text(BookLine.factHidden), findsWidgets);
+  });
+
+  testWidgets('it opens on what was just crossed off, marked new', (
+    tester,
+  ) async {
+    final pages = BookPage.all(testContent.plants, testContent.critters);
+    final book = FieldBook.empty
+        .crossOff('plant:fern', opened)
+        .crossOff('bug:ladybug:baby', opened);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              height: 400,
+              child: FieldBookSheet(
+                book: book,
+                pages: pages,
+                fresh: const {'bug:ladybug:baby'},
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('New!'), findsOneWidget);
+    expect(find.text('Hatched ${crossedOnLabel(opened)}'), findsOneWidget);
+    final fact = find.text(testContent.critter('ladybug').stages[1].fact!);
+    expect(fact, findsOneWidget);
+    expect(
+      tester.getRect(fact).bottom,
+      lessThanOrEqualTo(
+        tester.view.physicalSize.height / tester.view.devicePixelRatio,
+      ),
+      reason: 'scrolled to',
+    );
   });
 }

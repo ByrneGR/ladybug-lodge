@@ -362,7 +362,12 @@ class CritterStage {
     this.growTime,
     this.needs = const {},
     this.sips = 1,
+    this.fact,
   }) : assert(sips >= 1);
+
+  /// A fun fact about the bug at this stage, for its field book page once
+  /// it's crossed off (the manifest's `fact`).
+  final String? fact;
 
   /// From a manifest's stage: its `name`, `sheet`, `size`, `foot`,
   /// `shadow`, `poses`, optionally `flight` ([CritterFlight]'s name: by
@@ -442,6 +447,7 @@ class CritterStage {
           : Duration(seconds: (hours * Duration.secondsPerHour).round()),
       needs: Stats.needsFromJson(map['needs']),
       sips: sips,
+      fact: map['fact'] as String?,
     );
   }
 
