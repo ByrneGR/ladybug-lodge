@@ -2,6 +2,7 @@ import 'package:characters/characters.dart';
 
 import 'critters.dart';
 import 'egg_warmth.dart';
+import 'letters.dart';
 import 'stats.dart';
 
 /// A critter being raised, as saved: which kind, the furthest stage it has
@@ -29,7 +30,28 @@ class Nursling {
     this.name,
     this.warmed = 0,
     this.warmedAt,
+    this.letter,
   });
+
+  /// The letter tied to it as an egg, unread ([Letters]); null once it's
+  /// read (or it came with none).
+  final String? letter;
+
+  /// Its letter read: it's off the egg.
+  Nursling letterRead() => Nursling(
+    kind,
+    stage: stage,
+    fedFor: fedFor,
+    fedUntil: fedUntil,
+    lasts: lasts,
+    checkedAt: checkedAt,
+    arrivedAt: arrivedAt,
+    stats: stats,
+    jumpedAt: jumpedAt,
+    name: name,
+    warmed: warmed,
+    warmedAt: warmedAt,
+  );
 
   /// The warmings it's had as an egg ([EggWarmth]); saved, so a jar
   /// closed mid-way keeps them.
@@ -187,13 +209,14 @@ class Nursling {
   /// How long a bite of a plant fills a grown bug ([ate]).
   static const biteFill = Duration(hours: 4);
 
-  /// Grazed a bite of a plant at [at] (a grown bug: `Grazing`): brought up
-  /// to date, then its belly is full for [biteFill]. [at] may be in the
-  /// past (a bite while the jar was closed); it never counts fed time
+  /// Grazed a bite of a plant at [at] (`Grazing`): brought up to date,
+  /// then its belly is full for [lasts] (its stage's
+  /// [CritterStage.mealTime]; a grown bug's [biteFill]). [at] may be in
+  /// the past (a bite while the jar was closed); it never counts fed time
   /// twice.
-  Nursling ate(DateTime at) {
+  Nursling ate(DateTime at, {Duration lasts = biteFill}) {
     final now = at.isAfter(checkedAt) ? at : checkedAt;
-    return checked(now)._with(fedUntil: at.add(biteFill), lasts: biteFill);
+    return checked(now)._with(fedUntil: at.add(lasts), lasts: lasts);
   }
 
   /// How full its belly is at [now], from 0 (empty) to 1 (just fed).
@@ -299,6 +322,7 @@ class Nursling {
     name: name ?? this.name,
     warmed: warmed ?? this.warmed,
     warmedAt: warmedAt ?? this.warmedAt,
+    letter: letter,
   );
 
   static Nursling? _fromJson(Object? json) {
@@ -345,6 +369,10 @@ class Nursling {
         final String t => DateTime.tryParse(t),
         _ => null,
       },
+      letter: switch (json['letter']) {
+        final String l => l,
+        _ => null,
+      },
     );
   }
 
@@ -364,6 +392,7 @@ class Nursling {
     'name': ?name,
     if (warmed > 0) 'warmed': warmed,
     if (warmedAt case final t?) 'warmedAt': t.toUtc().toIso8601String(),
+    'letter': ?letter,
   };
 }
 
@@ -377,10 +406,12 @@ class Nursery {
   /// The save's section for it (`SaveStore`).
   static const section = 'nursery';
 
-  /// A first jar: one ladybug's egg, just arrived, so the first thing to
-  /// do is hatch it, then feed it and watch it grow up.
-  factory Nursery.starting(DateTime now) =>
-      Nursery([Nursling('ladybug', checkedAt: now, arrivedAt: now)]);
+  /// A first jar: one ladybug's egg, just arrived with Scout's letter
+  /// ([Letters.scout]), so the first thing to do is read it, then hatch
+  /// the egg and grow its food.
+  factory Nursery.starting(DateTime now) => Nursery([
+    Nursling('ladybug', checkedAt: now, arrivedAt: now, letter: Letters.scout),
+  ]);
 
   /// The saved nursery, or null if there's none or it can't be read (a
   /// first jar then starts as [Nursery.starting]). A critter that can't be
@@ -419,6 +450,7 @@ class Nursery {
           name: c.name,
           warmed: c.warmed,
           warmedAt: c.warmedAt,
+          letter: c.letter,
         ),
   ]);
 }

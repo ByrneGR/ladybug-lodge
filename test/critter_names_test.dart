@@ -75,7 +75,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Your ladybug hatched!'), findsOneWidget);
+    expect(find.text("It's a ladybug!"), findsOneWidget);
     expect(find.text('Dotty'), findsOneWidget);
     await tester.tap(find.byTooltip('Another name'));
     await tester.pump();

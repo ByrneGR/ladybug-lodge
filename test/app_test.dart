@@ -77,11 +77,15 @@ void main() {
     tester,
   ) async {
     await _openJar(tester);
-    for (final tool in JarTool.values) {
+    final onBar = JarTool.values.where((t) => !t.shelved);
+    for (final tool in onBar) {
       expect(find.byTooltip(tool.label), findsOneWidget);
       expect(find.text(tool.label), findsNothing, reason: 'no words');
     }
-    expect(find.byType(PixelIcon), findsNWidgets(JarTool.values.length));
+    // Misting and feeding are shelved with nectar.
+    expect(find.byTooltip('Mist'), findsNothing);
+    expect(find.byTooltip('Feed'), findsNothing);
+    expect(find.byType(PixelIcon), findsNWidgets(onBar.length));
   });
 
   testWidgets('a first jar\'s bar has Plant alone; the rest come later', (
@@ -107,10 +111,7 @@ void main() {
     );
     await tester.pump();
     expect(
-      find.bySemanticsLabel(
-        '${Wallet.startingDew} dewdrops, ${Wallet.startingNectar} nectar. '
-        'Open the shop',
-      ),
+      find.bySemanticsLabel('${Wallet.startingDew} dewdrops. Open the shop'),
       findsOneWidget,
     );
 
@@ -127,10 +128,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(
-      find.bySemanticsLabel('42 dewdrops, 7 nectar. Open the shop'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('42 dewdrops. Open the shop'), findsOneWidget);
   });
 
   testWidgets('the Plant button opens the seed tray, and it closes', (
@@ -141,12 +139,12 @@ void main() {
     await tester.tap(find.byTooltip('Plant'));
     await tester.pump();
     expect(find.text('Seeds'), findsOneWidget);
-    expect(find.byTooltip('Feed'), findsNothing, reason: 'under the tray');
+    expect(find.byTooltip('Water'), findsNothing, reason: 'under the tray');
     await tester.tap(find.byTooltip('Close'));
     await tester.pump();
     expect(find.text('Seeds'), findsNothing);
     expect(find.byTooltip('Plant'), findsOneWidget);
-    expect(find.byTooltip('Feed'), findsOneWidget, reason: 'beside Plant');
+    expect(find.byTooltip('Water'), findsOneWidget, reason: 'beside Plant');
   });
 
   testWidgets('the Paint button lights up with its hint, and a second tap '

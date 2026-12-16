@@ -18,6 +18,7 @@ import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock, planted, bed, kindOf;
 
 void main() {
+  unshelveNectar();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final fern = testContent.plant('fern');

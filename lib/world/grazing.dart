@@ -15,6 +15,18 @@ abstract final class Grazing {
   static bool grazes(CritterType type, CritterStage stage) =>
       !stage.isEgg && !stage.sipsNectar && type.eats.isNotEmpty;
 
+  /// Whether [n], of [type], goes on grazing at [now]: its stage [grazes],
+  /// and it's grown or still has meals to eat in its stage (one that's
+  /// had them all and waits on its stats, `Nursling.needsIn`, wants no
+  /// more, so it doesn't strip the plants).
+  static bool eatsNow(CritterType type, Nursling n, DateTime now) {
+    if (n.isEggIn(type)) return false;
+    final at = n.stageIn(type);
+    if (!grazes(type, type.stages[at])) return false;
+    if (at >= type.stages.length - 1) return true;
+    return n.checked(now).toGrowIn(type) != Duration.zero;
+  }
+
   /// Whether [type] eats [plant]'s kind.
   static bool eats(CritterType type, String plant) => type.eats.contains(plant);
 
@@ -67,10 +79,9 @@ abstract final class Grazing {
         final n = ns[i];
         if (n == null || waiting.contains(i)) continue;
         final type = critterType(n.kind);
-        if (n.isEggIn(type)) continue;
-        if (!grazes(type, type.stages[n.stageIn(type)])) continue;
         final hungryAt = n.fedUntil;
-        if (hungryAt == null || !hungryAt.isBefore(now)) continue;
+        if (hungryAt == null || !eatsNow(type, n, hungryAt)) continue;
+        if (!hungryAt.isBefore(now)) continue;
         if (when == null || hungryAt.isBefore(when)) {
           who = i;
           when = hungryAt;
@@ -104,7 +115,10 @@ abstract final class Grazing {
       }
       final (j, side, at) = best;
       ps[j] = ps[j].eaten(plantType(ps[j].type), at, side);
-      ns[who] = ns[who]!.ate(at);
+      ns[who] = ns[who]!.ate(
+        at,
+        lasts: type.stages[ns[who]!.stageIn(type)].mealTime,
+      );
       bites++;
     }
     return (plants: ps, nurslings: ns, bites: bites);

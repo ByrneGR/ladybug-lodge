@@ -139,7 +139,7 @@ void main() {
 
   group('a nursling\'s egg', () {
     test('a first jar\'s is just come, and ready once warmed enough', () {
-      var n = Nursery.starting(arrived).critters.single;
+      var n = lettersRead(Nursery.starting(arrived)).critters.single;
       expect(n.isEggIn(ladybug), isTrue);
       expect(n.readyToHatch(ladybug), isFalse);
       expect(n.warmRestLeft(arrived), Duration.zero, reason: 'wants it now');
@@ -156,7 +156,8 @@ void main() {
     });
 
     test('rests toasty after a warming, and time away counts', () {
-      final n = Nursery.starting(arrived).critters.single.warmedOnce(arrived);
+      final n = lettersRead(Nursery.starting(arrived)).critters.single
+          .warmedOnce(arrived);
       const rest = Duration(seconds: 20);
       expect(EggWarmth.restFor, rest.inSeconds);
       expect(n.warmRestLeft(arrived), rest);
@@ -170,13 +171,13 @@ void main() {
     });
 
     test('doesn\'t grow out of the egg, however long it waits', () {
-      final n = Nursery.starting(arrived).critters.single;
+      final n = lettersRead(Nursery.starting(arrived)).critters.single;
       final later = n.checked(arrived.add(const Duration(days: 30)));
       expect(later.stageIn(ladybug), 0);
     });
 
     test('hatched, it\'s a hungry baby, and saved so', () {
-      final n = Nursery.starting(arrived).critters.single;
+      final n = lettersRead(Nursery.starting(arrived)).critters.single;
       final out = n.hatched(arrived.add(wait));
       expect(out.stageIn(ladybug), ladybug.firstAfterEgg);
       expect(out.hungry(arrived.add(wait)), isTrue);
@@ -214,7 +215,9 @@ void main() {
         // An egg that's done incubating: it wants warming.
         nursery:
             nursery ??
-            Nursery.starting(arrived.subtract(EggWarmth.incubateFor)),
+            lettersRead(
+              Nursery.starting(arrived.subtract(EggWarmth.incubateFor)),
+            ),
         now: clock.call,
         random: math.Random(3),
         onNurseryChanged: saved.add,
@@ -223,13 +226,13 @@ void main() {
 
     /// A new egg that's had its first warming a while back.
     Nursery warmedOnce() => Nursery([
-      Nursery.starting(arrived).critters.single
+      lettersRead(Nursery.starting(arrived)).critters.single
           .warmedOnce(arrived.subtract(const Duration(hours: 1))),
     ]);
 
     testWithGame<TerrariumGame>(
       'a new egg wants its first warming at once, glowing for it',
-      () => jar(Nursery.starting(arrived)),
+      () => jar(lettersRead(Nursery.starting(arrived))),
       (game) async {
         await game.ready();
         final c = game.critterSprites.single;
@@ -400,7 +403,7 @@ void main() {
         expect(c.wander.canFly, isFalse);
         expect(c.at, at, reason: 'it comes out where its egg was');
         expect(c.wander.cheering, isNotNull);
-        expect(game.isHungry(c), isTrue);
+        expect(game.wantsABite(c), isTrue, reason: "it hatches hungry");
         expect(saved.last.critters.single.stage, 1);
         // It comes out named, from its kind's names, and the screen hears.
         expect(hatchedBugs, [c]);

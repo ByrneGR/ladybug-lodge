@@ -17,6 +17,7 @@ import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock, planted;
 
 void main() {
+  unshelveNectar();
   TestWidgetsFlutterBinding.ensureInitialized();
   final fittonia = testContent.plant('fittonia');
   final last = fittonia.stages.length - 1;

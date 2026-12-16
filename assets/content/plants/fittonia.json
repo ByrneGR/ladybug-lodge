@@ -27,7 +27,7 @@
         "halfWidth": 11,
         "halfHeight": 3
       },
-      "growHours": 0.03333,
+      "growHours": 0.01666,
       "waterings": 1
     },
     {
@@ -37,7 +37,7 @@
         "halfWidth": 28,
         "halfHeight": 6
       },
-      "growHours": 0.06666,
+      "growHours": 0.03333,
       "waterings": 1
     },
     {
@@ -56,7 +56,7 @@
   "bites": {
     "about": "Grown, a ladybug eats it: perSide bites a side, each a few circles (x, y, radius in the canvas's pixels) notched out of its outer leaves on the left at a grown ladybug's mouth height, mirrored for the right, eaten in order. They grow back one per regrowHours of wet soil. Each look is its own sprite, fittonia_grown_bitten_<left>_<right>.",
     "perSide": 2,
-    "regrowHours": 1,
+    "regrowHours": 0.0333,
     "sites": [
       [[6, 32, 6.5]],
       [[9, 21, 6.5]]

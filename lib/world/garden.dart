@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'litter.dart';
 import 'moss_bed.dart';
 import 'plants.dart';
@@ -19,7 +21,12 @@ class Garden {
     this.plants, {
     this.litter = LitterState.none,
     this.things = const [],
+    this.ball,
   });
+
+  /// Where the ball lies on the moss (`Ball`), or null if the jar has none
+  /// yet; saved under `ball` as `[x, y]`.
+  final Offset? ball;
 
   final List<Plant> plants;
 
@@ -66,6 +73,13 @@ class Garden {
       things: switch (json['things']) {
         final List list => [for (final t in list) ?Thing.fromJson(t)],
         _ => const [],
+      },
+      ball: switch (json['ball']) {
+        [final num x, final num y] when x.isFinite && y.isFinite => Offset(
+          x.toDouble(),
+          y.toDouble(),
+        ),
+        _ => null,
       },
     );
   }
@@ -148,6 +162,7 @@ class Garden {
   Map<String, Object?> toJson() => {
     if (!litter.isEmpty) 'litter': litter.toJson(),
     if (things.isNotEmpty) 'things': [for (final t in things) t.toJson()],
+    if (ball case final b?) 'ball': [b.dx, b.dy],
     'plants': [
       for (final p in plants)
         {
@@ -238,6 +253,6 @@ class Garden {
       if (bed.plotOrNull(t.plot) == null || !taken.add(t.plot)) continue;
       kept.add(t);
     }
-    return Garden(out, litter: litter, things: kept);
+    return Garden(out, litter: litter, things: kept, ball: ball);
   }
 }

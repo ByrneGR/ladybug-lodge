@@ -17,11 +17,11 @@ void main() {
 
   group('quick early stages', () {
     // Each stage's time, curl to grown: the fern in ten minutes of wet
-    // soil, the fittonia in seven, so a first visit sees them grown and
-    // grazed.
+    // soil, the fittonia (the first food, `docs/food-loop-plan.md`) in
+    // four, so a first visit sees them grown and grazed.
     const stageTimes = {
       'fern': [1, 2, 3, 4],
-      'fittonia': [1, 2, 4],
+      'fittonia': [1, 1, 2],
     };
     for (final MapEntry(key: id, value: minutes) in stageTimes.entries) {
       test('a $id grows up in minutes, a watering a stage', () {
@@ -188,8 +188,11 @@ void main() {
         for (var i = 0; i < 4; i++) {
           await soak(game, clock);
         }
-        expect(game.anyoneHungry, isTrue);
-        expect(game.settledForAWhile, isFalse);
+        // Hungry, it heads off for a bite by itself, so it may have eaten
+        // by now; till it has, the jar isn't settled.
+        final bug = game.critterSprites.single;
+        if (game.wantsABite(bug)) expect(game.settledForAWhile, isFalse);
+        expect(game.wantsABite(bug) || game.isFull(bug), isTrue);
       },
     );
   });

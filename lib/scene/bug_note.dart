@@ -53,7 +53,15 @@ String bugNote(
     return 'Ready to grow up!';
   }
   final until = n.fedUntil;
-  if (n.hungry(now) || until == null) return 'Hungry · Needs nectar to grow';
+  if (n.hungry(now) || until == null) {
+    // A stage that grazes finds its own food, as grown bugs do.
+    if (Grazing.grazes(type, type.stages[checked.stageIn(type)])) {
+      return foodReady || food == null
+          ? 'Hungry · Off for a nibble'
+          : 'Hungry · Wants a grown ${food.toLowerCase()}';
+    }
+    return 'Hungry · Needs nectar to grow';
+  }
   return 'Fed · Hungry again in ${WateringTap.waitLabel(until.difference(now))}';
 }
 

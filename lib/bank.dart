@@ -84,15 +84,64 @@ class NectarIcon extends StatelessWidget {
   }
 }
 
+/// A leaf, a bite of a plant: a bug's meal ([LeafIcon.pixels]), drawn
+/// like a [DewIcon] in the fittonia's greens with a pink vein.
+class LeafIcon extends StatelessWidget {
+  const LeafIcon({super.key, this.size = 18, this.faded = false});
+
+  /// About how tall it's drawn, in logical pixels.
+  final double size;
+
+  /// Drawn faint (a meal not eaten yet).
+  final bool faded;
+
+  /// The leaf, row by row: `o` outline, `L` leaf, `m` its lit side, `v`
+  /// its vein, `s` its stalk, `.` clear.
+  static const pixels = [
+    '....ooo',
+    '..oomLo',
+    '.omLLvo',
+    '.omLvLo',
+    'omLvLLo',
+    'oLvLLo.',
+    'ovLLo..',
+    'svoo...',
+    's......',
+    '.......',
+  ];
+
+  static const colors = {
+    'o': Palette.ink0,
+    'L': Palette.nerve4,
+    'm': Palette.nerve6,
+    'v': Palette.coral1,
+    's': Palette.nerve1,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final pixel = math.max(1, (size / pixels.length * ratio).round()) / ratio;
+    return Opacity(
+      opacity: faded ? 0.45 : 1,
+      child: CustomPaint(
+        size: Size(pixels.first.length * pixel, pixels.length * pixel),
+        painter: _DropPainter(pixel, colors, pixels),
+      ),
+    );
+  }
+}
+
 class _DropPainter extends CustomPainter {
-  _DropPainter(this.pixel, this.colors);
+  _DropPainter(this.pixel, this.colors, [this.pixels = DewIcon.pixels]);
   final double pixel;
   final Map<String, Color> colors;
+  final List<String> pixels;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..isAntiAlias = false;
-    for (final (y, row) in DewIcon.pixels.indexed) {
+    for (final (y, row) in pixels.indexed) {
       for (var x = 0; x < row.length; x++) {
         final color = colors[row[x]];
         if (color == null) continue;

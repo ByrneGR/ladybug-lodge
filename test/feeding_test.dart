@@ -21,6 +21,7 @@ final arrived = DateTime.utc(2026, 12, 5, 9);
 
 /// Feeding the jar's critters nectar, and their growing up while fed.
 void main() {
+  unshelveNectar();
   TestWidgetsFlutterBinding.ensureInitialized();
   const dt = 1 / 60;
   final ladybug = growingContent.critter('ladybug');

@@ -65,6 +65,7 @@ Future<Uint8List> patchShade(TerrariumGame game) async {
 }
 
 void main() {
+  unshelveNectar();
   TestWidgetsFlutterBinding.ensureInitialized();
   final mushroom = testContent.plant('mushroom');
 

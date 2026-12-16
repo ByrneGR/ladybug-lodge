@@ -20,6 +20,8 @@ import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/egg_warmth.dart';
 import '../world/field_book.dart';
+import '../world/ball.dart';
+import '../world/letters.dart';
 import '../world/gathering.dart';
 import '../world/ladder_trip.dart';
 import '../world/litter.dart';
@@ -43,6 +45,8 @@ import 'build_show.dart';
 import 'carpenter_ant.dart';
 import 'ladder.dart';
 import 'depth.dart';
+import 'ball_sprite.dart';
+import 'egg_letter.dart';
 import 'hunger_bubble.dart';
 import 'nectar_guide.dart';
 import 'nectar_treat.dart';
@@ -114,7 +118,9 @@ class TerrariumGame extends FlameGame {
     this._book,
     this.onBookChanged,
     this.onCrossedOff,
-  }) : _givenThings = things,
+    ui.Offset? ball,
+  }) : _givenBall = ball,
+       _givenThings = things,
        _ahead = ahead,
        _savedAhead = ahead,
        _givenPlants = plants,
@@ -240,6 +246,7 @@ class TerrariumGame extends FlameGame {
     plants,
     things: [for (final t in thingSprites) t.thing],
     litter: withLitter ? litter.state : LitterState.none,
+    ball: ball?.at,
   );
 
   /// Lays the litter due by now ([Litter.drift], on the calendar): off the
@@ -1321,6 +1328,12 @@ class TerrariumGame extends FlameGame {
         if (_nurslings[i] != null && sprite.egg != null)
           WarmRing(critter: sprite),
     ]);
+    eggLetters.addAll([
+      for (final (i, sprite) in critterSprites.indexed)
+        if (_nurslings[i]?.letter != null) EggLetter(critter: sprite),
+    ]);
+    world.addAll(eggLetters);
+    if (_givenBall case final at?) _addBall(Ball(at));
     world.addAll([
       for (final (i, sprite) in critterSprites.indexed)
         if (_nurslings[i] != null) NectarTreat(critter: sprite),
@@ -1991,7 +2004,11 @@ class TerrariumGame extends FlameGame {
     critter.ready = false;
     final stage = up.stageIn(type);
     final next = type.stages[stage];
-    if (Grazing.grazes(type, next)) _nurslings[i] = up.ate(gardenTime);
+    // Grown up for good, a grazer arrives full; a stage still growing
+    // arrives hungry, to be seen eating its meals.
+    if (stage == type.stages.length - 1 && Grazing.grazes(type, next)) {
+      _nurslings[i] = up.ate(gardenTime, lasts: next.mealTime);
+    }
     grewUp = _grewUp(critter, next);
     return true;
   }
@@ -2122,6 +2139,14 @@ class TerrariumGame extends FlameGame {
     if (!isLoaded) return null;
     ui.Offset middle(CritterSprite c) => (c.topLeft & c.stage.size).center;
     switch (spot) {
+      case JarSpot.ball:
+        final b = _ball;
+        return b == null ? null : b.at - const ui.Offset(0, Ball.radius);
+      case JarSpot.letter:
+        for (final l in eggLetters) {
+          if (letterOf(l.critter) != null) return l.box.center;
+        }
+        return null;
       case JarSpot.wantsBug:
         final bug = bugWantingAThing;
         return bug == null ? null : middle(bug);
@@ -2246,6 +2271,8 @@ class TerrariumGame extends FlameGame {
     final egg = critter?.egg;
     if (critter == null || egg == null || egg.hatching) return false;
     if (nurslingOf(critter) == null) return false;
+    // Its letter first: a finger on it reads it ([letterAt]).
+    if (letterOf(critter) != null) return false;
     warmEnd();
     _warming = critter;
     egg
@@ -2369,12 +2396,348 @@ class TerrariumGame extends FlameGame {
   /// in the jar [EggWarmth.incubateFor] (so a jar never tidied still
   /// hatches). A nursling with no arrival time is never incubating.
   bool _incubating(Nursling? n) {
+    // Its letter unread, it waits for that first.
+    if (n?.letter != null) return true;
     final arrived = n?.arrivedAt;
     if (n == null || arrived == null || n.warmed == 0 || homeReady) {
       return false;
     }
     return gardenTime.difference(arrived) < EggWarmth.incubateFor;
   }
+
+  /// The letters tied to eggs ([EggLetter]), one an egg that came with one.
+  final eggLetters = <EggLetter>[];
+
+  /// The id of [critter]'s unread letter ([Nursling.letter]), or null.
+  String? letterOf(CritterSprite critter) =>
+      critter.egg == null ? null : nurslingOf(critter)?.letter;
+
+  /// The egg whose unread letter a finger at [at] (art pixels) is on: the
+  /// letter itself (with a little room round it, [letterReach]) or its
+  /// egg, which takes no warming till it's read. Null for none.
+  CritterSprite? letterAt(ui.Offset at) {
+    for (final l in eggLetters) {
+      if (letterOf(l.critter) == null) continue;
+      if (l.box.inflate(letterReach).contains(at)) return l.critter;
+    }
+    final c = critterAt(at);
+    if (c != null && letterOf(c) != null) return c;
+    return null;
+  }
+
+  /// How far round the letter a finger still lands on it, in art pixels.
+  static const letterReach = 6.0;
+
+  /// [letterAt] for a point on the game's widget.
+  CritterSprite? letterAtScreen(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded) return null;
+    return letterAt(f.toArt(screenPoint));
+  }
+
+  /// [critter]'s letter read: it comes off the egg ([EggLetter.read]) and
+  /// is kept in the book ([FieldBook.keep]); the nursery and book are
+  /// saved. The egg wants warming from now on (it stirs, [onEggStirred]).
+  void readLetter(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    final n = i < 0 ? null : _nurslings[i];
+    final letter = n?.letter;
+    if (n == null || letter == null) return;
+    _nurslings[i] = n.letterRead();
+    for (final l in eggLetters) {
+      if (identical(l.critter, critter)) l.read();
+    }
+    if (_book case final b?) {
+      _book = b.keep(
+        Keepsake(letter: letter, egg: n.arrivedAt, readAt: calendarTime),
+      );
+      onBookChanged?.call(_book!);
+    }
+    onNurseryChanged?.call(nursery!);
+  }
+
+  /// The name of the food [critter]'s kind loves most (its first
+  /// [CritterType.eats]), as its letter names it.
+  String foodOf(CritterSprite critter) {
+    final eats = critter.type.eats;
+    if (eats.isEmpty) return 'leaves';
+    return content.plant(eats.first).name;
+  }
+
+  final ui.Offset? _givenBall;
+
+  /// The ball ([Ball]), or null if the jar has none yet ([giveBall]).
+  Ball? get ball => _ball;
+  Ball? _ball;
+  BallSprite? _ballSprite;
+
+  void _addBall(Ball b) {
+    _ball = b;
+    _ballSprite = BallSprite(b);
+    world.add(_ballSprite!);
+  }
+
+  /// Gives the jar its ball (the hatch milestone's reward): it drops in
+  /// onto the middle of the moss with a bounce (not with Reduce Motion),
+  /// critters look, and the garden is saved. Nothing if it has one.
+  void giveBall() {
+    if (_ball != null || !isLoaded) return;
+    final y = (MossEdges.back + MossEdges.front) / 2 + 20;
+    final x = (MossEdges.leftAt(y) + MossEdges.rightAt(y)) / 2 - 30;
+    final b = Ball(ui.Offset(x, y));
+    if (!reduceMotion) {
+      b
+        ..height = 60
+        ..rise = 0;
+    }
+    _addBall(b);
+    for (final c in critterSprites) {
+      c.wander.notice(b.at);
+    }
+    onGardenChanged?.call(gardenNow);
+  }
+
+  /// The ball's own chances (where a nudge sends it, a tap's kick), apart
+  /// from the critters' ([ambientRandom]).
+  late final math.Random _ballRandom = ambientRandom(41);
+
+  /// Whether the ball was moving last frame, so it's saved once it stops.
+  bool _ballWasMoving = false;
+
+  /// Until when (in [_clockSeconds]) bugs want to chase the ball: a while
+  /// after it's flicked or nudged ([BallGame.playFor]).
+  double _playUntil = double.negativeInfinity;
+
+  /// The bug going after the ball, when it set off, and whether it's set
+  /// off again since the ball stopped.
+  CritterSprite? _chaser;
+  double _chaseSince = 0;
+  bool _chaseAimed = false;
+
+  /// Each bug's nudges this game ([BallGame.nudges] fill a block of Happy).
+  final _nudges = <CritterSprite, int>{};
+
+  /// Called as a bug nudges the ball, for a haptic.
+  void Function(CritterSprite bug)? onBallNudged;
+
+  /// Called as a bug's game of ball fills a block of Happy.
+  void Function(CritterSprite bug)? onBallGame;
+
+  /// The walls the ball bounces off.
+  List<Occluder> get _ballWalls => map.occluders;
+
+  /// Each frame: the ball rolls; while it's in play a bug that wants to
+  /// play goes after it and nudges it on ([BallGame]).
+  void _updateBall(double dt) {
+    final b = _ball;
+    if (b == null) return;
+    b.update(
+      dt,
+      walls: _ballWalls,
+      plants: [
+        for (final p in plantSprites)
+          if (!p.plant.isSeed) p.foot,
+      ],
+    );
+    final moving = b.moving;
+    if (_ballWasMoving && !moving) onGardenChanged?.call(gardenNow);
+    _ballWasMoving = moving;
+    if (_clockSeconds > _playUntil) {
+      _chaser = null;
+      return;
+    }
+    var c = _chaser;
+    if (c != null && !_wantsBall(c)) c = _chaser = null;
+    if (c != null && _clockSeconds - _chaseSince > BallGame.chaseFor) {
+      c = _chaser = null;
+    }
+    if (c == null) {
+      if (moving) return;
+      c = _pickChaser(b);
+      if (c == null) return;
+      _chaser = c;
+      _chaseSince = _clockSeconds;
+      _chaseAimed = false;
+    }
+    final w = c.wander;
+    if (moving || w.travelling) return;
+    final near = (w.at - b.at).distance <= BallGame.reach;
+    if (!near) {
+      // Once the ball's stopped, off to it (again, if it rolled on).
+      if (_chaseAimed && w.visiting == b.at) {
+        _chaser = null;
+        return;
+      }
+      _chaseAimed = true;
+      if (!w.visit(b.at, stay: (0.3, 0.5))) _chaser = null;
+      return;
+    }
+    _nudge(c, b);
+  }
+
+  /// [c] nudges the ball on: to a spot a bug can stand by (a path node on
+  /// the moss, [BallGame.near] to [BallGame.far] off), just hard enough
+  /// that it rolls to a stop there, with a hop; it turns to it and hops; a
+  /// game's last nudge fills a block of Happy.
+  void _nudge(CritterSprite c, Ball b) {
+    final spots = [
+      for (final n in map.nodes)
+        if (MossEdges.contains(n.at) &&
+            !map.occluders.any((o) => o.contains(n.at)) &&
+            (n.at - b.at).distance >= BallGame.near &&
+            (n.at - b.at).distance <= BallGame.far)
+          n.at,
+    ];
+    final toward = spots.isEmpty
+        ? null
+        : spots[_ballRandom.nextInt(spots.length)];
+    final gap = toward == null ? 60.0 : (toward - b.at).distance;
+    b.nudge(
+      c.wander.at,
+      toward: toward,
+      speed: math.min(gap * Ball.friction + Ball.stopSpeed, Ball.fastest),
+      up: reduceMotion ? 0 : 6,
+      random: _ballRandom,
+      wobble: 0.15,
+    );
+    c.tap(b.at);
+    for (final o in critterSprites) {
+      if (!identical(o, c)) o.wander.notice(b.at);
+    }
+    onBallNudged?.call(c);
+    _playUntil = _clockSeconds + BallGame.playFor;
+    _chaser = null;
+    final count = (_nudges[c] ?? 0) + 1;
+    if (count < BallGame.nudges) {
+      _nudges[c] = count;
+      return;
+    }
+    _nudges.remove(c);
+    final i = critterSprites.indexOf(c);
+    final n = i < 0 ? null : _nurslings[i];
+    if (n == null) return;
+    final before = n.stats.blocks(Stat.happy);
+    _nurslings[i] = n.jumped(gardenTime, Stat.happy);
+    if (_nurslings[i]!.stats.blocks(Stat.happy) > before) {
+      onStatFilled?.call(c, Stat.happy);
+    }
+    onBallGame?.call(c);
+    onNurseryChanged?.call(nursery!);
+  }
+
+  /// Whether [c] wants to chase the ball: being raised, out of its egg,
+  /// not full of Happy, rested since its last game ([BallGame.rest]), and
+  /// on the ground and not busy.
+  bool _wantsBall(CritterSprite c) {
+    final i = critterSprites.indexOf(c);
+    final n = i < 0 ? null : _nurslings[i];
+    if (n == null || c.egg != null || n.isEggIn(c.type)) return false;
+    if (n.stats.full(Stat.happy)) return false;
+    if (!n.rested(gardenTime, BallGame.rest) && !_nudges.containsKey(c)) {
+      return false;
+    }
+    final w = c.wander;
+    return !w.flying &&
+        !w.grazing &&
+        !w.jumping &&
+        w.fluttering == null &&
+        w.cheering == null &&
+        !w.holding;
+  }
+
+  /// The bug nearest the ball that [_wantsBall], or null.
+  CritterSprite? _pickChaser(Ball b) {
+    CritterSprite? best;
+    var gap = double.infinity;
+    for (final c in critterSprites) {
+      if (!_wantsBall(c)) continue;
+      final d = (c.wander.at - b.at).distance;
+      if (d < gap) {
+        gap = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /// How far from the ball a finger still picks it up, in art pixels.
+  static const ballGrab = 16.0;
+
+  /// Where a finger flicking the ball has been lately: (seconds, point).
+  final _flickTrail = <(double, ui.Offset)>[];
+  bool _flicking = false;
+
+  /// Whether a finger at [screenPoint] is on the ball.
+  bool ballAtScreen(ui.Offset screenPoint) {
+    final f = fit, b = _ball;
+    if (f == null || b == null || !isLoaded) return false;
+    final at = f.toArt(screenPoint);
+    final middle = b.at - ui.Offset(0, Ball.radius + b.height);
+    return (at - middle).distance <= ballGrab;
+  }
+
+  /// A finger down on the ball: it's about to be flicked. Returns whether
+  /// it was on it.
+  bool ballStart(ui.Offset screenPoint) {
+    if (!ballAtScreen(screenPoint)) return false;
+    _flicking = true;
+    _flickTrail
+      ..clear()
+      ..add((_clockSeconds, fit!.toArt(screenPoint)));
+    return true;
+  }
+
+  /// The finger moved, flicking.
+  void ballMove(ui.Offset screenPoint) {
+    final f = fit;
+    if (!_flicking || f == null) return;
+    _flickTrail.add((_clockSeconds, f.toArt(screenPoint)));
+    while (_flickTrail.length > 2 &&
+        _clockSeconds - _flickTrail.first.$1 > flickWindow) {
+      _flickTrail.removeAt(0);
+    }
+  }
+
+  /// Seconds of the finger's last moves a flick reads its speed from.
+  static const flickWindow = 0.12;
+
+  /// The finger lifted: the ball is flicked the way it was going, as fast
+  /// (a tap with no move gives it a little kick), bugs want to chase it,
+  /// and it's played with. Returns whether it was flicked.
+  bool ballEnd() {
+    final b = _ball;
+    if (!_flicking || b == null) return false;
+    _flicking = false;
+    final first = _flickTrail.first, last = _flickTrail.last;
+    final time = last.$1 - first.$1;
+    final move = last.$2 - first.$2;
+    if (move.distance < 2 || time <= 0) {
+      final a = _ballRandom.nextDouble() * 2 * math.pi;
+      flickBall(ui.Offset(math.cos(a), math.sin(a) * 0.6) * 60, hop: true);
+    } else {
+      flickBall(move / time);
+    }
+    return true;
+  }
+
+  /// The ball flicked at [velocity] (art pixels a second; with a little
+  /// [hop]): bugs want to chase it for a while ([BallGame.playFor]) and
+  /// look. Nothing with no ball.
+  void flickBall(ui.Offset velocity, {bool hop = false}) {
+    final b = _ball;
+    if (b == null) return;
+    b.flick(velocity);
+    if (hop && !reduceMotion) b.rise = 50;
+    _playUntil = _clockSeconds + BallGame.playFor;
+    _chaser = null;
+    for (final c in critterSprites) {
+      c.wander.notice(b.at);
+    }
+    onBallFlicked?.call();
+  }
+
+  /// Called as the player flicks the ball.
+  void Function()? onBallFlicked;
 
   /// Whether [critter] is an egg still incubating ([_incubating]).
   bool incubating(CritterSprite critter) =>
@@ -2532,10 +2895,7 @@ class TerrariumGame extends FlameGame {
     if (i < 0 || critter.egg != null) return false;
     final n = _nurslings[i];
     if (n == null) return false;
-    return Grazing.grazes(
-      critter.type,
-      critter.type.stages[n.stageIn(critter.type)],
-    );
+    return Grazing.eatsNow(critter.type, n, gardenTime);
   }
 
   /// Whether [critter] [grazes] and its belly is empty.
@@ -2594,6 +2954,12 @@ class TerrariumGame extends FlameGame {
     }
   }
 
+  /// Called as a bug takes a bite of a plant in the jar ([Wander.graze]).
+  void Function(CritterSprite bug, PlantSprite plant)? onAte;
+
+  /// Called as a plant with bites out of it is watered, so they grow back.
+  void Function(PlantSprite plant)? onNibbledWatered;
+
   /// Each frame: a bug that's just chomped (`Wander.takeBite`) takes a
   /// bite out of the plant there, if it still has one on that side
   /// ([bite]: it pops and the garden is saved); it's full for
@@ -2611,11 +2977,15 @@ class TerrariumGame extends FlameGame {
       if (s == null || n == null) continue;
       if (s.plant.bitesLeft(s.type, gardenTime, taken.side) <= 0) continue;
       bite(s, taken.side);
-      _nurslings[i] = n.ate(gardenTime);
+      _nurslings[i] = n.ate(
+        gardenTime,
+        lasts: c.type.stages[n.stageIn(c.type)].mealTime,
+      );
       for (final o in critterSprites) {
         if (!identical(o, c)) o.wander.notice(s.foot);
       }
       onNurseryChanged?.call(nursery!);
+      onAte?.call(c, s);
     }
   }
 
@@ -2670,7 +3040,14 @@ class TerrariumGame extends FlameGame {
       if (dry != null && dry < settledFor) return false;
     }
     if (critterSprites.any((c) => c.egg != null)) return false;
-    return !anyoneHungry;
+    // A bug still growing that's hungry, or one with nothing to eat, needs
+    // its food grown.
+    return !critterSprites.any(
+      (c) =>
+          isHungry(c) ||
+          nothingToEat(c) ||
+          (wantsABite(c) && nurslingOf(c)?.toGrowIn(c.type) != null),
+    );
   }
 
   /// Whether anyone being raised (out of its egg) is hungry.
@@ -3903,6 +4280,7 @@ class TerrariumGame extends FlameGame {
     final number = sprite.plant.wateringNumber(type, now);
     final of = type.wateringsAt(sprite.plant.stageAt(type, now));
     final sprouts = sprite.plant.isSeed;
+    final nibbled = !sprouts && sprite.plant.needsRegrowing(type, now);
     final forNectar =
         !sprouts &&
         !sprite.plant.needsRegrowing(type, now) &&
@@ -3957,6 +4335,7 @@ class TerrariumGame extends FlameGame {
     onGardenChanged?.call(gardenNow);
     _earn(Earning.water, topOf(sprite));
     if (sprouts) _earn(Earning.sprout, topOf(sprite));
+    if (nibbled) onNibbledWatered?.call(sprite);
     return WateringTap.watered(
       type.name,
       number: number,
@@ -4289,6 +4668,7 @@ class TerrariumGame extends FlameGame {
       _updateJumping();
       _updateGrazing();
       _updateMisting(dt);
+      _updateBall(dt);
     }
     // After the plants' own update, so a pop starts on this frame.
     _sinceGrowCheck += dt;

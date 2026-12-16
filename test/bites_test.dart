@@ -9,6 +9,7 @@ import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock, bed, kindOf, planted;
 
 void main() {
+  unshelveNectar();
   TestWidgetsFlutterBinding.ensureInitialized();
   final mushroom = testContent.plant('mushroom');
   final last = mushroom.stages.length - 1;

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'art/palette.dart';
 import 'pixel_sprite.dart';
+import 'scene/egg_letter.dart';
 import 'world/field_book.dart';
 
 /// The book's colors: cozy wood panels, as the shop's, with a cream page.
@@ -180,14 +181,32 @@ String crossedOnLabel(DateTime at) {
 /// once it's been grown or raised (its portrait in color, the day it was
 /// and a fun fact), the rest a faint silhouette. It opens on the [fresh]
 /// entries, just crossed off, marked new.
+///
+/// Its second tab, Keepsakes, holds the letters read off eggs ([letters]),
+/// each opened again with a tap ([onOpenLetter]).
 class FieldBookSheet extends StatefulWidget {
   const FieldBookSheet({
     required this.book,
     required this.pages,
     required this.onClose,
     this.fresh = const {},
+    this.letters = const [],
+    this.onOpenLetter,
     super.key,
   });
+
+  /// The letters kept, as the Keepsakes tab lists them: what each is
+  /// called ("A letter from Scout", "Dotty's letter") and when it was read.
+  final List<({String title, DateTime readAt})> letters;
+
+  /// Opens the [letters] entry at an index again.
+  final ValueChanged<int>? onOpenLetter;
+
+  /// Its tabs' names.
+  static const bookTab = 'Field book', keepsakesTab = 'Keepsakes';
+
+  /// What the Keepsakes tab says with nothing kept.
+  static const noKeepsakes = 'Letters and treasures you find go here';
 
   final FieldBook book;
   final List<BookPage> pages;
@@ -206,6 +225,92 @@ class FieldBookSheet extends StatefulWidget {
 class _FieldBookSheetState extends State<FieldBookSheet> {
   /// The first fresh entry, to scroll to.
   final _freshKey = GlobalKey();
+
+  /// Whether the Keepsakes tab is open.
+  bool _keepsakes = false;
+
+  Widget _tab(String name, bool on, VoidCallback onTap) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: Material(
+      color: on ? _Book.page : Colors.transparent,
+      shape: StadiumBorder(
+        side: BorderSide(color: on ? _Book.edge : _Book.soft, width: 1.5),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          child: Text(
+            name,
+            style: TextStyle(
+              color: on ? _Book.ink : _Book.soft,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _keepsakeList() {
+    final letters = widget.letters;
+    if (letters.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: Text(
+          FieldBookSheet.noKeepsakes,
+          style: TextStyle(
+            color: _Book.ink.withValues(alpha: 0.6),
+            fontSize: 14,
+          ),
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _Heading('Letters'),
+          for (final (i, l) in letters.indexed)
+            InkWell(
+              onTap: () => widget.onOpenLetter?.call(i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    const LetterIcon(size: 22),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        l.title,
+                        style: const TextStyle(
+                          color: _Book.ink,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'Read ${crossedOnLabel(l.readAt)}',
+                      style: TextStyle(
+                        color: _Book.ink.withValues(alpha: 0.6),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -297,38 +402,68 @@ class _FieldBookSheetState extends State<FieldBookSheet> {
               ),
             ],
           ),
-          const Text(
-            FieldBookSheet.hint,
-            style: TextStyle(color: _Book.soft, fontSize: 13),
-          ),
-          const SizedBox(height: 10),
-          Flexible(
-            child: Container(
-              decoration: BoxDecoration(
-                color: _Book.page,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _Book.edge, width: 2),
+          Row(
+            children: [
+              _tab(
+                FieldBookSheet.bookTab,
+                !_keepsakes,
+                () => setState(() => _keepsakes = false),
               ),
-              margin: const EdgeInsets.only(right: 8),
-              clipBehavior: Clip.antiAlias,
-              // Every entry is built, so a fresh one can be scrolled to.
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (plants.isNotEmpty) const _Heading('Plants'),
-                    for (final p in plants) entry(p),
-                    for (final kind in {for (final b in bugs) b.bug!}) ...[
-                      _Heading('Bugs · ${kind.name}'),
-                      for (final p in bugs.where((b) => b.bug == kind))
-                        entry(p),
+              _tab(
+                FieldBookSheet.keepsakesTab,
+                _keepsakes,
+                () => setState(() => _keepsakes = true),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (!_keepsakes)
+            const Text(
+              FieldBookSheet.hint,
+              style: TextStyle(color: _Book.soft, fontSize: 13),
+            ),
+          const SizedBox(height: 10),
+          if (_keepsakes)
+            Flexible(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: _Book.page,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _Book.edge, width: 2),
+                ),
+                margin: const EdgeInsets.only(right: 8),
+                clipBehavior: Clip.antiAlias,
+                child: _keepsakeList(),
+              ),
+            )
+          else
+            Flexible(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: _Book.page,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _Book.edge, width: 2),
+                ),
+                margin: const EdgeInsets.only(right: 8),
+                clipBehavior: Clip.antiAlias,
+                // Every entry is built, so a fresh one can be scrolled to.
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (plants.isNotEmpty) const _Heading('Plants'),
+                      for (final p in plants) entry(p),
+                      for (final kind in {for (final b in bugs) b.bug!}) ...[
+                        _Heading('Bugs · ${kind.name}'),
+                        for (final p in bugs.where((b) => b.bug == kind))
+                          entry(p),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -936,4 +1071,48 @@ class _RaysPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RaysPainter old) => old.scale != scale;
+}
+
+/// A letter, folded and tied with twine ([EggLetter.pixels]), drawn crisp
+/// in palette pixels for the Keepsakes.
+class LetterIcon extends StatelessWidget {
+  const LetterIcon({super.key, this.size = 18});
+
+  /// About how wide it's drawn, in logical pixels.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    const pixels = EggLetter.pixels;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final pixel =
+        math.max(1, (size / pixels.first.length * ratio).round()) / ratio;
+    return CustomPaint(
+      size: Size(pixels.first.length * pixel, pixels.length * pixel),
+      painter: _LetterPainter(pixel),
+    );
+  }
+}
+
+class _LetterPainter extends CustomPainter {
+  _LetterPainter(this.pixel);
+  final double pixel;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..isAntiAlias = false;
+    for (final (y, row) in EggLetter.pixels.indexed) {
+      for (var x = 0; x < row.length; x++) {
+        final color = EggLetter.colors[row[x]];
+        if (color == null) continue;
+        canvas.drawRect(
+          Rect.fromLTWH(x * pixel, y * pixel, pixel, pixel),
+          paint..color = color,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LetterPainter old) => old.pixel != pixel;
 }

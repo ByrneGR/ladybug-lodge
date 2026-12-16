@@ -38,15 +38,16 @@ void main() {
       arrivedAt: arrived,
     );
 
-    test('a hungry baby needs nectar to grow', () {
+    test('a hungry baby goes for a nibble, or wants its food grown', () {
+      expect(bugNote(ladybug, hatched, arrived), 'Hungry · Off for a nibble');
       expect(
-        bugNote(ladybug, hatched, arrived),
-        'Hungry · Needs nectar to grow',
+        bugNote(ladybug, hatched, arrived, food: 'Fittonia', foodReady: false),
+        'Hungry · Wants a grown fittonia',
       );
     });
 
-    test('a fed baby is hungry again once its sip runs out', () {
-      final fed = hatched.fed(arrived, lasts: baby.sipTime!);
+    test('a fed baby is hungry again once its meal runs out', () {
+      final fed = hatched.ate(arrived, lasts: baby.mealTime);
       final later = arrived.add(const Duration(minutes: 1, seconds: 20));
       expect(
         fed.checked(later).toGrowIn(ladybug),
@@ -55,7 +56,7 @@ void main() {
       expect(bugNote(ladybug, fed, later), 'Fed · Hungry again in 40s');
       expect(
         bugNote(ladybug, fed, arrived.add(baby.sipTime!)),
-        'Hungry · Needs nectar to grow',
+        'Hungry · Off for a nibble',
       );
     });
 

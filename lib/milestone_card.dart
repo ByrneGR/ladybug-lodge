@@ -15,6 +15,7 @@ class MilestoneCard extends StatelessWidget {
   const MilestoneCard({
     required this.milestones,
     required this.bug,
+    this.food = 'food',
     required this.onCollect,
     super.key,
   });
@@ -23,6 +24,9 @@ class MilestoneCard extends StatelessWidget {
 
   /// The first bug's name, once it has one.
   final String? bug;
+
+  /// The food the first bug's kind loves (a plant's name).
+  final String food;
 
   final VoidCallback onCollect;
 
@@ -61,7 +65,12 @@ class MilestoneCard extends StatelessWidget {
       child: InkWell(
         onTap: ready
             ? onCollect
-            : () => MilestoneHelp.show(context, milestone: m, bug: bug),
+            : () => MilestoneHelp.show(
+                context,
+                milestone: m,
+                bug: bug,
+                food: food,
+              ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -84,7 +93,7 @@ class MilestoneCard extends StatelessWidget {
                               : const Duration(milliseconds: 450),
                           curve: Curves.easeOut,
                           builder: (context, crossed, _) => CrossedOutName(
-                            name: m.titleFor(bug),
+                            name: m.titleFor(bug, food: food),
                             crossed: crossed,
                             size: 13,
                             color: _ink,
@@ -96,7 +105,9 @@ class MilestoneCard extends StatelessWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                ready ? collectHint : m.hintFor(bug),
+                                ready
+                                    ? collectHint
+                                    : m.hintFor(bug, food: food),
                                 style: ready ? bold : small,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -127,8 +138,8 @@ class MilestoneCard extends StatelessWidget {
       liveRegion: true,
       button: true,
       label: ready
-          ? '${m.titleFor(bug)}, done. $collectHint'
-          : '${m.titleFor(bug)}. ${m.hintFor(bug)}. $helpHint',
+          ? '${m.titleFor(bug, food: food)}, done. $collectHint'
+          : '${m.titleFor(bug, food: food)}. ${m.hintFor(bug, food: food)}. $helpHint',
       excludeSemantics: true,
       child: still
           ? shown
@@ -200,7 +211,15 @@ class _ExpLine extends StatelessWidget {
 /// paper card over the jar, opened by tapping the milestone before it's
 /// done. A tap anywhere, or Got it, closes it.
 class MilestoneHelp extends StatelessWidget {
-  const MilestoneHelp({required this.milestone, required this.bug, super.key});
+  const MilestoneHelp({
+    required this.milestone,
+    required this.bug,
+    this.food = 'food',
+    super.key,
+  });
+
+  /// The food the first bug's kind loves (a plant's name).
+  final String food;
 
   final Milestone milestone;
 
@@ -215,6 +234,7 @@ class MilestoneHelp extends StatelessWidget {
     BuildContext context, {
     required Milestone milestone,
     required String? bug,
+    String food = 'food',
   }) {
     final still =
         MediaQuery.reduceMotionOf(context) ||
@@ -228,7 +248,7 @@ class MilestoneHelp extends StatelessWidget {
           ? Duration.zero
           : const Duration(milliseconds: 220),
       pageBuilder: (context, _, _) =>
-          MilestoneHelp(milestone: milestone, bug: bug),
+          MilestoneHelp(milestone: milestone, bug: bug, food: food),
       transitionBuilder: (context, animation, _, child) => FadeTransition(
         opacity: animation,
         child: ScaleTransition(
@@ -246,7 +266,7 @@ class MilestoneHelp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final steps = milestone.stepsFor(bug);
+    final steps = milestone.stepsFor(bug, food: food);
     const body = TextStyle(color: _ink, fontSize: 14, height: 1.3);
     return SafeArea(
       child: Center(
@@ -267,7 +287,7 @@ class MilestoneHelp extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      milestone.titleFor(bug),
+                      milestone.titleFor(bug, food: food),
                       style: const TextStyle(
                         color: _ink,
                         fontSize: 17,

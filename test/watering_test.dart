@@ -13,6 +13,7 @@ import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock, planted;
 
 void main() {
+  unshelveNectar();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late FakeClock clock;

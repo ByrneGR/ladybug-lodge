@@ -13,7 +13,7 @@ import 'warm_ring.dart';
 /// [wantsBug], a bug that wants a thing, to open its card and see what it
 /// wants; [readyBug], a bug glowing ready to grow up; [nectar], a drop of
 /// nectar to pick.
-enum JarSpot { wantsBug, readyBug, nectar }
+enum JarSpot { letter, ball, wantsBug, readyBug, nectar }
 
 /// The idle nudge's finger in the jar (`TerrariumGame.tapHint`): the
 /// egg's [PressHint] hand tapping on a spot ([TerrariumGame.tapHintAt]),

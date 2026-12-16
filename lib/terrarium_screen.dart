@@ -14,6 +14,7 @@ import 'color_toast.dart';
 import 'dev_simulator.dart';
 import 'field_book_view.dart';
 import 'intro/intro_screen.dart';
+import 'letter_sheet.dart';
 import 'milestone_card.dart';
 import 'frame_stats.dart';
 import 'name_sheet.dart';
@@ -33,7 +34,9 @@ import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/egg_warmth.dart';
 import 'world/field_book.dart';
+import 'world/letters.dart';
 import 'world/milestones.dart';
+import 'world/shelf.dart';
 import 'world/garden.dart';
 import 'world/garden_clock.dart';
 import 'world/litter.dart';
@@ -169,6 +172,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void _didInJar() {
     if (!mounted || !_keepsMilestones) return;
     if (_milestones.done.contains(Milestone.rake)) game.mossTidied = true;
+    if (_milestones.claimed.contains(Milestone.hatch)) _giveBall();
     _did(
       Milestone.trueIn(
         content: game.content,
@@ -200,12 +204,24 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     // The next milestone's tool comes up with it.
     _revealTools();
     game.rewardMilestone(got.milestone.dew, Offset.zero);
+    // Hatched: the baby gets its ball.
+    if (got.milestone == Milestone.hatch) _giveBall();
     if (got.milestones.level > level) {
       HapticFeedback.heavyImpact();
       _showNote(levelNote(got.milestones.level));
     } else {
       HapticFeedback.mediumImpact();
     }
+  }
+
+  /// What it says as the ball drops in.
+  static const ballNote = 'A ball to play with! Flick it';
+
+  /// Gives the jar its ball ([TerrariumGame.giveBall]), if it has none.
+  void _giveBall() {
+    if (game.ball != null || !game.isLoaded) return;
+    game.giveBall();
+    _showNote(ballNote, forHow: const Duration(seconds: 4));
   }
 
   /// What it says as the caretaker level goes up.
@@ -217,6 +233,66 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// The first bug's name, once it has one, for the milestones.
   String? get _firstBugName => game.nursery?.critters.firstOrNull?.name;
+
+  /// The food the first bug's kind loves, as its letter names it.
+  String get _firstFood {
+    final kind = game.nursery?.critters.firstOrNull?.kind;
+    final eats = kind == null ? null : game.content.critter(kind).eats;
+    if (eats == null || eats.isEmpty) return 'food';
+    return game.content.plant(eats.first).name;
+  }
+
+  /// The nursling [k] came with, if it's still in the jar.
+  Nursling? _keepsakeBug(Keepsake k) => game.nursery?.critters
+      .where((n) => n.arrivedAt != null && n.arrivedAt == k.egg)
+      .firstOrNull;
+
+  /// What the Keepsakes call [k]: its bug's letter once it's hatched and
+  /// named ("Dotty's letter"), till then who it's from, so the egg's kind
+  /// stays a surprise.
+  String _keepsakeTitle(Keepsake k) {
+    final n = _keepsakeBug(k);
+    final named = n?.name;
+    if (n == null || named == null) {
+      return 'A letter from ${Letters.from(k.letter)}';
+    }
+    return "$named's letter";
+  }
+
+  /// Opens [k] again from the Keepsakes, with Get seeds for its bug's
+  /// food.
+  void _openKeepsake(Keepsake k) {
+    final kind =
+        _keepsakeBug(k)?.kind ?? game.nursery?.critters.firstOrNull?.kind;
+    final eats = kind == null ? null : game.content.critter(kind).eats;
+    final food = eats == null || eats.isEmpty
+        ? null
+        : game.content.plant(eats.first);
+    LetterSheet.show(
+      context,
+      letter: k.letter,
+      food: food?.name ?? 'leaves',
+      onGetSeeds: food == null
+          ? null
+          : () {
+              _closeBook();
+              _openSeedsFor(food);
+            },
+    );
+  }
+
+  /// A tap on an egg's unread letter ([TerrariumGame.letterAt]): it
+  /// unfolds ([LetterSheet]); closed, it's read ([TerrariumGame.readLetter])
+  /// and the letter's milestone is done.
+  Future<void> _openLetter(CritterSprite egg) async {
+    final letter = game.letterOf(egg);
+    if (letter == null) return;
+    HapticFeedback.lightImpact();
+    await LetterSheet.show(context, letter: letter, food: game.foodOf(egg));
+    if (!mounted) return;
+    game.readLetter(egg);
+    _did(const [Milestone.letter]);
+  }
 
   /// The book's button, where a crossed-off moment flies to.
   final _bookKey = GlobalKey();
@@ -521,6 +597,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void _getThingFromCard() {
     _closeCard();
     _toolTap(JarTool.plant);
+  }
+
+  /// Opens the seed tray, where [food] is tagged as a bug's food.
+  void _openSeedsFor(PlantType food) {
+    if (_activeTool != JarTool.plant) _toolTap(JarTool.plant);
   }
 
   void _growFromCard(CritterSprite bug) {
@@ -988,7 +1069,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// What a first jar says as it opens: the egg's here and wants warming
   /// (the first milestone).
-  static const welcomeNote = 'An egg! Hold it to keep it warm';
+  static const welcomeNote = 'An egg, and a letter from Scout!';
 
   /// What it says as a breeze blows the "tidy up" step's leaves in.
   static const breezeNote = 'A breeze blew some leaves in';
@@ -1032,9 +1113,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       game.mistStart(e.localPosition);
       return;
     }
-    if (_warmPointer != null) return;
+    if (_warmPointer != null || _ballPointer != null) return;
     _heldEgg = null;
     if (_activeTool != null) return;
+    // On the ball, a drag flicks it.
+    if (game.ballStart(e.localPosition)) {
+      _ballPointer = e.pointer;
+      return;
+    }
     if (!game.warmStart(e.localPosition)) return;
     _warmPointer = e.pointer;
     _heldEgg = game.warming;
@@ -1046,13 +1132,22 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     }
   }
 
+  /// The finger flicking the ball ([TerrariumGame.ballStart]), or null.
+  int? _ballPointer;
+
   void _pointerMove(PointerMoveEvent e) {
+    if (e.pointer == _ballPointer) game.ballMove(e.localPosition);
     if (e.pointer == _mistPointer) game.mistMove(e.localPosition);
     if (e.pointer == _warmPointer) game.warmMove(e.localPosition);
   }
 
   void _pointerUp(PointerEvent e) {
     if (e.pointer == _mistPointer) return _mistLifted();
+    if (e.pointer == _ballPointer) {
+      _ballPointer = null;
+      game.ballEnd();
+      return;
+    }
     if (e.pointer != _warmPointer) return;
     _warmPointer = null;
     game.warmEnd();
@@ -1356,6 +1451,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     );
     final shown = tool != null && _shownTools.contains(tool) ? tool : null;
     final spot = spotToNudge(
+      letter: game.eggLetters.any((l) => game.letterOf(l.critter) != null),
+      ball: game.ball != null && !game.ball!.moving,
       quest: _keepsMilestones ? _milestones.current : null,
       cardSeen: _bugCardSeen,
       wantsThing: game.wantsAThing,
@@ -1406,6 +1503,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       // A tap on a bug on the trampoline sends it higher.
       if (game.bounceTap(at) case final good?) {
         good ? HapticFeedback.mediumImpact() : HapticFeedback.selectionClick();
+        return;
+      }
+      // The ball's flicked by the finger itself (`_pointerUp`).
+      if (game.ballAtScreen(at)) return;
+      // An egg's letter, unread, unfolds.
+      if (game.letterAtScreen(at) case final egg?) {
+        _openLetter(egg);
         return;
       }
       // A bug cheers, and (once it's out of its egg) shows its card.
@@ -1555,6 +1659,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onEggBeat = _eggBeat
       ..onEggWarmed = _eggWarmed
       ..onEggStirred = _eggStirred
+      ..onBallFlicked = HapticFeedback.selectionClick
+      ..onBallNudged = ((_) => HapticFeedback.lightImpact())
+      ..onBallGame = ((_) => _did(const [Milestone.play]))
+      ..onAte = ((_, _) => _did(const [Milestone.eat]))
+      ..onNibbledWatered = ((_) => _did(const [Milestone.regrow]))
       ..onDrift = _drifted
       ..onGrownUp = _grownUp
       ..devSimulator = _devSimulator
@@ -1589,6 +1698,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     return TerrariumGame(
       plants: garden?.plants,
       things: garden?.things ?? const [],
+      ball: garden?.ball,
       // A first jar's first drift waits for its "tidy up" step to call it
       // in (`_breezeForTidying`).
       litter:
@@ -1791,7 +1901,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 left: 10,
                 child: Bank(
                   dew: game.wallet!.dew,
-                  nectar: game.wallet!.nectar,
+                  nectar: Shelf.nectar ? null : game.wallet!.nectar,
                   gains: Map.of(_gains),
                   nectarGains: Map.of(_nectarGains),
                   onTap: _openShop,
@@ -1823,6 +1933,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     child: MilestoneCard(
                       milestones: _milestones,
                       bug: _firstBugName,
+                      food: _firstFood,
                       onCollect: _collectMilestone,
                     ),
                   ),
@@ -1857,7 +1968,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     ],
                     _ToolBar(
                       lit: _activeTool,
-                      shown: _shownTools.contains,
+                      shown: (t) => _shownTools.contains(t) && !t.shelved,
                       popping: _newTools.contains,
                       nudge: _nudge,
                       ready: _ready,
@@ -1882,7 +1993,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   game: game,
                   all: _shopAll,
                   showThings: _shopShows(Milestone.trampoline),
-                  showEggs: _shopShows(Milestone.feed),
+                  showEggs: _shopShows(Milestone.play),
                   onPick: _pick,
                   onBuyEgg: _buyEgg,
                   onClose: _closeTray,
@@ -1970,6 +2081,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                         : const [],
                     fresh: Set.of(_fresh),
                     onClose: _closeBook,
+                    letters: [
+                      for (final k in book.keepsakes)
+                        (title: _keepsakeTitle(k), readAt: k.readAt),
+                    ],
+                    onOpenLetter: (i) => _openKeepsake(book.keepsakes[i]),
                   ),
                 ),
               ],
@@ -2765,8 +2881,9 @@ class _StatRow extends StatelessWidget {
   static const getOneLabel = 'Get one';
 }
 
-/// One nectar drop per sip a baby's stage takes, like the plant card's
-/// [_WateringSlots]: the sips done are whole drops, the one it's on fills
+/// One slot per meal a growing stage takes, like the plant card's
+/// [_WateringSlots]: a leaf a bite (a nectar drop a sip, with nectar not
+/// shelved, [Shelf.nectar]); those done are whole, the one it's on fills
 /// from the bottom as it grows on it ([current]), and the rest are faint.
 class _SipSlots extends StatelessWidget {
   const _SipSlots({
@@ -2780,9 +2897,14 @@ class _SipSlots extends StatelessWidget {
   /// About how tall a drop is, in logical pixels.
   static const height = 26.0;
 
+  static Widget _icon({bool faded = false}) => Shelf.nectar
+      ? LeafIcon(size: height, faded: faded)
+      : NectarIcon(size: height, faded: faded);
+
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Sip ${math.min(done + 1, needed)} of $needed',
+    label:
+        '${Shelf.nectar ? 'Meal' : 'Sip'} ${math.min(done + 1, needed)} of $needed',
     child: Wrap(
       spacing: 10,
       children: [
@@ -2790,17 +2912,17 @@ class _SipSlots extends StatelessWidget {
           KeyedSubtree(
             key: ValueKey('sip-slot-$i'),
             child: i < done
-                ? const NectarIcon(size: height)
+                ? _icon()
                 : Stack(
                     alignment: Alignment.bottomCenter,
                     children: [
-                      const NectarIcon(size: height, faded: true),
+                      _icon(faded: true),
                       if (i == done && current > 0)
                         ClipRect(
                           child: Align(
                             alignment: Alignment.bottomCenter,
                             heightFactor: current,
-                            child: const NectarIcon(size: height),
+                            child: _icon(),
                           ),
                         ),
                     ],
@@ -3025,6 +3147,18 @@ class _Shop extends StatelessWidget {
     final eggs = loaded && all && showEggs && game.nursery != null
         ? game.content.critters.where((c) => c.price != null).toList()
         : <CritterType>[];
+    // The food each bug being raised loves (its kind's first `eats`),
+    // tagged in the tray: an egg's before it hatches, so the letter's
+    // advice shows where the player buys.
+    final foodFor = <String, String>{};
+    for (final n in game.nursery?.critters ?? const <Nursling>[]) {
+      final type = game.content.critter(n.kind);
+      final food = type.eats.firstOrNull;
+      if (food == null || foodFor.containsKey(food)) continue;
+      foodFor[food] = n.isEggIn(type)
+          ? "Your egg's food"
+          : "${n.name ?? type.name}'s food";
+    }
     String? whyNot(int? price) {
       final w = game.wallet;
       if (w == null || price == null || w.canAfford(price)) return null;
@@ -3080,6 +3214,7 @@ class _Shop extends StatelessWidget {
                 _ShopTile(
                   name: kind.name,
                   price: kind.price,
+                  tag: foodFor[kind.id],
                   why:
                       game.whyNoMore(kind) ??
                       (game.openSpotsFor(kind).isEmpty
@@ -3178,10 +3313,14 @@ class _ShopTile extends StatelessWidget {
     required this.why,
     required this.picture,
     required this.onTap,
+    this.tag,
   });
   final String name;
   final int? price;
   final String? why;
+
+  /// A little note over it ("Your egg's food"), or null.
+  final String? tag;
   final Widget picture;
   final VoidCallback onTap;
 
@@ -3194,6 +3333,7 @@ class _ShopTile extends StatelessWidget {
       enabled: ok,
       label: [
         name,
+        ?tag,
         if (cost != null) '$cost ${cost == 1 ? 'dewdrop' : 'dewdrops'}',
         ?why,
       ].join(', '),
@@ -3212,6 +3352,26 @@ class _ShopTile extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (tag case final t?)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Palette.glow2,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      t,
+                      style: const TextStyle(
+                        color: Palette.wood0,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                 Opacity(opacity: ok ? 1 : 0.45, child: picture),
                 const SizedBox(height: 6),
                 Text(
@@ -3271,12 +3431,14 @@ JarTool? toolToNudge({
 
 /// The spot in the jar for the idle nudge's finger to tap ([TapHint]),
 /// paired with the milestones it teaches, or null: a bug glowing ready to
-/// grow up ([readyBug]) first; on "See what your bug wants" ([quest]
+/// grow up ([readyBug]) first (after an egg's unread [letter]); on "See what your bug wants" ([quest]
 /// [Milestone.trampoline]), a bug that wants a thing ([wantsThing]) until
 /// a bug's card has been opened ([cardSeen]), then the Plant button takes
 /// over; a drop of nectar ([nectar]) on "Pick nectar", or later whenever
 /// no tool has work waiting ([toolNudged]).
 JarSpot? spotToNudge({
+  bool letter = false,
+  bool ball = false,
   required Milestone? quest,
   required bool cardSeen,
   required bool wantsThing,
@@ -3284,7 +3446,9 @@ JarSpot? spotToNudge({
   required bool nectar,
   required bool toolNudged,
 }) {
+  if (letter) return JarSpot.letter;
   if (readyBug) return JarSpot.readyBug;
+  if (ball && quest == Milestone.play) return JarSpot.ball;
   if (quest == Milestone.trampoline && wantsThing && !cardSeen) {
     return JarSpot.wantsBug;
   }
@@ -3319,8 +3483,8 @@ bool toolWanted(
     JarTool.plant => true,
     JarTool.water => at(Milestone.water) || toWater || sprouted > 0,
     JarTool.rake => at(Milestone.rake) || toRake,
-    JarTool.feed => at(Milestone.feed) || hatched,
-    JarTool.mist => at(Milestone.mist) || toMist,
+    JarTool.feed => !Shelf.nectar && (at(Milestone.feed) || hatched),
+    JarTool.mist => !Shelf.nectar && (at(Milestone.mist) || toMist),
     JarTool.paint => reached == null ? sprouted > 0 : at(Milestone.paint),
     JarTool.shears => at(Milestone.trim) || toTrim,
     JarTool.move => sprouted >= 2,
@@ -3342,6 +3506,10 @@ enum JarTool {
   /// Its name, for its tooltip (a long press) and screen readers.
   final String label;
   final PixelIconArt icon;
+
+  /// Whether it's shelved for now ([Shelf.nectar]: misting and feeding),
+  /// so it's never on the bar.
+  bool get shelved => Shelf.nectar && (this == mist || this == feed);
 }
 
 /// The jar's tools as a row of round icon buttons, after v1's: no words,

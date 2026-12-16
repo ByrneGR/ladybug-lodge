@@ -1,41 +1,57 @@
 import '../content/content.dart';
 import 'nursery.dart';
 import 'plants.dart';
+import 'shelf.dart';
 import 'sowing.dart';
 import 'wallet.dart';
 
-/// The first milestones (`docs/milestones-plan.md`): the jar's first
-/// steps, shown one at a time, each crossed off once it's done and
-/// collected for dewdrops and exp. After v1's starter quests.
+/// The first milestones (`docs/milestones-plan.md`,
+/// `docs/food-loop-plan.md`): the jar's first steps, shown one at a time,
+/// each crossed off once it's done and collected for dewdrops and exp.
+/// After v1's starter quests.
 ///
-/// The first six are getting a home ready for the egg
-/// (`docs/onboarding-plan.md`): warming the egg once, a plant, its first
-/// watering, tidying the moss, then hatching it and feeding the baby;
-/// then seeing what the baby wants on its card and getting it a
-/// trampoline, which their rewards pay for ([trampolineBudget]).
+/// Scout's letter first: it says to keep the egg warm and plant its food.
+/// Then warming the egg once, planting its food, waking the seed, tidying
+/// the moss and hatching it (getting a home ready, `docs/onboarding-plan.md`);
+/// playing ball while its food grows, the food grown, the bug eating it and
+/// a nibbled plant watered so its bites grow back; then growing up, a
+/// trampoline, a color and a trim. [feed], [mist] and [nectar] are shelved
+/// with nectar ([Shelf.nectar]): left out of [inPlay].
 enum Milestone {
+  letter(dew: 3, exp: 10),
   warm(dew: 5, exp: 10),
   sow(dew: 5, exp: 15),
   water(dew: 5, exp: 10),
   rake(dew: 10, exp: 15),
   hatch(dew: 10, exp: 20),
-  feed(dew: 3, exp: 10),
-  trampoline(dew: 5, exp: 15),
+  play(dew: 5, exp: 10),
   grow(dew: 10, exp: 20),
-  mist(dew: 3, exp: 10),
-  nectar(dew: 3, exp: 10),
+  eat(dew: 5, exp: 10),
+  regrow(dew: 5, exp: 10),
   growUp(dew: 15, exp: 30),
+  trampoline(dew: 5, exp: 15),
   paint(dew: 3, exp: 10),
-  trim(dew: 5, exp: 15);
+  trim(dew: 5, exp: 15),
+  feed(dew: 3, exp: 10),
+  mist(dew: 3, exp: 10),
+  nectar(dew: 3, exp: 10);
 
   const Milestone({required this.dew, required this.exp});
 
   /// The dewdrops it pays when collected.
   final int dew;
 
+  /// The milestones a player is shown, in order: every one but those
+  /// shelved with nectar ([Shelf.nectar]).
+  static List<Milestone> get inPlay => [
+    for (final m in values)
+      if (!Shelf.nectar || !const {feed, mist, nectar}.contains(m)) m,
+  ];
+
   /// The milestones before [trampoline], whose rewards alone (with what
   /// the cheaper seed leaves of a first jar's dew) pay for it.
-  static const beforeTrampoline = [warm, sow, water, rake, hatch, feed];
+  static List<Milestone> get beforeTrampoline =>
+      inPlay.takeWhile((m) => m != trampoline).toList();
 
   /// What the milestones before [trampoline] pay in all.
   static int get trampolineBudget =>
@@ -59,9 +75,8 @@ enum Milestone {
     _ => null,
   };
 
-  /// The milestones already true of a jar as it opens, so a save from
-  /// before them (or one closed mid-way) has them crossed off: its
-  /// [plants], [nursery] and whether a thing's [built].
+  /// The milestones already true of a jar as it opens (one closed mid-way):
+  /// its [plants], [nursery] and whether a thing's [built].
   static Set<Milestone> trueIn({
     required ContentRegistry content,
     required List<Plant> plants,
@@ -82,11 +97,13 @@ enum Milestone {
     }
 
     return {
+      if (bugs.any((n) => n.letter == null)) letter,
       if (bugs.any((n) => n.warmed > 0 || past(n, 0))) warm,
       if (bugs.any((n) => past(n, 0))) hatch,
       if (sown.isNotEmpty) sow,
       if (sprouted > 0) water,
       if (grownPlants.isNotEmpty) grow,
+      if (bugs.any((n) => past(n, 0) && n.fedUntil != null)) eat,
       if (plants.any((p) => p.mistedAt != null)) mist,
       if (built) trampoline,
       if (bugs.any((n) => past(n, 1))) growUp,
@@ -94,16 +111,21 @@ enum Milestone {
     };
   }
 
-  /// What to do, naming the first bug ([bug]) once it has a name.
-  String titleFor(String? bug) => switch (this) {
-    sow => 'Plant something for your egg',
+  /// What to do, naming the first bug ([bug]) once it has a name and the
+  /// egg's [food] (a plant's name).
+  String titleFor(String? bug, {String food = 'food'}) => switch (this) {
+    letter => "Read Scout's letter",
+    sow => 'Plant ${food.toLowerCase()} for your egg',
     water => 'Wake the seed',
     rake => 'Tidy up the moss',
-    trampoline => 'See what ${bug ?? 'your bug'} wants',
+    trampoline => 'Get a trampoline',
     warm => 'Warm your egg',
-    hatch => 'Hatch and name your baby',
-    feed => 'Feed ${bug ?? 'your bug'} nectar',
+    hatch => 'Hatch your egg',
+    play => 'Play ball with ${bug ?? 'your bug'}',
     grow => 'Grow a plant all the way up',
+    eat => 'Watch ${bug ?? 'your bug'} eat',
+    regrow => 'Water a nibbled plant',
+    feed => 'Feed ${bug ?? 'your bug'} nectar',
     mist => 'Mist a grown plant',
     nectar => 'Pick nectar',
     growUp => 'Help ${bug ?? 'your bug'} grow up',
@@ -112,15 +134,19 @@ enum Milestone {
   };
 
   /// How to do it, in a few words.
-  String hintFor(String? bug) => switch (this) {
-    sow => 'Tap Plant and pick a seed',
+  String hintFor(String? bug, {String food = 'food'}) => switch (this) {
+    letter => 'Tap the letter on your egg',
+    sow => 'Tap Plant and pick ${food.toLowerCase()}',
     water => 'Tap Water, then the seed',
     rake => 'Rake the leaves into a pile, then fling it',
-    trampoline => 'Tap ${bug ?? 'your bug'} to open its card',
+    trampoline => 'Tap Plant, then pick it under Things',
     warm => 'Hold a finger on the egg',
     hatch => 'Keep it warm till it hatches',
-    feed => 'Tap Feed, then ${bug ?? 'your bug'}',
+    play => 'Flick the ball across the moss',
     grow => "Water it each time it's dry",
+    eat => 'Grown plants feed hungry bugs',
+    regrow => 'Water a plant with bites out of it',
+    feed => 'Tap Feed, then ${bug ?? 'your bug'}',
     mist => 'Tap Mist, then sweep over it',
     nectar => 'Tap the gold drop over a grown plant',
     growUp => 'Fed and happy, then tap it',
@@ -130,11 +156,17 @@ enum Milestone {
 
   /// How to do it, step by step: what the card's help shows when it's
   /// tapped before it's done.
-  List<String> stepsFor(String? bug) {
+  List<String> stepsFor(String? bug, {String food = 'food'}) {
     final who = bug ?? 'your bug';
+    final plant = food.toLowerCase();
     return switch (this) {
+      letter => [
+        'Scout left a letter tied to your egg.',
+        'Tap the letter to read it.',
+      ],
       sow => [
-        'Tap Plant, the seedling on the tool bar, and pick a seed.',
+        'Your egg will hatch hungry, and it loves $plant.',
+        'Tap Plant, the seedling on the tool bar, and pick $plant.',
         'Tap a glowing spot on the moss, then tap it again to plant there.',
         'Tap the spot to dig the hole, then tap the seed bag to drop '
             'the seed in. It pats itself down.',
@@ -152,11 +184,8 @@ enum Milestone {
             'it sails out the window.',
       ],
       trampoline => [
-        'Tap $who to open its card.',
-        'Under Happy, Friends and Cozy it says what would help $who '
-            'grow. Right now it wants a trampoline.',
-        'Tap Plant and pick the trampoline under Things. Tap a spot, '
-            'then tap it again to set it there.',
+        'Tap Plant and pick the trampoline under Things.',
+        'Tap a spot, then tap it again to set it there.',
         'The carpenter ants come up the ladder and build it.',
       ],
       warm => [
@@ -169,15 +198,30 @@ enum Milestone {
             'again.',
         'Three warmings and it hatches. Then give your baby a name.',
       ],
-      feed => [
-        'Tap Feed. Hungry babies glow.',
-        'Tap $who to give it a sip of nectar.',
+      play => [
+        'Drag across the ball and let go to flick it.',
+        '$who chases it and nudges it back. A good game makes $who '
+            'happier.',
       ],
       grow => [
         'A plant grows only while its soil is wet.',
         'Each time a plant is dry, tap Water, then the plant. Tap a '
             'plant to see how far it has to go.',
         'Keep watering until it grows all the way up.',
+      ],
+      eat => [
+        'Bugs grow by eating. Each kind loves its own plants.',
+        'Once a plant $who eats is grown, a hungry $who walks over '
+            'for a bite by itself.',
+      ],
+      regrow => [
+        'A plant with bites out of it wants water.',
+        'Tap Water, then the plant. Its bites grow back while its soil '
+            'is wet.',
+      ],
+      feed => [
+        'Tap Feed. Hungry babies glow.',
+        'Tap $who to give it a sip of nectar.',
       ],
       mist => [
         'Grow a plant all the way up first.',
@@ -190,9 +234,8 @@ enum Milestone {
         'When a gold drop bobs over it, tap the drop to pick it.',
       ],
       growUp => [
-        'Keep $who fed with sips of nectar.',
-        'Some stages need $who happier too: let it play on the '
-            'trampoline.',
+        'Keep $who fed: it eats grown plants by itself.',
+        'Some stages need $who happier too: play ball with it.',
         'When it glows, tap it to grow it up.',
       ],
       paint => [
@@ -270,7 +313,7 @@ class Milestones {
   /// The milestone on show: the first not yet collected, or null once
   /// they all are.
   Milestone? get current =>
-      Milestone.values.where((m) => !claimed.contains(m)).firstOrNull;
+      Milestone.inPlay.where((m) => !claimed.contains(m)).firstOrNull;
 
   /// Whether [m] has come up: it's on show, or was crossed off or
   /// collected (every one has, once none is left to show).

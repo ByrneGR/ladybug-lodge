@@ -1,7 +1,9 @@
 import 'dart:ui';
 
 import '../content/content.dart';
+import 'nursery.dart';
 import 'plants.dart';
+import 'shelf.dart';
 import 'stats.dart';
 
 /// What a critter is doing in one frame of its sheet. A sheet holds one
@@ -510,8 +512,14 @@ class CritterStage {
   Duration? get sipTime => isEgg || growTime == null ? null : growTime! ~/ sips;
 
   /// Whether it's fed nectar by hand (a stage that grows, out of its egg).
-  /// Grown bugs find their own food.
-  bool get sipsNectar => sipTime != null;
+  /// Grown bugs find their own food, and with nectar shelved
+  /// ([Shelf.nectar]) so does every stage: its [sips] are bites.
+  bool get sipsNectar => sipTime != null && !Shelf.nectar;
+
+  /// How long a bite of a plant keeps it fed ([Nursling.ate]): a growing
+  /// stage's [sipTime] (its meals are [sips]), the grown one's
+  /// [Nursling.biteFill].
+  Duration get mealTime => sipTime ?? Nursling.biteFill;
 
   /// Whether it gets about on foot (it has a walk cycle).
   bool get walks => poses.contains(CritterPose.walk0);

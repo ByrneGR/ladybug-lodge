@@ -4,7 +4,7 @@ import 'art/palette.dart';
 import 'world/nursery.dart';
 
 /// Asks what a bug is called, after v1's hatchling naming: as it hatches
-/// ([hatched]: "Your ladybug hatched!") or from its card to rename it. The
+/// ([hatched]: "It's a ladybug!", the egg's reveal) or from its card to rename it. The
 /// field starts with a name already ([initial]: `suggestName`), so it can
 /// just be kept; the dice asks for [another], and the player can clear it
 /// and type their own. [onName] gets the name (never blank); closing it
@@ -84,7 +84,7 @@ class _NameSheetState extends State<NameSheet> {
                   liveRegion: true,
                   child: Text(
                     widget.hatched
-                        ? 'Your $kind hatched!'
+                        ? "It's ${_article(kind)} $kind!"
                         : 'Rename ${widget.initial}',
                     style: const TextStyle(
                       color: _text,
@@ -199,3 +199,7 @@ class _NameSheetState extends State<NameSheet> {
     );
   }
 }
+
+/// "a" or "an" for [word].
+String _article(String word) =>
+    'aeiou'.contains(word.isEmpty ? 'x' : word[0].toLowerCase()) ? 'an' : 'a';

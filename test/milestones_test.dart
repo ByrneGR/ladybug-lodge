@@ -16,25 +16,25 @@ void main() {
   group('milestones', () {
     test('one shows at a time, in order, and is collected once done', () {
       var m = Milestones.fresh;
-      expect(m.current, Milestone.warm);
+      expect(m.current, Milestone.letter);
       expect(m.ready, isFalse);
       expect(m.collect(), isNull, reason: 'not done yet');
 
-      m = m.did(Milestone.warm);
+      m = m.did(Milestone.letter);
       expect(m.ready, isTrue);
       final got = m.collect()!;
-      expect(got.milestone, Milestone.warm);
+      expect(got.milestone, Milestone.letter);
       m = got.milestones;
-      expect(m.exp, Milestone.warm.exp);
-      expect(m.current, Milestone.sow);
+      expect(m.exp, Milestone.letter.exp);
+      expect(m.current, Milestone.warm);
       expect(m.collect(), isNull, reason: 'collected only once');
     });
 
     test('one done early comes up already crossed off', () {
       final m = Milestones.fresh.did(Milestone.paint);
-      expect(m.current, Milestone.warm);
+      expect(m.current, Milestone.letter);
       var left = m;
-      for (final step in Milestone.values.takeWhile(
+      for (final step in Milestone.inPlay.takeWhile(
         (s) => s != Milestone.paint,
       )) {
         left = left.did(step).collect()!.milestones;
@@ -44,22 +44,22 @@ void main() {
     });
 
     test('collecting them all pays every reward and ends the list', () {
-      var m = Milestones.fresh.didAll(Milestone.values);
+      var m = Milestones.fresh.didAll(Milestone.inPlay);
       var dew = 0;
       for (var got = m.collect(); got != null; got = m.collect()) {
         dew += got.milestone.dew;
         m = got.milestones;
       }
       expect(m.current, isNull);
-      expect(dew, Milestone.values.fold(0, (s, x) => s + x.dew));
-      expect(m.exp, Milestone.values.fold(0, (s, x) => s + x.exp));
-      // A new player reaches caretaker level 5.
-      expect(m.level, 5);
+      expect(dew, Milestone.inPlay.fold(0, (s, x) => s + x.dew));
+      expect(m.exp, Milestone.inPlay.fold(0, (s, x) => s + x.exp));
+      // A new player reaches caretaker level 6.
+      expect(m.level, 6);
     });
 
     test('they save and load; a bad save starts fresh, never throws', () {
       final m = Milestones.fresh
-          .didAll([Milestone.warm, Milestone.paint])
+          .didAll([Milestone.letter, Milestone.paint])
           .collect()!
           .milestones;
       expect(Milestones.fromJson(m.toJson()), m);
@@ -86,18 +86,34 @@ void main() {
       expect(Milestone.forEarning(Earning.milestone), isNull);
     });
 
-    test('the first steps get a home ready, the egg hatches and is fed, '
-        'then a trampoline', () {
-      expect(Milestone.values.take(7), [
+    test('Scout\'s letter, then a home ready, the egg hatches, its food '
+        'grows and feeds it', () {
+      expect(Milestone.inPlay.take(11), [
+        Milestone.letter,
         Milestone.warm,
         Milestone.sow,
         Milestone.water,
         Milestone.rake,
         Milestone.hatch,
-        Milestone.feed,
-        Milestone.trampoline,
+        Milestone.play,
+        Milestone.grow,
+        Milestone.eat,
+        Milestone.regrow,
+        Milestone.growUp,
       ]);
       expect(Milestone.forEarning(Earning.sprout), Milestone.water);
+    });
+
+    test('feeding, misting and nectar are shelved', () {
+      for (final m in [Milestone.feed, Milestone.mist, Milestone.nectar]) {
+        expect(Milestone.inPlay, isNot(contains(m)));
+      }
+      final all = Milestones.fresh.didAll(Milestone.inPlay);
+      var m = all;
+      for (var got = m.collect(); got != null; got = m.collect()) {
+        m = got.milestones;
+      }
+      expect(m.current, isNull, reason: 'never shown');
     });
 
     test('the first steps pay for the trampoline, whichever seed', () {
@@ -115,7 +131,7 @@ void main() {
       );
       expect(
         Milestone.beforeTrampoline,
-        Milestone.values.takeWhile((m) => m != Milestone.trampoline),
+        Milestone.inPlay.takeWhile((m) => m != Milestone.trampoline),
       );
     });
 
@@ -123,10 +139,12 @@ void main() {
       expect(Milestone.feed.titleFor(null), 'Feed your bug nectar');
       expect(Milestone.feed.titleFor('Dotty'), 'Feed Dotty nectar');
       expect(Milestone.paint.titleFor(null), "Change a plant's color");
-      expect(Milestone.trampoline.titleFor('Dotty'), 'See what Dotty wants');
+      expect(Milestone.play.titleFor('Dotty'), 'Play ball with Dotty');
+      expect(Milestone.eat.titleFor('Dotty'), 'Watch Dotty eat');
+      // Before it hatches, the egg's food, never its kind.
       expect(
-        Milestone.trampoline.hintFor('Dotty'),
-        'Tap Dotty to open its card',
+        Milestone.sow.titleFor(null, food: 'Fittonia'),
+        'Plant fittonia for your egg',
       );
     });
   });
@@ -134,8 +152,8 @@ void main() {
   group('the tool bar', () {
     test('a milestone has come up once it shows or is done', () {
       final m = Milestones.fresh.did(Milestone.rake);
-      expect(m.reached(Milestone.warm), isTrue, reason: 'on show');
-      expect(m.reached(Milestone.sow), isFalse);
+      expect(m.reached(Milestone.letter), isTrue, reason: 'on show');
+      expect(m.reached(Milestone.warm), isFalse);
       expect(m.reached(Milestone.rake), isTrue, reason: 'done early');
       final all = Milestones(
         done: {...Milestone.values},
@@ -184,8 +202,9 @@ void main() {
       expect(wanted(JarTool.water, upTo(Milestone.water)), isTrue);
       expect(wanted(JarTool.rake, upTo(Milestone.water)), isFalse);
       expect(wanted(JarTool.rake, upTo(Milestone.rake)), isTrue);
-      expect(wanted(JarTool.feed, upTo(Milestone.feed)), isTrue);
-      expect(wanted(JarTool.mist, upTo(Milestone.nectar)), isTrue);
+      // Shelved with nectar: never.
+      expect(wanted(JarTool.feed, upTo(Milestone.trim)), isFalse);
+      expect(wanted(JarTool.mist, upTo(Milestone.trim)), isFalse);
       expect(wanted(JarTool.paint, upTo(Milestone.growUp)), isFalse);
       expect(wanted(JarTool.paint, upTo(Milestone.paint)), isTrue);
       expect(wanted(JarTool.shears, upTo(Milestone.trim)), isTrue);
@@ -195,8 +214,8 @@ void main() {
       final m = Milestones.fresh;
       expect(wanted(JarTool.water, m, toWater: true), isTrue);
       expect(wanted(JarTool.rake, m, toRake: true), isTrue);
-      expect(wanted(JarTool.feed, m, hatched: true), isTrue);
-      expect(wanted(JarTool.mist, m, toMist: true), isTrue);
+      expect(wanted(JarTool.feed, m, hatched: true), isFalse);
+      expect(wanted(JarTool.mist, m, toMist: true), isFalse);
       expect(wanted(JarTool.shears, m, toTrim: true), isTrue);
       expect(wanted(JarTool.move, m, sprouted: 1), isFalse);
       expect(wanted(JarTool.move, m, sprouted: 2), isTrue);
@@ -250,6 +269,7 @@ void main() {
           built: true,
         ),
         {
+          Milestone.letter,
           Milestone.warm,
           Milestone.hatch,
           Milestone.sow,
@@ -298,8 +318,8 @@ void main() {
       await show(
         tester,
         const Milestones(
-          done: {Milestone.warm, Milestone.sow},
-          claimed: {Milestone.warm, Milestone.sow},
+          done: {Milestone.letter, Milestone.warm, Milestone.sow},
+          claimed: {Milestone.letter, Milestone.warm, Milestone.sow},
         ),
         () {},
       );
@@ -315,7 +335,7 @@ void main() {
       var collected = 0;
       await show(
         tester,
-        Milestones.fresh.did(Milestone.warm),
+        Milestones.fresh.did(Milestone.letter),
         () => collected++,
       );
       await tester.pumpAndSettle();
@@ -327,13 +347,22 @@ void main() {
     testWidgets('not done, a tap opens how to do it', (tester) async {
       var collected = 0;
       final m = Milestones.fresh.didAll([
+        Milestone.letter,
         Milestone.warm,
         Milestone.sow,
         Milestone.water,
       ]);
       await show(
         tester,
-        m.collect()!.milestones.collect()!.milestones.collect()!.milestones,
+        m
+            .collect()!
+            .milestones
+            .collect()!
+            .milestones
+            .collect()!
+            .milestones
+            .collect()!
+            .milestones,
         () => collected++,
       );
       await tester.pumpAndSettle();
@@ -387,6 +416,21 @@ void main() {
         reason: 'then the Plant button takes over',
       );
       expect(spot(quest: Milestone.grow, wantsThing: true), isNull);
+    });
+
+    test('an egg\'s unread letter, first of all', () {
+      expect(
+        spotToNudge(
+          letter: true,
+          quest: Milestone.letter,
+          cardSeen: false,
+          wantsThing: false,
+          readyBug: true,
+          nectar: false,
+          toolNudged: true,
+        ),
+        JarSpot.letter,
+      );
     });
 
     test('a bug ready to grow up, first of all', () {

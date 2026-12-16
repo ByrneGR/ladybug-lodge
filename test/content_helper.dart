@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:little_critters/content/content.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/plants.dart';
+import 'package:little_critters/world/shelf.dart';
 
 /// The app's content, read from `assets/content/` on disk (tests run from
 /// the project's root), so tests can use it without loading the bundle.
@@ -64,3 +66,13 @@ Future<void> settleGrowth(TerrariumGame game) async {
 /// A fern just planted on the middle plot, as a first jar used to start
 /// with (a first jar is bare now: `Garden.starting`).
 const starterFern = Plant('fern', plot: Garden.startingPlot);
+
+/// For a file whose tests cover nectar, misting or hand-feeding, shelved
+/// in the game ([Shelf.nectar]): brings them back, so their code stays
+/// tested.
+void unshelveNectar() => Shelf.nectar = false;
+
+/// [n] with every egg's letter read ([Nursling.letterRead]), so its eggs
+/// take warming at once: for tests of warming, not of the letter.
+Nursery lettersRead(Nursery n) =>
+    Nursery([for (final c in n.critters) c.letterRead()]);

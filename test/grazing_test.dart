@@ -45,10 +45,32 @@ void main() {
     expect(fittonia.bites!.perSide, 2);
   });
 
-  test('only grown bugs graze; babies sip nectar', () {
+  test('every stage out of its egg grazes; eggs don\'t', () {
     expect(Grazing.grazes(ladybug, ladybug.grown), isTrue);
-    expect(Grazing.grazes(ladybug, ladybug.stages[1]), isFalse);
+    expect(Grazing.grazes(ladybug, ladybug.stages[1]), isTrue);
+    expect(Grazing.grazes(ladybug, ladybug.stages[2]), isTrue);
     expect(Grazing.grazes(ladybug, ladybug.stages.first), isFalse);
+  });
+
+  test('a baby\'s bite fills it for a meal; with all its meals eaten it '
+      'stops, till it grows up', () {
+    final baby = ladybug.stages[1];
+    expect(baby.mealTime, baby.sipTime);
+    expect(baby.mealTime, lessThan(Nursling.biteFill));
+    expect(ladybug.grown.mealTime, Nursling.biteFill);
+    var n = Nursling('ladybug', stage: 1, checkedAt: arrived);
+    expect(Grazing.eatsNow(ladybug, n, arrived), isTrue);
+    var t = arrived;
+    for (var i = 0; i < baby.sips; i++) {
+      n = n.ate(t, lasts: baby.mealTime);
+      t = t.add(baby.mealTime);
+    }
+    expect(n.checked(t).toGrowIn(ladybug), Duration.zero);
+    expect(
+      Grazing.eatsNow(ladybug, n, t),
+      isFalse,
+      reason: 'it waits on Happy',
+    );
   });
 
   test('a bite fills a grown bug for a while, then it\'s hungry again', () {
@@ -165,21 +187,26 @@ void main() {
       expect(r.nurslings[2]!.fedUntil, arrived.add(const Duration(hours: 10)));
     });
 
-    test('nothing is eaten when nobody went hungry; babies and eggs never '
-        'graze', () {
-      final baby = Nursling(
-        'ladybug',
-        stage: 1,
-        checkedAt: arrived,
-        arrivedAt: arrived,
-      ).fed(arrived, lasts: const Duration(minutes: 1));
+    test('nothing is eaten when nobody went hungry; eggs never graze', () {
       final r = away(
         [grownFittonia('r3c2')],
-        [baby, Nursery.starting(arrived).critters.single, null],
+        [Nursery.starting(arrived).critters.single, null],
         const Duration(hours: 5),
       );
       expect(r.bites, 0);
       expect(r.plants.single.bitesAt, isNull);
+    });
+
+    test('a baby eats its meals while the jar is closed', () {
+      final baby = ladybug.stages[1];
+      final n = Nursling(
+        'ladybug',
+        stage: 1,
+        checkedAt: arrived,
+        arrivedAt: arrived,
+      ).ate(arrived, lasts: baby.mealTime);
+      final r = away([grownFittonia('r3c2')], [n], const Duration(hours: 5));
+      expect(r.bites, baby.sips - 1, reason: 'its meals, then it stops');
     });
   });
 

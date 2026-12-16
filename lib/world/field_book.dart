@@ -1,4 +1,5 @@
 import 'critters.dart';
+import 'letters.dart';
 import 'plants.dart';
 
 /// The field book, after v1's Garden Book, kept like a yearbook: a page
@@ -6,8 +7,16 @@ import 'plants.dart';
 /// the way up in the jar, and for each stage of every kind of bug out of
 /// its egg, crossed off the first time one reaches it ([BookPage]). Saved in the save's `book` section: each page
 /// crossed off ([crossed], by [BookPage.id]) and when (UTC ISO 8601).
+///
+/// Its Keepsakes ([keepsakes]) are the letters read off eggs.
 class FieldBook {
-  const FieldBook([this.crossed = const {}]);
+  const FieldBook([this.crossed = const {}, this.keepsakes = const []]);
+
+  /// The letters kept, in the order they were read.
+  final List<Keepsake> keepsakes;
+
+  /// With [k] kept.
+  FieldBook keep(Keepsake k) => FieldBook(crossed, [...keepsakes, k]);
 
   static const section = 'book';
 
@@ -25,7 +34,7 @@ class FieldBook {
 
   /// With [page] crossed off at [at]; itself if it already is.
   FieldBook crossOff(String page, DateTime at) =>
-      has(page) ? this : FieldBook({...crossed, page: at.toUtc()});
+      has(page) ? this : FieldBook({...crossed, page: at.toUtc()}, keepsakes);
 
   /// How many of [pages] are crossed off.
   int countIn(Iterable<BookPage> pages) => pages.where((p) => has(p.id)).length;
@@ -33,12 +42,19 @@ class FieldBook {
   /// The saved book: a page it can't read is left off. Never throws.
   factory FieldBook.fromJson(Map<String, Object?> json) {
     final raw = json['crossed'];
-    if (raw is! Map) return empty;
-    return FieldBook({
-      for (final MapEntry(:key, :value) in raw.entries)
-        if (key is String && value is String)
-          if (DateTime.tryParse(value) case final at?) key: at.toUtc(),
-    });
+    final kept = json['keepsakes'];
+    return FieldBook(
+      {
+        if (raw is Map)
+          for (final MapEntry(:key, :value) in raw.entries)
+            if (key is String && value is String)
+              if (DateTime.tryParse(value) case final at?) key: at.toUtc(),
+      },
+      [
+        if (kept is List)
+          for (final k in kept) ?Keepsake.fromJson(k),
+      ],
+    );
   }
 
   Map<String, Object?> toJson() => {
@@ -46,6 +62,8 @@ class FieldBook {
       for (final MapEntry(:key, :value) in crossed.entries)
         key: value.toUtc().toIso8601String(),
     },
+    if (keepsakes.isNotEmpty)
+      'keepsakes': [for (final k in keepsakes) k.toJson()],
   };
 }
 

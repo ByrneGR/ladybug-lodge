@@ -5,6 +5,7 @@ import '../art/palette.dart';
 import '../content/content.dart';
 import 'moss_bed.dart';
 import 'overgrowth.dart';
+import 'shelf.dart';
 import 'sowing.dart';
 
 export 'moss_bed.dart' show PlantSide;
@@ -371,7 +372,7 @@ class PlantType implements Placeable {
     this.colors = const [PlantColor(name: 'Natural')],
     this.wetTime = defaultWetTime,
     this.bites,
-    this.nectar,
+    this._nectar,
     this.growFrames = 1,
     this.price,
     this.overgrowth,
@@ -447,8 +448,13 @@ class PlantType implements Placeable {
   /// How it's eaten once grown, or null if it isn't.
   final PlantBites? bites;
 
-  /// How it makes nectar once grown, or null if it doesn't.
-  final PlantNectar? nectar;
+  /// How it makes nectar once grown, or null if it doesn't (or nectar is
+  /// shelved, [Shelf.nectar]).
+  PlantNectar? get nectar => Shelf.nectar ? null : _nectar;
+  final PlantNectar? _nectar;
+
+  /// Its manifest's nectar, shelved or not.
+  PlantNectar? get nectarAsMade => _nectar;
 
   /// Whether a plant of it at [stage] can be eaten: it's grown and its
   /// kind has [bites].

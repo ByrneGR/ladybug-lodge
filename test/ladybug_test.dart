@@ -120,7 +120,7 @@ void main() {
       expect(young.walks, isTrue);
       expect(young.flies, isFalse);
       expect(young.flutters, isTrue);
-      expect(young.sipsNectar, isTrue);
+      expect(young.sipTime, isNotNull, reason: "it grows, a meal at a time");
       for (final p in [...CritterPose.tryingWings, ...CritterPose.buzz]) {
         expect(young.has(p), isTrue, reason: '$p');
       }
