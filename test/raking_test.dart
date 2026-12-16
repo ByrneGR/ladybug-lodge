@@ -202,6 +202,7 @@ void main() {
           frames: 30,
         );
         expect(swept, 1);
+        expect(game.mossTidied, isTrue, reason: "the egg's home is ready");
         expect(game.litter.pieces, isEmpty);
         expect(game.debrisSprites, isEmpty);
         expect(game.pileGlow.at, isNull);

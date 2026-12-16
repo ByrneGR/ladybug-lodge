@@ -167,12 +167,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// mid-way.
   void _didInJar() {
     if (!mounted || !_keepsMilestones) return;
+    if (_milestones.done.contains(Milestone.rake)) game.mossTidied = true;
     _did(
       Milestone.trueIn(
         content: game.content,
         plants: game.plants,
         nursery: game.nursery,
-        built: game.homeReady,
+        built: game.thingSprites.isNotEmpty,
       ),
     );
   }
@@ -1295,9 +1296,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ),
       wantsThing:
           game.wantsAThing ||
-          // Getting the egg's home ready: the trampoline's next.
+          // The trampoline's next.
           (_milestones.current == Milestone.trampoline &&
-              !game.homeReady &&
+              game.thingSprites.isEmpty &&
               game.content.things.any((k) => game.canAfford(k.price))),
     );
     return tool != null && _shownTools.contains(tool) ? tool : null;

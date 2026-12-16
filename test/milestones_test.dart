@@ -84,14 +84,16 @@ void main() {
       expect(Milestone.forEarning(Earning.milestone), isNull);
     });
 
-    test('the first steps get a home ready, then the egg hatches', () {
-      expect(Milestone.values.take(6), [
+    test('the first steps get a home ready, the egg hatches and is fed, '
+        'then a trampoline', () {
+      expect(Milestone.values.take(7), [
         Milestone.warm,
         Milestone.sow,
         Milestone.water,
         Milestone.rake,
-        Milestone.trampoline,
         Milestone.hatch,
+        Milestone.feed,
+        Milestone.trampoline,
       ]);
       expect(Milestone.forEarning(Earning.sprout), Milestone.water);
     });

@@ -277,6 +277,22 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
+      'tidied moss gets its home ready too',
+      () => jar(warmedOnce()),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        game.update(dt);
+        expect(game.incubating(c), isTrue);
+        game.mossTidied = true;
+        game.update(dt);
+        expect(game.homeReady, isTrue);
+        expect(game.incubating(c), isFalse);
+        expect(game.wantsWarming(c), isTrue);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
       'with no trampoline, an egg still stirs once it\'s waited long enough',
       () => jar(warmedOnce()),
       (game) async {

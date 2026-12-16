@@ -732,6 +732,7 @@ class TerrariumGame extends FlameGame {
       if ((c.at - mid).distance <= Wander.noticeRange) c.tap(mid);
     }
     _earn(Earning.raked, mid);
+    mossTidied = true;
     _litterSaved = litter.changes;
     onGardenChanged?.call(gardenNow);
     onPileSwept?.call();
@@ -2289,15 +2290,20 @@ class TerrariumGame extends FlameGame {
   /// wants warming from now on.
   void Function(CritterSprite egg)? onEggStirred;
 
-  /// Whether the jar's home is ready for a baby: a thing to play on is
-  /// placed (built, or the carpenter ants are building it).
-  bool get homeReady => thingSprites.isNotEmpty;
+  /// Whether the moss has been tidied: a pile swept off, this visit or
+  /// before (the screen sets it from the rake's milestone as the jar
+  /// opens).
+  bool mossTidied = false;
+
+  /// Whether the jar's home is ready for a baby: the moss is tidied
+  /// ([mossTidied]) or a thing is placed (built, or being built).
+  bool get homeReady => mossTidied || thingSprites.isNotEmpty;
 
   /// Whether [n], an egg, is still incubating: snug in its shell, not
   /// wanting warming. A new egg takes its first warming at once (the
   /// first milestone), then incubates until its [homeReady] or it's been
-  /// in the jar [EggWarmth.incubateFor] (so a jar without a trampoline
-  /// still hatches). A nursling with no arrival time is never incubating.
+  /// in the jar [EggWarmth.incubateFor] (so a jar never tidied still
+  /// hatches). A nursling with no arrival time is never incubating.
   bool _incubating(Nursling? n) {
     final arrived = n?.arrivedAt;
     if (n == null || arrived == null || n.warmed == 0 || homeReady) {

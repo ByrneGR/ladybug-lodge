@@ -10,16 +10,16 @@ import 'wallet.dart';
 ///
 /// The first six are getting a home ready for the egg
 /// (`docs/onboarding-plan.md`): warming the egg once, a plant, its first
-/// watering, tidying the moss, a trampoline, then hatching it. Their rewards pay for the
-/// trampoline ([trampolineBudget]).
+/// watering, tidying the moss, then hatching it and feeding the baby;
+/// then a trampoline, which their rewards pay for ([trampolineBudget]).
 enum Milestone {
   warm(dew: 5, exp: 10),
   sow(dew: 5, exp: 15),
   water(dew: 5, exp: 10),
   rake(dew: 10, exp: 15),
-  trampoline(dew: 5, exp: 15),
   hatch(dew: 10, exp: 20),
   feed(dew: 3, exp: 10),
+  trampoline(dew: 5, exp: 15),
   grow(dew: 10, exp: 20),
   mist(dew: 3, exp: 10),
   nectar(dew: 3, exp: 10),
@@ -34,7 +34,7 @@ enum Milestone {
 
   /// The milestones before [trampoline], whose rewards alone (with what
   /// the cheaper seed leaves of a first jar's dew) pay for it.
-  static const beforeTrampoline = [warm, sow, water, rake];
+  static const beforeTrampoline = [warm, sow, water, rake, hatch, feed];
 
   /// What the milestones before [trampoline] pay in all.
   static int get trampolineBudget =>

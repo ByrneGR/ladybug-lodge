@@ -14,15 +14,16 @@ The first six milestones (`Milestone`, in order). Each is crossed off by what th
 | 2 | Plant something for your egg | Tap Plant and pick a seed | a seed is tucked in | 5 |
 | 3 | Wake the seed | Tap Water, then the seed | a plant is watered (the seed sprouts) | 5 |
 | 4 | Tidy up the moss | Rake the leaves into a pile, then fling it | a pile is swept off | 10 |
-| 5 | Build a trampoline | Something to play on · Tap Plant | a trampoline is placed (the ants come) | 5 |
-| 6 | Hatch and name your baby | Keep it warm till it hatches | the egg hatches (the name sheet follows) | 10 |
+| 5 | Hatch and name your baby | Keep it warm till it hatches | the egg hatches (the name sheet follows) | 10 |
+| 6 | Feed your bug nectar | Tap Feed, then your bug | a baby is fed | 3 |
+| 7 | Build a trampoline | Something to play on · Tap Plant | a trampoline is placed (the ants come) | 5 |
 
 Then feeding, growing a plant up, misting, nectar, growing the bug up, painting and trimming, as before.
 
 ## What makes it feel like a home, not a checklist
 
 - **A bare jar.** `Garden.starting` has no plants, so everything growing is the player's.
-- **A first warming, then the egg waits for its home.** A new egg wants warming at once: it glows in and out in a warm orange (`CritterSprite.wantsWarmth`, `WarmTones.beckon`), shivers and shows its flame bubble whenever it wants warming, and the jar opens saying "An egg! Hold it to keep it warm". After its first warming it's `incubating` (`TerrariumGame.incubating`) until the jar's `homeReady` (a trampoline is placed, even while the ants build it), or for `EggWarmth.incubateFor` (10 minutes) if no trampoline comes. While it's incubating it rocks now and then but doesn't shiver or show its flame, and a tap or a hold says "Snug in its shell · Get its home ready". When it stirs (`onEggStirred`), the screen says "Your egg is stirring! Hold it to warm it". It's warmed while the ants build (about a minute of warming against 1.5 minutes of building), so the baby hatches into a home that's just been finished.
+- **A first warming, then the egg waits for its home.** A new egg wants warming at once: it glows in and out in a warm orange (`CritterSprite.wantsWarmth`, `WarmTones.beckon`), shivers and shows its flame bubble whenever it wants warming, and the jar opens saying "An egg! Hold it to keep it warm". After its first warming it's `incubating` (`TerrariumGame.incubating`) until the jar's `homeReady` (the moss is tidied, `TerrariumGame.mossTidied`: a pile swept off, or a thing placed), or for `EggWarmth.incubateFor` (10 minutes) if it never is. While it's incubating it rocks now and then but doesn't shiver or show its flame, and a tap or a hold says "Snug in its shell · Get its home ready". When it stirs (`onEggStirred`), the screen says "Your egg is stirring! Hold it to warm it". It's warmed while the ants build (about a minute of warming against 1.5 minutes of building), so the baby hatches into a home that's just been finished.
 - **A breeze brings the leaves.** A first jar's first drift waits `Litter.firstWait` (20 minutes). When "Tidy up the moss" comes up, the screen calls it in (`TerrariumGame.breezeSoon`, `Litter.driftBy`): a few seconds later the leaves fall in through the window on a gust that rustles the moss, and the hint says "A breeze blew some leaves in". Every drift now rides in on a gust, so it's how leaves always arrive, not tutorial clutter.
 - **Tools come up as they're needed.** A first jar's bar has Plant alone (`Settings.toolsShown`). Each tool joins it, popping in with a click, the first time it has something to do: Water once something's planted, the Rake once leaves land, Feed and Paint once a bug's hatched, the Mist once a plant's grown, the Shears once one's overgrown, Move once two have sprouted. A save from before shows every tool.
 - **The shop opens up too.** Its Things show from the trampoline's step on, its Eggs once the first egg has hatched.
