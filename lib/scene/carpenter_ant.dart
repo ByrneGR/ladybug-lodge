@@ -39,7 +39,7 @@ class CarpenterAnt extends PositionComponent
   final BuildVisit visit;
 
   /// The ladder's trip in and out (none: it comes and goes by its visit
-  /// alone), and which of the pair it is on it (0, Burl, at its foot).
+  /// alone), and which of the pair it is on it (0, Randy, at its foot).
   final LadderTrip? trip;
   final int index;
 

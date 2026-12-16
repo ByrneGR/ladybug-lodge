@@ -3148,7 +3148,7 @@ class TerrariumGame extends FlameGame {
 
   /// The pair of carpenter ants who build things: the first works on the
   /// thing's left, the second on its right.
-  static const builderIds = ['ant_burl', 'ant_chip'];
+  static const builderIds = ['ant_randy', 'ant_chip'];
 
   /// How far back from the front-most nodes the ladder's corner nodes may
   /// be, art pixels (the front lane's ends sit behind the plots' spots).
@@ -4152,6 +4152,9 @@ class TerrariumGame extends FlameGame {
     if (isLoaded) _runClock(dt);
     if (isLoaded) _trickle(dt);
     _updateThump(dt);
+    // The ladder's trip moves on before anything is placed by it, so the
+    // ants carrying it and it are drawn where the same moment has them.
+    ladder?.trip.update(dt);
     super.update(dt);
     if (_feeding) _updateFeeding();
     if (isLoaded) {

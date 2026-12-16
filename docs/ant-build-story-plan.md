@@ -1,0 +1,109 @@
+# The carpenter ants: who they are, and a build as a little story
+
+**Status: a storyboard, outside the app** (`docs/ant-build-story/`, open
+its `index.html`). Once it reads right it goes into the game as data (below).
+
+Agreed so far: the comedy is gentle (fumbles and "oops" faces, never big
+falls or stars-round-the-head bonks), it's all physical (no speech, no
+bubbles of words), they're NPCs (no tapping them: they just live in the
+jar), and the build is as long as the story needs for now (we'll tune its
+length later).
+
+## Who they are
+
+They're a double act: one uniform, opposite builds, opposite natures.
+**Randy leads gruffly and Chip quietly makes it work.** Randy takes the
+credit; Chip is secretly fine with that. Randy is never mean to him: bossy,
+gruff, quietly proud of "his" crew.
+
+### Randy, the foreman
+
+An older ant, short and round: bushy gray brows set low over heavy-lidded
+eyes, and a gray walrus mustache. Gruff on the outside and a kind soul
+under it: he loves building things for the baby bugs, though he'd never
+make a fuss about it. Sure of himself, and usually a little wrong about the
+details.
+
+- **How he moves:** steady and heavy, never hurried. He plods rather than
+  struts, plants his feet, turns with his whole body, and stands with his
+  hands on his hips. His gestures are curt: a short point, a nod.
+- **His clumsiness (gentle):** he acts before he thinks. He lets go of
+  things, steps where he shouldn't, and loses track of what his hands are
+  doing. When it goes wrong he freezes a beat, knits his brows, grumbles
+  "hmph" (`oops`) and shrugs it off.
+- **His soft side:** he rarely smiles, so it counts when he does: a small
+  one under his mustache (`content`) when the work's good, and a wink and a
+  thumbs up for Chip at the very end.
+- **Habits:** whistling while he works, looking his work over a beat too
+  long, hitching up his trousers.
+
+### Chip, the sidekick
+
+Tall, gangly, anxious. He's the one who actually knows what he's doing, but
+he'd never say so.
+
+- **How he moves:** small and careful, elbows in and shoulders up. He takes
+  short steps, starts to do something and hesitates, and glances at Randy
+  before acting.
+- **His shyness:** he flinches at every hammer strike, startles at sudden
+  things (a little hop, arms up), and goes still with a bead of sweat when
+  something goes wrong. When looked at, he tugs his hat brim down.
+- **Quiet competence:** he double-checks everything and fixes Randy's
+  mistakes when Randy isn't looking, then has a tiny proud moment and hides
+  it.
+- **Habits:** scratching his head, fiddling with his saw, sneezing, a small
+  relieved exhale when something works.
+
+## A build, beat by beat
+
+Each beat is something a person watching can follow without words. The
+thing's build frames (`build0` to `build3`, then `rest`) change as the beats
+that make them land. Times are a first pass for the storyboard.
+
+| | Beat | Randy | Chip | The thing |
+|---|---|---|---|---|
+| 1 | **Arrive** (4s) | plods in, plants his feet, hands on hips | follows a few steps behind, small steps | the makings in a pile (`build0`) |
+| 2 | **Survey** (5s) | hands on hips, then a curt point at the spot | takes out the blueprint, it's upside down; turns it round, nods | |
+| 3 | **Measure, try 1** (6s) | crouches holding the tape's end; looks away, lets go | walks the tape out to the far side; it zips back into his case and he startles | a tape ribbon between them |
+| 4 | **Measure, try 2** (6s) | holds it, then "helpfully" walks over to read it; the tape droops | waits at the far end; they meet in the middle, look at each other, a bead of sweat | the ribbon sags |
+| 5 | **Measure, try 3** (6s) | turns away whistling | hooks the tape on a pebble himself, walks it out, reads it, a tiny proud nod; reels it in | |
+| 6 | **Mark** (5s) | crouches and pencils an X at each end, then looks it over, a small smile | watches, hands together | two stakes pop up at the X's |
+| 7 | **Legs** (10s) | hammers each leg in | crouches holding it steady, flinching away at each strike | the legs go up (`build1`) |
+| 8 | **Hoop** (8s) | hammers the joints; the hoop springs and he leans back, startled, then grumbles | saws and bends the hoop | the hoop on (`build2`) |
+| 9 | **Leaf** (8s) | pulls the leaf over from his side | pulls from his; it slips out of his hands, Randy stumbles back a step; Chip sheepish; again, and it's on | the leaf on (`build3`) |
+| 10 | **Test** (5s) | presses the leaf with both hands, it springs his hands up; he looks at it, and a small smile | pokes it with one finger, a tiny nod, phew | built (`rest`) |
+| 11 | **Cheer, and off** | no hop: a wink and a thumbs up to Chip | hops for joy, wipes his brow | |
+
+About 60 seconds of building, more than today's 45: the build length goes
+up to fit, and we'll tune it later.
+
+## What it needs
+
+**New poses** (in `art/source/draw_carpenter_ants.py`, as data like the
+rest), each also facing left:
+
+- Randy: `hips`, `point`, `crouch` and `crouchlook` (holding the
+  tape's end, then looking away as he lets go), `oops`, `shrug`, `mark1` and
+  `mark2` (pencilling an X), `proud`, `surprised`, `pull1`, `pull2`
+  (stumbling back), `press`, `sprung`.
+- Chip: `blueprint` (upside down), `blueprint2` (turned round), `nod`,
+  `tape1` and `tape2` (walking it out, case in hand), `tapehold`,
+  `startle`, `sweat`, `hook` (crouched, hooking it on a pebble), `read`,
+  `prouder` (a small proud nod), `hold` and `flinch` (holding a leg steady
+  under the hammer), `pull`, `slip`, `poke`.
+- Randy's new face: older and gruff, with bushy gray brows low on
+  heavy-lidded eyes (`EYES_RANDY`) and a warm silver walrus mustache over every
+  mouth (`STACHE`); his `oops` a grumbling "hmph" with knitted brows, his
+  `happy` and the new `content` mood a small smile under the mustache
+  (lids half down), `surprised` brows up and a little "o"; Chip's `flinch` (eyes squeezed, worried) and `shy` (eyes
+  down, a small smile).
+- Props in hand: a tape measure's case, the blueprint, a pencil.
+
+**Props in the scene**, drawn on whole pixels: the tape's ribbon (taut,
+sagging, zipping back), two stakes and their X's, the pebble.
+
+**In the game, later:** a build becomes a script of beats (data, like
+`WorkLoop`), each with each ant's spot, its frames and how long, and the
+thing's frame. `BuildVisit` plays it in place of the work loop. A build
+opened partway through starts at the beat it's on; one finished while the
+jar was closed is just there.

@@ -30,7 +30,7 @@ abstract final class Ladder {
   static const haze = 'visitors/ladder_haze.png';
 
   /// Each frame's canvas, and where its foot is on it.
-  static const size = ui.Size(56, 186);
+  static const size = ui.Size(56, 200);
   static const anchor = ui.Offset(22, 103);
 
   /// Its frames: swinging up from lying (carried, it's `raise0`), then
@@ -74,8 +74,9 @@ abstract final class Ladder {
 /// The [Ladder] on its [trip]: carried in, put up beside the planter's
 /// left side (or its right if not `trip.left`), taken down and carried
 /// off, lit in its own batch like a thing, on whole art pixels, sorted
-/// by the trip (behind the ants carrying it, by its foot standing). It
-/// runs the trip, and goes once it's gone.
+/// by the trip (between the ants carrying it, by its foot standing). The
+/// game runs the trip (`TerrariumGame.update`, before anything is placed
+/// by it); it goes once the trip's gone.
 class LadderSprite extends PositionComponent with DepthSorted {
   LadderSprite({required this.trip, required this.slot}) {
     size = Vector2(Ladder.size.width, Ladder.size.height);
@@ -118,7 +119,7 @@ class LadderSprite extends PositionComponent with DepthSorted {
 
   @override
   void update(double dt) {
-    trip.update(dt);
+    // The game moves its trip on (before the ants carrying it are placed).
     if (trip.gone) {
       removeFromParent();
       return;

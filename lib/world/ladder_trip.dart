@@ -11,7 +11,7 @@ enum TripPhase {
   /// Running in from off-screen, the ladder overhead between them.
   carryIn,
 
-  /// Its foot on the floor, Chip walking it up hand over hand while Burl
+  /// Its foot on the floor, Chip walking it up hand over hand while Randy
   /// holds its foot.
   raise,
 
@@ -36,13 +36,13 @@ enum TripPhase {
 
 /// The carpenter ants bringing their ladder in and taking it away again:
 /// they run in from off-screen below, up the floor beside the planter's
-/// side ([foot]'s column), with it overhead between them, Burl (ant 0) at
+/// side ([foot]'s column), with it overhead between them, Randy (ant 0) at
 /// its foot end in front and Chip (ant 1) at its top end behind, their
 /// backs to us (`climb1` and `climb2` for running steps, their hands on its
-/// rails). With its foot over [foot] Burl lets go and steps up to hold it
+/// rails). With its foot over [foot] Randy lets go and steps up to hold it
 /// there, and Chip walks it up hand over hand ([raise]) until it stands,
 /// then it's tipped over onto the rim ([lean]) and is [up]: from there
-/// their build visits take them (Burl climbing from its foot, Chip from
+/// their build visits take them (Randy climbing from its foot, Chip from
 /// where he raised it, [chipFrom]), each a beat apart ([upIn]). Once
 /// they're both back down and it's [takeDown], the same backwards: tipped
 /// back, walked down, and they run off down the screen with it, toward us
@@ -78,32 +78,37 @@ class LadderTrip {
   /// The art's width, to mirror it across for the right side.
   final double width;
 
-  /// Swinging up: from lying this steep (degrees) to upright, over this
+  /// Swinging up: from lying level (degrees: carried flat, so it reaches
+  /// well down the screen and they walk far enough apart not to cover
+  /// each other) to upright, over this
   /// many frames, `Ladder.raises` (`RAISE_FROM`, `RAISES` in
   /// `draw_ladder.py`); [length] from its foot to its top rung.
-  static const raiseFrom = 12.0;
+  static const raiseFrom = 0.0;
   static const raises = 10;
   static const length = 90.0;
 
   /// Its top rung, leaning on the rim, from its foot.
   static const topFromFoot = Offset(10, -90);
 
-  /// How high Burl holds its foot end over his feet, and how far along it
+  /// How high Randy holds its foot end over his feet, and how far along it
   /// Chip holds it, carrying (`CARRY` in `draw_carpenter_ants.py`, and a
   /// grip): Chip's hands are [chipHands] over his feet.
-  static const burlHolds = 46.0;
+  static const randyHolds = 46.0;
   static const chipHands = 62.0;
   static const chipGrip = 0.9;
 
   /// How far along it Chip's hands end up as it stands: he walks them
-  /// down it as it comes up.
-  static const chipGripUp = 0.4;
+  /// down it as it comes up. And how far he's stepped aside by then,
+  /// toward the planter (art pixels), so he ends up a step back and to the
+  /// side of Randy at its foot rather than right in front of him.
+  static const chipGripUp = 0.15;
+  static const chipAside = 14.0;
 
   /// How long the raise and the lean take, seconds, and how much of the
-  /// raise Burl takes to step up to its foot.
+  /// raise Randy takes to step up to its foot.
   static const raiseTime = 1.0;
   static const leanTime = 0.3;
-  static const burlSteps = 0.35;
+  static const randySteps = 0.35;
 
   /// How far a running step goes, art pixels: they swap grips each.
   static const stepEvery = 6.0;
@@ -118,7 +123,7 @@ class LadderTrip {
   /// Whether it's up, leaning on the rim.
   bool get isUp => _phase == TripPhase.up;
 
-  /// How long from now until it's up and Burl can climb it (0 if it is).
+  /// How long from now until it's up and Randy can climb it (0 if it is).
   double get upIn => switch (_phase) {
     TripPhase.carryIn => _carryTime - _clock + raiseTime + leanTime,
     TripPhase.raise => raiseTime - _clock + leanTime,
@@ -132,8 +137,8 @@ class LadderTrip {
   /// starts (and ends) there.
   Offset get chipFrom => _side(_chipAt(1, row: foot.dy));
 
-  /// Where Burl stands once it's up: at its foot.
-  Offset get burlFrom => _side(foot);
+  /// Where Randy stands once it's up: at its foot.
+  Offset get randyFrom => _side(foot);
 
   /// They're both back down: it comes down and goes (once it's up).
   void takeDown() => _down = true;
@@ -206,13 +211,15 @@ class LadderTrip {
     };
   }
 
-  /// The row it sorts by: carried, just behind them both; standing, by
-  /// its foot (just behind an ant there); leaning on the rim, by its top,
-  /// so an ant stepping off it onto the moss is in front of it.
+  /// The row it sorts by: carried in and swung up, just in front of
+  /// Randy and behind Chip, so it shows over Randy's shoulders and rests on
+  /// Chip's (Chip is always the nearer); carried off toward us, just
+  /// behind them both, so it doesn't cover their faces; leaning on the
+  /// rim, by its top, so an ant stepping off it onto the moss is in front
+  /// of it.
   double get sortRow => switch (_phase) {
-    TripPhase.carryIn ||
-    TripPhase.carryOut ||
-    TripPhase.gone => _anchorRow + burlHolds - 1,
+    TripPhase.carryIn || TripPhase.raise => _randyAt.dy + 0.5,
+    TripPhase.carryOut || TripPhase.gone => _anchorRow + randyHolds - 1,
     TripPhase.lean ||
     TripPhase.up ||
     TripPhase.leanBack => foot.dy + topFromFoot.dy - 1,
@@ -231,29 +238,31 @@ class LadderTrip {
   Offset _chipAt(double raised, {double? row}) {
     final grip = chipGrip + (chipGripUp - chipGrip) * raised;
     return Offset(
-      foot.dx,
+      foot.dx + chipAside * _ease(raised),
       (row ?? _anchorRow) + grip * topRow(raised) + chipHands,
     );
   }
 
-  /// Burl's feet, beside the left side.
-  Offset get _burlAt => switch (_phase) {
+  /// Randy's feet, beside the left side.
+  Offset get _randyAt => switch (_phase) {
     TripPhase.carryIn ||
     TripPhase.carryOut ||
-    TripPhase.gone => Offset(foot.dx, _anchorRow + burlHolds),
-    TripPhase.raise => _burlStep(_clock / raiseTime / burlSteps),
-    TripPhase.lower => _burlStep((raiseTime - _clock) / raiseTime / burlSteps),
+    TripPhase.gone => Offset(foot.dx, _anchorRow + randyHolds),
+    TripPhase.raise => _randyStep(_clock / raiseTime / randySteps),
+    TripPhase.lower => _randyStep(
+      (raiseTime - _clock) / raiseTime / randySteps,
+    ),
     _ => foot,
   };
 
-  Offset _burlStep(double t) =>
-      Offset(foot.dx, foot.dy + burlHolds * (1 - _ease(t)));
+  Offset _randyStep(double t) =>
+      Offset(foot.dx, foot.dy + randyHolds * (1 - _ease(t)));
 
   /// Ant [i]'s pose while the trip has it: always but while it's up and
   /// the ant's on its build visit (not [waiting] to set off, nor [done]).
   AntPose? hold(int i, {required bool waiting, required bool done}) {
     if (_phase == TripPhase.up && !waiting && !done) return null;
-    final at = i == 0 ? _burlAt : _chipAt(_raised);
+    final at = i == 0 ? _randyAt : _chipAt(_raised);
     final out = _phase == TripPhase.carryOut || _phase == TripPhase.gone;
     final moving = switch (_phase) {
       TripPhase.carryIn || TripPhase.carryOut => true,
@@ -261,6 +270,11 @@ class LadderTrip {
       _ => false,
     };
     final step = moving ? (at.dy / stepEvery).floor() % 2 : 0;
+    // Up, Chip lets go and waits his turn, turned to the ladder, rather
+    // than holding his hands up on nothing.
+    if (i == 1 && _phase == TripPhase.up) {
+      return (at: _side(at), frame: 'rest', left: left, sortY: at.dy);
+    }
     return (
       at: _side(at),
       frame: out ? 'carry${step + 1}' : 'climb${step + 1}',

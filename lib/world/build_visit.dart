@@ -43,11 +43,11 @@ enum BuildPhase {
 typedef WorkStep = ({String frame, double seconds});
 
 /// What an ant does while it builds, over and over (its manifest's `work`):
-/// its [steps], one of them the [beat] (Burl's mallet landing, Chip's
+/// its [steps], one of them the [beat] (Randy's mallet landing, Chip's
 /// pencil mark; the second step if none is named); every [blinkEvery]
 /// loops its last step shows `blink`; and every [fidgetEvery] loops it
 /// plays one of its [fidgets] instead, in turn, with no beat: a little
-/// loop of its own (Burl whacking his thumb, Chip sneezing), as long as it
+/// loop of its own (Randy whacking his thumb, Chip sneezing), as long as it
 /// takes. Each 0: never.
 class WorkLoop {
   const WorkLoop(

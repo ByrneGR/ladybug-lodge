@@ -22,8 +22,8 @@ same way, its middle line from its foot to where its top rung shows
 (`top_of`): its rungs stay level, spaced evenly along it, its rails `RAILS`
 either side.
 
-- `raise0` to `raise9`: swinging up on its foot, from lying sloped from
-  the floor (`RAISE_FROM` degrees) to upright. Carried, it's `raise0`
+- `raise0` to `raise9`: swinging up on its foot, from lying level
+  (`RAISE_FROM` degrees, 0) to upright. Carried, it's `raise0`
   overhead (its foot end held up as high as its foot would show lying on
   the floor there).
 - `lean`, `up`: tipping over onto the rim, then leaning on it (`TOP`), as
@@ -64,11 +64,11 @@ NODE_EVERY = 14
 OUTLINE = "bark3"
 
 # Each frame's canvas, its foot on ANCHOR.
-SIZE = (56, 186)
+SIZE = (56, 200)
 ANCHOR = (22, 103)
 
-# Swinging up: from lying this steep (degrees) to upright.
-RAISE_FROM = 12
+# Swinging up: from lying level (carried flat, as a ladder is) to upright.
+RAISE_FROM = 0
 RAISES = 10
 LENGTH = RUNG * RUNGS
 

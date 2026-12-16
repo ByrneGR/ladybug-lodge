@@ -1,7 +1,7 @@
 # The carpenter ant pair: bringing in the mockup
 
 **Status: built** on `feature/ant-pair`. The answers to the questions at
-the end were the defaults: Burl and Chip, Chip measures while Burl
+the end were the defaults: Randy and Chip, Chip measures while Randy
 hammers, and the logic ships with the new art. Where the build went
 differently from this plan:
 
@@ -32,17 +32,17 @@ replaces only their art, and the bits of logic the art needs.
 
 They're a pair because they're opposites in one uniform:
 
-| | **Burl** (left: short and round) | **Chip** (right: tall and lanky) |
+| | **Randy** (left: short and round) | **Chip** (right: tall and lanky) |
 |---|---|---|
 | Build | stocky, big round head, round baggy trousers | thin, long legs, a head on a long neck |
-| Mood | keen: a big open grin, brows set | bashful: worried brows, a small smile, scratching his head |
+| Mood | gruff but kind (renamed from Burl and aged up, see `ant-build-story-plan.md`): bushy gray brows, a walrus mustache, a rare small smile | bashful: worried brows, a small smile, scratching his head |
 | Suit | sage-green bib overalls with gold-buckled straps, short sleeves, a chest patch | a sage-green jumpsuit with a collar, a button line, a chest pocket, cargo pockets and a gold knee patch, the cuffs rolled |
 | Belt | two gold tool pouches, pencils sticking up out of one | one gold pouch |
 | Tool | a gold wooden mallet | a gold folding ruler |
 | Both | a gold hard hat with the antennae coming up through grommets, pink ball tips on them; maroon ant heads and hands, a maroon gaster peeking out behind; cream faces, pink-red eyes like the ladybug's; brown work boots | |
 
 The mockup has no mustache, so I've left it out. Telling them apart is
-already done by Burl being short and Chip tall. Both now stand upright on
+already done by Randy being short and Chip tall. Both now stand upright on
 two booted legs, where the current ants are drawn on all fours.
 
 ## Size
@@ -50,7 +50,7 @@ two booted legs, where the current ants are drawn on all fours.
 I cut each figure out of the magenta and shrank it onto the palette as a
 first pass (`docs/ant_pair_first_pass.png`):
 
-- **Burl: 64 fine pixels tall, antennae and all (38 wide with the mallet).**
+- **Randy: 64 fine pixels tall, antennae and all (38 wide with the mallet).**
   That's the ladybug's own height, so his face comes out the same size as
   hers, and he reads as one of the jar's folk.
 - **Chip: 86 tall (29 wide).** The mockup's 1.35 to 1 height ratio is kept.
@@ -93,7 +93,7 @@ the current all-in-code `draw_carpenter_ants.py`:
 
 - **`art/studies/ant_pair/first_pass.py`** writes the traced first pass, one
   per ant, for review. Nothing ships from it.
-- **`art/source/draw_ant_burl.py` and `draw_ant_chip.py`**: each ant's
+- **`art/source/draw_ant_randy.py` and `draw_ant_chip.py`**: each ant's
   standing figure as a hand-cleaned character map (`BODY`), with the head,
   arms, legs and tool as separate layers. That way the poses move parts
   rather than repaint the whole figure, as `draw_ladybug.py` does with its
@@ -101,7 +101,7 @@ the current all-in-code `draw_carpenter_ants.py`:
   with its grommets, the antennae, the boots, the belt, and both faces'
   eyes, which are the ladybug's style.
 - **Their own faces**, not the ladybug's:
-  - Burl: `rest` (the grin, brows set) and `happy` (eyes shut, mouth wide).
+  - Randy: `rest` (the grin, brows set) and `happy` (eyes shut, mouth wide).
   - Chip: `rest` (the bashful smile, worried brows) and `happy` (beaming).
   - Each can blink, so one blink frame each.
 - **Facing left the critters' way.** Draw facing right with a **parts
@@ -122,7 +122,7 @@ does while building:
 - **Shared:** `rest`, `blink`, a 4-frame walk on two legs (`walk1`–`walk4`:
   a stride, the body bobbing a pixel, the gaster swinging the other way),
   and `happy` (a hop with the tool held up).
-- **Burl hammers:** `raise` and `strike` with the mallet, as now. His idle
+- **Randy hammers:** `raise` and `strike` with the mallet, as now. His idle
   pose has a hand on his hip, like the mockup.
 - **Chip measures**, so the pair does two different jobs:
   - `measure`: the ruler held out against the thing;
@@ -130,7 +130,7 @@ does while building:
   - between turns, a `scratch` frame (his hand to his head, as in the
     mockup) now and then while waiting.
 
-  His beat still lands half a swing after Burl's, so they still take turns.
+  His beat still lands half a swing after Randy's, so they still take turns.
 
 That needs one small logic change. `BuildVisit` hard-codes
 `raise`/`strike`/`rest`. Each manifest would name its own work loop
@@ -158,7 +158,7 @@ then counts Chip's marks, and the swing timing tests run on both loops.
    parts sheet, plus the left-facing version. **Check:** a still frame in the
    jar next to a plant and the ladybug.
 3. Walk cycles. **Check:** a GIF of each walking across.
-4. Work loops: Burl's mallet, Chip's measuring, and the per-manifest
+4. Work loops: Randy's mallet, Chip's measuring, and the per-manifest
    `work` change in `BuildVisit`. **Check:** a GIF of the pair working
    side by side.
 5. `happy`, `blink` and Chip's `scratch`, the per-ant `reach` and
@@ -167,8 +167,8 @@ then counts Chip's marks, and the swing timing tests run on both loops.
 
 ## Questions for you
 
-1. Keep the names **Burl** (short) and **Chip** (tall)?
-2. Should Chip **measure** while Burl hammers (one manifest field and a
+1. Keep the names **Randy** (short) and **Chip** (tall)?
+2. Should Chip **measure** while Randy hammers (one manifest field and a
    few frames more), or should both hammer?
 3. Should the logic on `feature/ant-pair` go to `main` now, with the
    interim art, or wait and ship with the new art?

@@ -253,7 +253,7 @@ void main() {
     });
 
     test('a pair half a loop apart take turns at their beats', () {
-      final burl = crew.first.work, chip = crew.last.work;
+      final randy = crew.first.work, chip = crew.last.work;
       List<int> beats(WorkLoop work, double from) {
         final v = BuildVisit(
           way: way,
@@ -272,7 +272,7 @@ void main() {
         return at;
       }
 
-      final a = beats(burl, 0), b = beats(chip, 0.5);
+      final a = beats(randy, 0), b = beats(chip, 0.5);
       expect(a.length, greaterThan(3));
       expect(b.length, greaterThan(2));
       expect(a.toSet().intersection(b.toSet()), isEmpty);
@@ -379,7 +379,7 @@ void main() {
         expect(ant.stride, greaterThan(0));
         expect(ant.reach, greaterThan(0));
       }
-      // Burl's short and Chip's tall: a pair, not twins.
+      // Randy's short and Chip's tall: a pair, not twins.
       expect(crew.last.size.height, greaterThan(crew.first.size.height));
     });
 
@@ -446,8 +446,10 @@ void main() {
         expect(ladder.top.dy, lessThan(590));
         game.update(0);
         expect(ladder.isMounted, isTrue);
-        // They run in from off-screen below, carrying it overhead between
-        // them, their backs to us, it behind them, Burl at its foot end.
+        // They run in from off-screen below, carrying it level overhead
+        // between them, their backs to us, Randy at its foot end: it shows
+        // over Randy's shoulders and rests on Chip's, the nearer, and
+        // they're far enough apart that Chip's head clears Randy's feet.
         expect(trip.phase, TripPhase.carryIn);
         for (final b in builders) {
           expect(b.visit.phase, BuildPhase.arriving);
@@ -455,13 +457,18 @@ void main() {
         }
         var lastY = double.infinity;
         while (trip.phase == TripPhase.carryIn) {
-          final (burl, chip) = (builders.first, builders.last);
-          expect(burl.at.dy, lessThan(chip.at.dy), reason: 'Burl in front');
-          expect(burl.at.dy, lessThan(lastY), reason: 'running in');
-          lastY = burl.at.dy;
-          expect(burl.held!.frame, startsWith('climb'));
-          expect(ladder.priority, lessThan(burl.priority));
+          final (randy, chip) = (builders.first, builders.last);
+          expect(randy.at.dy, lessThan(chip.at.dy), reason: 'Randy in front');
+          expect(randy.at.dy, lessThan(lastY), reason: 'running in');
+          lastY = randy.at.dy;
+          expect(randy.held!.frame, startsWith('climb'));
+          expect(ladder.priority, greaterThan(randy.priority));
           expect(ladder.priority, lessThan(chip.priority));
+          expect(
+            chip.at.dy - chip.kind.size.height,
+            greaterThan(randy.at.dy),
+            reason: 'Chip doesn\'t cover Randy',
+          );
           expect(ladder.slot.cell, Ladder.cellOf('raise0', left: trip.left));
           game.update(1 / 30);
         }
@@ -472,11 +479,20 @@ void main() {
           game.update(1 / 30);
         }
         expect(shown, containsAll(['raise0', 'raise5', 'raise9', 'lean']));
+        // Chip ends up a step back and aside, turned to it, waiting.
+        final chipHeld = builders.last.held!;
+        expect(chipHeld.frame, 'rest');
+        expect(chipHeld.left, trip.left);
+        expect(
+          (chipHeld.at.dx - ladder.foot.dx).abs(),
+          closeTo(LadderTrip.chipAside, 1e-6),
+        );
+        expect(chipHeld.at.dy, greaterThan(ladder.foot.dy + 30));
         expect(trip.anchor, ladder.foot);
         expect(
           (builders.first.at - ladder.foot).distance,
           lessThan(1),
-          reason: 'Burl at its foot',
+          reason: 'Randy at its foot',
         );
 
         // They climb the ladder, walk over, one each side of it, and get
@@ -640,10 +656,10 @@ void main() {
       while (!t.isUp) {
         t.update(1 / 60);
         time += 1 / 60;
-        // Chip's always behind Burl, under it.
-        final burl = t.hold(0, waiting: true, done: false)!.at;
+        // Chip's always behind Randy, under it.
+        final randy = t.hold(0, waiting: true, done: false)!.at;
         final chip = t.hold(1, waiting: true, done: false)!.at;
-        expect(chip.dy, greaterThanOrEqualTo(burl.dy));
+        expect(chip.dy, greaterThanOrEqualTo(randy.dy));
       }
       expect(time, closeTo(upIn, 1 / 30));
       expect(t.frame, 'up');
