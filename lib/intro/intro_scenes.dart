@@ -39,36 +39,42 @@ class IntroStage {
       ..restore();
   }
 
-  /// Skipper on the dragonfly.
+  /// Piper on her dragonfly, the egg in her basket while she carries it.
+  /// Her pixels are [Courier.s] halves of the stage's, and her basket's egg
+  /// is [Courier.eggS] times its size, with its foot at
+  /// ([Courier.x] + 25 s, [Courier.y] + 27 s + 34 [Courier.eggS]).
   void courier(Canvas c, Courier k) {
-    final s = k.s;
-    final flap = art.wings[(clock * 22).floor() % 4];
+    final s = k.s, q = s / 2;
+    const size = IntroArt.courierSize, seat = IntroArt.eggSeat;
+    final flap = reduceMotion ? 0 : (clock * 22).floor() % IntroArt.wingFrames;
     final bob = k.landed || reduceMotion ? 0.0 : math.sin(clock * 5) * s;
+    final footX = 25 * s, footY = 27 * s + 34 * k.eggS;
     c
       ..save()
-      ..translate(k.x.roundToDouble(), (k.y + bob).roundToDouble());
+      ..translate(
+        (k.x + footX - seat.dx * q).roundToDouble(),
+        (k.y + footY - seat.dy * q + bob).roundToDouble(),
+      );
     if (k.face < 0) {
       c
-        ..translate(46 * s, 0)
+        ..translate(size.width * q, 0)
         ..scale(-1, 1);
     }
-    final dst = Rect.fromLTWH(0, 0, 46 * s, 33 * s);
+    final dst = Rect.fromLTWH(0, 0, size.width * q, size.height * q);
     c
       ..drawImageRect(
-        flap,
-        const Rect.fromLTWH(0, 0, 46, 33),
+        art.wings,
+        Rect.fromLTWH(flap * size.width, 0, size.width, size.height),
         dst,
         Paint()
           ..filterQuality = FilterQuality.none
           ..color = const Color(0xE6000000),
       )
-      ..drawImageRect(
-        art.courier,
-        const Rect.fromLTWH(0, 0, 46, 33),
-        dst,
-        crisp,
-      );
-    if (k.carry) egg(c, 0, 25 * s, 27 * s + 34 * k.eggS, s: k.eggS);
+      ..drawImageRect(art.courier, Offset.zero & size, dst, crisp);
+    if (k.carry) {
+      egg(c, 0, seat.dx * q, seat.dy * q, s: k.eggS);
+      c.drawImageRect(art.basket, Offset.zero & size, dst, crisp);
+    }
     c.restore();
   }
 
@@ -86,7 +92,7 @@ class IntroStage {
   }
 }
 
-/// Skipper's place and pose on the stage.
+/// Piper's place and pose on the stage.
 class Courier {
   Courier({
     required this.x,
@@ -98,7 +104,7 @@ class Courier {
 
   double x, y;
 
-  /// How many fine pixels each of its pixels is.
+  /// How big it's drawn: its pixels are this many halves of the stage's.
   double s;
   int face = 1;
   bool carry;

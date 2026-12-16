@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
+import 'package:little_critters/intro/intro_art.dart';
 import 'package:little_critters/scene/ladder.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/moss_bed.dart';
@@ -122,6 +123,17 @@ void main() {
     };
     // The opening's view of the town, the window's painting shrunk.
     want['intro/town.png'] = const ui.Size(480, 360);
+    // Piper, at her painting's own pixels: her, her basket's front, her
+    // wings' frames and her portrait.
+    const piper = IntroArt.courierSize;
+    want['intro/piper.png'] = piper;
+    want['intro/piper_basket.png'] = piper;
+    want['intro/piper_wings.png'] = ui.Size(
+      piper.width * IntroArt.wingFrames,
+      piper.height,
+    );
+    want['intro/piper_portrait.png'] = const ui.Size(46, 46);
+    want['intro/piper_portrait_talk.png'] = const ui.Size(46, 46);
     void maps(PlantStage look, ui.Size size) {
       for (final name in [
         look.sprite,

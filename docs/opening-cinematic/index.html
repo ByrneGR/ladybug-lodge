@@ -99,7 +99,7 @@ canvas#cv{display:block;width:100%;height:100%;image-rendering:pixelated}
       <ul>
         <li>The world: a seaside town with a lighthouse, the view from your window.</li>
         <li>Why eggs arrive: storms and wind sweep them off their leaves, into gutters and corners where they can't hatch alone.</li>
-        <li>Who brings them: Skipper, a courier ant on a dragonfly, once a lost egg the Lodge raised, who now flies rescue every morning.</li>
+        <li>Who brings them: Piper, a courier ant on a dragonfly, once a lost egg the Lodge raised, who now flies rescue every morning.</li>
         <li>The Lodge: a gardener's windowsill jar that grew into the town's insect rescue center.</li>
         <li>Who you are: the Lodge's new keeper. You're never on screen; you're the hands.</li>
         <li>It ends with the egg on the moss: warming, hatching and naming it are left to the game.</li>
@@ -107,7 +107,7 @@ canvas#cv{display:block;width:100%;height:100%;image-rendering:pixelated}
     </section>
     <section>
       <h3>From the game, and new</h3>
-      <p>The egg, the planter and the town view are the game's own art. Skipper, their portrait, the Lodge's outside, its history and every line are new, for the mockup, as are the GBA-style box, wipes and choice menu.</p>
+      <p>The egg, the planter and the town view are the game's own art. Piper, her portrait, the Lodge's outside, its history and every line are new, for the mockup, as are the GBA-style box, wipes and choice menu.</p>
     </section>
   </div>
 </main>
@@ -621,7 +621,7 @@ const CH = [
     tone(300, .5, 'sawtooth', .02, 0, 500);
     await tween(c, { x: 74, y: 82 }, 1.6, ease.out);
     c.landed = true;
-    await lines('Skipper', [
+    await lines('Piper', [
       'Hm? What’s this?',
       'An egg! Out in a gutter, all on its own?',
       'Storm must’ve blown you clean out of your nest. Ice cold, too.',
@@ -659,7 +659,7 @@ const CH = [
     o.courier = k;
     tone(300, .5, 'sawtooth', .02, 0, 500);
     await tween(k, { x: 60, y: 46 }, 1.6, ease.out);
-    await lines('Skipper', [
+    await lines('Piper', [
       'Here we are. Home sweet Lodge!',
       'I was a lost egg once, too, you know. Found in a teacup after a summer storm.',
       'The Lodge took me in. Kept me warm. Raised me right.',
@@ -678,20 +678,20 @@ const CH = [
     setScene(roomScene(room)); fx.fade = 0; fx.iris = 0; fx.irisX = 240; fx.irisY = 160;
     await tween(fx, { iris: 400 }, .8, ease.out);
     await tween(k, { x: 120, y: 30 }, 1.4, ease.out);
-    await lines('Skipper', [
+    await lines('Piper', [
       'Knock knock! Oh good, you’re awake.',
       'Got a new one for you. Found it in a gutter down by the harbor.',
       'The storm blew it right out of its nest. It’s had a long, cold night.',
       'Will you look after it?',
     ]);
     const pick = await choose(['I’ll take care of it!', 'Me? Are you sure?']);
-    await say('Skipper', pick === 0 ? 'I knew you would!' : 'Sure as sunshine. This is the Lodge, and you’re its keeper now.');
+    await say('Piper', pick === 0 ? 'I knew you would!' : 'Sure as sunshine. This is the Lodge, and you’re its keeper now.');
     hideBox();
     await tween(k, { x: 192, y: 116 }, 1.4);
     k.carry = false; room.egg = true; tone(520, .08, 'triangle', .05);
     await wait(.25);
     await tween(k, { x: 96, y: 26 }, 1.1);
-    await lines('Skipper', [
+    await lines('Piper', [
       'There we go. Safe and sound on the moss.',
       'It needs warmth, a little care, and a little time. You’ll know what to do.',
       'I’d better get flying. After a storm like that, there are always more.',

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:little_critters/intro/gardens_scene.dart';
+import 'package:little_critters/intro/intro_art.dart';
 import 'package:little_critters/intro/intro_screen.dart';
 import 'package:little_critters/intro/opening_lines.dart';
 import 'package:little_critters/main.dart';
@@ -48,6 +50,13 @@ void main() {
     expect(GardensScene.walkTo + 20, lessThan(GardensScene.clutch.first.$1));
   });
 
+  test('the egg rides in Piper\'s basket', () {
+    expect(
+      (Offset.zero & IntroArt.courierSize).contains(IntroArt.eggSeat),
+      isTrue,
+    );
+  });
+
   Future<ProviderContainer> app(
     WidgetTester tester,
     Map<String, Object> save,
@@ -90,9 +99,7 @@ void main() {
     expect(find.byType(TerrariumScreen), findsOneWidget);
   });
 
-  testWidgets('it plays through to its title, answering Skipper', (
-    tester,
-  ) async {
+  testWidgets('it plays through to its title, answering Piper', (tester) async {
     var done = false;
     await tester.pumpWidget(
       MaterialApp(home: IntroScreen(onDone: () => done = true)),
@@ -116,7 +123,7 @@ void main() {
       if (i.isEven) await tester.tapAt(const Offset(200, 200));
     }
     expect(answered, isTrue);
-    expect(replied, isTrue, reason: 'Skipper answers what was picked');
+    expect(replied, isTrue, reason: 'Piper answers what was picked');
     expect(titled, isTrue);
     expect(done, isTrue);
   });
