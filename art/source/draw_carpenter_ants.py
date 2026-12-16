@@ -208,9 +208,9 @@ FACE_KEY = {
     "B": "blush1",
     "G": "rock2",
     "g": "rock6",
-    "M": "room41",
-    "m": "room73",
-    "n": "pebble1",
+    "M": "room25",
+    "m": "room51",
+    "n": "room73",
 }
 
 # Each mood: its brows-and-mouth map, then each eye (the near one as drawn
