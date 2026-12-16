@@ -73,6 +73,10 @@ void main() {
       final words = Letters.body(Letters.scout, food: 'Fittonia').join(' ');
       expect(words, contains('fittonia'));
       expect(words.toLowerCase(), isNot(contains('ladybug')));
+      expect(
+        Letters.body(Letters.scout, food: 'Fittonia').last,
+        contains('seeing me again'),
+      );
       expect(egg.letterRead().letter, isNull);
       final json = egg.toJson();
       expect(

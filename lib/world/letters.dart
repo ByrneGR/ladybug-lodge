@@ -22,6 +22,8 @@ abstract final class Letters {
         'before long.',
     '**Bugs grow by eating,** and every kind loves its own food. This one '
         'loves **${food.toLowerCase()}**. Plant some, and keep it watered!',
+    'Storms blow plenty of little ones astray, so keep an eye on the sky. '
+        'You’ll be seeing me again.',
   ];
 }
 
