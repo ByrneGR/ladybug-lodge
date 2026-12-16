@@ -79,25 +79,29 @@ void main() {
       expect(ready, greaterThan(waiting * 3));
     });
 
-    test('wanting warming, it shivers often; never with Reduce Motion', () {
+    test('wanting warming, it hops about; never with Reduce Motion', () {
       final chilly = EggRock(random: math.Random(4));
       expect(chilly.warmth.wantsWarming, isTrue);
-      final seen = <CritterPose>[];
-      var shivers = 0;
+      var hopRuns = 0;
       var was = false;
-      for (var t = 0.0; t < 30; t += dt) {
+      var highest = 0.0;
+      for (var t = 0.0; t < 40; t += dt) {
         chilly.update(dt);
-        if (chilly.shivering && !was) shivers++;
-        was = chilly.shivering;
-        seen.add(chilly.pose);
+        if (chilly.hopping && !was) hopRuns++;
+        was = chilly.hopping;
+        highest = math.max(highest, chilly.lift);
       }
-      expect(shivers, inInclusiveRange(30 ~/ 4.0, 30 ~/ 2.0 + 1));
-      // Held, it stops shivering and nestles in.
+      expect(hopRuns, inInclusiveRange(40 ~/ 5.6, 40 ~/ 2.5 + 1));
+      // Happy hops, not a shiver: it leaves the ground, slowly.
+      expect(highest, greaterThan(EggRock.hopHeight * 0.9));
+      expect(EggRock.hopTime, greaterThanOrEqualTo(0.3));
+      // Held, it stops hopping and nestles in.
       chilly.warmth.press();
-      watch(chilly, 0.5); // A shiver under way plays out.
+      watch(chilly, 1.5); // Hops under way play out.
       for (var t = 0.0; t < 10; t += dt) {
         chilly.update(dt);
-        expect(chilly.shivering && chilly.pose != CritterPose.rest, isFalse);
+        expect(chilly.hopping, isFalse);
+        expect(chilly.lift, 0);
       }
       final still = EggRock(random: math.Random(4))..reduceMotion = true;
       expect(watch(still, 30), [CritterPose.rest]);

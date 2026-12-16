@@ -98,8 +98,9 @@ class CritterSprite extends PositionComponent
   /// game.
   int _scale = 1;
 
-  /// How high it is off the ground, in art pixels: 0 unless it's flying.
-  double get lift => wander.lift;
+  /// How high it is off the ground, in art pixels: 0 unless it's flying,
+  /// hopping, or an egg hopping about ([EggRock.lift]).
+  double get lift => egg?.lift ?? wander.lift;
 
   /// How far it's drawn to the side of [at] (its weave in the air).
   double get drift => wander.drift;

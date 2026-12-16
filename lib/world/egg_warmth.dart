@@ -8,7 +8,7 @@
 /// [cozyFor] and won't fill again until the finger is lifted and pressed
 /// anew. Then it's toasty for [restFor] of garden time ([restLeft], which
 /// the jar sets from `Nursling.warmedAt`): held then it doesn't fill. Once
-/// rested it [wantsWarming] again (it shows a bubble and shivers).
+/// rested it [wantsWarming] again (it shows a bubble and hops about).
 /// While it's [incubating] (a first egg, while its home is being got
 /// ready: the jar sets it) it neither wants warming nor fills.
 /// [warmingsToHatch] warmings hatch it (the jar does that, as the last one

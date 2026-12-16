@@ -156,7 +156,7 @@ enum Milestone {
         'The carpenter ants come up the ladder and build it.',
       ],
       warm => [
-        'When the egg glows and shivers, it wants warming.',
+        'When the egg glows and hops about, it wants warming.',
         'Hold a finger on the egg until its ring fills all the way.',
       ],
       hatch => [

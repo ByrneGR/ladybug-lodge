@@ -2229,7 +2229,7 @@ class TerrariumGame extends FlameGame {
 
   /// Whether [critter] is an egg being raised that wants warming now
   /// ([EggWarmth.wantsWarming]: rested since its last warming, not held):
-  /// it shows a bubble with a flame ([HungerBubble.warm]) and shivers.
+  /// it shows a bubble with a flame ([HungerBubble.warm]) and hops about.
   bool wantsWarming(CritterSprite critter) {
     final egg = critter.egg;
     if (egg == null || egg.hatching || egg.ready) return false;
