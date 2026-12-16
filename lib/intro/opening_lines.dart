@@ -2,8 +2,8 @@
 /// (`docs/opening-cinematic/`, `docs/opening-cinematic-plan.md`), kept
 /// together so lines can be cut or reworded in one place.
 abstract final class OpeningLines {
-  /// Who's speaking in the box: Piper the courier.
-  static const piper = 'Piper';
+  /// Who's speaking in the box: Scout the courier.
+  static const scout = 'Scout';
 
   static const prologue = 'There’s a little town by the sea.';
 
@@ -40,7 +40,7 @@ abstract final class OpeningLines {
     'The gardener is gone now. But the Lodge has a new keeper.',
   ];
 
-  static const piperStory = [
+  static const scoutStory = [
     'Here we are. Home sweet Lodge!',
     'I was a lost egg once, too, you know. Found in a teacup after a summer storm.',
     'The Lodge took me in. Kept me warm. Raised me right.',
@@ -54,7 +54,7 @@ abstract final class OpeningLines {
     'Will you look after it?',
   ];
 
-  /// The player's answers, and Piper's reply to each.
+  /// The player's answers, and Scout's reply to each.
   static const choices = ['I’ll take care of it!', 'Me? Are you sure?'];
   static const replies = [
     'I knew you would!',
@@ -85,7 +85,7 @@ abstract final class OpeningLines {
     dawn,
     ...found,
     ...lodge,
-    ...piperStory,
+    ...scoutStory,
     ...knock,
     ...replies,
     ...setDown,

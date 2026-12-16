@@ -50,7 +50,7 @@ void main() {
     expect(GardensScene.walkTo + 20, lessThan(GardensScene.clutch.first.$1));
   });
 
-  test('the egg rides in Piper\'s basket', () {
+  test('the egg rides in Scout\'s basket', () {
     expect(
       (Offset.zero & IntroArt.courierSize).contains(IntroArt.eggSeat),
       isTrue,
@@ -99,7 +99,7 @@ void main() {
     expect(find.byType(TerrariumScreen), findsOneWidget);
   });
 
-  testWidgets('it plays through to its title, answering Piper', (tester) async {
+  testWidgets('it plays through to its title, answering Scout', (tester) async {
     var done = false;
     await tester.pumpWidget(
       MaterialApp(home: IntroScreen(onDone: () => done = true)),
@@ -123,7 +123,7 @@ void main() {
       if (i.isEven) await tester.tapAt(const Offset(200, 200));
     }
     expect(answered, isTrue);
-    expect(replied, isTrue, reason: 'Piper answers what was picked');
+    expect(replied, isTrue, reason: 'Scout answers what was picked');
     expect(titled, isTrue);
     expect(done, isTrue);
   });

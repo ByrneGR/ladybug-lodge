@@ -123,17 +123,17 @@ void main() {
     };
     // The opening's view of the town, the window's painting shrunk.
     want['intro/town.png'] = const ui.Size(480, 360);
-    // Piper, at her painting's own pixels: her, her basket's front, her
+    // Scout, at her painting's own pixels: her, her basket's front, her
     // wings' frames and her portrait.
-    const piper = IntroArt.courierSize;
-    want['intro/piper.png'] = piper;
-    want['intro/piper_basket.png'] = piper;
-    want['intro/piper_wings.png'] = ui.Size(
-      piper.width * IntroArt.wingFrames,
-      piper.height,
+    const scout = IntroArt.courierSize;
+    want['intro/scout.png'] = scout;
+    want['intro/scout_basket.png'] = scout;
+    want['intro/scout_wings.png'] = ui.Size(
+      scout.width * IntroArt.wingFrames,
+      scout.height,
     );
-    want['intro/piper_portrait.png'] = const ui.Size(46, 46);
-    want['intro/piper_portrait_talk.png'] = const ui.Size(46, 46);
+    want['intro/scout_portrait.png'] = const ui.Size(46, 46);
+    want['intro/scout_portrait_talk.png'] = const ui.Size(46, 46);
     void maps(PlantStage look, ui.Size size) {
       for (final name in [
         look.sprite,

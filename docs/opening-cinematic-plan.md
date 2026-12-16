@@ -26,12 +26,12 @@ Two halves, so the hand-off is seamless:
    the flight and the Lodge's outside.
 2. **The last scene happens in the real jar.** The screen opens
    `TerrariumScreen` with `intro: true`, and `TerrariumGame` plays a
-   `PiperVisit` (like `BuildVisit`): Piper flies in at the window with
+   `ScoutVisit` (like `BuildVisit`): Scout flies in at the window with
    the egg, talks, sets the egg down on its starting node
    (`TerrariumGame.startingCritters`) and flies out. The egg arrives
    (`Nursery.starting`'s `arrivedAt`) as it touches the moss, so its warming
    bubble is the first thing the player sees after. The tool bar, bank and
-   milestone card stay hidden until Piper has gone. No camera tricks: the
+   milestone card stay hidden until Scout has gone. No camera tricks: the
    jar the player sees in the cinematic is the jar they play in.
 
 The mockup's iris wipe from the Lodge's window into the planter becomes
@@ -45,9 +45,9 @@ edited, cut or reordered without touching code (like every other manifest,
 
 - `scene` (which scene to show, and how it comes in: fade or iris),
 - `narrate` (centered text on black), `say` (a speaker or none, and a line),
-- `choose` (options, each with Piper's reply),
+- `choose` (options, each with Scout's reply),
 - `cue` (a named move a scene plays and waits for: "egg blows away",
-  "Piper lands", "Piper sets the egg down", ...),
+  "Scout lands", "Scout sets the egg down", ...),
 - `wait` (seconds).
 
 The lines are the mockup's as cut.
@@ -84,15 +84,15 @@ color on the palette.
 | The gutter | The egg | `draw_gutter.py`: roof tiles, the gutter and its puddle, storm and dawn colors (a palette swap) |
 | The flight | The town view | Speed lines |
 | The Lodge | None | Its outside: the biggest art job (below) |
-| Your window | The jar itself | Piper as a visitor |
+| Your window | The jar itself | Scout as a visitor |
 
-- **Piper** (`art/source/draw_piper.py`, `assets/content/visitors/piper.json`):
+- **Scout** (`art/source/draw_scout.py`, `assets/content/visitors/scout.json`):
   a maroon ant with a cream face, a blue mail cap and a satchel, riding a
   teal dragonfly. Drawn like the carpenter ants (outlined shapes, domes lit
   from the upper left, `EYES_*` faces), with frames for flying (the
   dragonfly's four wing beats), carrying the egg, landing and talking,
   facing either way, with its maps built by `build_visitors.py`. Its portrait
-  (`piper_portrait.png`, two frames: mouth shut and open) is drawn by the
+  (`scout_portrait.png`, two frames: mouth shut and open) is drawn by the
   same script.
 - **The Lodge's outside**, a cottage on the hill above the harbor, its big
   arched window glowing with the planter inside, a chimney, and the "Ladybug
@@ -104,11 +104,11 @@ color on the palette.
 ## Feel
 
 - Scene changes fade or iris; each scene holds a beat before its first line.
-- Haptics: a heavy one on the lightning, a light one as Piper lands and as
+- Haptics: a heavy one on the lightning, a light one as Scout lands and as
   the egg touches the moss.
 - **Reduce Motion:** no lightning flash or shake, the rain hangs still,
   the egg doesn't tumble (it's just gone), fades instead of iris wipes, and
-  Piper glides without bobbing. The text still types.
+  Scout glides without bobbing. The text still types.
 
 ## Tests
 
@@ -117,15 +117,15 @@ color on the palette.
 - It plays on a first launch and not with a saved garden or nursery; Skip
   and the end both save `introSeen`; a jar opened after it has its egg on
   the starting node.
-- In the jar, `PiperVisit` sets the egg down where the starting critter
+- In the jar, `ScoutVisit` sets the egg down where the starting critter
   stands, and the tool bar is hidden until it's gone.
 - With Reduce Motion it plays through with nothing tumbling or flashing.
 
-## Piper keeps coming
+## Scout keeps coming
 
-Eggs are never bought: every egg after the first comes the same way, Piper
+Eggs are never bought: every egg after the first comes the same way, Scout
 bringing one in at random times through the game, found somewhere in town
-after wind or rain. So `PiperVisit` is built to be reused: the opening is
+after wind or rain. So `ScoutVisit` is built to be reused: the opening is
 its first, longest visit, and later ones are short (fly in, a line or two
 about where it was found, set it down, fly off). The game still sells the
 ladybug's egg in the shop (`TerrariumGame.buyEgg`, its manifest's `price`);
@@ -135,7 +135,7 @@ own, after this one.
 ## Order of work
 
 **Done so far (a first pass):** the mockup ported to the app as it stands
-(`lib/intro/`, see CLAUDE.md's **The opening**): every scene, Piper and
+(`lib/intro/`, see CLAUDE.md's **The opening**): every scene, Scout and
 the box drawn as in the mockup, `introSeen`, Skip, the hand-off to the jar
 and a replay button. Its lines are `OpeningLines`, not yet a JSON script;
 no sounds or pixel font; the last scene is a picture of the planter, not
@@ -144,7 +144,7 @@ placeholder.
 
 1. The dialogue box, the script as data, `introSeen`, Skip and a black
    placeholder for every scene, so the whole thing plays from day one.
-2. Piper's art and `PiperVisit` in the jar: the hand-off.
+2. Scout's art and `ScoutVisit` in the jar: the hand-off.
 3. The town, storm, gutter and flight.
 4. The egg cluster.
 5. The Lodge's outside (the painting first).

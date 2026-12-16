@@ -105,7 +105,7 @@ class Px {
 }
 
 /// Everything the opening draws with: the game's own egg, planter, room
-/// and window view, Piper, and the mockup's placeholders.
+/// and window view, Scout, and the mockup's placeholders.
 class IntroArt {
   IntroArt._({
     required this.egg,
@@ -134,7 +134,7 @@ class IntroArt {
   final ui.Image ladybug;
   final ui.Image ladybugBaby;
 
-  /// Piper on her dragonfly (`art/pipeline/build_piper.py`), facing
+  /// Scout on her dragonfly (`art/pipeline/build_scout.py`), facing
   /// right: wings off and her basket empty, [courierSize] across and down.
   final ui.Image courier;
 
@@ -145,7 +145,7 @@ class IntroArt {
   /// spreading.
   final ui.Image wings;
 
-  /// Piper's portrait, mouth shut then open.
+  /// Scout's portrait, mouth shut then open.
   final List<ui.Image> portraits;
 
   static const courierSize = Size(150, 122);
@@ -154,7 +154,7 @@ class IntroArt {
   /// Where the egg's foot sits in her basket, in [courier]'s pixels.
   static const eggSeat = Offset(57, 79);
 
-  /// The gardens' other families, placeholders like Piper: an ant
+  /// The gardens' other families, placeholders like Scout: an ant
   /// carrying an egg and its little ones, caterpillars inching (flat, then
   /// arched) and a butterfly (wings open, then half shut). Two frames each.
   late final List<ui.Image> ant = [_ant(0), _ant(1)];
@@ -211,11 +211,11 @@ class IntroArt {
       _image('assets/images/terrarium.png'),
       _image('assets/images/critters/ladybug.png'),
       _image('assets/images/critters/ladybug_baby.png'),
-      _image('$_piper.png'),
-      _image('${_piper}_basket.png'),
-      _image('${_piper}_wings.png'),
-      _image('${_piper}_portrait.png'),
-      _image('${_piper}_portrait_talk.png'),
+      _image('$_scout.png'),
+      _image('${_scout}_basket.png'),
+      _image('${_scout}_wings.png'),
+      _image('${_scout}_portrait.png'),
+      _image('${_scout}_portrait_talk.png'),
     ]);
     return IntroArt._(
       egg: egg,
@@ -231,7 +231,7 @@ class IntroArt {
     );
   }
 
-  static const _piper = 'assets/images/intro/piper';
+  static const _scout = 'assets/images/intro/scout';
 
   static Future<ui.Image> _image(String path) async {
     final data = await rootBundle.load(path);

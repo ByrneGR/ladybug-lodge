@@ -1,18 +1,18 @@
-"""Cuts Piper, the opening's courier, out of her painting.
+"""Cuts Scout, the opening's courier, out of her painting.
 
-`art/source/piper/piper_reference.webp` is Piper on her dragonfly,
+`art/source/scout/scout_reference.webp` is Scout on her dragonfly,
 painted as pixel art blown up about 7.7 times on a green ground. This
 samples it back down to its own pixels (`PITCH`, `PHASE`), cuts the ground
 away, crops it and writes, under `assets/images/intro/`:
 
-- `piper.png`: her and the dragonfly, wings taken off and the basket
+- `scout.png`: her and the dragonfly, wings taken off and the basket
   empty, so the game's own egg can ride in it.
-- `piper_basket.png`: the basket's front, drawn over the egg, so it sits
+- `scout_basket.png`: the basket's front, drawn over the egg, so it sits
   down inside.
-- `piper_wings.png`: the four wings, `FLAPS` frames side by side, each
+- `scout_wings.png`: the four wings, `FLAPS` frames side by side, each
   folded toward its root by that frame's share (front and hind pairs out
   of step).
-- `piper_portrait.png` and `piper_portrait_talk.png`: her face for
+- `scout_portrait.png` and `scout_portrait_talk.png`: her face for
   the dialogue box, smiling with her mouth shut, then open.
 
 The sizes and where the egg sits are `IntroArt`'s (`lib/intro/intro_art.dart`):
@@ -28,7 +28,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "art/source/piper/piper_reference.webp"
+SOURCE = ROOT / "art/source/scout/scout_reference.webp"
 OUT = ROOT / "assets/images/intro"
 
 # The painting's pixel grid: its pitch and where its first cell starts,
@@ -207,11 +207,11 @@ def build():
         return x[t:b, l:r]
 
     return {
-        "piper.png": crop(body),
-        "piper_basket.png": crop(basket),
-        "piper_wings.png": np.concatenate([crop(f) for f in frames], 1),
-        "piper_portrait.png": shut,
-        "piper_portrait_talk.png": face,
+        "scout.png": crop(body),
+        "scout_basket.png": crop(basket),
+        "scout_wings.png": np.concatenate([crop(f) for f in frames], 1),
+        "scout_portrait.png": shut,
+        "scout_portrait_talk.png": face,
     }, (EGG_SEAT[0] - l, EGG_SEAT[1] - t)
 
 

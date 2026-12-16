@@ -54,13 +54,13 @@ class _Typing {
 
 /// The opening cinematic (`docs/opening-cinematic-plan.md`), played once on
 /// a first launch before the jar: a storm blows a ladybug egg from its
-/// clutch into a gutter, Piper the courier finds it and brings it to the
+/// clutch into a gutter, Scout the courier finds it and brings it to the
 /// Ladybug Lodge, and sets it on the moss for the player. Told in a
 /// dialogue box under a pixel stage, as a handheld RPG would; a tap moves
 /// it on, and Skip leaves at any moment.
 ///
 /// A first pass, after the web mockup (`docs/opening-cinematic/`): its
-/// scenes and Piper are the mockup's placeholders, the last scene is a
+/// scenes and Scout are the mockup's placeholders, the last scene is a
 /// picture of the planter rather than the jar itself, and there's no
 /// sound or pixel font yet.
 class IntroScreen extends StatefulWidget {
@@ -259,10 +259,10 @@ class _IntroScreenState extends State<IntroScreen>
     _typing = null;
   }
 
-  /// Piper asks [question], and the player answers from [options].
+  /// Scout asks [question], and the player answers from [options].
   Future<int> _question(String question, List<String> options) async {
     _boxShown = true;
-    _speaker = OpeningLines.piper;
+    _speaker = OpeningLines.scout;
     await _type(question, talk: true);
     _options = options;
     _selected = 0;
@@ -409,22 +409,22 @@ class _IntroScreenState extends State<IntroScreen>
   }
 
   Future<void> _rescue() async {
-    final piper = Courier(x: -200, y: -60, s: 4, eggS: 2);
-    final gutter = GutterScene(_stage!, dawn: 1, rain: 0)..courier = piper;
+    final scout = Courier(x: -200, y: -60, s: 4, eggS: 2);
+    final gutter = GutterScene(_stage!, dawn: 1, rain: 0)..courier = scout;
     _scene = gutter;
     _fade = 0;
-    await _fly(piper, 74, 82, 1.6, _out);
-    piper.landed = true;
+    await _fly(scout, 74, 82, 1.6, _out);
+    scout.landed = true;
     HapticFeedback.lightImpact();
-    await _lines(OpeningLines.piper, OpeningLines.found);
+    await _lines(OpeningLines.scout, OpeningLines.found);
     _hideBox();
-    piper.landed = false;
-    await _fly(piper, 126, 64, .6);
+    scout.landed = false;
+    await _fly(scout, 126, 64, .6);
     gutter.eggX = null;
-    piper.carry = true;
+    scout.carry = true;
     HapticFeedback.lightImpact();
     await _wait(.3);
-    await _fly(piper, 620, -160, 1.3, _in);
+    await _fly(scout, 620, -160, 1.3, _in);
   }
 
   Future<void> _lodge() async {
@@ -441,14 +441,14 @@ class _IntroScreenState extends State<IntroScreen>
     await _fadeTo(0, 1);
     await _lines(null, OpeningLines.lodge);
     _hideBox();
-    final piper = Courier(x: -110, y: 70, carry: true);
-    lodge.courier = piper;
-    await _fly(piper, 60, 46, 1.6, _out);
-    await _lines(OpeningLines.piper, OpeningLines.piperStory);
+    final scout = Courier(x: -110, y: 70, carry: true);
+    lodge.courier = scout;
+    await _fly(scout, 60, 46, 1.6, _out);
+    await _lines(OpeningLines.scout, OpeningLines.scoutStory);
     _hideBox();
     _irisX = 240;
     _irisY = 140;
-    _fly(piper, 196, 104, 1.1, _in);
+    _fly(scout, 196, 104, 1.1, _in);
     await _wait(.5);
     if (_reduceMotion) {
       await _fadeTo(1, .8);
@@ -458,8 +458,8 @@ class _IntroScreenState extends State<IntroScreen>
   }
 
   Future<void> _window() async {
-    final piper = Courier(x: -110, y: 40, carry: true);
-    final room = RoomScene(_stage!)..courier = piper;
+    final scout = Courier(x: -110, y: 40, carry: true);
+    final room = RoomScene(_stage!)..courier = scout;
     _scene = room;
     _irisX = 240;
     _irisY = 160;
@@ -472,21 +472,21 @@ class _IntroScreenState extends State<IntroScreen>
       _iris = 0;
       await _anim(.8, (k) => _iris = _lerp(0, 400, k), _out);
     }
-    await _fly(piper, 120, 30, 1.4, _out);
+    await _fly(scout, 120, 30, 1.4, _out);
     final knock = OpeningLines.knock;
-    await _lines(OpeningLines.piper, knock.sublist(0, knock.length - 1));
+    await _lines(OpeningLines.scout, knock.sublist(0, knock.length - 1));
     final pick = await _question(knock.last, OpeningLines.choices);
-    await _say(OpeningLines.piper, OpeningLines.replies[pick]);
+    await _say(OpeningLines.scout, OpeningLines.replies[pick]);
     _hideBox();
-    await _fly(piper, 192, 116, 1.4);
-    piper.carry = false;
+    await _fly(scout, 192, 116, 1.4);
+    scout.carry = false;
     room.egg = true;
     HapticFeedback.lightImpact();
     await _wait(.25);
-    await _fly(piper, 96, 26, 1.1);
-    await _lines(OpeningLines.piper, OpeningLines.setDown);
+    await _fly(scout, 96, 26, 1.1);
+    await _lines(OpeningLines.scout, OpeningLines.setDown);
     _hideBox();
-    await _fly(piper, 560, -120, 1.4, _in);
+    await _fly(scout, 560, -120, 1.4, _in);
     await _wait(.6);
     await _say(null, OpeningLines.newDay);
     _hideBox();

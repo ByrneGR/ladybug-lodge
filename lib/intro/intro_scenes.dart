@@ -39,7 +39,7 @@ class IntroStage {
       ..restore();
   }
 
-  /// Piper on her dragonfly, the egg in her basket while she carries it.
+  /// Scout on her dragonfly, the egg in her basket while she carries it.
   /// Her pixels are [Courier.s] halves of the stage's, and her basket's egg
   /// is [Courier.eggS] times its size, with its foot at
   /// ([Courier.x] + 25 s, [Courier.y] + 27 s + 34 [Courier.eggS]).
@@ -92,7 +92,7 @@ class IntroStage {
   }
 }
 
-/// Piper's place and pose on the stage.
+/// Scout's place and pose on the stage.
 class Courier {
   Courier({
     required this.x,
