@@ -5,6 +5,8 @@ import 'package:flame/components.dart';
 import '../art/terrarium_art.dart';
 import '../world/ladder_trip.dart';
 import 'depth.dart';
+import 'ground_mark.dart';
+import 'rake_marks.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
 
@@ -12,8 +14,11 @@ import 'sprite_batch.dart';
 /// out by: they carry it in and out ([LadderTrip]), and it stands on the
 /// floor beside the planter, at the side nearer where they're going, and
 /// leans on its side rim just over its front corner, clear of the tool
-/// bar. It faces us, so its rungs read and an ant climbs it with its back
-/// to us. Drawn by `art/source/draw_ladder.py` (keep [size], [anchor],
+/// bar: it stands just off the planter, slanting in to it, its top rung at
+/// the rim and its near rail's tip resting on the moss's edge
+/// ([restsOn], with a [LadderShadow] under it). It faces us, so its rungs
+/// read and an ant climbs it with its back to us, then steps over the rim
+/// onto the moss ([stepOver]). Drawn by `art/source/draw_ladder.py` (keep [size], [anchor],
 /// [frames], [foot], [top], [rung] and [rungs] in step with its `SIZE`,
 /// `ANCHOR`, `FRAMES`, `FOOT`, `TOP`, `RUNG` and `RUNGS`; a test checks the
 /// rungs), its maps by `art/pipeline/build_visitors.py`: its frames beside
@@ -38,8 +43,16 @@ abstract final class Ladder {
 
   /// Its middle line's foot, on the floor, and top, on the rim, beside the
   /// left side: where a climbing ant's feet start and step off.
-  static const foot = ui.Offset(-6, 638);
-  static const top = ui.Offset(4, 548);
+  static const foot = ui.Offset(-13, 640);
+  static const top = ui.Offset(-3, 550);
+
+  /// Where an ant steps over the rim to, from [top]: onto the moss, clear
+  /// of the ladder.
+  static const stepOver = ui.Offset(16, 2);
+
+  /// Where its near rail's tip rests, on the moss's edge just over the rim
+  /// (`RAILS` and `PAST` in `draw_ladder.py`).
+  static const restsOn = ui.Offset(10, 545);
 
   /// How far apart its rungs are, in rows, and how many: a climbing ant's
   /// feet stop on each, the top one at the rim.
@@ -120,5 +133,46 @@ class LadderSprite extends PositionComponent with DepthSorted {
   void onRemove() {
     slot.remove();
     super.onRemove();
+  }
+
+  /// The shadow its rail's tip casts where it rests on the rim.
+  late final shadow = LadderShadow(this);
+}
+
+/// Where the [Ladder] rests on the planter while it's up: a little
+/// contact shadow on the moss under and beside its near rail's tip
+/// ([Ladder.restsOn]), so it reads as leaning on it.
+class LadderShadow implements GroundMark {
+  LadderShadow(this.ladder);
+
+  final LadderSprite ladder;
+
+  /// How many light-ramp steps darker it is.
+  static const steps = 1.5;
+
+  bool get _on => ladder.isMounted && ladder.trip.frame == 'up';
+
+  ui.Offset get _tip => Ladder.sideOf(Ladder.restsOn, left: ladder.left);
+
+  /// Down the rail's outer side from its tip, the moss's side.
+  ui.Rect get _oval {
+    final t = _tip;
+    return ladder.left
+        ? ui.Rect.fromLTRB(t.dx, t.dy - 1, t.dx + 4, t.dy + 7)
+        : ui.Rect.fromLTRB(t.dx - 4, t.dy - 1, t.dx, t.dy + 7);
+  }
+
+  @override
+  Object get look => (_on, ladder.left);
+
+  @override
+  ui.Rect get area => _oval.inflate(1);
+
+  @override
+  int get priority => 1 << 40;
+
+  @override
+  void paint(ui.Canvas canvas) {
+    if (_on) canvas.drawOval(_oval, shadePaint(steps));
   }
 }

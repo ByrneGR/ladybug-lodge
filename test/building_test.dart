@@ -133,8 +133,52 @@ void main() {
       expect(frames, {'climb1', 'climb2'});
       // A pull up, a pause: its feet spend most of the climb by a rung.
       expect(onRung / up, greaterThan(0.55));
-      // Slower than it walks: 90 rows at its climbing pace.
+      // 90 rows at its climbing pace.
       expect(up / 30, closeTo(90 / (20 * BuildVisit.climbShare), 0.2));
+    });
+
+    test('it steps over the rim at the top, a leg at a time, with a hop, '
+        'and back over on the way out', () {
+      final v = BuildVisit(
+        way: [...climb.take(3), const Offset(16, 110), const Offset(40, 110)],
+        site: const Offset(80, 108),
+        speed: 20,
+        gaits: const [Gait.floor, Gait.climb, Gait.over],
+        rung: 9,
+      );
+      final facing = <bool>{};
+      List<String> over() {
+        facing.clear();
+        final frames = <String>[];
+        var hopped = false;
+        for (var i = 0; i < 900; i++) {
+          v.update(1 / 30);
+          if (!v.overRim) {
+            if (frames.isNotEmpty) break;
+            continue;
+          }
+          if (frames.isEmpty || frames.last != v.frame) frames.add(v.frame);
+          expect(v.climbing, isFalse);
+          facing.add(v.left);
+          hopped |= v.lift > 1;
+        }
+        expect(hopped, isTrue);
+        return frames;
+      }
+
+      // In: its leg up and over, then straddling; it faces the moss.
+      expect(over(), ['over1', 'over2']);
+      expect(facing, {false});
+      while (v.phase == BuildPhase.arriving) {
+        v.update(1 / 30);
+      }
+      v.finish();
+      v.update(BuildVisit.cheerFor + 0.01);
+      expect(v.phase, BuildPhase.leaving);
+      // Out: the same from the moss's side, facing the ladder.
+      final out = over();
+      expect(out, ['over1', 'over2']);
+      expect(facing, {true});
     });
 
     test('it goes back down the ladder and scampers off', () {
@@ -327,6 +371,8 @@ void main() {
           'happy',
           'climb1',
           'climb2',
+          'over1',
+          'over2',
         ]) {
           expect(ant.frames, contains(f), reason: ant.id);
         }
@@ -581,7 +627,15 @@ void main() {
     test('it\'s carried in, raised and leant on the rim on time', () {
       final t = trip();
       final upIn = t.upIn;
-      expect(upIn, closeTo((920 - 638) / 50 + 1.6 + 0.4, 1e-9));
+      expect(
+        upIn,
+        closeTo(
+          (920 - Ladder.foot.dy) / 50 +
+              LadderTrip.raiseTime +
+              LadderTrip.leanTime,
+          1e-9,
+        ),
+      );
       var time = 0.0;
       while (!t.isUp) {
         t.update(1 / 60);

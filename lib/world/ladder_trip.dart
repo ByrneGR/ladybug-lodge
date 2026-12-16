@@ -101,8 +101,8 @@ class LadderTrip {
 
   /// How long the raise and the lean take, seconds, and how much of the
   /// raise Burl takes to step up to its foot.
-  static const raiseTime = 1.6;
-  static const leanTime = 0.4;
+  static const raiseTime = 1.0;
+  static const leanTime = 0.3;
   static const burlSteps = 0.35;
 
   /// How far a running step goes, art pixels: they swap grips each.
@@ -207,11 +207,15 @@ class LadderTrip {
   }
 
   /// The row it sorts by: carried, just behind them both; standing, by
-  /// its foot (just behind an ant there).
+  /// its foot (just behind an ant there); leaning on the rim, by its top,
+  /// so an ant stepping off it onto the moss is in front of it.
   double get sortRow => switch (_phase) {
     TripPhase.carryIn ||
     TripPhase.carryOut ||
     TripPhase.gone => _anchorRow + burlHolds - 1,
+    TripPhase.lean ||
+    TripPhase.up ||
+    TripPhase.leanBack => foot.dy + topFromFoot.dy - 1,
     _ => foot.dy - 1,
   };
 

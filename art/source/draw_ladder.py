@@ -54,12 +54,12 @@ PARTS = ["none", "gaster", "thorax", "head", "hat", "leg", "hammer", "mark", "ou
 
 # Where it stands beside the left side, in the jar: its middle line's foot
 # and its top rung, on the rim.
-FOOT = (-6, 638)
-TOP = (4, 548)
+FOOT = (-13, 640)
+TOP = (-3, 550)
 RUNG = 9
 RUNGS = 10
-RAILS = 17
-PAST = 9
+RAILS = 12
+PAST = 5
 NODE_EVERY = 14
 OUTLINE = "bark3"
 

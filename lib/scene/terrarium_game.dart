@@ -3155,7 +3155,7 @@ class TerrariumGame extends FlameGame {
   static const cornerReach = 40.0;
 
   /// How long after the first the second ant sets off, seconds.
-  static const builderFollows = 1.2;
+  static const builderFollows = 0.6;
 
   /// How far past the room's bottom they carry the ladder in from and off
   /// to, art pixels: far enough that none of them shows.
@@ -3208,10 +3208,12 @@ class TerrariumGame extends FlameGame {
       final route = spot == null ? null : map.route(entry.id, spot.id);
       final foot = Ladder.sideOf(Ladder.foot, left: fromLeft);
       final top = Ladder.sideOf(Ladder.top, left: fromLeft);
+      final over = Ladder.sideOf(Ladder.top + Ladder.stepOver, left: fromLeft);
       final way = [
         if (i > 0) trip.chipFrom,
         foot,
         top,
+        over,
         ...route == null ? [entry.at] : map.pathOf(route),
         stand,
       ];
@@ -3222,7 +3224,9 @@ class TerrariumGame extends FlameGame {
           way: way,
           site: site,
           speed: kind.speed,
-          gaits: i > 0 ? const [Gait.floor, Gait.climb] : const [Gait.climb],
+          gaits: i > 0
+              ? const [Gait.floor, Gait.climb, Gait.over]
+              : const [Gait.climb, Gait.over],
           rung: (top - foot).distance / Ladder.rungs,
           stride: kind.stride,
           work: kind.work,
@@ -4186,6 +4190,7 @@ class TerrariumGame extends FlameGame {
         ...critterShadows,
         for (final a in carpenterAnts)
           if (a.shadow.isMounted) a.shadow,
+        if (ladder case final l?) l.shadow,
         if (litter.pieces.isNotEmpty) debrisShadows,
         if (rake.furrows.isNotEmpty) rakeFurrows,
       ],

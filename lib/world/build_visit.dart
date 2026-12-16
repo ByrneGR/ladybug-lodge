@@ -13,6 +13,12 @@ enum Gait {
   /// Walking along the room's floor, to the ladder's foot: scampering
   /// ([BuildVisit.scamper] its pace) on the way out.
   floor,
+
+  /// Over the rim at the ladder's top, as onto a roof: a leg swung up and
+  /// over (`over1`), then straddling it, the other pulled after (`over2`),
+  /// with a little hop ([BuildVisit.overHop]), at [BuildVisit.overShare]
+  /// of its pace. Going back out, the same the other way.
+  over,
 }
 
 /// What a [BuildVisit] is doing.
@@ -242,10 +248,14 @@ class BuildVisit {
   /// time, its feet stopping on each.
   final double rung;
 
-  /// Its pace climbing, of its walking pace, and scampering off along the
-  /// floor.
-  static const climbShare = 0.8;
-  static const scamper = 1.7;
+  /// Its pace climbing, of its walking pace, stepping over the rim, and
+  /// scampering off along the floor.
+  static const climbShare = 1.0;
+  static const overShare = 0.6;
+  static const scamper = 1.5;
+
+  /// How high it hops stepping over the rim, art pixels.
+  static const overHop = 3.0;
 
   /// How far it walks a walk frame, art pixels: its legs keep pace.
   final double stride;
@@ -296,8 +306,10 @@ class BuildVisit {
   /// Where its feet are now.
   Offset get at => _pointAt(_along);
 
-  /// How high it is off the ground (hopping for joy).
+  /// How high it is off the ground (hopping for joy, or over the rim).
   double get lift {
+    final over = _overAt;
+    if (over != null) return still ? 0 : overHop * math.sin(math.pi * over);
     if (_phase != BuildPhase.cheering || still || _clock >= hopFor) return 0;
     return hopHeight * math.sin(math.pi * _clock / hopFor);
   }
@@ -313,12 +325,25 @@ class BuildVisit {
   /// Whether it's on the ladder.
   bool get climbing => _gaitAt(_along).gait == Gait.climb && _moving;
 
+  /// Whether it's stepping over the rim.
+  bool get overRim => _overAt != null;
+
+  /// How far over the rim it is, 0 to 1, stepping over it; null if not.
+  double? get _overAt {
+    if (!_moving) return null;
+    final (:gait, :index, :into) = _gaitAt(_along);
+    if (gait != Gait.over) return null;
+    final d = (_way[index + 1] - _way[index]).distance;
+    return d > 0 ? into / d : 0;
+  }
+
   bool get _moving =>
       _phase == BuildPhase.arriving || _phase == BuildPhase.leaving;
 
   /// The row it sorts by: its feet's, but on the ladder just in front of
   /// the ladder's foot (the lower of two climbing in front).
   double get sortY {
+    if (overRim) return at.dy + 0.5;
     if (!climbing) return at.dy;
     final index = _gaitAt(_along).index;
     final a = _way[index], b = _way[index + 1];
@@ -330,7 +355,11 @@ class BuildVisit {
   /// The frame it shows now (its manifest's).
   String get frame => switch (_phase) {
     BuildPhase.arriving || BuildPhase.leaving =>
-      climbing ? 'climb${_climbFrame + 1}' : 'walk${_walkFrame + 1}',
+      climbing
+          ? 'climb${_climbFrame + 1}'
+          : overRim
+          ? _overFrame
+          : 'walk${_walkFrame + 1}',
     BuildPhase.building => still ? 'rest' : work.frameAt(_clock + _workFrom),
     BuildPhase.cheering => still ? 'happy' : _cheerFrame,
     BuildPhase.done => 'rest',
@@ -343,6 +372,14 @@ class BuildVisit {
       at -= s.seconds;
     }
     return cheer.isEmpty ? 'happy' : cheer.last.frame;
+  }
+
+  /// Over the rim: the leg up and over, then straddling it; going back
+  /// out, the same from the moss's side (it faces the other way).
+  String get _overFrame {
+    final t = _overAt ?? 0;
+    final from = _phase == BuildPhase.leaving ? 1 - t : t;
+    return from < 0.5 ? 'over1' : 'over2';
   }
 
   int get _walkFrame => (_along / stride).floor() % 4;
@@ -370,6 +407,7 @@ class BuildVisit {
   double _speedOf(Gait gait) => switch (gait) {
     Gait.walk => speed,
     Gait.climb => speed * climbShare,
+    Gait.over => speed * overShare,
     Gait.floor => _phase == BuildPhase.leaving ? speed * scamper : speed,
   };
 

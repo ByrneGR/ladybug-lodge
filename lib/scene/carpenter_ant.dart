@@ -152,7 +152,7 @@ class VisitorShadow extends PositionComponent
   }
 
   /// How much of it shows: none while it's on the ladder, off the ground.
-  double get _fade => ant.climbing
+  double get _fade => ant.climbing || (ant.held == null && ant.visit.overRim)
       ? 0
       : ant.held != null
       ? 1

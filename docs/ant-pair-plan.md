@@ -25,7 +25,7 @@ The plan as written:
 The mockup (`art/source/ant_pair_reference.webp`) is the look for the two
 builders. The logic on `feature/ant-pair` stays as it is: two ants, one each
 side of the thing, the second following the first in, taking turns, faster
-walking and swinging, and the trampoline built in 1.5 minutes. This plan
+walking and swinging, and the trampoline built in 0.75 minutes. This plan
 replaces only their art, and the bits of logic the art needs.
 
 ## What the mockup says

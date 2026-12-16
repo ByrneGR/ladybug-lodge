@@ -986,7 +986,7 @@ def draw_chip(f: Figure, frame: str) -> None:
 # beaming, a hand on each rail beside their heads (`carry_pose`: `CARRY`
 # rows up from their feet, level), their feet running.
 
-RAILS = 17
+RAILS = 12
 RUNG = 9
 SLANT = 10 / 90
 
@@ -1083,6 +1083,107 @@ def draw_chip_climbing(f: Figure, frame: str) -> None:
     f.blob(14.0, 25.0, 11.0, 10.5, MAROON, "head", p=2.1)
     hat(f, 14, 17, 11.5, 9, (3, 25))
     antennae(f, ((9, 10), (19, 10)), 0, 0)
+
+
+# Over the rim at the ladder's top, as onto a roof, still from behind:
+# `over1` its hands down on the rail's top and the rim, it swings its leg
+# on the rim's side (right, as drawn) up high and over; `over2` straddling
+# the rim, that foot down on the moss, it pulls the other leg up after it,
+# its arms out for balance. Its feet's middle is where `BuildVisit` has it
+# along the step over.
+
+
+def leg_up(f: Figure, hip, knee, foot, ramp, what, r=2.6) -> None:
+    """A leg lifted over the rim, seen from behind: up from the hip to a
+    high knee, its boot hanging under it."""
+    f.capsule([hip, knee, foot], r, ramp, what, soft=0.6)
+    f.capsule([(foot[0] - 2, foot[1]), (foot[0] + 2, foot[1])], 1.3, CUFF, what)
+    f.blob(foot[0] + 0.5, foot[1] + 2.6, 3.0, 2.2, BOOT, "leg", p=2.3)
+
+
+def draw_burl_over(f: Figure, frame: str) -> None:
+    first = frame == "over1"
+    # Leaning toward the rim, then over it.
+    d = 1 if first else 2
+    if first:
+        hands = ((6.0, 58.0), (35.0, 59.0))
+    else:
+        hands = ((0.0, 36.0), (37.0, 38.0))
+    for (sx, sy), hand, out in ((BURL_SHOULDERS[0], hands[0], -1), (BURL_SHOULDERS[1], hands[1], 1)):
+        sx += d
+        elbow = ((sx + hand[0]) / 2 + out * 3, (sy + hand[1]) / 2 - (1 if first else 3))
+        arm(f, (sx, sy), elbow, hand)
+    f.blob(17.5 + d, 50.0, 10.5, 5.5, SAGE, "pants", p=2.3)
+    f.blob(17.5 + d, 40, 9.5, 6.5, SAGE, "thorax", p=2.6)
+    for i in range(11):
+        f.put(12 + d + i, 35 + i, "sage0", "thorax")
+        f.put(23 + d - i, 35 + i, "sage0", "thorax")
+    for x in range(5, 33):
+        if f.get(x, 45) in ("thorax", "pants") or f.get(x, 46) in ("thorax", "pants"):
+            f.put(x, 45, GOLD[1], "thorax")
+            f.put(x, 46, GOLD[0], "thorax")
+    f.blob(6.5 + d, 48, 2.6, 2.6, GOLD, "hammer", p=3)
+    f.blob(28.5 + d, 48, 2.6, 2.6, GOLD, "hammer", p=3)
+    f.blob(17.5 + d, 50.5, 6.0, 5.0, MAROON, "gaster")
+    if first:
+        # The left foot still on the rung; the right swung up and over.
+        f.capsule([(11.0, 54), (11.0, 59)], 2.8, SAGE, "pants", soft=0.6)
+        f.capsule([(9.0, 59.5), (13.0, 59.5)], 1.3, CUFF, "pants")
+        back_boot(f, 11.0, 64)
+        leg_up(f, (25.0 + d, 52.0), (32.0, 47.0), (35.0, 53.0), SAGE, "pants", r=2.8)
+    else:
+        # The right foot down on the moss; the left pulled up after it.
+        f.capsule([(25.0, 54), (26.0, 59)], 2.8, SAGE, "pants", soft=0.6)
+        f.capsule([(24.0, 59.5), (28.0, 59.5)], 1.3, CUFF, "pants")
+        back_boot(f, 26.0, 64)
+        leg_up(f, (11.0 + d, 52.0), (4.0, 47.0), (2.0, 53.0), SAGE, "pants", r=2.8)
+    f.blob(17.5 + d, 33.5, 4.0, 2.5, MAROON, "head")
+    f.blob(17.0 + d + 1, 23.5, 13.5, 11.0, MAROON, "head", p=2.1)
+    hat(f, 18 + d, 15, 12, 9, (6 + d, 30 + d))
+    antennae(f, ((13 + d, 8), (23 + d, 8)), 0, 1 if first else -1)
+
+
+def draw_chip_over(f: Figure, frame: str) -> None:
+    first = frame == "over1"
+    d = 1 if first else 2
+    if first:
+        hands = ((2.0, 72.0), (28.0, 61.0))
+    else:
+        hands = ((-6.0, 44.0), (33.0, 40.0))
+    for (sx, sy), hand, out in ((CHIP_SHOULDERS[0], hands[0], -1), (CHIP_SHOULDERS[1], hands[1], 1)):
+        sx += d
+        elbow = ((sx + hand[0]) / 2 + out * 3, (sy + hand[1]) / 2 - (1 if first else 3))
+        arm(f, (sx, sy), elbow, hand)
+    if first:
+        # His left foot on the rung, the right swung up and over.
+        x = 10.5
+        f.capsule([(x, 56), (x, 67), (x, 80.5)], 2.6, SAGE, "leg", soft=0.6)
+        f.capsule([(x - 2.5, 80.5), (x + 2.5, 80.5)], 1.3, CUFF, "leg")
+        back_boot(f, x, 86)
+        leg_up(f, (17.5 + d, 56.0), (27.0, 63.0), (31.0, 73.0), SAGE, "leg")
+    else:
+        x = 20.5
+        f.capsule([(17.5 + d, 56), (x, 67), (x, 80.5)], 2.6, SAGE, "leg", soft=0.6)
+        f.capsule([(x - 2.5, 80.5), (x + 2.5, 80.5)], 1.3, CUFF, "leg")
+        back_boot(f, x, 86)
+        leg_up(f, (10.5 + d, 56.0), (1.0, 63.0), (-2.0, 73.0), SAGE, "leg")
+    f.blob(13.5 + d, 47.5, 7.5, 9.5, SAGE, "thorax", p=3.0, soft=0.7)
+    for y in range(41, 54):
+        f.put(13 + d, y, "sage0", "thorax")
+    for x in range(5, 25):
+        if f.get(x, 54) == "thorax":
+            f.put(x, 54, GOLD[1], "thorax")
+            f.put(x, 55, GOLD[0], "thorax")
+    saw(f, (6 + d, 42), (1, 0.75), 18)
+    f.blob(21.5 + d, 57, 2.6, 2.6, GOLD, "hammer", p=3)
+    f.blob(14.0 + d, 59.5, 6.0, 6.0, MAROON, "gaster")
+    f.capsule([(13.5 + d + 1, 34), (13.5 + d, 39)], 1.8, MAROON, "head")
+    for x in range(9 + d, 19 + d):
+        f.put(x, 38, "sage3", "thorax")
+        f.put(x, 39, "sage1", "thorax")
+    f.blob(15.0 + d, 25.0, 11.0, 10.5, MAROON, "head", p=2.1)
+    hat(f, 15 + d, 17, 11.5, 9, (4 + d, 26 + d))
+    antennae(f, ((10 + d, 10), (20 + d, 10)), 0, 1 if first else -1)
 
 
 # How high their hands are, carrying the ladder: rows above their feet.
@@ -1212,14 +1313,14 @@ def draw_chip_carrying(f: Figure, frame: str) -> None:
     f.stamp(EXTRAS["sweat"][0], 26 if lf else 27, 17 + b if lf else 15 + b, EXTRA_KEY)
 
 
-CLIMBS = ("climb1", "climb2", "carry1", "carry2")
+CLIMBS = ("climb1", "climb2", "over1", "over2", "carry1", "carry2")
 
 
 # Each ant: its drawing, its climbing and carrying drawings, its poses, and its feet's middle and row in its
 # figure (put on its manifest's `foot`).
 CREW = {
-    "ant_burl": (draw_burl, (draw_burl_climbing, draw_burl_carrying), BURL, 17.5, 64),
-    "ant_chip": (draw_chip, (draw_chip_climbing, draw_chip_carrying), CHIP, 14.0, 86),
+    "ant_burl": (draw_burl, {"climb": draw_burl_climbing, "over": draw_burl_over, "carry": draw_burl_carrying}, BURL, 17.5, 64),
+    "ant_chip": (draw_chip, {"climb": draw_chip_climbing, "over": draw_chip_over, "carry": draw_chip_carrying}, CHIP, 14.0, 86),
 }
 
 
@@ -1238,7 +1339,7 @@ def write(who: str) -> None:
         for i, frame in enumerate(frames):
             fig = Figure((W, H), at, left)
             if frame in CLIMBS:
-                climbing[frame.startswith("carry")](fig, frame)
+                climbing[frame[:-1]](fig, frame)
             else:
                 draw(fig, frame)
             for y in range(H):

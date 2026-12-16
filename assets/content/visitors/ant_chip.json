@@ -42,27 +42,29 @@
     "phew",
     "climb1",
     "climb2",
+    "over1",
+    "over2",
     "carry1",
     "carry2"
   ],
-  "speed": 34,
+  "speed": 54,
   "stride": 4,
   "work": [
     [
       "sawback",
-      0.16
+      0.128
     ],
     [
       "sawpush",
-      0.15
+      0.12
     ],
     [
       "sawback",
-      0.16
+      0.128
     ],
     [
       "sawpush",
-      0.15
+      0.12
     ]
   ],
   "beat": "sawpush",
