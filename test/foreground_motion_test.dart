@@ -20,8 +20,8 @@ void main() {
   group('grass', () {
     final tufts = Tuft.place(TerrariumMap.planter);
 
-    test('grows along the walls and the rim, never on a plot', () {
-      expect(tufts.length, inInclusiveRange(60, 220));
+    test('grows along the walls, never on a plot', () {
+      expect(tufts.length, inInclusiveRange(20, 220));
       for (final spot in TuftSpot.values) {
         expect(tufts.where((t) => t.spot == spot), isNotEmpty);
       }
@@ -85,13 +85,13 @@ void main() {
       final bug = game.critterSprites.first;
       final at = bug.at;
       final right = GrassTuft(
-        Tuft(at + const Offset(4, 0), const [], TuftSpot.rim),
+        Tuft(at + const Offset(4, 0), const [], TuftSpot.wallFoot),
       );
       final left = GrassTuft(
-        Tuft(at - const Offset(4, 0), const [], TuftSpot.rim),
+        Tuft(at - const Offset(4, 0), const [], TuftSpot.wallFoot),
       );
       final far = GrassTuft(
-        Tuft(at + const Offset(40, 0), const [], TuftSpot.rim),
+        Tuft(at + const Offset(40, 0), const [], TuftSpot.wallFoot),
       );
       await game.world.addAll([right, left, far]);
       await game.ready();

@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flame/components.dart';
 
 import '../art/palette.dart';
-import '../art/terrarium_art.dart';
 import '../world/terrarium_map.dart';
 import 'depth.dart';
 import 'scene_light.dart';
@@ -33,12 +32,12 @@ class GrassBlade {
   final int tipStep;
 }
 
-/// Where a tuft grows: at the foot of a pebble wall, peeking up from behind
-/// one, or along the planter's rim.
-enum TuftSpot { wallFoot, wallTop, rim }
+/// Where a tuft grows: at the foot of a pebble wall, or peeking up from
+/// behind one.
+enum TuftSpot { wallFoot, wallTop }
 
 /// A tuft of grass blades the moss's own greens, growing where a gardener
-/// leaves it: along the pebble walls and the planter's rim, never on a plot.
+/// leaves it: along the pebble walls, never on a plot.
 class Tuft {
   const Tuft(this.foot, this.blades, this.spot, {this.base = 3});
 
@@ -51,8 +50,7 @@ class Tuft {
   final int base;
 
   /// Where tufts grow on [map]'s planter, seeded by [seed]: in runs along
-  /// each wall's foot and top and the moss's edges (back, sides and front
-  /// rim), a few pixels apart, skipping every plot's soil patch (its
+  /// each wall's foot and top, a few pixels apart, skipping every plot's soil patch (its
   /// [patchReach] round its foot) so no plant ever stands in one.
   static List<Tuft> place(TerrariumMap map, {int seed = 7}) {
     final random = math.Random(seed);
@@ -116,34 +114,6 @@ class Tuft {
       }
     }
 
-    // The moss's edges: along its back, down its sides and over the front
-    // rim, where it's nearest and tallest.
-    final inside = TerrariumArt.mossInside;
-    final backY = inside[0].dy + 4, frontY = inside[2].dy - 4;
-    for (var x = inside[0].dx + between(4, 14); x < inside[1].dx - 4;) {
-      add(ui.Offset(x, backY), TuftSpot.rim, (3, 6), 3);
-      x += between(14, 28);
-    }
-    for (var x = inside[3].dx + between(6, 14); x < inside[2].dx - 6;) {
-      add(ui.Offset(x, frontY), TuftSpot.rim, (6, 10), 3 + random.nextInt(3));
-      x += between(10, 20);
-    }
-    bool byAWall(double y) => map.occluders.any(
-      (o) => y > o.bounds.top - 8 && y < o.bounds.bottom + 8,
-    );
-    for (final (top, bottom, inward) in [
-      (inside[0], inside[3], 5.0),
-      (inside[1], inside[2], -5.0),
-    ]) {
-      for (var y = top.dy + between(14, 24); y < bottom.dy - 8;) {
-        if (!byAWall(y)) {
-          final t = (y - top.dy) / (bottom.dy - top.dy);
-          final x = top.dx + (bottom.dx - top.dx) * t + inward;
-          add(ui.Offset(x, y), TuftSpot.rim, (4, 8), 2 + random.nextInt(3));
-        }
-        y += between(16, 30);
-      }
-    }
     return out;
   }
 
