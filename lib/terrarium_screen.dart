@@ -27,6 +27,7 @@ import 'scene/planting_guide.dart';
 import 'scene/soil_surprise.dart';
 import 'scene/sowing_sprite.dart';
 import 'scene/stress.dart';
+import 'scene/tap_hint.dart';
 import 'scene/terrarium_game.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
@@ -494,6 +495,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() {
       _cardPlot = null;
       _cardBug = bug;
+      _bugCardSeen = true;
     });
   }
 
@@ -514,6 +516,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// Grows up the bug whose card is open, from its card.
+  /// The bug card's Get one: closes the card and opens the seed tray,
+  /// whose Things row has what the bug wants.
+  void _getThingFromCard() {
+    _closeCard();
+    _toolTap(JarTool.plant);
+  }
+
   void _growFromCard(CritterSprite bug) {
     if (game.growUp(bug)) _closeCard();
   }
@@ -1252,11 +1261,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _breezeForTidying();
     _revealTools();
     final now = [for (final t in JarTool.values) _ready(t)];
-    final nudge = _nudgeNow();
-    if (!listEquals(now, _wasReady) || nudge != _nudge) {
+    final (:pill, :spot, :tool) = _nudgeNow();
+    game.tapHint = spot;
+    if (!listEquals(now, _wasReady) ||
+        tool != _nudge ||
+        pill != _nudgePill ||
+        spot != _nudgeSpot) {
       setState(() {
         _wasReady = now;
-        _nudge = nudge;
+        _nudge = tool;
+        _nudgePill = pill;
+        _nudgeSpot = spot;
       });
     }
   }
@@ -1281,18 +1296,43 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// The tool pulsing on the bar, or null ([toolToNudge]).
   JarTool? _nudge;
 
+  /// Whether the milestone pill pulses: one's done and waiting to be
+  /// collected.
+  bool _nudgePill = false;
+
+  /// Where the finger taps in the jar, or null ([spotToNudge]).
+  JarSpot? _nudgeSpot;
+
+  /// Whether a bug's card has been opened this visit, so the finger stops
+  /// pointing at a bug to see what it wants.
+  bool _bugCardSeen = false;
+
   /// Whether a color's been tried this visit, so Paint is nudged only once.
   bool _paintedOnce = false;
 
   void _touched() {
     _touchedAt = DateTime.now();
-    if (_nudge != null) setState(() => _nudge = null);
+    if (game.isLoaded) game.tapHint = null;
+    if (_nudge != null || _nudgePill || _nudgeSpot != null) {
+      setState(() {
+        _nudge = null;
+        _nudgePill = false;
+        _nudgeSpot = null;
+      });
+    }
   }
 
-  JarTool? _nudgeNow() {
-    if (!game.isLoaded || _stress != null) return null;
-    if (_activeTool != null || _cardPlot != null) return null;
-    if (DateTime.now().difference(_touchedAt) < nudgeAfter) return null;
+  /// What the idle nudge points at, one thing at a time: a milestone done
+  /// and waiting to be collected ([pill]) first, then a spot in the jar
+  /// to tap ([spotToNudge]), then a tool on the bar ([toolToNudge]).
+  ({bool pill, JarSpot? spot, JarTool? tool}) _nudgeNow() {
+    const none = (pill: false, spot: null, tool: null);
+    if (!game.isLoaded || _stress != null) return none;
+    if (_activeTool != null || _cardOpen || _trayOpen) return none;
+    if (DateTime.now().difference(_touchedAt) < nudgeAfter) return none;
+    if (_keepsMilestones && _milestones.ready) {
+      return (pill: true, spot: null, tool: null);
+    }
     final tool = toolToNudge(
       hungry: game.anyoneHungry && game.hasNectar,
       toWater: game.anyToWater,
@@ -1314,7 +1354,16 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               game.thingSprites.isEmpty &&
               game.content.things.any((k) => game.canAfford(k.price))),
     );
-    return tool != null && _shownTools.contains(tool) ? tool : null;
+    final shown = tool != null && _shownTools.contains(tool) ? tool : null;
+    final spot = spotToNudge(
+      quest: _keepsMilestones ? _milestones.current : null,
+      cardSeen: _bugCardSeen,
+      wantsThing: game.wantsAThing,
+      readyBug: game.anyReadyToGrow,
+      nectar: game.nectarDrops().isNotEmpty && game.nectarRoom,
+      toolNudged: shown != null,
+    );
+    return (pill: false, spot: spot, tool: spot == null ? shown : null);
   }
 
   /// A tap on the jar: plants there while planting, paints the plant
@@ -1765,10 +1814,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 left: 10,
                 right: 10,
                 child: Center(
-                  child: MilestoneCard(
-                    milestones: _milestones,
-                    bug: _firstBugName,
-                    onCollect: _collectMilestone,
+                  child: _Nudge(
+                    on: _nudgePill,
+                    still:
+                        MediaQuery.reduceMotionOf(context) ||
+                        MediaQuery.disableAnimationsOf(context),
+                    pill: true,
+                    child: MilestoneCard(
+                      milestones: _milestones,
+                      bug: _firstBugName,
+                      onCollect: _collectMilestone,
+                    ),
                   ),
                 ),
               ),
@@ -1885,6 +1941,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   onGrow: () => _growFromCard(bug),
                   foodReady: !game.nothingToEat(bug),
                   onFeed: () => _feedFromCard(bug),
+                  onGetThing: identical(game.bugWantingAThing, bug)
+                      ? _getThingFromCard
+                      : null,
                   onClose: _closeCard,
                 ),
               ),
@@ -2459,9 +2518,15 @@ class _BugCard extends StatelessWidget {
     this.onGrow,
     this.foodReady = true,
     required this.onFeed,
+    this.onGetThing,
     required this.onClose,
   });
   final CritterSprite bug;
+
+  /// Opens the shop for a thing it wants (a stat a thing fills, with none
+  /// in the jar), from a Get one button beside that stat; null if it
+  /// wants none it can have now (`TerrariumGame.bugWantingAThing`).
+  final VoidCallback? onGetThing;
 
   /// What it's called (`TerrariumGame.nameOf`): its name, or its kind's.
   final String name;
@@ -2593,6 +2658,14 @@ class _BugCard extends StatelessWidget {
                 blocks: n.stats.blocks(stat),
                 need: bug.stage.needs[stat],
                 note: statNote(stat, n, thing, things, now, building: building),
+                onGet:
+                    thing == null &&
+                        building == null &&
+                        !n.stats.full(stat) &&
+                        (bug.stage.needs[stat] ?? 0) > n.stats.blocks(stat) &&
+                        things.any((k) => k.fills == stat)
+                    ? onGetThing
+                    : null,
               ),
           ],
           if (food.isNotEmpty) ...[
@@ -2623,58 +2696,73 @@ class _StatRow extends StatelessWidget {
     required this.blocks,
     required this.need,
     required this.note,
+    this.onGet,
   });
   final Stat stat;
   final int blocks;
   final int? need;
   final String note;
 
+  /// Opens the shop for the thing its [note] says it wants: a Get one
+  /// button after it.
+  final VoidCallback? onGet;
+
   static const _filled = Palette.cream3, _empty = Palette.wood0;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label:
-        '${stat.label}: $blocks of ${Stats.most}'
-        '${need != null && need! > blocks ? ', needs $need to grow' : ''}'
-        '${note.isEmpty ? '' : ', $note'}',
-    excludeSemantics: true,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 64,
-            child: Text(
-              stat.label,
-              style: const TextStyle(color: _Cozy.text, fontSize: 14),
-            ),
-          ),
-          for (var i = 0; i < Stats.most; i++)
-            Container(
-              width: 14,
-              height: 14,
-              margin: EdgeInsets.only(right: i + 1 == need ? 8 : 3),
-              decoration: BoxDecoration(
-                color: i < blocks ? _filled : _empty,
-                border: Border.all(
-                  color: i < (need ?? 0) ? Palette.rose6 : _Cozy.edge,
-                  width: 2,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            label:
+                '${stat.label}: $blocks of ${Stats.most}'
+                '${need != null && need! > blocks ? ', needs $need to grow' : ''}'
+                '${note.isEmpty ? '' : ', $note'}',
+            excludeSemantics: true,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 64,
+                  child: Text(
+                    stat.label,
+                    style: const TextStyle(color: _Cozy.text, fontSize: 14),
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              note,
-              style: const TextStyle(color: _Cozy.soft, fontSize: 13),
-              overflow: TextOverflow.ellipsis,
+                for (var i = 0; i < Stats.most; i++)
+                  Container(
+                    width: 14,
+                    height: 14,
+                    margin: EdgeInsets.only(right: i + 1 == need ? 8 : 3),
+                    decoration: BoxDecoration(
+                      color: i < blocks ? _filled : _empty,
+                      border: Border.all(
+                        color: i < (need ?? 0) ? Palette.rose6 : _Cozy.edge,
+                        width: 2,
+                      ),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    note,
+                    style: const TextStyle(color: _Cozy.soft, fontSize: 13),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+        if (onGet case final get?) _FeedButton(onTap: get, label: getOneLabel),
+      ],
     ),
   );
+
+  /// The button for a thing a bug wants.
+  static const getOneLabel = 'Get one';
 }
 
 /// One nectar drop per sip a baby's stage takes, like the plant card's
@@ -3181,6 +3269,31 @@ JarTool? toolToNudge({
   return null;
 }
 
+/// The spot in the jar for the idle nudge's finger to tap ([TapHint]),
+/// paired with the milestones it teaches, or null: a bug glowing ready to
+/// grow up ([readyBug]) first; on "See what your bug wants" ([quest]
+/// [Milestone.trampoline]), a bug that wants a thing ([wantsThing]) until
+/// a bug's card has been opened ([cardSeen]), then the Plant button takes
+/// over; a drop of nectar ([nectar]) on "Pick nectar", or later whenever
+/// no tool has work waiting ([toolNudged]).
+JarSpot? spotToNudge({
+  required Milestone? quest,
+  required bool cardSeen,
+  required bool wantsThing,
+  required bool readyBug,
+  required bool nectar,
+  required bool toolNudged,
+}) {
+  if (readyBug) return JarSpot.readyBug;
+  if (quest == Milestone.trampoline && wantsThing && !cardSeen) {
+    return JarSpot.wantsBug;
+  }
+  if (nectar && (quest == Milestone.nectar || !toolNudged)) {
+    return JarSpot.nectar;
+  }
+  return null;
+}
+
 /// Whether [tool] belongs on the tool bar yet, so the tools come up one
 /// at a time rather than all at once: each as the milestone that
 /// introduces it comes up ([reached], null in a jar without milestones),
@@ -3322,9 +3435,18 @@ class _PopIn extends StatelessWidget {
 /// ([toolToNudge]): a cream ring breathing out and the button swelling a
 /// little. With Reduce Motion the ring holds still.
 class _Nudge extends StatefulWidget {
-  const _Nudge({required this.on, required this.still, required this.child});
+  const _Nudge({
+    required this.on,
+    required this.still,
+    this.pill = false,
+    required this.child,
+  });
   final bool on;
   final bool still;
+
+  /// Round a pill (the milestone card), swelling less, rather than a
+  /// round button.
+  final bool pill;
   final Widget child;
 
   /// One breath, out and back.
@@ -3374,10 +3496,11 @@ class _NudgeState extends State<_Nudge> with SingleTickerProviderStateMixin {
       builder: (context, child) {
         final t = Curves.easeInOut.transform(_pulse.value);
         return Transform.scale(
-          scale: 1 + 0.08 * t,
+          scale: 1 + (widget.pill ? 0.04 : 0.08) * t,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              shape: widget.pill ? BoxShape.rectangle : BoxShape.circle,
+              borderRadius: widget.pill ? BorderRadius.circular(99) : null,
               boxShadow: [
                 BoxShadow(
                   color: _Cozy.litEdge.withValues(alpha: 0.35 + 0.4 * t),

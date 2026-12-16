@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/bug_note.dart';
+import 'package:little_critters/scene/tap_hint.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/terrarium_screen.dart';
 import 'package:little_critters/world/bounce.dart';
@@ -285,10 +286,19 @@ void main() {
         await game.ready();
         final c = game.critterSprites.single;
         expect(game.wantsAThing, isTrue);
+        expect(game.bugWantingAThing, c);
+        expect(
+          (c.topLeft & c.stage.size).contains(
+            game.tapHintAt(JarSpot.wantsBug)!,
+          ),
+          isTrue,
+          reason: 'the nudge taps on the bug',
+        );
         final plot = game.openSpotsFor(trampoline).first;
         expect(await game.placeOn(trampoline, plot), isNull);
         expect(game.takenPlots, contains(plot));
         expect(game.wantsAThing, isFalse);
+        expect(game.tapHintAt(JarSpot.wantsBug), isNull);
         expect(gardens.last.things.single.plot, plot);
         // Nobody jumps on it till the carpenter ants have built it.
         expect(game.trampoline, isNull);

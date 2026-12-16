@@ -1,6 +1,7 @@
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/nectar_guide.dart';
+import 'package:little_critters/scene/tap_hint.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/watering.dart';
 import 'package:little_critters/world/garden.dart';
@@ -148,6 +149,9 @@ void main() {
         final sprite = drops.single.sprite;
         expect(drops.single.at.dy, lessThan(game.topOf(sprite).dy));
         expect(game.nectarAt(drops.single.at), sprite);
+        final finger = game.tapHintAt(JarSpot.nectar)!;
+        expect(game.nectarAt(finger), sprite, reason: 'the nudge taps it');
+        expect(game.nectarRoom, isTrue);
         expect(game.pickNectar(sprite), NectarPick.picked);
         expect(game.wallet!.nectar, 1);
         expect(game.nectarDrops(), isEmpty);
@@ -164,6 +168,7 @@ void main() {
       (game) async {
         await game.ready();
         final sprite = game.plantSprites.single;
+        expect(game.nectarRoom, isFalse);
         expect(game.pickNectar(sprite), NectarPick.full);
         expect(game.nectarDrops(), hasLength(1));
         expect(game.wallet!.nectar, Wallet.nectarMost);

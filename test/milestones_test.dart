@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/milestone_card.dart';
-import 'package:little_critters/terrarium_screen.dart' show JarTool, toolWanted;
+import 'package:little_critters/scene/tap_hint.dart';
+import 'package:little_critters/terrarium_screen.dart'
+    show JarTool, spotToNudge, toolWanted;
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/milestones.dart';
 import 'package:little_critters/world/nursery.dart';
@@ -354,6 +356,63 @@ void main() {
         expect(steps.every((s) => s.trim().isNotEmpty), isTrue);
         expect(steps.join().contains('null'), isFalse, reason: m.name);
       }
+    });
+  });
+
+  group('the nudge taps a spot paired with the quest on show', () {
+    JarSpot? spot({
+      Milestone? quest,
+      bool cardSeen = false,
+      bool wantsThing = false,
+      bool readyBug = false,
+      bool nectar = false,
+      bool toolNudged = true,
+    }) => spotToNudge(
+      quest: quest,
+      cardSeen: cardSeen,
+      wantsThing: wantsThing,
+      readyBug: readyBug,
+      nectar: nectar,
+      toolNudged: toolNudged,
+    );
+
+    test('a bug that wants a thing, till its card has been opened', () {
+      expect(
+        spot(quest: Milestone.trampoline, wantsThing: true),
+        JarSpot.wantsBug,
+      );
+      expect(
+        spot(quest: Milestone.trampoline, wantsThing: true, cardSeen: true),
+        isNull,
+        reason: 'then the Plant button takes over',
+      );
+      expect(spot(quest: Milestone.grow, wantsThing: true), isNull);
+    });
+
+    test('a bug ready to grow up, first of all', () {
+      expect(
+        spot(quest: Milestone.trampoline, wantsThing: true, readyBug: true),
+        JarSpot.readyBug,
+      );
+    });
+
+    test('nectar on its quest, or once no tool has work waiting', () {
+      expect(spot(quest: Milestone.nectar, nectar: true), JarSpot.nectar);
+      expect(spot(quest: Milestone.paint, nectar: true), isNull);
+      expect(
+        spot(quest: Milestone.paint, nectar: true, toolNudged: false),
+        JarSpot.nectar,
+      );
+      expect(spot(quest: Milestone.nectar), isNull);
+    });
+
+    test('the finger taps down once a cycle, rippling as it lands', () {
+      expect(TapHint.pressAt(0), 0);
+      const landed = TapHint.downAt + TapHint.downFor;
+      expect(TapHint.pressAt(landed + 0.01), 1);
+      expect(TapHint.rippleAt(landed + 0.01), isNotNull);
+      expect(TapHint.rippleAt(0.1), isNull);
+      expect(TapHint.pressAt(0, calm: true), 1);
     });
   });
 }

@@ -75,6 +75,7 @@ import 'scene_light.dart';
 import 'sowing_sprite.dart';
 import 'soil_surprise.dart';
 import 'sprout_burst.dart';
+import 'tap_hint.dart';
 import 'sprite_batch.dart';
 import 'thing_sprite.dart';
 import 'press_hint.dart';
@@ -1325,6 +1326,7 @@ class TerrariumGame extends FlameGame {
 
     world.add(WateringGuide());
     world.add(_nectarGuide = NectarGuide());
+    world.add(TapHint());
     world.addAll([
       SunGlow(),
       _beams = LightBeams(),
@@ -2073,8 +2075,12 @@ class TerrariumGame extends FlameGame {
   /// Whether a bug being raised needs a stat that a thing the jar doesn't
   /// have yet fills, and there's room and dew for one: the nudge points
   /// at the shop.
-  bool get wantsAThing {
-    if (!isLoaded || thingSprites.isNotEmpty) return false;
+  bool get wantsAThing => bugWantingAThing != null;
+
+  /// The first bug being raised that needs a stat a thing the jar doesn't
+  /// have yet fills, with room and dew for one ([wantsAThing]).
+  CritterSprite? get bugWantingAThing {
+    if (!isLoaded || thingSprites.isNotEmpty) return null;
     for (final (i, n) in _nurslings.indexed) {
       if (n == null || n.isEggIn(critterSprites[i].type)) continue;
       final needs = n.needsIn(critterSprites[i].type).keys;
@@ -2082,12 +2088,41 @@ class TerrariumGame extends FlameGame {
         if (needs.contains(k.fills) &&
             canAfford(k.price) &&
             openSpotsFor(k).isNotEmpty) {
-          return true;
+          return critterSprites[i];
         }
       }
     }
-    return false;
+    return null;
   }
+
+  /// Where the idle nudge's finger taps ([TapHint]), set by the screen;
+  /// null for none.
+  JarSpot? tapHint;
+
+  /// Where [spot]'s finger taps now, in art pixels, or null if there's
+  /// nothing there to tap: the middle of a bug that wants a thing
+  /// ([bugWantingAThing]) or of one glowing ready to grow up (on the
+  /// ground), or the first drop of nectar ([nectarDrops]).
+  ui.Offset? tapHintAt(JarSpot spot) {
+    if (!isLoaded) return null;
+    ui.Offset middle(CritterSprite c) => (c.topLeft & c.stage.size).center;
+    switch (spot) {
+      case JarSpot.wantsBug:
+        final bug = bugWantingAThing;
+        return bug == null ? null : middle(bug);
+      case JarSpot.readyBug:
+        for (final c in critterSprites) {
+          if (c.ready && c.canGrow) return middle(c);
+        }
+        return null;
+      case JarSpot.nectar:
+        final drop = nectarDrops().firstOrNull;
+        return drop == null ? null : drop.at - const ui.Offset(0, 3);
+    }
+  }
+
+  /// Whether a bug glows ready to grow up and could now ([JarSpot.readyBug]).
+  bool get anyReadyToGrow => critterSprites.any((c) => c.ready && c.canGrow);
 
   /// Whether the critter at [i] could go for a go on the trampoline at
   /// [at]: being raised, out of its egg, fed, rested since its last go
@@ -3644,6 +3679,13 @@ class TerrariumGame extends FlameGame {
     if (f == null || !isLoaded) return null;
     final plant = nectarAt(f.toArt(screenPoint));
     return plant == null ? null : pickNectar(plant);
+  }
+
+  /// Whether the nectar jar has room for a picked drop (always, in a jar
+  /// with no bank).
+  bool get nectarRoom {
+    final w = _wallet;
+    return w == null || w.nectar < Wallet.nectarMost;
   }
 
   /// Picks [sprite]'s drop of nectar into the jar (it must have one ready:
