@@ -3205,7 +3205,7 @@ class TerrariumGame extends FlameGame {
   static const cornerReach = 40.0;
 
   /// How long after the first the second ant sets off, seconds.
-  static const builderFollows = 0.6;
+  static const builderFollows = 0.4;
 
   /// How far past the room's bottom they carry the ladder in from and off
   /// to, art pixels: far enough that none of them shows.
@@ -3329,10 +3329,15 @@ class TerrariumGame extends FlameGame {
     final ready = thing.thing.readyAt(thing.kind);
     if (story != null && ready != null) {
       final build = thing.kind.buildTime.inMicroseconds / 1e6;
+      final fit = BuildShow.fit(
+        story,
+        build / math.max(playRate, 1e-6) - arriveIn,
+      );
       final show = BuildShow(
         story: story,
         thing: thing,
-        loops: story.loopsFor(build / math.max(playRate, 1e-6) - arriveIn),
+        loops: fit.loops,
+        pace: fit.pace,
         readyAt: ready,
         arriveIn: arriveIn,
         squeeze: squeeze,

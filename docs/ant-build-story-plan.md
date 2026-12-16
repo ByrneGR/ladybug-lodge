@@ -62,20 +62,21 @@ that make them land. Times are a first pass for the storyboard.
 
 | | Beat | Randy | Chip | The thing |
 |---|---|---|---|---|
-| 1 | **Arrive** (4s) | plods in, plants his feet, hands on hips | follows a few steps behind, small steps | the makings in a pile (`build0`) |
-| 2 | **Survey** (5s) | hands on hips, then a curt point at the spot | takes out the blueprint, it's upside down; turns it round, nods | |
-| 3 | **Measure, try 1** (6s) | crouches holding the tape's end; looks away, lets go | walks the tape out to the far side; it zips back into his case and he startles | a tape ribbon between them |
-| 4 | **Measure, try 2** (6s) | holds it, then "helpfully" walks over to read it; the tape droops | waits at the far end; they meet in the middle, look at each other, a bead of sweat | the ribbon sags |
-| 5 | **Measure, try 3** (6s) | turns away whistling | hooks the tape on a pebble himself, walks it out, reads it, a tiny proud nod; reels it in | |
-| 6 | **Mark** (5s) | crouches and pencils an X at each end, then looks it over, a small smile | watches, hands together | two stakes pop up at the X's |
-| 7 | **Legs** (10s) | hammers each leg in | crouches holding it steady, flinching away at each strike | the legs go up (`build1`) |
-| 8 | **Hoop** (8s) | hammers the joints; the hoop springs and he leans back, startled, then grumbles | saws and bends the hoop | the hoop on (`build2`) |
-| 9 | **Leaf** (8s) | pulls the leaf over from his side | pulls from his; it slips out of his hands, Randy stumbles back a step; Chip sheepish; again, and it's on | the leaf on (`build3`) |
-| 10 | **Test** (5s) | presses the leaf with both hands, it springs his hands up; he looks at it, and a small smile | pokes it with one finger, a tiny nod, phew | built (`rest`) |
-| 11 | **Cheer, and off** | no hop: a wink and a thumbs up to Chip | hops for joy, wipes his brow | |
+| 1 | **Arrive** | plods in, plants his feet | follows a step behind | the makings in a pile (`build0`) |
+| 2 | **Survey** (2s) | a curt point at the spot, hands on hips | takes out the blueprint, it's upside down; turns it round, nods | |
+| 3 | **Measure, try 1** (4s) | crouches holding the tape's end; looks away, lets go | walks the tape out; it zips back into his case and he startles | a tape ribbon between them |
+| 4 | **Measure, try 2** (5s) | wanders off whistling | hooks the tape on a pebble himself, walks it out, reads it, a tiny proud nod; reels it in | |
+| 5 | **Mark** (4s) | pencils an X at each end, then looks it over | steps aside | two stakes pop up at the X's |
+| 6 | **Legs** (5s) | hammers each side's legs in | crouches holding it steady, flinching at each strike | the legs go up (`build1`) |
+| 7 | **Hoop** (3s) | hammers the joints; the hoop springs and he leans back, startled, then grumbles | saws and bends the hoop | the hoop on (`build2`) |
+| 8 | **Leaf** (2s) | pulls the leaf over from his side | pulls from his | the leaf on (`build3`) |
+| 9 | **Test** (2s) | presses the leaf, it springs his hands up; a small smile | phew | built (`rest`) |
+| 10 | **Cheer, and off** | no hop: a wink and a thumbs up to Chip | hops for joy, wipes his brow | |
 
-About 70 seconds of building after they arrive: the build is 1¾ minutes
-to fit, and we'll tune it later.
+About 26 seconds of building after they arrive, at a brisk walk. The first
+pass ran 70 (a third measuring try where the tape drooped between them,
+Randy whacking his thumb, the leaf slipping); that was cut to make the
+build three times quicker.
 
 ## What it needs
 
@@ -111,8 +112,9 @@ it starts as they get to the spot (Survey) and ends as the thing is built
 (Test); a `BuildShow` plays it pinned to the build's end, filling any time
 left with more swings of the mallet on the last leg (its `loop`), so opened
 partway through it's at the beat it's on, and one finished while the jar
-was closed is just there. The trampoline's build is now 1¾ minutes: about
-25 s to come in by the ladder, 69 s of story, the rest more hammering.
+was closed is just there. The trampoline's build is 36 s: 7 to 16 s to
+come in by the ladder, by the plot, then 26 s of story; a plot at the back
+plays it a little quicker to fit.
 Beside a wall it plays mirrored if that keeps them from covering each
 other, and the parts of it furthest out are drawn in so it stays on the
 moss.

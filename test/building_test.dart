@@ -4,6 +4,7 @@ import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/bug_note.dart';
+import 'package:little_critters/scene/build_show.dart';
 import 'package:little_critters/scene/ladder.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/build_visit.dart';
@@ -528,9 +529,13 @@ void main() {
           expect((b.visit.at - (site + first.at)).distance, lessThan(1.5));
         }
         // It's pinned to when the thing's ready: here, the clock still,
-        // they've got to it about as it starts, with its loop filling the
-        // rest of the build.
-        expect(show.loops, greaterThan(0));
+        // they've got to it about as it starts, fitted to the rest of the
+        // build.
+        final fit = BuildShow.fit(
+          show.story,
+          trampoline.buildTime.inMilliseconds / 1000 - show.arriveIn,
+        );
+        expect((loops: show.loops, pace: show.pace), fit);
         expect(show.timeAt(game.gardenTime, game.playRate), lessThan(1));
         game.update(1 / 30);
         for (final b in builders) {

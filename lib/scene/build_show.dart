@@ -19,14 +19,17 @@ import 'thing_sprite.dart';
 /// It's pinned to the build's end: [timeAt] is how far into the story it
 /// is, counting back from when the thing's ready ([readyAt]) in real
 /// seconds (garden seconds over the play rate), played with [loops] more
-/// times through its loop to fill the build. So opened mid-build it's
-/// wherever it'd be, and it ends as the thing's built.
+/// times through its loop to fill the build, or, if the build's shorter
+/// than walking in and the story, played that much quicker ([pace], up
+/// to [quickest]), so they never get there partway in. So opened
+/// mid-build it's wherever it'd be, and it ends as the thing's built.
 class BuildShow {
   BuildShow({
     required this.story,
     required this.thing,
     required this.loops,
     required this.readyAt,
+    this.pace = 1,
     this.arriveIn = 0,
     this.squeeze = StorySqueeze.none,
   });
@@ -41,20 +44,37 @@ class BuildShow {
   /// How many more times through its loop it plays.
   final int loops;
 
+  /// How much quicker than written it plays (1: as written).
+  final double pace;
+
+  /// The quickest it plays, so it still reads; a build shorter than that
+  /// allows has them get there partway in.
+  static const quickest = 1.6;
+
+  /// Fitted to [time] seconds from their getting there to the thing's
+  /// being ready: [loops] more times through its loop if there's time to
+  /// spare, else the [pace] it plays at.
+  static ({int loops, double pace}) fit(BuildStory story, double time) => (
+    loops: story.loopsFor(time),
+    pace: time >= story.seconds || time <= 0
+        ? (time <= 0 ? quickest : 1.0)
+        : math.min(quickest, story.seconds / time),
+  );
+
   /// When the thing's ready, on the garden's clock.
   final DateTime readyAt;
 
   /// How it's fitted beside the thing's plot.
   final StorySqueeze squeeze;
 
-  /// Its length as it plays, seconds.
+  /// Its length as it plays, in its own seconds.
   double get length => story.lengthWith(loops);
 
   /// How far into it, played as it plays, it is at garden time [now] with
   /// the garden's clock running [rate] times as fast.
   double timeAt(DateTime now, double rate) {
     final left = readyAt.difference(now).inMicroseconds / 1e6;
-    return length - left / math.max(rate, 1e-6);
+    return length - left / math.max(rate, 1e-6) * pace;
   }
 
   /// [timeAt] as it is in the story played once.

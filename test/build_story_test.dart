@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/build_show.dart';
 import 'package:little_critters/world/build_story.dart';
 import 'package:little_critters/world/things.dart';
 
@@ -61,6 +62,15 @@ void main() {
     }
   });
 
+  test('a build with time to spare loops; a short one plays quicker', () {
+    final spare = BuildShow.fit(story, story.seconds + story.loopTime * 3.5);
+    expect(spare, (loops: 3, pace: 1.0));
+    final short = BuildShow.fit(story, story.seconds * 0.8);
+    expect(short.loops, 0);
+    expect(short.pace, closeTo(1.25, 1e-9));
+    expect(BuildShow.fit(story, 1).pace, BuildShow.quickest);
+  });
+
   test('walking, an ant moves across and steps', () {
     final walk = story.keys['ant_chip']!.firstWhere((k) => k.to != null);
     final mid = (walk.t + walk.by!) / 2;
@@ -95,11 +105,11 @@ void main() {
     return story.sceneAt(t, hand, still: still);
   }
 
-  test('the tape runs from hand to hand, droops, and zips back', () {
+  test('the tape runs from hand to hand and zips back', () {
     final tapes = story.props
         .where((p) => p.kind == StoryPropKind.tape)
         .toList();
-    expect(tapes, hasLength(3));
+    expect(tapes, hasLength(2));
     final first = tapes.first;
     final zip = story.props.firstWhere(
       (p) => p.kind == StoryPropKind.zip && p.t > first.t,
@@ -114,13 +124,7 @@ void main() {
       lessThan((out.to - out.from).distance),
     );
     expect(sceneAt(zip.t + zip.seconds + 0.01).tape, isNull);
-    // The second time, they come together and it droops between them.
-    final second = tapes[1];
-    final next = story.props.firstWhere(
-      (p) => p.kind == StoryPropKind.zip && p.t > second.t,
-    );
-    expect(sceneAt(next.t - 0.05).tape!.slack, greaterThan(10));
-    // The third, from a pebble.
+    // The second, from a pebble.
     expect(tapes.last.pebble, isNotNull);
     expect(sceneAt(tapes.last.t + 0.1).pebble, tapes.last.pebble);
   });
