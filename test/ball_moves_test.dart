@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/world/ball.dart';
+import 'package:little_critters/world/ball_moves.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/plants.dart';
 
@@ -9,7 +10,8 @@ import 'content_helper.dart';
 
 /// Ball moves are data (`BallMove`, a stage's manifest `ball`): each
 /// stage's moves are on its sheet, a baby kicks and smacks with its tail,
-/// and a stage without any plays the old hops.
+/// a grown one now and then flies up to kick a hard throw, and a stage
+/// without any plays the old hops.
 void main() {
   final ladybug = testContent.critters.firstWhere((c) => c.id == 'ladybug');
 
@@ -47,6 +49,90 @@ void main() {
     expect(byName['tail']!.backwardOn(baby), isTrue);
     // A tail can't head a ball.
     expect(byName['tail']!.touches, isNot(contains(BallTouch.header)));
+  });
+
+  test('the grown one flies up to kick a hard throw, now and then', () {
+    final grown = ladybug.stageNamed('grown')!;
+    final air = grown.ballMoves.firstWhere((m) => m.airborne);
+    expect(grown.flies, isTrue);
+    // Up a header's way, but on a hard throw, and less often than a header.
+    expect(air.touches, {BallTouch.header});
+    expect(air.minPower, greaterThan(0.4));
+    final header = grown.ballMovesFor(BallTouch.header);
+    expect(header.map((m) => m.name), containsAll(['header', 'airKick']));
+    expect(air.weight, lessThan(1));
+    // Its foot out as the ball's met, well up in the air; on the ground
+    // at each end.
+    expect(air.poseAt(air.contactAt), CritterPose.airKick);
+    expect(air.liftAt(air.contactAt), greaterThan(20));
+    expect(air.liftAt(0), 0);
+    expect(air.liftAt(air.length), 0);
+    // Its wings beat on the way up and down (cycled from `fly`).
+    final shown = {for (final (p, _) in air.steps) p};
+    expect(shown, containsAll(CritterPose.fly));
+    // No frame held too short to show.
+    var from = 0.0;
+    for (final (_, until) in air.steps) {
+      expect(until - from, greaterThan(1 / 40));
+      from = until;
+    }
+    // A stage that can't fly can't have one.
+    final adolescent = ladybug.stageNamed('adolescent')!;
+    expect(adolescent.ballMoves.any((m) => m.airborne), isFalse);
+  });
+
+  test('a move off the ground must start and end on it, and only for a '
+      'stage that flies', () {
+    Map<String, Object?> move(List<List<num>> lift) => {
+      'name': 'up',
+      'touches': ['header'],
+      'steps': [
+        ['rest', 0.2],
+        ['fly', 0.6],
+        ['happy', 1.0],
+      ],
+      'contact': 0.4,
+      'reach': [18, 18],
+      'lift': lift,
+    };
+    final m = BallMove.fromJson(
+      move([
+        [0.2, 0],
+        [0.4, 20],
+        [0.8, 0],
+      ]),
+    );
+    expect(m.airborne, isTrue);
+    expect(m.liftAt(0.4), 20);
+    expect(m.liftAt(0.3), inExclusiveRange(0, 20));
+    expect(
+      () => BallMove.fromJson(
+        move([
+          [0.2, 0],
+          [0.4, 20],
+        ]),
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => CritterStage.fromJson({
+        'name': 'grown',
+        'sheet': 'x',
+        'size': [20, 20],
+        'foot': [10, 20],
+        'shadow': {'halfWidth': 4, 'halfHeight': 1},
+        'poses': ['rest', 'happy', ...CritterPose.fly.map((p) => p.name)],
+        'flight': 'none',
+        'ball': [
+          move([
+            [0.2, 0],
+            [0.4, 20],
+            [0.8, 0],
+          ]),
+        ],
+      }),
+      throwsFormatException,
+    );
   });
 
   test('a stage with no moves of its own hops to play', () {

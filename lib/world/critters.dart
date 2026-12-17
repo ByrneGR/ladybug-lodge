@@ -184,6 +184,15 @@ enum CritterPose {
   /// After a smack: its tail lifting off the moss, grinning.
   tailFollow,
 
+  /// Flying up to kick a ball: wings up, its front foot drawn back.
+  airKickWindup,
+
+  /// The kick in the air: its foot swung out in front, wings sweeping down.
+  airKick,
+
+  /// After it: its foot carried on up, beaming, wings out.
+  airKickFollow,
+
   /// An egg rocked onto its left side, about the point it stands on.
   wobbleLeft,
 
@@ -274,6 +283,7 @@ enum CritterPose {
   /// struck and followed through.
   static const kicking = [kickWindup, kick, kickFollow];
   static const tailSmack = [tailWindup, tailSwipe, tailFollow];
+  static const airKicking = [airKickWindup, airKick, airKickFollow];
 
   /// An egg's frames: rocking, then hatching.
   static const egg = [wobbleLeft, wobbleRight, crack, burst];
@@ -281,7 +291,10 @@ enum CritterPose {
   /// Off the ground: its feet don't reach the bottom of the frame (reaching
   /// for the ground, they do).
   bool get airborne =>
-      fly.contains(this) || flyKick.contains(this) || flyHappy.contains(this);
+      fly.contains(this) ||
+      flyKick.contains(this) ||
+      flyHappy.contains(this) ||
+      airKicking.contains(this);
 
   /// The plain wing-beat frame with the same wings as this one: itself
   /// unless it's a kick, reach or happy frame.
@@ -327,6 +340,9 @@ enum CritterPose {
     kick => stretch,
     tailSwipe => wink,
     kickFollow || tailFollow => happy,
+    airKickWindup => fly0,
+    airKick => flyKick3,
+    airKickFollow => flyHappy2,
     _ when wings != this => wings,
     _ => null,
   };
@@ -401,13 +417,14 @@ class CritterStage {
   }) : assert(sips >= 1);
 
   /// The ways it plays the ball back (the manifest's `ball`, [BallMove]),
-  /// with a [BallMove.header] if none of them heads it; with none, the old
+  /// with a [BallMove.header] if none of them heads it on the ground (a
+  /// flying kick is a treat beside it, not instead); with none, the old
   /// hops ([BallMove.defaultsFor]).
   List<BallMove> get ballMoves {
     final own = ownBallMoves;
     if (own == null || own.isEmpty) return BallMove.defaultsFor(this);
     return [
-      if (!own.any((m) => m.touches.contains(BallTouch.header)))
+      if (!own.any((m) => m.touches.contains(BallTouch.header) && !m.airborne))
         BallMove.header,
       ...own,
     ];
@@ -495,6 +512,11 @@ class CritterStage {
         BallMove.fromJson(m! as Map<String, Object?>),
     ];
     for (final m in ball) {
+      if (m.airborne && flight != CritterFlight.fly) {
+        throw FormatException(
+          'ball move "${m.name}" leaves the ground: only a stage that flies',
+        );
+      }
       for (final (pose, _) in m.steps) {
         if (!poses.contains(pose)) {
           throw FormatException(

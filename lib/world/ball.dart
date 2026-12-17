@@ -580,6 +580,16 @@ abstract final class BallGame {
   /// longest a ball rolls to wait for a far one.
   static const settleFor = 0.15, longestRoll = 5.0;
 
+  /// How much likelier a throw lands where the bug gets there about as it
+  /// does than where it'd stand waiting [wait] seconds under it: the same
+  /// within about [waitEase], falling off after.
+  static double waitWeight(double wait) {
+    final k = wait / waitEase;
+    return 1 / (1 + k * k);
+  }
+
+  static const waitEase = 1.0;
+
   /// How much longer than the bug's walk a slow roll's planned to last
   /// before it meets it, to be sure.
   static const rollMargin = 0.4;

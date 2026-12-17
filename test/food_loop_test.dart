@@ -509,6 +509,7 @@ void main() {
               'ladybug',
               stage: stage,
               checkedAt: arrived,
+              arrivedAt: arrived,
               name: 'Dotty',
             ),
           ]),
@@ -532,9 +533,11 @@ void main() {
           game.onBallTouched = (touch, move) {
             touches.add((power, touch));
             moves.add(move.name);
-            kickedFrom = touch == BallTouch.header ? null : ball.at;
+            final headed = touch == BallTouch.header && move.steps.isEmpty;
+            kickedFrom = headed ? null : ball.at;
             final w = bug.wander;
-            if (touch == BallTouch.header) {
+            expect(bug.stage.name, name);
+            if (headed) {
               // Its bottom on the top of its head, mid-hop.
               final head = bug.stage.headFrom(w.facing);
               expect(ball.at.dx - w.at.dx, closeTo(head.dx, 1));
@@ -562,12 +565,30 @@ void main() {
               reason: move.name,
             );
             expect((ball.at.dy - w.at.dy).abs(), lessThan(BallGame.standSlack));
-            expect(ball.height, lessThan(Ball.volleyHigh + 6));
+            if (move.airborne) {
+              // Flown up to it, on a hard throw: the ball at its foot.
+              expect(power, greaterThanOrEqualTo(move.minPower));
+              expect(w.lift, greaterThan(20));
+              expect(
+                ball.height + Ball.radius,
+                closeTo(move.upOn(bug.stage) + w.lift, 3),
+              );
+            } else {
+              expect(ball.height, lessThan(Ball.volleyHigh + 6));
+            }
           };
           const throws = 18;
           var kicks = 0, forward = 0;
-          for (var i = 0; i < throws; i++) {
-            power = [0.0, 0.5, 1.0][i % 3];
+          // A flying kick's only now and then on a hard throw: a few more
+          // hard ones, till it's been seen.
+          bool flown() => moves.contains('airKick');
+          final flies = bug.stage.ballMoves.any((m) => m.airborne);
+          var core = -1;
+          for (var i = 0; i < throws || (flies && !flown() && i < 60); i++) {
+            if (i == throws) core = touches.length;
+            power = i < throws
+                ? [0.0, 0.5, 1.0][i % 3]
+                : [0.65, 0.8, 0.9][i % 3];
             final before = headed;
             expect(game.throwBall(power: power), isTrue);
             for (var t = 0.0; t < 20 && headed == before; t += dt) {
@@ -588,8 +609,11 @@ void main() {
               kickedFrom = null;
             }
           }
-          // Nearly all met on the move, not lying still.
-          expect(touches.length, greaterThan(throws * 0.75));
+          if (core < 0) core = touches.length;
+          // Nearly all met on the move, not lying still (of the mixed
+          // throws).
+          final mixed = touches.take(core).toList();
+          expect(mixed.length, greaterThan(throws * 0.75));
           final kinds = {for (final (_, t) in touches) t};
           expect(kinds.length, greaterThanOrEqualTo(2), reason: '$kinds');
           // Every move it has gets played: a baby kicks and smacks with its
@@ -600,10 +624,10 @@ void main() {
                 .difference({'header'}),
           );
           // Mostly it lands, and the bug runs to it and kicks it.
-          final landed = touches.where(
+          final landed = mixed.where(
             (e) => e.$2 == BallTouch.bounce || e.$2 == BallTouch.roll,
           );
-          expect(landed.length, greaterThan(touches.length * 0.6));
+          expect(landed.length, greaterThan(mixed.length * 0.6));
           // Kicked, it comes your way: toward the front.
           expect(
             forward,

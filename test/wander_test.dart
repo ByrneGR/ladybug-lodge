@@ -58,6 +58,52 @@ void main() {
     expect(CritterPose.walk, isNot(contains(w.pose)));
   });
 
+  test('sent off again mid-walk, it carries on from where it is, not back '
+      'from where it set off', () {
+    // Its longest walk from here.
+    final goal = map.nodes
+        .map((n) => n.id)
+        .reduce(
+          (a, b) =>
+              (map.route('middleWest', a)?.length ?? 0) >=
+                  (map.route('middleWest', b)?.length ?? 0)
+              ? a
+              : b,
+        );
+    final route = map.route('middleWest', goal)!;
+    expect(route.length, greaterThanOrEqualTo(5));
+    final whole = Wander.lengthOf(map.pathOf(route));
+    // Sent on to the same place again (as chasing a ball does), or back to
+    // a node it already passed.
+    for (final back in [false, true]) {
+      final w = Wander(map: map, node: 'middleWest', random: math.Random(1))
+        ..walkTo(goal, pauses: false);
+      var walked = 0.0;
+      var last = w.at;
+      // Most of the way along.
+      while (walked < whole * 0.6) {
+        w.update(dt);
+        walked += (w.at - last).distance;
+        last = w.at;
+      }
+      expect(w.walking, isTrue);
+      final again = back ? route[2] : goal;
+      final most = back ? walked : whole - walked + 12;
+      final way = w.wayTo(again)!;
+      expect(way.first, w.at);
+      expect(Wander.lengthOf(way), lessThan(most), reason: again);
+      w.walkTo(again, pauses: false);
+      var more = 0.0;
+      for (var t = 0.0; t < 60 && w.walking; t += dt) {
+        w.update(dt);
+        more += (w.at - last).distance;
+        last = w.at;
+      }
+      expect(w.node, again);
+      expect(more, lessThan(most), reason: again);
+    }
+  });
+
   test('it glides, easing in and out, its legs keeping pace', () {
     final w = Wander(map: map, node: 'middleWest', random: math.Random(1))
       ..walkTo('middle', pauses: false);

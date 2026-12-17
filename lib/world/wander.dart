@@ -551,6 +551,78 @@ class Wander {
   /// sets off along it (null until then).
   List<(double, Facing)>? _turns;
 
+  /// The way it'd walk to [goal] from where it is now (mid-walk, from the
+  /// stretch it's on: [_restartFrom]), unsmoothed; null if there's none.
+  List<Offset>? wayTo(String goal) {
+    final (start, lead) = travelling ? _restartFrom(goal) : (_node, null);
+    final route = map.route(start, goal);
+    if (route == null) return null;
+    final path = map.pathOf(route);
+    if (lead != null && lead.length > 1) return [...lead, ...path.skip(1)];
+    return [_at, ...path];
+  }
+
+  /// The nodes of this walk, from where it set off to its goal.
+  List<String> _route = const [];
+
+  /// Where to set off afresh from toward [goal], mid-walk: the node behind
+  /// it or ahead of it on the stretch of its route it's on ([_route]),
+  /// whichever's the shorter way, and the way to it from where it is
+  /// (along the stretch, bends and all, from [at]); just the node it left,
+  /// if it's not on its route.
+  (String, List<Offset>?) _restartFrom(String goal) {
+    final route = _route;
+    if (flying || route.length < 2 || !route.contains(_node)) {
+      return (_node, null);
+    }
+    // The stretch it's nearest.
+    var best = double.infinity;
+    (String, List<Offset>, String, List<Offset>)? on;
+    for (var i = 1; i < route.length; i++) {
+      final pts = map.edgePoints(route[i - 1], route[i]);
+      for (var j = 1; j < pts.length; j++) {
+        final a = pts[j - 1], b = pts[j];
+        final ab = b - a;
+        final len2 = ab.distanceSquared;
+        final k = len2 == 0
+            ? 0.0
+            : (((_at - a).dx * ab.dx + (_at - a).dy * ab.dy) / len2).clamp(
+                0.0,
+                1.0,
+              );
+        final p = a + ab * k;
+        final d = (_at - p).distance;
+        if (d < best) {
+          best = d;
+          on = (
+            route[i - 1],
+            [_at, p, ...pts.take(j).toList().reversed],
+            route[i],
+            [_at, p, ...pts.skip(j)],
+          );
+        }
+      }
+    }
+    if (on == null) return (_node, null);
+    final (back, toBack, ahead, toAhead) = on;
+    double cost(String from, List<Offset> lead) {
+      final r = map.route(from, goal);
+      if (r == null) return double.infinity;
+      return _lengthOf(lead) + _lengthOf(map.pathOf(r));
+    }
+
+    final (node, lead) = cost(ahead, toAhead) < cost(back, toBack)
+        ? (ahead, toAhead)
+        : (back, toBack);
+    // Without the repeats (where it's just on a bend or a node).
+    final way = [lead.first];
+    for (final p in lead.skip(1)) {
+      if ((p - way.last).distance > 0.02) way.add(p);
+    }
+    if (way.length == 1) way.add(lead.last);
+    return (node, way);
+  }
+
   /// The stretches of this walk, stop to stop, each a smoothed polyline.
   List<List<Offset>> _legs = const [];
   List<String> _legEnds = const [];
@@ -1101,6 +1173,21 @@ class Wander {
   /// Seconds it watches a seed being sown, at least and at most.
   static const watchFor = (9.0, 12.0);
 
+  /// Standing about (not walking, flying, cheering or turning), turns to
+  /// face [p] if it's plainly the other way (more than [facePast] off):
+  /// watching a ball come down. Returns whether it turned.
+  bool faceToward(Offset p) {
+    if (travelling || _cheer != null || turning) return false;
+    if ((p.dx - _at.dx).abs() < facePast) return false;
+    final want = p.dx < _at.dx ? Facing.left : Facing.right;
+    if (want == _facing) return false;
+    _turn(want);
+    return true;
+  }
+
+  /// How far the other way something has to be for [faceToward] to turn.
+  static const facePast = 12.0;
+
   /// Stands looking at [plant], turning to it first.
   void _lookAt(Offset plant) {
     _visitLeft = _between(_visitStay ?? visitFor);
@@ -1204,6 +1291,11 @@ class Wander {
   /// Starts walking to node [goal] along the paths (from where it rests),
   /// [hurry] times its pace (scampering after the ball).
   void walkTo(String goal, {bool pauses = true, double hurry = 1}) {
+    // Mid-walk, it sets off afresh from the stretch it's on: back to the
+    // node behind it or on to the one ahead, whichever's shorter, not
+    // from where this walk began.
+    final (start, lead) = travelling ? _restartFrom(goal) : (_node, null);
+    _node = start;
     final route = map.route(_node, goal);
     // Mid-walk, it may head back to the node it left.
     if (route == null ||
@@ -1228,7 +1320,12 @@ class Wander {
     // From where it stands: a little off its node, if it rested short of
     // someone or stepped aside.
     final first = map.pathOf(legs.first);
-    if ((_at - first.first).distance > 0.02) first.insert(0, _at);
+    if (lead != null && lead.length > 1) {
+      first.replaceRange(0, 1, lead);
+    } else if ((_at - first.first).distance > 0.02) {
+      first.insert(0, _at);
+    }
+    _route = route;
     _aside = Offset.zero;
     _shift = 0;
     _passing = null;

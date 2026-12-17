@@ -486,7 +486,7 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
         neck(g, settle)
     if wings:
         tuck(g)
-    if feet is not None and not wings:
+    if feet is not None:
         # a foot kicked out in front (playing ball) swings out from under
         # its shell, so it's drawn over it
         for side, left in FEET.items():
@@ -575,10 +575,21 @@ REACH = {"left": (-2, 0, 3), "right": (2, 0, 3)}
 # flight. Its front (right) foot drawn back, then swung out past its shell,
 # then on up.
 KICK_BALL = {"windup": {"left": (1, 0, 0), "right": (-5, 2, 0)},
-             "strike": {"left": (-1, 0, 0), "right": (16, 4, 3)},
-             "follow": {"left": (-1, 0, 0), "right": (14, 9, 3)}}
+             "strike": {"left": (-1, 0, 0), "right": (12, 6, 4)},
+             "follow": {"left": (-1, 0, 0), "right": (11, 10, 3)}}
 # A foot this far forward is out in front of its shell.
 KICKED_OUT = 8
+# Kicking a ball in the air (flown up to it): wings up and its front foot
+# drawn back, then the foot swung out as the wings sweep down, then on up
+# with the wings out, beaming. Feet as in flight, (dx, rows up, rows of leg).
+AIR_KICK = [
+    dict(wings=BEAT[0], face_name="half", sway=(1, -1),
+         feet={"left": (1, 1, 2), "right": (-4, 4, 0)}),
+    dict(wings=BEAT[3], face_name="munch", sway=(-2, 2),
+         feet={"left": (-1, 1, 2), "right": (12, 8, 4)}),
+    dict(wings=BEAT[2], face_name="happy", sway=(-1, 1),
+         feet={"left": (-1, 1, 2), "right": (11, 12, 3)}),
+]
 
 
 def frames():
@@ -645,6 +656,9 @@ def frames():
         frame(face_name="half", lean=(-2, 0), sway=(1, -1), feet=KICK_BALL["windup"]),
         frame(face_name="munch", lean=(2, 1), sway=(-2, 2), feet=KICK_BALL["strike"]),
         frame(face_name="happy", lean=(1, 0), sway=(-1, 1), feet=KICK_BALL["follow"]),
+        # an air kick (flown up to the ball): wings up, the foot drawn
+        # back; swung out as the wings sweep down; carried on up, beaming
+        *[frame(open_=OPEN, settle=UP, **k) for k in AIR_KICK],
     ]
 
 

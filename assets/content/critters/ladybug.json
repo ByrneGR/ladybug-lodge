@@ -127,7 +127,7 @@
           "touches": ["volley", "bounce", "roll", "rest"],
           "steps": [["kickWindup", 0.18], ["kick", 0.34], ["kickFollow", 0.6], ["happy", 1.1]],
           "contact": 0.2,
-          "reach": [61, 62]
+          "reach": [57, 60]
         }
       ],
       "growHours": 0.075,
@@ -156,7 +156,8 @@
         "happy", "crouch", "stretch", "squash", "curious", "wink", "surprised",
         "gulp", "munch", "munchDown", "yum",
         "reach", "chomp", "tug",
-        "kickWindup", "kick", "kickFollow"
+        "kickWindup", "kick", "kickFollow",
+        "airKickWindup", "airKick", "airKickFollow"
       ],
       "ball": [
         {
@@ -164,7 +165,23 @@
           "touches": ["volley", "bounce", "roll", "rest"],
           "steps": [["kickWindup", 0.18], ["kick", 0.34], ["kickFollow", 0.6], ["happy", 1.1]],
           "contact": 0.2,
-          "reach": [61, 62]
+          "reach": [57, 60]
+        },
+        {
+          "name": "airKick",
+          "touches": ["header"],
+          "steps": [
+            ["liftoff0", 0.05], ["liftoff1", 0.1], ["liftoff2", 0.15], ["liftoff3", 0.2],
+            ["pushOff", 0.3], ["fly", 0.66], ["airKickWindup", 0.8], ["airKick", 0.92],
+            ["airKickFollow", 1.06], ["flyHappy", 1.5], ["touchdown", 1.6],
+            ["liftoff3", 1.66], ["liftoff1", 1.72], ["squash", 1.84], ["crouch", 1.92],
+            ["wink", 2.3]
+          ],
+          "contact": 0.82,
+          "reach": [57, 58],
+          "lift": [[0.3, 0], [0.76, 30], [0.98, 32], [1.55, 0]],
+          "power": 0.6,
+          "weight": 0.8
         }
       ]
     }

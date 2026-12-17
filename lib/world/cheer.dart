@@ -137,8 +137,11 @@ class Cheer {
 
   /// How high it is off the ground, in art pixels: a half sine over
   /// [hopTime] after its crouch, then 0.
-  double get lift =>
-      hopping ? math.sin(math.pi * (_t - hopAt) / hopTime) * height : 0;
+  double get lift {
+    final m = move;
+    if (m != null && m.airborne) return hop ? m.liftAt(_t) : 0;
+    return hopping ? math.sin(math.pi * (_t - hopAt) / hopTime) * height : 0;
+  }
 
   /// How far the nectar drop has fallen toward its mouth, 0 (just let go,
   /// above it) to 1 (in), or null when there's no drop (before, after, or
@@ -198,6 +201,16 @@ class Cheer {
     if (landed < squashTime) return CritterPose.squash;
     if (landed < squashTime + recoverTime) return CritterPose.crouch;
     return null;
+  }
+
+  /// Seconds till it's back on the ground, if it's playing a move that
+  /// leaves it ([BallMove.airborne]); 0 if it's on the ground or never
+  /// leaves it.
+  double get landsIn {
+    final m = move;
+    if (m == null || !m.airborne || !hop) return 0;
+    final down = m.lift.last.$1;
+    return _t >= down ? 0 : down - _t;
   }
 
   void update(double dt) => _t += dt;

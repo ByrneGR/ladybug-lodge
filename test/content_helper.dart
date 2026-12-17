@@ -46,7 +46,18 @@ String _twoStages(String manifest) {
   final grown = (json['stages']! as List).last as Map<String, Object?>;
   json['stages'] = [
     // Three sips of 8 hours each.
-    {...grown, 'name': 'young', 'flight': 'none', 'growHours': 24, 'sips': 3},
+    {
+      ...grown,
+      'name': 'young',
+      'flight': 'none',
+      'growHours': 24,
+      'sips': 3,
+      // It can't fly up to a ball.
+      'ball': [
+        for (final m in grown['ball'] as List? ?? const [])
+          if ((m as Map)['lift'] == null) m,
+      ],
+    },
     grown,
   ];
   return jsonEncode(json);
