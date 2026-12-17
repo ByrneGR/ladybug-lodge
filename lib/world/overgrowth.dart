@@ -38,7 +38,7 @@ class OvergrowthPiece {
 /// once a day at most) (give or take [spread], by its plot: [tidyTimeOn]), one to
 /// [most] of its [pieces] have dried out ([grownOut]), browning in from
 /// the tip over the last [growIn] of that, one after another ([growthOf]).
-/// Once whole, the shears saw each off ([Overgrowing.trimmed]); it falls
+/// Once [trimmable] (half dried), the shears saw each off ([Overgrowing.trimmed]); it falls
 /// to the moss as itself, its look of the [clipping] debris (one per
 /// piece, `build_debris.py`), for the rake.
 class PlantOvergrowth {
@@ -92,6 +92,14 @@ class PlantOvergrowth {
 
   /// The most pieces it dries out at once.
   static const most = 2;
+
+  /// How far dried a piece is once it can be sawn off: plainly brown by
+  /// then, so a piece that looks dead is ready. It keeps drying in till
+  /// it's cut.
+  static const trimFrom = 0.5;
+
+  /// Whether a piece [growth] dried is ready to saw off.
+  static bool trimmable(double growth) => growth >= trimFrom;
 
   /// How long a plant on [plot] stays tidy: [tidyTime], nudged by up to
   /// [spread] by its plot, the same every time.
@@ -183,19 +191,21 @@ extension Overgrowing on Plant {
     };
   }
 
-  /// Its whole dried pieces at [now], ready to saw off, by index.
+  /// Its dried pieces at [now] ready to saw off
+  /// ([PlantOvergrowth.trimmable]), by index.
   List<int> toTrim(PlantType type, DateTime now) => [
     for (final MapEntry(key: piece, value: g) in overgrowthAt(
       type,
       now,
     ).entries)
-      if (g >= 1) piece,
+      if (PlantOvergrowth.trimmable(g)) piece,
   ]..sort();
 
   /// Whether it has dried pieces to saw off at [now].
   bool overgrown(PlantType type, DateTime now) => toTrim(type, now).isNotEmpty;
 
-  /// How long until its next drying-out is whole at [now] (zero if it is),
+  /// How long until its next drying-out is dried through at [now] (zero
+  /// if it is; its pieces can be sawn off a little before: [toTrim]),
   /// or null if it isn't grown or doesn't overgrow.
   Duration? overgrowsIn(PlantType type, DateTime now) {
     final over = type.overgrowth;
@@ -207,7 +217,7 @@ extension Overgrowing on Plant {
     return left > Duration.zero ? left : Duration.zero;
   }
 
-  /// It with piece [piece] sawn off at [now] (it must be whole:
+  /// It with piece [piece] sawn off at [now] (it must be ready:
   /// [toTrim]). Once the last of this drying-out is off, it's tidy again
   /// from the start of the next day (`Plant.tidied`).
   Plant trimmed(PlantType type, int piece, DateTime now) {

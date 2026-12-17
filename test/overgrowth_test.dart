@@ -68,10 +68,17 @@ void main() {
       final p = grownFern();
       final spell = over.tidyTimeOn(p.plot);
       expect(p.overgrowthAt(fern, planted.add(spell * 0.4)), isEmpty);
-      final drying = p.overgrowthAt(fern, planted.add(spell * 0.8));
+      final drying = p.overgrowthAt(fern, planted.add(spell * 0.6));
       expect(drying, isNotEmpty);
-      expect(drying.values, everyElement(lessThan(1)));
-      expect(p.toTrim(fern, planted.add(spell * 0.8)), isEmpty);
+      expect(drying.values, everyElement(lessThan(PlantOvergrowth.trimFrom)));
+      expect(p.toTrim(fern, planted.add(spell * 0.6)), isEmpty);
+      final browned = planted.add(spell * 0.8);
+      expect(
+        p.toTrim(fern, browned),
+        isNotEmpty,
+        reason: 'plainly brown, so ready before it\'s dried through',
+      );
+      expect(p.overgrowthAt(fern, browned).values, contains(lessThan(1)));
       final whole = p.toTrim(fern, wholeAt(p));
       expect(whole.length, inInclusiveRange(1, PlantOvergrowth.most));
       expect(p.overgrown(fern, wholeAt(p)), isTrue);

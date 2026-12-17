@@ -251,10 +251,11 @@ class PlantSprite extends PositionComponent
   /// Its pieces drying or dried, and how far ([showOvergrowth]).
   Map<int, double> get dried => Map.unmodifiable(_dried);
 
-  /// Its whole dried pieces, ready to saw off, by index.
+  /// Its dried pieces ready to saw off ([PlantOvergrowth.trimmable]), by
+  /// index.
   List<int> get toTrim => [
     for (final MapEntry(key: p, value: g) in _dried.entries)
-      if (g >= 1) p,
+      if (PlantOvergrowth.trimmable(g)) p,
   ]..sort();
 
   /// Shows [pieces] (`Overgrowing.overgrowthAt`): each dried piece in the
@@ -337,16 +338,18 @@ class PlantSprite extends PositionComponent
     _plant = plant.copyWith(stage: math.max(plant.stage, stage));
   }
 
-  /// The soft halo round a whole dried piece, after v1's peach one that
-  /// quietly says "trim me": a pixel ring in [glowColor] and a fainter one
-  /// a pixel further out ([haloShare] as strong), breathing between
-  /// [glowLow] and [glowHigh] over [glowBreath] seconds; brighter with the
-  /// shears out ([glowOut]); steady with Reduce Motion.
+  /// The soft halo round a dried piece ready to saw off, after v1's
+  /// peach one that quietly says "trim me": a pixel ring in [glowColor],
+  /// a fainter one a pixel further out ([haloShare] as strong) and a
+  /// faintest one past that ([outerShare]), so it shows from across the
+  /// jar, breathing between [glowLow] and [glowHigh] over [glowBreath]
+  /// seconds; brighter with the shears out ([glowOut]); steady with
+  /// Reduce Motion.
   static const glowColor = Palette.blush1;
   static const glowBreath = 2.4;
-  static const glowLow = 0.45, glowHigh = 0.7;
-  static const glowOut = (low: 0.7, high: 0.95);
-  static const haloShare = 0.4;
+  static const glowLow = 0.5, glowHigh = 0.9;
+  static const glowOut = (low: 0.75, high: 1.0);
+  static const haloShare = 0.55, outerShare = 0.2;
 
   double _glowTime = 0;
 
@@ -379,8 +382,24 @@ class PlantSprite extends PositionComponent
     ui.Offset(1, 1),
   ];
 
+  /// The faintest ring, a pixel past [_further].
+  static const _furthest = [
+    ui.Offset(-3, 0),
+    ui.Offset(3, 0),
+    ui.Offset(0, -3),
+    ui.Offset(0, 3),
+    ui.Offset(-2, -1),
+    ui.Offset(2, -1),
+    ui.Offset(-2, 1),
+    ui.Offset(2, 1),
+    ui.Offset(-1, -2),
+    ui.Offset(1, -2),
+    ui.Offset(-1, 2),
+    ui.Offset(1, 2),
+  ];
+
   /// Draws its pieces over it with [draw] (a slot, shifted): the halo
-  /// round the whole ones, then every piece, then those falling.
+  /// round the ones ready to saw off, then every piece, then those falling.
   void _renderPieces(
     ui.Canvas canvas,
     void Function(SpriteSlot slot, ui.Offset shift) draw,
@@ -388,9 +407,13 @@ class PlantSprite extends PositionComponent
     final whole = toTrim;
     final a = glow;
     if (whole.isNotEmpty && a > 0) {
-      for (final (ring, alpha) in [(_further, a * haloShare), (_around, a)]) {
+      for (final (ring, alpha) in [
+        (_furthest, a * outerShare),
+        (_further, a * haloShare),
+        (_around, a),
+      ]) {
         canvas.saveLayer(
-          (ui.Offset.zero & type.size).inflate(3),
+          (ui.Offset.zero & type.size).inflate(4),
           ui.Paint()
             ..colorFilter = ui.ColorFilter.mode(
               glowColor.withValues(alpha: alpha),
