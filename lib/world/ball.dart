@@ -523,6 +523,11 @@ abstract final class BallGame {
   /// this share of the way it goes (the cosine off straight at you).
   static const kickAhead = 0.35;
 
+  /// Kicked (or smacked with a tail), it flies on away from the bug: at
+  /// least this share of its way along the line from the bug to it, if it
+  /// can (the cosine).
+  static const awayFrom = 0.0;
+
   /// How long a bug tries to get to it before giving up, at least; for a
   /// long walk, [chaseSlack] more than its walk takes at [chasePace] of its
   /// scamper.

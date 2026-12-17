@@ -1,6 +1,8 @@
 import 'dart:ui';
 
 import '../content/content.dart';
+import 'ball.dart';
+import 'ball_moves.dart';
 import 'nursery.dart';
 import 'plants.dart';
 import 'shelf.dart';
@@ -163,6 +165,25 @@ enum CritterPose {
   /// little, chewing.
   tug,
 
+  /// Kicking a ball ([BallMove]): winding up, its kicking foot drawn back
+  /// and its head rocked back.
+  kickWindup,
+
+  /// Kicking: its foot swung out in front, where it meets the ball.
+  kick,
+
+  /// After a kick: its foot carried on up, beaming.
+  kickFollow,
+
+  /// A tail smack, its back to the ball: its tail curled up over its back.
+  tailWindup,
+
+  /// The smack: its tail whipped down and back onto the moss.
+  tailSwipe,
+
+  /// After a smack: its tail lifting off the moss, grinning.
+  tailFollow,
+
   /// An egg rocked onto its left side, about the point it stands on.
   wobbleLeft,
 
@@ -249,6 +270,11 @@ enum CritterPose {
   /// catching itself (an adolescent's; a flyer never needs them).
   static const tryingWings = [flutterLand, stumble, steady];
 
+  /// Playing ball ([BallMove]): a kick, and a tail smack, each wound up,
+  /// struck and followed through.
+  static const kicking = [kickWindup, kick, kickFollow];
+  static const tailSmack = [tailWindup, tailSwipe, tailFollow];
+
   /// An egg's frames: rocking, then hatching.
   static const egg = [wobbleLeft, wobbleRight, crack, burst];
 
@@ -297,6 +323,10 @@ enum CritterPose {
     reach => gulp,
     chomp => munch,
     tug => munchDown,
+    kickWindup || tailWindup => crouch,
+    kick => stretch,
+    tailSwipe => wink,
+    kickFollow || tailFollow => happy,
     _ when wings != this => wings,
     _ => null,
   };
@@ -367,7 +397,30 @@ class CritterStage {
     this.needs = const {},
     this.sips = 1,
     this.fact,
+    this.ownBallMoves,
   }) : assert(sips >= 1);
+
+  /// The ways it plays the ball back (the manifest's `ball`, [BallMove]),
+  /// with a [BallMove.header] if none of them heads it; with none, the old
+  /// hops ([BallMove.defaultsFor]).
+  List<BallMove> get ballMoves {
+    final own = ownBallMoves;
+    if (own == null || own.isEmpty) return BallMove.defaultsFor(this);
+    return [
+      if (!own.any((m) => m.touches.contains(BallTouch.header)))
+        BallMove.header,
+      ...own,
+    ];
+  }
+
+  /// Its manifest's own `ball` moves, if any.
+  final List<BallMove>? ownBallMoves;
+
+  /// Its [ballMoves] that play [touch].
+  List<BallMove> ballMovesFor(BallTouch touch) => [
+    for (final m in ballMoves)
+      if (m.touches.contains(touch)) m,
+  ];
 
   /// A fun fact about the bug at this stage, for its field book page once
   /// it's crossed off (the manifest's `fact`).
@@ -437,6 +490,19 @@ class CritterStage {
     if (map['sips'] != null && (hours == null || map['name'] == 'egg')) {
       throw const FormatException('only a growing stage, not an egg, sips');
     }
+    final ball = [
+      for (final m in map['ball'] as List? ?? const [])
+        BallMove.fromJson(m! as Map<String, Object?>),
+    ];
+    for (final m in ball) {
+      for (final (pose, _) in m.steps) {
+        if (!poses.contains(pose)) {
+          throw FormatException(
+            'ball move "${m.name}" shows ${pose.name}, not on the sheet',
+          );
+        }
+      }
+    }
     return CritterStage(
       name: json.string('name'),
       look: CritterLook.named(json.string('sheet')),
@@ -454,6 +520,7 @@ class CritterStage {
       needs: Stats.needsFromJson(map['needs']),
       sips: sips,
       fact: map['fact'] as String?,
+      ownBallMoves: ball,
     );
   }
 

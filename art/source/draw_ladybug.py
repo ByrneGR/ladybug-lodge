@@ -486,6 +486,13 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
         neck(g, settle)
     if wings:
         tuck(g)
+    if feet is not None and not wings:
+        # a foot kicked out in front (playing ball) swings out from under
+        # its shell, so it's drawn over it
+        for side, left in FEET.items():
+            dx, up, extra = feet[side]
+            if dx >= KICKED_OUT:
+                foot(g, left + dx, GROUND - up, extra)
     return g
 
 
@@ -564,6 +571,14 @@ UP = -2
 HANG = {"left": (1, 1, 2), "right": (-1, 1, 2)}
 KICK = {"left": (-2, 1, 2), "right": (3, 4, 0)}
 REACH = {"left": (-2, 0, 3), "right": (2, 0, 3)}
+# Kicking a ball, on the ground: (dx, rows up, rows of leg) per foot, as in
+# flight. Its front (right) foot drawn back, then swung out past its shell,
+# then on up.
+KICK_BALL = {"windup": {"left": (1, 0, 0), "right": (-5, 2, 0)},
+             "strike": {"left": (-1, 0, 0), "right": (16, 4, 3)},
+             "follow": {"left": (-1, 0, 0), "right": (14, 9, 3)}}
+# A foot this far forward is out in front of its shell.
+KICKED_OUT = 8
 
 
 def frames():
@@ -623,6 +638,13 @@ def frames():
         frame(face_name="gulp", lean=(3, 0), stretch=1, sway=(-1, 3)),
         frame(face_name="munch", lean=(4, 1), stretch=1, sway=(0, 2)),
         frame(face_name="munch", lean=(1, 1), sway=(1, 0)),
+        # a ball kick (its manifest's `ball` moves): leaning back with its
+        # front foot drawn back under it, squinting (windup); its foot
+        # swung out in front, eyes shut tight (strike, where the ball's
+        # met); its foot carried on up, beaming (follow)
+        frame(face_name="half", lean=(-2, 0), sway=(1, -1), feet=KICK_BALL["windup"]),
+        frame(face_name="munch", lean=(2, 1), sway=(-2, 2), feet=KICK_BALL["strike"]),
+        frame(face_name="happy", lean=(1, 0), sway=(-1, 1), feet=KICK_BALL["follow"]),
     ]
 
 

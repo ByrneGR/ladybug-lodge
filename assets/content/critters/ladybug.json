@@ -73,7 +73,25 @@
         "rest", "breatheHalf", "breathe", "blinkHalf", "blink", "twitchHalf", "twitch",
         "walk0", "walk1", "walk2", "walk3", "walk4", "walk5", "walk6", "walk7",
         "happy", "crouch", "curious", "wink", "surprised",
-        "gulp", "munch", "munchDown", "yum"
+        "gulp", "munch", "munchDown", "yum",
+        "kickWindup", "kick", "kickFollow", "tailWindup", "tailSwipe", "tailFollow"
+      ],
+      "ball": [
+        {
+          "name": "kick",
+          "touches": ["volley", "bounce", "roll", "rest"],
+          "steps": [["kickWindup", 0.18], ["kick", 0.34], ["kickFollow", 0.6], ["happy", 1.1]],
+          "contact": 0.2,
+          "reach": [68, 48]
+        },
+        {
+          "name": "tail",
+          "touches": ["bounce", "roll", "rest"],
+          "steps": [["tailWindup", 0.24], ["tailSwipe", 0.4], ["tailFollow", 0.62], ["happy", 1.1]],
+          "contact": 0.26,
+          "reach": [1, 48],
+          "weight": 0.6
+        }
       ],
       "growHours": 0.1,
       "needs": { "happy": 3 },
@@ -100,7 +118,17 @@
         "flutterLand", "stumble", "steady",
         "happy", "crouch", "stretch", "squash", "curious", "wink", "surprised",
         "gulp", "munch", "munchDown", "yum",
-        "reach", "chomp", "tug"
+        "reach", "chomp", "tug",
+        "kickWindup", "kick", "kickFollow"
+      ],
+      "ball": [
+        {
+          "name": "kick",
+          "touches": ["volley", "bounce", "roll", "rest"],
+          "steps": [["kickWindup", 0.18], ["kick", 0.34], ["kickFollow", 0.6], ["happy", 1.1]],
+          "contact": 0.2,
+          "reach": [61, 62]
+        }
       ],
       "growHours": 0.075,
       "sips": 2
@@ -127,7 +155,17 @@
         "flyHappy0", "flyHappy1", "flyHappy2", "flyHappy3", "flyHappy4", "flyHappy5",
         "happy", "crouch", "stretch", "squash", "curious", "wink", "surprised",
         "gulp", "munch", "munchDown", "yum",
-        "reach", "chomp", "tug"
+        "reach", "chomp", "tug",
+        "kickWindup", "kick", "kickFollow"
+      ],
+      "ball": [
+        {
+          "name": "kick",
+          "touches": ["volley", "bounce", "roll", "rest"],
+          "steps": [["kickWindup", 0.18], ["kick", 0.34], ["kickFollow", 0.6], ["happy", 1.1]],
+          "contact": 0.2,
+          "reach": [61, 62]
+        }
       ]
     }
   ]

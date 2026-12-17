@@ -194,21 +194,48 @@ def head(face_name, sway):
     return {(x + HX, y + HY): v for (x, y), v in out.items()}
 
 
-def larva(swell=0.0, hump=None, step=None):
+def limb(out, hip, tip):
+    """A leg swung out of its nub, from [hip] to [tip] (canvas pixels):
+    three pixels thick, lit along its top, outlined, with a round foot at
+    the tip, so it reads plainly against the moss."""
+    (hx, hy), (tx, ty) = hip, tip
+    n = max(abs(tx - hx), abs(ty - hy), 1)
+    leg = set()
+    for k in range(n + 1):
+        x = round(hx + (tx - hx) * k / n)
+        y = round(hy + (ty - hy) * k / n)
+        leg.update({(x, y - 1), (x, y), (x, y + 1)})
+    # its foot: a round nub at the tip
+    leg.update({(tx + ox, ty + oy) for ox in (-1, 0, 1, 2) for oy in (-1, 0, 1, 2)
+                if abs(ox - 0.5) + abs(oy - 0.5) < 3})
+    for (x, y) in leg:
+        edge = any((x + ox, y + oy) not in leg for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        top = (x, y - 1) not in leg or (x, y - 2) not in leg
+        out[(x, y)] = ("K" if edge else "H" if top else "h", "flat", False)
+
+
+def larva(swell=0.0, hump=None, step=None, kick=None, tail=None):
     """The body and legs: (x, y) -> (ch, part, mark). [swell] rows taller
     on top (breathing); [hump] each segment's rows raised; [step] each
-    leg's (dx, rows up)."""
+    leg's (dx, rows up). [kick]: its front leg swung out to that tip (a
+    ball kick, [KICK]) instead of standing; [tail]: each segment's (dx,
+    rows up), the tail curled or whipped ([TAIL])."""
     out = {}
     hump = hump or [0] * len(SEGMENTS)
     for i, x0 in enumerate(LEGS):
         dx, up = (step or [(0, 0)] * len(LEGS))[i]
+        if i == 0 and kick is not None:
+            limb(out, (x0 + 1, GROUND - 3), kick)
+            continue
         for lx in range(2):
             for ly in range(3):
                 y = GROUND - ly - up
                 out[(x0 + dx + lx, y)] = ("K" if ly == 0 or lx == 1 else "k", "flat", False)
     segs = []
     for i, (cx, cy, rx, ry) in enumerate(SEGMENTS):
-        cy = cy - hump[i] - swell / 2
+        tx, ty = (tail or [(0, 0)] * len(SEGMENTS))[i]
+        cx = cx + tx
+        cy = cy - hump[i] - swell / 2 - ty
         ry = ry + swell / 2
         segs.append((cx, cy, rx, ry))
     # Back to front, so each segment overlaps the one behind it.
@@ -243,8 +270,39 @@ def larva(swell=0.0, hump=None, step=None):
     return out
 
 
-def frame(face_name="rest", sway=(0, 0), swell=0.0, walk=None, settle=0):
-    """One frame: the body, then the head over it ([settle] rows lower)."""
+# Playing ball. A kick: its front leg's tip (canvas pixels) pulled back
+# under it, swung out in front of its face (where the ball's met: the
+# manifest's `ball` moves' `reach`), and up after it; the head rocks back,
+# then forward into it ([KICK_LEAN]).
+KICK = {"windup": (50, 47), "strike": (66, 47), "follow": (65, 41)}
+KICK_LEAN = {"windup": -2, "strike": 2, "follow": 1}
+# A tail smack, with its back to the ball: each segment's (dx, rows up),
+# front to tail. Curled up over its back, then whipped down and back onto
+# the moss (the tip's where it meets the ball), then lifting off it.
+TAIL = {
+    "windup": [(0, 0), (0, 1), (1, 3), (3, 7), (5, 12), (7, 17), (8, 21)],
+    "strike": [(0, 0), (0, 0), (-1, 0), (-1, -1), (-2, -1), (-3, -1), (-3, -1)],
+    "follow": [(0, 0), (0, 0), (0, 1), (-1, 2), (-1, 3), (-2, 5), (-2, 7)],
+}
+TAIL_LEAN = {"windup": 1, "strike": -1, "follow": 0}
+
+
+def frame(face_name="rest", sway=(0, 0), swell=0.0, walk=None, settle=0,
+          kick=None, tail=None):
+    """One frame: the body, then the head over it ([settle] rows lower).
+    [kick] or [tail]: a beat of a kick or a tail smack ([KICK], [TAIL])."""
+    if kick is not None:
+        cells = larva(swell, kick=KICK[kick])
+        lean = KICK_LEAN[kick]
+        for (x, y), v in head(face_name, sway).items():
+            cells[(x + lean, y + settle)] = v
+        return cells
+    if tail is not None:
+        cells = larva(swell, tail=TAIL[tail])
+        lean = TAIL_LEAN[tail]
+        for (x, y), v in head(face_name, sway).items():
+            cells[(x + lean, y + settle)] = v
+        return cells
     if walk is None:
         cells = larva(swell)
     else:
@@ -280,6 +338,14 @@ def frames():
         frame(face_name="munch"),
         frame(face_name="munch", settle=1),
         frame(face_name="yum"),
+        # a kick: wound up squinting, eyes shut tight on the strike, then
+        # beaming; a tail smack: a cheeky squint, a wink as it lands, a grin
+        frame(face_name="half", kick="windup", sway=(1, -1)),
+        frame(face_name="munch", kick="strike", sway=(-2, 2)),
+        frame(face_name="happy", kick="follow", sway=(-1, 1)),
+        frame(face_name="half", tail="windup", sway=(1, 1)),
+        frame(face_name="wink", tail="strike", sway=(-2, 2), settle=1),
+        frame(face_name="happy", tail="follow"),
     ]
 
 

@@ -5,7 +5,7 @@ import 'package:flame/components.dart';
 
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
-import '../world/cheer.dart';
+import '../world/ball_moves.dart';
 import '../world/critters.dart';
 import '../world/egg_rock.dart';
 import '../world/plants.dart';
@@ -264,16 +264,17 @@ class CritterSprite extends PositionComponent
   /// Tapped at [point] (art pixels): it turns toward it, hops and beams.
   /// Returns whether it reacted (not in the air). An egg rocks
   /// ([EggRock.nudge]; hatching is the jar's, [TerrariumGame.tapEgg]).
-  bool tap(ui.Offset point, {double hopHeight = Cheer.hopHeight}) {
+  bool tap(ui.Offset point) {
     if (egg case final e?) {
       e.nudge();
       return true;
     }
-    return wander.cheer(
-      toward: point.dx < at.dx ? Facing.left : Facing.right,
-      hopHeight: hopHeight,
-    );
+    return wander.cheer(toward: point.dx < at.dx ? Facing.left : Facing.right);
   }
+
+  /// Plays the ball back with [move] ([Wander.strike]), facing [facing].
+  bool strike(Facing facing, BallMove move) =>
+      egg == null && wander.strike(facing, move);
 
   /// How far back it is for the haze (0..1): the depth map's value for the
   /// row it stands on, or flies over (whole rows, so it's relit once a

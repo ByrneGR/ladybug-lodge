@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'bounce.dart';
+import 'ball_moves.dart';
 import 'cheer.dart';
 import 'critters.dart';
 import 'flight.dart';
@@ -754,8 +755,16 @@ class Wander {
   /// what it was doing. Not in the air (flying or fluttering), nor while
   /// it's already beaming.
   /// Returns whether it did.
-  /// [hopHeight] is how high it hops ([Cheer.height]).
-  bool cheer({required Facing toward, double hopHeight = Cheer.hopHeight}) {
+  bool cheer({required Facing toward}) => _startCheer(toward, null);
+
+  /// Plays the ball back with [move] ([Cheer.strike]), facing [facing]
+  /// (its back to the ball for a move that reaches behind it): it whips
+  /// round at once, since the ball won't wait for a turn, so the move's
+  /// strike frame lands on the ball. Not in the air, nor while it's
+  /// already busy. Returns whether it did.
+  bool strike(Facing facing, BallMove move) => _startCheer(facing, move);
+
+  bool _startCheer(Facing toward, BallMove? move) {
     if (flying ||
         _flutter != null ||
         _cheer != null ||
@@ -775,14 +784,16 @@ class Wander {
     _noticeLeft = 0;
     _noticeVisit = false;
     _cheerFrom = _facing;
-    _cheer = Cheer(
-      hop: !reduceMotion,
-      wink: _sinceCheer < winkWithin,
-      height: hopHeight,
-    );
+    _cheer = move == null
+        ? Cheer(hop: !reduceMotion, wink: _sinceCheer < winkWithin)
+        : Cheer.strike(move, hop: !reduceMotion);
     idle.putOffSmile();
     _v = 0;
-    if (toward != _facing) _turn(toward);
+    if (move != null) {
+      _facing = toward;
+    } else if (toward != _facing) {
+      _turn(toward);
+    }
     return true;
   }
 

@@ -21,6 +21,7 @@ import '../world/debris.dart';
 import '../world/egg_warmth.dart';
 import '../world/field_book.dart';
 import '../world/ball.dart';
+import '../world/ball_moves.dart';
 import '../world/letters.dart';
 import '../world/gathering.dart';
 import '../world/ladder_trip.dart';
@@ -35,7 +36,6 @@ import '../world/wallet.dart';
 import '../world/plants.dart';
 import '../world/sowing.dart';
 import '../world/stats.dart';
-import '../world/cheer.dart';
 import '../world/terrarium_map.dart';
 import '../world/things.dart';
 import '../world/wander.dart';
@@ -2535,9 +2535,15 @@ class TerrariumGame extends FlameGame {
   ui.Offset _rallyLook = ui.Offset.zero;
   bool _sprung = false;
 
-  /// How the bug met the ball: a header, a volley, a kick on the bounce or
-  /// the roll.
-  void Function(BallTouch touch)? onBallTouched;
+  /// The move it'll play this throw back with ([BallMove]: a kick, a tail
+  /// smack, a header), and the way it faces to (its back to the ball for
+  /// a tail).
+  BallMove? _rallyMove;
+  Facing _rallyFacing = Facing.right;
+
+  /// How the bug met the ball (a header, a volley, a kick on the bounce or
+  /// the roll) and with which of its moves.
+  void Function(BallTouch touch, BallMove move)? onBallTouched;
 
   /// How far it is along the paths from node [from] to [to], or null if
   /// there's no way.
@@ -2643,7 +2649,8 @@ class TerrariumGame extends FlameGame {
     if (b.contactIn case final left?) {
       // On its way to meet it: the ball runs a touch quicker or slower so
       // they get there together, and the bug springs for it just in time.
-      final lead = BallGame.leadOf(b.touch);
+      final move = _rallyMove ?? _defaultMove(c, b.touch);
+      final lead = move.contactAt;
       // (There but still beaming at something else, it holds back.)
       final want = w.travelling
           ? left / math.max(0.01, w.arrivesIn + lead + BallGame.settleFor / 2)
@@ -2658,22 +2665,58 @@ class TerrariumGame extends FlameGame {
           (node != null && (w.at - node.at).distance <= BallGame.standSlack);
       if (!_sprung && there && w.cheering == null && left / b.pace <= lead) {
         _sprung = true;
-        c.tap(
-          _rallyLook,
-          hopHeight: b.touch == BallTouch.header
-              ? Cheer.hopHeight
-              : BallGame.kickHop,
-        );
+        _rallyMove = move;
+        c.strike(_rallyFacing, move);
       }
       return;
     }
     if (b.mode == BallMode.shot || w.travelling || w.cheering != null) return;
-    if ((w.at - b.at).distance > _besideOf(c) + BallGame.reachSlack) {
-      return _endRally();
+    // There: it knocks it up from the moss with the move that reaches it
+    // best from where it stands (a kick in front, a tail smack behind).
+    final gap = (w.at - b.at).distance;
+    final moves = c.stage.ballMovesFor(BallTouch.rest);
+    if (moves.isEmpty) return _endRally();
+    final near = [
+      for (final m in moves)
+        if (gap <= _reachOf(c, m).abs() + BallGame.reachSlack) m,
+    ];
+    if (near.isEmpty) return _endRally();
+    // The one that reaches nearest where it lies (or, within a little of
+    // that, any of them by their weights).
+    double off(BallMove m) => (_reachOf(c, m).abs() - gap).abs();
+    final best = near.map(off).reduce(math.min);
+    final move = _pickMove([
+      for (final m in near)
+        if (off(m) <= best + BallGame.reachSlack) m,
+    ]);
+    final toward = b.at.dx < w.at.dx ? Facing.left : Facing.right;
+    _rallyMove = move;
+    c.strike(move.backwardOn(c.stage) ? _otherWay(toward) : toward, move);
+    _headerIn = reduceMotion && move.steps.isEmpty ? 0 : move.contactAt;
+  }
+
+  static Facing _otherWay(Facing f) =>
+      f == Facing.right ? Facing.left : Facing.right;
+
+  /// One of [moves], by their weights.
+  BallMove _pickMove(List<BallMove> moves) {
+    var at = _ballRandom.nextDouble() * moves.fold(0.0, (t, m) => t + m.weight);
+    for (final m in moves) {
+      at -= m.weight;
+      if (at <= 0) return m;
     }
-    // There: it heads it, the ball meeting it near the top of its hop.
-    c.tap(b.at);
-    _headerIn = reduceMotion ? 0 : Cheer.crouchTime + Cheer.hopTime * 0.45;
+    return moves.last;
+  }
+
+  /// The move [c] plays [touch] with when none was planned: its first
+  /// that reaches in front of it (a kick), else its first.
+  BallMove _defaultMove(CritterSprite c, BallTouch touch) {
+    final moves = c.stage.ballMovesFor(touch);
+    if (moves.isEmpty) return c.stage.ballMoves.last;
+    return moves.firstWhere(
+      (m) => !m.backwardOn(c.stage),
+      orElse: () => moves.first,
+    );
   }
 
   void _endRally() {
@@ -2682,6 +2725,7 @@ class TerrariumGame extends FlameGame {
     _rallySent = false;
     _headerIn = null;
     _sprung = false;
+    _rallyMove = null;
   }
 
   /// The ball's got to where it meets the bug: if the bug's there and has
@@ -2698,8 +2742,9 @@ class TerrariumGame extends FlameGame {
         node != null &&
         (c.wander.at - node.at).distance <= BallGame.standSlack) {
       final touch = b.touch;
+      final move = _rallyMove ?? _defaultMove(c, touch);
       _header(c, b, kick: touch != BallTouch.header);
-      onBallTouched?.call(touch);
+      onBallTouched?.call(touch, move);
       return;
     }
     b.stopHere();
@@ -2726,6 +2771,7 @@ class TerrariumGame extends FlameGame {
   /// comes to rest by a path node nearby ([kick]: toward the front), and
   /// the return counts toward a game.
   void _header(CritterSprite c, Ball b, {bool kick = true}) {
+    c.wander.cheering?.strikeNow();
     double off(PathNode n) {
       final d = (n.at - b.at).distance;
       return d < BallGame.hitNear
@@ -2749,6 +2795,23 @@ class TerrariumGame extends FlameGame {
       for (final n in all)
         if (off(n) <= best + 4) n.at,
     ];
+    if (kick && spots.length > 1) {
+      // Kicked, it flies on the way the kick (or the tail) sends it: away
+      // from the bug, not back through it.
+      final way = b.at - c.wander.at;
+      final len = way.distance;
+      if (len > 0) {
+        final away = [
+          for (final p in spots)
+            if ((p - b.at).distance > 0 &&
+                ((p.dx - b.at.dx) * way.dx + (p.dy - b.at.dy) * way.dy) /
+                        ((p - b.at).distance * len) >=
+                    BallGame.awayFrom)
+              p,
+        ];
+        if (away.isNotEmpty) spots = away;
+      }
+    }
     if (kick && spots.isNotEmpty) {
       // Kicked, it comes your way: toward the front of the jar (or, with
       // nowhere much that way, as near the front as it can).
@@ -2843,12 +2906,21 @@ class TerrariumGame extends FlameGame {
     return best;
   }
 
-  /// How far beside a bug's feet the ball lands for it to head: just in
-  /// front of its face ([CritterStage.frontReach]).
-  double _besideOf(CritterSprite c) => math.max(
-    BallGame.beside,
-    c.stage.frontReach + Ball.radius + BallGame.besideGap,
-  );
+  /// How far ahead of [c]'s feet (facing right; behind if negative) the
+  /// ball's middle is as [move] meets it: on the top of its head for a
+  /// header, else just off the point it reaches ([BallMove.reach]: the
+  /// kicking foot's tip, the tail's), at least [BallGame.beside].
+  double _reachOf(CritterSprite c, BallMove move) {
+    if (move.touches.contains(BallTouch.header)) {
+      return c.stage.headFrom(Facing.right).dx;
+    }
+    final a = move.aheadOn(c.stage);
+    final out = math.max(
+      BallGame.beside,
+      a.abs() + Ball.radius + BallGame.besideGap,
+    );
+    return a < 0 ? -out : out;
+  }
 
   /// How far from the ball a finger still picks it up, in art pixels (at
   /// least half a finger's width).
@@ -2980,7 +3052,12 @@ class TerrariumGame extends FlameGame {
         plan = _slowRoll(c, b, node, power);
       }
     }
-    final (to, _) = c == null ? (node.at, Facing.right) : _kickSpot(c, b, node);
+    final fallback = c == null ? null : _defaultMove(c, BallTouch.rest);
+    final (to, facing) = c == null
+        ? (node.at, Facing.right)
+        : plan == null
+        ? _kickSpot(c, b, node, fallback!)
+        : (plan.at, plan.facing);
     _endRally();
     final walk = c == null ? 0.0 : walks[node.id] ?? 0;
     if (plan == null) {
@@ -2995,7 +3072,10 @@ class TerrariumGame extends FlameGame {
         rollFor: plan.rollFor,
       );
     }
-    _rallyLook = to;
+    _rallyFacing = facing;
+    _rallyMove = plan?.move;
+    // It stands on the node looking the way it'll face.
+    _rallyLook = node.at + ui.Offset(facing == Facing.right ? 8 : -8, 0);
     if (c != null) {
       c.wander.endCheer();
       _rallier = c;
@@ -3018,19 +3098,32 @@ class TerrariumGame extends FlameGame {
     return true;
   }
 
-  /// Where a ball lands for [c] on [node] to kick it: beside the node on
-  /// the side the ball comes from, so it faces it coming in (the other
-  /// side if that's off the moss or in a wall), and the way it faces.
-  (ui.Offset, Facing) _kickSpot(CritterSprite c, Ball b, PathNode node) {
+  /// Where a ball lands for [c] on [node] to play it with [move]: beside
+  /// the node on the side the ball comes from (the other side if that's
+  /// off the moss or in a wall), as far as [move] reaches ([_reachOf]),
+  /// and the way it faces: toward it, or its back to it for a move that
+  /// reaches behind (a tail).
+  (ui.Offset, Facing) _kickSpot(
+    CritterSprite c,
+    Ball b,
+    PathNode node,
+    BallMove move,
+  ) {
     final toward = b.at.dx >= node.at.dx ? 1.0 : -1.0;
-    final beside = _besideOf(c);
+    final reach = _reachOf(c, move);
+    final beside = reach.abs();
+    Facing facingFor(double side) {
+      final f = side > 0 ? Facing.right : Facing.left;
+      return reach < 0 ? _otherWay(f) : f;
+    }
+
     for (final side in [toward, -toward]) {
       final p = node.at + ui.Offset(side * beside, 0);
       if (MossEdges.contains(p) && !map.occluders.any((o) => o.contains(p))) {
-        return (p, side > 0 ? Facing.right : Facing.left);
+        return (p, facingFor(side));
       }
     }
-    return (node.at, toward > 0 ? Facing.right : Facing.left);
+    return (node.at, facingFor(toward));
   }
 
   /// How fast [c] has to go along [path] to be ready a [touch]'s lead
@@ -3042,10 +3135,11 @@ class TerrariumGame extends FlameGame {
     List<ui.Offset> path,
     double contact,
     BallTouch touch,
+    BallMove move,
   ) {
     final time =
         contact / BallGame.planSlack(touch) -
-        BallGame.leadOf(touch) -
+        move.contactAt -
         BallGame.settleFor;
     if (path.length < 2 || Wander.lengthOf(path) < 2) {
       return time >= 0 ? BallGame.scamper : null;
@@ -3067,67 +3161,87 @@ class TerrariumGame extends FlameGame {
   /// The ways [c], walking to [node], can meet a throw
   /// with [power] from where [b] is, in time: a header (the harder the
   /// throw, the likelier: [BallGame.touchWeight]), a volley, a kick on the
-  /// bounce or on the roll, each with its weight.
+  /// bounce or on the roll, each played with each of its stage's moves
+  /// that plays it ([CritterStage.ballMovesFor]: a kick, a tail smack),
+  /// the ball planned to be just where that move meets it ([_kickSpot],
+  /// as high as it reaches for a volley) just as it strikes. Each with its
+  /// weight: the touch's, shared among its moves by theirs.
   List<_Touch> _touchesAt(
     CritterSprite c,
     Ball b,
     PathNode node,
     double power,
   ) {
-    final (kick, facing) = _kickSpot(c, b, node);
     final path = _pathTo(c, node);
-    final head = c.stage.headFrom(facing);
-    // The ball's bottom just on the top of its head at the top of its hop.
-    final headHeight = head.dy + Cheer.hopHeight - 1;
-    return [
-      for (final touch in const [
-        BallTouch.header,
-        BallTouch.volley,
-        BallTouch.bounce,
-        BallTouch.roll,
-      ])
-        ?() {
-          final at = touch == BallTouch.header
-              ? node.at + ui.Offset(head.dx, 0)
-              : kick;
-          final share = _ballRandom.nextDouble();
-          final height = touch == BallTouch.header ? headHeight : 0.0;
-          final probe = Ball(b.at)..height = b.height;
-          if (!probe.shoot(
-            at,
-            power: power,
+    final stage = c.stage;
+    final out = <_Touch>[];
+    for (final touch in const [
+      BallTouch.header,
+      BallTouch.volley,
+      BallTouch.bounce,
+      BallTouch.roll,
+    ]) {
+      final moves = stage.ballMovesFor(touch);
+      final total = moves.fold(0.0, (t, m) => t + m.weight);
+      for (final move in moves) {
+        final (at, facing) = _kickSpot(c, b, node, move);
+        var share = _ballRandom.nextDouble();
+        var height = 0.0;
+        if (touch == BallTouch.header) {
+          // The ball's bottom just on the top of its head at the top of
+          // its hop.
+          height = stage.headFrom(facing).dy + move.hopHeight - 1;
+        } else if (touch == BallTouch.volley && move.steps.isNotEmpty) {
+          // Met as high as its foot reaches.
+          share =
+              ((move.upOn(stage) - Ball.radius - Ball.volleyLow) /
+                      (Ball.volleyHigh - Ball.volleyLow))
+                  .clamp(0.0, 1.0);
+        }
+        final probe = Ball(b.at)..height = b.height;
+        if (!probe.shoot(
+          at,
+          power: power,
+          touch: touch,
+          share: share,
+          contactHeight: height,
+        )) {
+          continue;
+        }
+        final hurry = _hurryFor(c, path, probe.contactTime!, touch, move);
+        if (hurry == null) continue;
+        out.add(
+          _Touch(
             touch: touch,
-            share: share,
-            contactHeight: height,
-          )) {
-            return null;
-          }
-          final hurry = _hurryFor(c, path, probe.contactTime!, touch);
-          if (hurry == null) return null;
-          return _Touch(
-            touch: touch,
+            move: move,
+            facing: facing,
             at: at,
             share: share,
             height: height,
             hurry: hurry,
-            weight: BallGame.touchWeight(touch, power),
-          );
-        }(),
-    ];
+            weight:
+                BallGame.touchWeight(touch, power) *
+                (total > 0 ? move.weight / total : 1),
+          ),
+        );
+      }
+    }
+    return out;
   }
 
   /// Too far for [c] to get to [node] in time any other way: the ball
   /// rolls on longer, slowly, for it to catch up; null if even that's too
   /// long ([BallGame.longestRoll]).
   _Touch? _slowRoll(CritterSprite c, Ball b, PathNode node, double power) {
-    final (kick, _) = _kickSpot(c, b, node);
+    final move = _defaultMove(c, BallTouch.roll);
+    final (kick, facing) = _kickSpot(c, b, node, move);
     final probe = Ball(b.at)..height = b.height;
     const share = 0.5;
     if (!probe.shoot(kick, power: power, touch: BallTouch.roll, share: share)) {
       return null;
     }
     final need =
-        BallGame.leadOf(BallTouch.roll) +
+        move.contactAt +
         BallGame.settleFor +
         Wander.walkTime(
           _pathTo(c, node),
@@ -3143,6 +3257,8 @@ class TerrariumGame extends FlameGame {
     if (rollFor > BallGame.longestRoll) return null;
     return _Touch(
       touch: BallTouch.roll,
+      move: move,
+      facing: facing,
       at: kick,
       share: share,
       height: 0,
@@ -5186,6 +5302,8 @@ enum FeedTap {
 class _Touch {
   const _Touch({
     required this.touch,
+    required this.move,
+    required this.facing,
     required this.at,
     required this.share,
     required this.height,
@@ -5195,6 +5313,10 @@ class _Touch {
   });
 
   final BallTouch touch;
+
+  /// The move it's played with, and the way the bug faces playing it.
+  final BallMove move;
+  final Facing facing;
   final ui.Offset at;
   final double share, height, hurry, weight;
   final double? rollFor;

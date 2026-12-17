@@ -190,11 +190,12 @@ void main() {
 
     test('is grown, with every pose', () {
       expect(ladybug.grown.name, 'grown');
-      // All but the landings from trying its wings (it never flutters) and an
-      // egg's.
+      // All but the landings from trying its wings (it never flutters), a
+      // tail smack (it has no tail) and an egg's.
       expect(ladybug.grown.poses, [
         for (final p in CritterPose.values)
           if (!CritterPose.tryingWings.contains(p) &&
+              !CritterPose.tailSmack.contains(p) &&
               !CritterPose.egg.contains(p))
             p,
       ]);

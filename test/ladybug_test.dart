@@ -37,6 +37,7 @@ void main() {
     expect(stage.poses, [
       for (final p in CritterPose.values)
         if (!CritterPose.tryingWings.contains(p) &&
+            !CritterPose.tailSmack.contains(p) &&
             !CritterPose.egg.contains(p))
           p,
     ]);

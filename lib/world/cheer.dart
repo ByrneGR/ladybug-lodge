@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'ball_moves.dart';
 import 'critters.dart';
 
 /// A critter's happy little reaction to being tapped: it shows its happy
@@ -25,7 +26,20 @@ import 'critters.dart';
 class Cheer {
   Cheer({this.hop = true, this.wink = false, this.height = hopHeight})
     : sipping = false,
+      move = null,
       length = happyFor,
+      hopAt = crouchTime;
+
+  /// Playing the ball back with [move] ([BallMove]): its frames, timed so
+  /// it meets the ball on its strike frame at [BallMove.contactAt]; a hop
+  /// move hops [BallMove.hopHeight] (not with Reduce Motion, [hop] false,
+  /// though a move of frames still plays them: they're its limbs, not a
+  /// leap).
+  Cheer.strike(BallMove this.move, {this.hop = true})
+    : sipping = false,
+      wink = false,
+      height = move.hopHeight,
+      length = move.steps.isEmpty ? happyFor : move.length,
       hopAt = crouchTime;
 
   /// Fed nectar: it eats, then hops for joy (if [hop]).
@@ -34,6 +48,7 @@ class Cheer {
       wink = false,
       height = hopHeight,
       length = sipFor,
+      move = null,
       hopAt = sipHopAt;
 
   /// How high the hop goes, in art pixels: like the walk's bounce, but
@@ -97,6 +112,13 @@ class Cheer {
   /// Whether it's eating nectar rather than just hopping for joy.
   final bool sipping;
 
+  /// The ball move it's playing, if it's playing the ball back
+  /// ([Cheer.strike]).
+  final BallMove? move;
+
+  /// Whether it's playing a move of its own frames (not a hop).
+  bool get _frames => move?.steps.isNotEmpty ?? false;
+
   /// How long it lasts, in seconds.
   final double length;
 
@@ -111,7 +133,7 @@ class Cheer {
   bool get done => _t >= length;
 
   /// Whether it's in the air.
-  bool get hopping => hop && _t > hopAt && _t < hopAt + hopTime;
+  bool get hopping => hop && !_frames && _t > hopAt && _t < hopAt + hopTime;
 
   /// How high it is off the ground, in art pixels: a half sine over
   /// [hopTime] after its crouch, then 0.
@@ -137,6 +159,7 @@ class Cheer {
 
   /// The frame it shows now.
   CritterPose get pose {
+    if (_frames) return move!.poseAt(_t) ?? CritterPose.happy;
     if (_t >= length - blinkTime) return CritterPose.blinkHalf;
     if (sipping) return _sipPose;
     final face = wink ? CritterPose.wink : CritterPose.happy;
@@ -178,4 +201,12 @@ class Cheer {
   }
 
   void update(double dt) => _t += dt;
+
+  /// The ball's there: a move of frames ([Cheer.strike]) shows its strike
+  /// frame now, wherever it was (a frame or two of windup skipped, or of
+  /// its strike held back), so its foot or tail is out as the ball leaves.
+  void strikeNow() {
+    final m = move;
+    if (m != null && _frames) _t = m.contactAt;
+  }
 }

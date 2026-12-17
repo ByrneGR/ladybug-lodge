@@ -31,7 +31,10 @@ void main() {
       // after the eating faces, in order
       final poses = stage.poses;
       expect(
-        poses.sublist(poses.indexOf(CritterPose.yum) + 1),
+        poses.sublist(
+          poses.indexOf(CritterPose.yum) + 1,
+          poses.indexOf(CritterPose.tug) + 1,
+        ),
         CritterPose.biting,
         reason: name,
       );

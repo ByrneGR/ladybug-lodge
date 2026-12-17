@@ -496,107 +496,134 @@ void main() {
       );
     });
 
-    testWithGame<TerrariumGame>(
-      'the bug meets throws on the move: headers off its head, kicks off its '
-      'front, the harder the likelier a header',
-      () => TerrariumGame(
-        content: testContent,
-        plants: const [],
-        nursery: Nursery([
-          Nursling('ladybug', stage: 3, checkedAt: arrived, name: 'Dotty'),
-        ]),
-        now: FakeClock(arrived).call,
-        random: math.Random(11),
-      ),
-      (game) async {
-        await game.ready();
-        game.giveBall();
-        final ball = game.ball!;
-        final bug = game.critterSprites.single;
-        for (var t = 0.0; t < 3; t += dt) {
-          game.update(dt);
-        }
-        var headed = 0;
-        final touches = <(double, BallTouch)>[];
-        var power = 0.0;
-        game.onBallReturned = (_) => headed++;
-        Offset? kickedFrom;
-        game.onBallTouched = (touch) {
-          touches.add((power, touch));
-          kickedFrom = touch == BallTouch.header ? null : ball.at;
-          final w = bug.wander;
-          final facing = (ball.at.dx - w.at.dx).abs() < 1
-              ? w.facing
-              : ball.at.dx > w.at.dx
-              ? Facing.right
-              : Facing.left;
-          if (touch == BallTouch.header) {
-            // Its bottom on the top of its head, mid-hop.
-            final head = bug.stage.headFrom(facing);
-            expect(ball.at.dx - w.at.dx, closeTo(head.dx, 1));
-            expect(ball.height, closeTo(head.dy + w.lift, 3));
-          } else {
-            // At its front, low.
+    for (final (stage, name) in [(1, 'baby'), (3, 'grown')]) {
+      testWithGame<TerrariumGame>(
+        'the $name bug meets throws on the move: headers off its head, kicks '
+        'and tail smacks struck just as the ball gets there, the harder the '
+        'likelier a header',
+        () => TerrariumGame(
+          content: testContent,
+          plants: const [],
+          nursery: Nursery([
+            Nursling(
+              'ladybug',
+              stage: stage,
+              checkedAt: arrived,
+              name: 'Dotty',
+            ),
+          ]),
+          now: FakeClock(arrived).call,
+          random: math.Random(11),
+        ),
+        (game) async {
+          await game.ready();
+          game.giveBall();
+          final ball = game.ball!;
+          final bug = game.critterSprites.single;
+          for (var t = 0.0; t < 3; t += dt) {
+            game.update(dt);
+          }
+          var headed = 0;
+          final touches = <(double, BallTouch)>[];
+          final moves = <String>{};
+          var power = 0.0;
+          game.onBallReturned = (_) => headed++;
+          Offset? kickedFrom;
+          game.onBallTouched = (touch, move) {
+            touches.add((power, touch));
+            moves.add(move.name);
+            kickedFrom = touch == BallTouch.header ? null : ball.at;
+            final w = bug.wander;
+            if (touch == BallTouch.header) {
+              // Its bottom on the top of its head, mid-hop.
+              final head = bug.stage.headFrom(w.facing);
+              expect(ball.at.dx - w.at.dx, closeTo(head.dx, 1));
+              expect(ball.height, closeTo(head.dy + w.lift, 3));
+              return;
+            }
+            // On its strike frame, just as the ball gets there.
             expect(
-              (ball.at - w.at).distance,
-              lessThanOrEqualTo(
-                bug.stage.frontReach +
-                    Ball.radius +
-                    BallGame.besideGap +
-                    BallGame.standSlack,
-              ),
+              w.pose,
+              move.poseAt(move.contactAt),
+              reason: '${move.name} struck on its frame',
             );
+            // Its back to the ball for a tail smack, facing it for a kick.
+            final ahead = move.aheadOn(bug.stage);
+            final sign = w.facing == Facing.right ? 1.0 : -1.0;
+            final side = (ball.at.dx - w.at.dx).sign;
+            expect(side, sign * ahead.sign, reason: '${move.name} side');
+            // Touching the foot's or the tail's tip, low.
+            final reachX = w.at.dx + sign * ahead;
+            expect(
+              (ball.at.dx - reachX).abs(),
+              lessThanOrEqualTo(
+                Ball.radius + BallGame.besideGap + BallGame.standSlack + 1,
+              ),
+              reason: move.name,
+            );
+            expect((ball.at.dy - w.at.dy).abs(), lessThan(BallGame.standSlack));
             expect(ball.height, lessThan(Ball.volleyHigh + 6));
+          };
+          const throws = 18;
+          var kicks = 0, forward = 0;
+          for (var i = 0; i < throws; i++) {
+            power = [0.0, 0.5, 1.0][i % 3];
+            final before = headed;
+            expect(game.throwBall(power: power), isTrue);
+            for (var t = 0.0; t < 20 && headed == before; t += dt) {
+              game.update(dt);
+              expect(game.rallier, isNotNull, reason: 'throw $i: it gave up');
+            }
+            expect(headed, before + 1, reason: 'throw $i');
+            for (
+              var t = 0.0;
+              t < 10 && (!ball.catchable || ball.flying);
+              t += dt
+            ) {
+              game.update(dt);
+            }
+            if (kickedFrom case final from?) {
+              kicks++;
+              if (ball.at.dy > from.dy) forward++;
+              kickedFrom = null;
+            }
           }
-        };
-        const throws = 18;
-        var kicks = 0, forward = 0;
-        for (var i = 0; i < throws; i++) {
-          power = [0.0, 0.5, 1.0][i % 3];
-          final before = headed;
-          expect(game.throwBall(power: power), isTrue);
-          for (var t = 0.0; t < 20 && headed == before; t += dt) {
-            game.update(dt);
-            expect(game.rallier, isNotNull, reason: 'throw $i: it gave up');
-          }
-          expect(headed, before + 1, reason: 'throw $i');
-          for (
-            var t = 0.0;
-            t < 10 && (!ball.catchable || ball.flying);
-            t += dt
-          ) {
-            game.update(dt);
-          }
-          if (kickedFrom case final from?) {
-            kicks++;
-            if (ball.at.dy > from.dy) forward++;
-            kickedFrom = null;
-          }
-        }
-        // Nearly all met on the move, not lying still.
-        expect(touches.length, greaterThan(throws * 0.75));
-        final kinds = {for (final (_, t) in touches) t};
-        expect(kinds.length, greaterThanOrEqualTo(2), reason: '$kinds');
-        // Mostly it lands, and the bug runs to it and kicks it.
-        final landed = touches.where(
-          (e) => e.$2 == BallTouch.bounce || e.$2 == BallTouch.roll,
-        );
-        expect(landed.length, greaterThan(touches.length * 0.6));
-        // Kicked, it comes your way: toward the front.
-        expect(forward, greaterThan(kicks * 0.7), reason: '$forward of $kicks');
-        // The harder, the likelier a header; at middling power, mostly
-        // kicks on the ground.
-        double w(BallTouch t, double p) => BallGame.touchWeight(t, p);
-        expect(w(BallTouch.header, 1), greaterThan(w(BallTouch.header, 0.5)));
-        expect(w(BallTouch.header, 0.5), greaterThan(w(BallTouch.header, 0)));
-        expect(
-          w(BallTouch.bounce, 0.5) + w(BallTouch.roll, 0.5),
-          greaterThan(
-            2 * (w(BallTouch.header, 0.5) + w(BallTouch.volley, 0.5)),
-          ),
-        );
-      },
-    );
+          // Nearly all met on the move, not lying still.
+          expect(touches.length, greaterThan(throws * 0.75));
+          final kinds = {for (final (_, t) in touches) t};
+          expect(kinds.length, greaterThanOrEqualTo(2), reason: '$kinds');
+          // Every move it has gets played: a baby kicks and smacks with its
+          // tail.
+          expect(
+            moves.difference({'header'}),
+            {for (final m in bug.stage.ballMoves) m.name}
+                .difference({'header'}),
+          );
+          // Mostly it lands, and the bug runs to it and kicks it.
+          final landed = touches.where(
+            (e) => e.$2 == BallTouch.bounce || e.$2 == BallTouch.roll,
+          );
+          expect(landed.length, greaterThan(touches.length * 0.6));
+          // Kicked, it comes your way: toward the front.
+          expect(
+            forward,
+            greaterThan(kicks * 0.7),
+            reason: '$forward of $kicks',
+          );
+          // The harder, the likelier a header; at middling power, mostly
+          // kicks on the ground.
+          double w(BallTouch t, double p) => BallGame.touchWeight(t, p);
+          expect(w(BallTouch.header, 1), greaterThan(w(BallTouch.header, 0.5)));
+          expect(w(BallTouch.header, 0.5), greaterThan(w(BallTouch.header, 0)));
+          expect(
+            w(BallTouch.bounce, 0.5) + w(BallTouch.roll, 0.5),
+            greaterThan(
+              2 * (w(BallTouch.header, 0.5) + w(BallTouch.volley, 0.5)),
+            ),
+          );
+        },
+      );
+    }
 
     testWithGame<TerrariumGame>(
       'held longer, it flies farther',
