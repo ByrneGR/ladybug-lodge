@@ -50,7 +50,6 @@ import 'world/sowing.dart';
 import 'world/stats.dart';
 import 'world/things.dart';
 import 'world/wallet.dart';
-import 'world/critters.dart';
 
 /// The terrarium, full screen.
 class TerrariumScreen extends ConsumerStatefulWidget {
@@ -72,22 +71,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   late TerrariumGame game;
   bool _devSimulator = false;
 
-  /// Whether the seed tray is open.
+  /// Whether the shop is open, and on which tab.
   bool _trayOpen = false;
+  ShopTab _shopTab = ShopTab.plants;
 
   /// Whether the field book is open.
   bool _bookOpen = false;
 
   /// The first milestones (`docs/milestones-plan.md`), as saved.
   Milestones _milestones = Milestones.fresh;
-
-  /// Whether the shop shows what [step] introduces (things at the
-  /// trampoline's step, eggs once the first has hatched): once it's up or
-  /// done, or without milestones (a stress test's jar).
-  bool _shopShows(Milestone step) {
-    if (!_keepsMilestones) return true;
-    return _milestones.reached(step);
-  }
 
   /// Whether this visit opened a first jar (nothing saved yet).
   bool _firstJar = false;
@@ -592,11 +584,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// Grows up the bug whose card is open, from its card.
-  /// The bug card's Get one: closes the card and opens the seed tray,
-  /// whose Things row has what the bug wants.
+  /// The bug card's Get one: closes the card and opens the shop on its
+  /// Items, which have what the bug wants.
   void _getThingFromCard() {
     _closeCard();
-    _toolTap(JarTool.plant);
+    _openShop(tab: ShopTab.items);
   }
 
   /// Opens the seed tray, where [food] is tagged as a bug's food.
@@ -982,23 +974,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     });
   }
 
+  /// Opens the shop from the Plant button: on Items when a bug wants a
+  /// thing, else on Plants.
   void _openTray() => setState(() {
     _trayOpen = true;
-    _shopAll = false;
+    _shopTab = game.isLoaded && game.wantsAThing
+        ? ShopTab.items
+        : ShopTab.plants;
   });
   void _closeTray() => setState(() => _trayOpen = false);
 
-  /// Whether the tray is the whole shop (opened from the bank: seeds and
-  /// eggs), not just the seeds (from the Plant button).
-  bool _shopAll = false;
-
-  /// Opens the whole shop.
-  void _openShop() {
+  /// Opens the shop (from the bank, or the bug card's Get one) on [tab].
+  void _openShop({ShopTab tab = ShopTab.plants}) {
     if (!game.isLoaded) return;
     _putAway();
     setState(() {
       _trayOpen = true;
-      _shopAll = true;
+      _shopTab = tab;
     });
   }
 
@@ -1042,23 +1034,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What it says as the jar opens with dew that trickled in while away.
   static String awayNote(int dew) =>
       '$dew ${dew == 1 ? 'dewdrop' : 'dewdrops'} gathered while you were away';
-
-  /// Buys an egg of [kind] from the shop: it arrives in the jar.
-  Future<void> _buyEgg(CritterType kind) async {
-    final why = await game.buyEgg(kind);
-    if (!mounted) return;
-    if (why != null) {
-      setState(() => _trayOpen = false);
-      _showNote(why);
-      return;
-    }
-    HapticFeedback.mediumImpact();
-    setState(() => _trayOpen = false);
-    _showNote(eggHint);
-  }
-
-  /// What it says as a bought egg arrives.
-  static const eggHint = 'An egg! Hold it to keep it warm';
 
   /// What an egg still incubating says, tapped or held: its home comes
   /// first (`docs/onboarding-plan.md`).
@@ -1982,11 +1957,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 bottom: 0,
                 child: _Shop(
                   game: game,
-                  all: _shopAll,
-                  showThings: _shopShows(Milestone.trampoline),
-                  showEggs: _shopShows(Milestone.play),
+                  tab: _shopTab,
+                  onTab: (t) => setState(() => _shopTab = t),
                   onPick: _pick,
-                  onBuyEgg: _buyEgg,
                   onClose: _closeTray,
                 ),
               ),
@@ -3097,29 +3070,33 @@ class _Note extends StatelessWidget {
   );
 }
 
-/// The shop: the seeds to plant (every kind of plant that's sold, each
-/// shown grown, with its price), and, opened from the bank ([all]), the
-/// eggs. One the bank can't pay for yet, or with no room for it in the
-/// jar, can't be picked. A seed is paid for as it's planted; an egg at
-/// once.
+/// The shop's two sections.
+enum ShopTab {
+  plants('Plants'),
+  items('Items');
+
+  const ShopTab(this.label);
+  final String label;
+}
+
+/// The shop: two tabs, Plants (every kind of plant that's sold, shown
+/// grown) and Items (things for the bugs, like the trampoline), each a
+/// row of tiles with a picture, a name, what it's for and a price button.
+/// One the bank can't pay for yet, or with no room for it in the jar,
+/// says why and can't be bought. A seed is paid for as it's planted, a
+/// thing as it's placed.
 class _Shop extends StatelessWidget {
   const _Shop({
     required this.game,
-    required this.all,
-    this.showThings = true,
-    this.showEggs = true,
+    required this.tab,
+    required this.onTab,
     required this.onPick,
-    required this.onBuyEgg,
     required this.onClose,
   });
   final TerrariumGame game;
-  final bool all;
-
-  /// Whether it shows its Things and its Eggs yet: not till the first
-  /// steps come to them (`docs/onboarding-plan.md`).
-  final bool showThings, showEggs;
+  final ShopTab tab;
+  final ValueChanged<ShopTab> onTab;
   final ValueChanged<Placeable> onPick;
-  final ValueChanged<CritterType> onBuyEgg;
   final VoidCallback onClose;
 
   @override
@@ -3130,16 +3107,10 @@ class _Shop extends StatelessWidget {
               .where((p) => p.price != null || game.wallet == null)
               .toList()
         : <PlantType>[];
-    // Things are one of each, for now.
-    final things = loaded && showThings
-        ? game.content.things.toList()
-        : <ThingKind>[];
+    final things = loaded ? game.content.things.toList() : <ThingKind>[];
     final owned = {for (final t in game.thingSprites) t.kind.id};
-    final eggs = loaded && all && showEggs && game.nursery != null
-        ? game.content.critters.where((c) => c.price != null).toList()
-        : <CritterType>[];
     // The food each bug being raised loves (its kind's first `eats`),
-    // tagged in the tray: an egg's before it hatches, so the letter's
+    // tagged in the shop: an egg's before it hatches, so the letter's
     // advice shows where the player buys.
     final foodFor = <String, String>{};
     for (final n in game.nursery?.critters ?? const <Nursling>[]) {
@@ -3150,11 +3121,65 @@ class _Shop extends StatelessWidget {
           ? "Your egg's food"
           : "${n.name ?? type.name}'s food";
     }
+    // What a bug being raised needs that a thing fills.
+    final wanted = loaded ? game.bugWantingAThing : null;
+    final wantedBy = wanted == null ? null : game.nameOf(wanted);
     String? whyNot(int? price) {
       final w = game.wallet;
       if (w == null || price == null || w.canAfford(price)) return null;
-      return '${w.shortOf(price)} more';
+      return 'Need ${w.shortOf(price)} more';
     }
+
+    // What a plant's for: bug food, without naming the bug (an egg's
+    // kind is the hatch's reveal).
+    String eaters(PlantType kind) =>
+        game.content.critters.any((c) => c.eats.contains(kind.id))
+        ? 'Bugs love to eat it'
+        : 'A plant';
+
+    final tiles = switch (tab) {
+      ShopTab.plants => [
+        for (final kind in kinds)
+          _ShopTile(
+            name: kind.name,
+            about: eaters(kind),
+            price: kind.price,
+            tag: foodFor[kind.id],
+            why:
+                game.whyNoMore(kind) ??
+                (game.openSpotsFor(kind).isEmpty
+                    ? 'No room left'
+                    : whyNot(kind.price)),
+            picture: PixelSprite(
+              asset: 'assets/images/${kind.stages.last.sprite}',
+              size: kind.size,
+            ),
+            onTap: () => onPick(kind),
+          ),
+      ],
+      ShopTab.items => [
+        for (final kind in things)
+          _ShopTile(
+            name: kind.name,
+            about: 'Makes bugs ${kind.fills.more}',
+            price: kind.price,
+            tag: wantedBy != null && !owned.contains(kind.id)
+                ? '$wantedBy wants one'
+                : null,
+            why: owned.contains(kind.id)
+                ? 'In the jar'
+                : game.openSpotsFor(kind).isEmpty
+                ? 'No room left'
+                : whyNot(kind.price),
+            picture: PixelSprite(
+              asset: 'assets/images/${kind.sheet}',
+              size: kind.size,
+              frames: kind.frames.length,
+            ),
+            onTap: () => onPick(kind),
+          ),
+      ],
+    };
 
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -3174,10 +3199,10 @@ class _Shop extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
+              const Expanded(
                 child: Text(
-                  all ? 'Shop' : 'Seeds',
-                  style: const TextStyle(
+                  'Shop',
+                  style: TextStyle(
                     color: _Cozy.text,
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -3195,118 +3220,118 @@ class _Shop extends StatelessWidget {
               ),
             ],
           ),
-          if (all) const _ShopHeading('Seeds'),
           const SizedBox(height: 4),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (final kind in kinds)
-                _ShopTile(
-                  name: kind.name,
-                  price: kind.price,
-                  tag: foodFor[kind.id],
-                  why:
-                      game.whyNoMore(kind) ??
-                      (game.openSpotsFor(kind).isEmpty
-                          ? 'No room left'
-                          : whyNot(kind.price)),
-                  picture: PixelSprite(
-                    asset: 'assets/images/${kind.stages.last.sprite}',
-                    size: kind.size,
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Row(
+              children: [
+                for (final t in ShopTab.values) ...[
+                  if (t != ShopTab.values.first) const SizedBox(width: 8),
+                  Expanded(
+                    child: _ShopTabButton(
+                      label: t.label,
+                      lit: t == tab,
+                      dot: t == ShopTab.items && wanted != null,
+                      onTap: () => onTab(t),
+                    ),
                   ),
-                  onTap: () => onPick(kind),
-                ),
-            ],
+                ],
+              ],
+            ),
           ),
-          if (things.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            const _ShopHeading('Things'),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                for (final kind in things)
-                  _ShopTile(
-                    name: kind.name,
-                    price: kind.price,
-                    why: owned.contains(kind.id)
-                        ? 'In the jar'
-                        : game.openSpotsFor(kind).isEmpty
-                        ? 'No room left'
-                        : whyNot(kind.price),
-                    picture: PixelSprite(
-                      asset: 'assets/images/${kind.sheet}',
-                      size: kind.size,
-                      frames: kind.frames.length,
-                    ),
-                    onTap: () => onPick(kind),
-                  ),
+                for (final (i, tile) in tiles.indexed) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  tile,
+                ],
               ],
             ),
-          ],
-          if (eggs.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            const _ShopHeading('Eggs'),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final kind in eggs)
-                  _ShopTile(
-                    name: '${kind.name} egg',
-                    price: kind.price,
-                    why: game.roomForCritter
-                        ? whyNot(kind.price)
-                        : 'Jar is full',
-                    picture: PixelSprite(
-                      asset: 'assets/images/${kind.stages.first.look.sprite}',
-                      size: kind.stages.first.size,
-                      frames: kind.stages.first.poses.length,
-                    ),
-                    onTap: () => onBuyEgg(kind),
-                  ),
-              ],
-            ),
-          ],
+          ),
         ],
       ),
     );
   }
 }
 
-class _ShopHeading extends StatelessWidget {
-  const _ShopHeading(this.text);
-  final String text;
+/// One of the shop's tabs: lit cream when it's the one open, and with a
+/// dot when something there is wanted ([dot]).
+class _ShopTabButton extends StatelessWidget {
+  const _ShopTabButton({
+    required this.label,
+    required this.lit,
+    required this.onTap,
+    this.dot = false,
+  });
+  final String label;
+  final bool lit, dot;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 2),
-    child: Text(
-      text,
-      style: const TextStyle(
-        color: _Cozy.soft,
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: lit,
+    label: dot ? '$label, something here is wanted' : label,
+    excludeSemantics: true,
+    child: Material(
+      color: lit ? _Cozy.litPanel : Palette.wood0.withValues(alpha: 0.6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: lit ? _Cozy.litEdge : _Cozy.edge, width: 2),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: lit ? Palette.wood0 : _Cozy.text,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (dot) ...[
+                const SizedBox(width: 6),
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(
+                    color: Palette.glow2,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     ),
   );
 }
 
-/// One thing in the shop: its picture, its name and its price, or why it
-/// can't be had yet ([why]: dimmed and not tappable).
+/// One thing in the shop: its picture, its name, what it's for ([about])
+/// and a button with its price, or why it can't be had yet ([why]: dimmed
+/// and not tappable).
 class _ShopTile extends StatelessWidget {
   const _ShopTile({
     required this.name,
+    required this.about,
     required this.price,
     required this.why,
     required this.picture,
     required this.onTap,
     this.tag,
   });
-  final String name;
+  final String name, about;
   final int? price;
   final String? why;
 
@@ -3325,62 +3350,137 @@ class _ShopTile extends StatelessWidget {
       label: [
         name,
         ?tag,
+        about,
         if (cost != null) '$cost ${cost == 1 ? 'dewdrop' : 'dewdrops'}',
         ?why,
       ].join(', '),
       excludeSemantics: true,
-      child: Material(
-        color: Palette.wood0.withValues(alpha: 0.6),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: _Cozy.edge),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: ok ? onTap : null,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (tag case final t?)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Palette.glow2,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      t,
-                      style: const TextStyle(
-                        color: Palette.wood0,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
+      child: SizedBox(
+        width: 150,
+        child: Material(
+          color: Palette.wood0.withValues(alpha: 0.6),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: tag != null && ok ? _Cozy.litEdge : _Cozy.edge,
+              width: tag != null && ok ? 2 : 1,
+            ),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: ok ? onTap : null,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 20,
+                    child: tag == null
+                        ? null
+                        : Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Palette.glow2,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              tag!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Palette.wood0,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 72,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Opacity(opacity: ok ? 1 : 0.45, child: picture),
                       ),
                     ),
                   ),
-                Opacity(opacity: ok ? 1 : 0.45, child: picture),
-                const SizedBox(height: 6),
-                Text(
-                  name,
-                  style: TextStyle(
-                    color: _Cozy.text.withValues(alpha: ok ? 1 : 0.6),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                if (cost != null) Price(cost, affordable: ok),
-                if (why case final text?)
+                  const SizedBox(height: 6),
                   Text(
-                    text,
-                    style: const TextStyle(color: _Cozy.soft, fontSize: 12),
+                    name,
+                    style: TextStyle(
+                      color: _Cozy.text.withValues(alpha: ok ? 1 : 0.6),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-              ],
+                  SizedBox(
+                    height: 32,
+                    child: Text(
+                      about,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _Cozy.soft, fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: ok ? _Cozy.litPanel : Colors.transparent,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: ok ? _Cozy.litEdge : _Cozy.edge,
+                        width: 2,
+                      ),
+                    ),
+                    child: Center(
+                      child: ok
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  'Buy',
+                                  style: TextStyle(
+                                    color: Palette.wood0,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                if (cost != null) ...[
+                                  const SizedBox(width: 8),
+                                  const DewIcon(size: 14),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    '$cost',
+                                    style: const TextStyle(
+                                      color: Palette.wood0,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            )
+                          : Text(
+                              why!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: _Cozy.soft,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

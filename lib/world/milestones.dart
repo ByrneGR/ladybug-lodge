@@ -139,7 +139,7 @@ enum Milestone {
     sow => 'Tap Plant and pick ${food.toLowerCase()}',
     water => 'Tap Water, then the seed',
     rake => 'Rake the leaves into a pile, then fling it',
-    trampoline => 'Tap Plant, then pick it under Things',
+    trampoline => 'Open the shop, then pick it under Items',
     warm => 'Hold a finger on the egg',
     hatch => 'Keep it warm till it hatches',
     play => 'Tap the ball, then catch it as it floats',
@@ -184,7 +184,8 @@ enum Milestone {
             'it sails out the window.',
       ],
       trampoline => [
-        'Tap Plant and pick the trampoline under Things.',
+        'Tap Plant (or the dewdrops up top) to open the shop.',
+        'Pick the trampoline under Items.',
         'Tap a spot, then tap it again to set it there.',
         'The carpenter ants come up the ladder and build it.',
       ],

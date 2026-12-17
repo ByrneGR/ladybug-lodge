@@ -135,16 +135,38 @@ void main() {
     tester,
   ) async {
     await _openJar(tester);
-    expect(find.text('Seeds'), findsNothing);
+    expect(find.text('Shop'), findsNothing);
     await tester.tap(find.byTooltip('Plant'));
     await tester.pump();
-    expect(find.text('Seeds'), findsOneWidget);
+    expect(find.text('Shop'), findsOneWidget);
     expect(find.byTooltip('Water'), findsNothing, reason: 'under the tray');
     await tester.tap(find.byTooltip('Close'));
     await tester.pump();
-    expect(find.text('Seeds'), findsNothing);
+    expect(find.text('Shop'), findsNothing);
     expect(find.byTooltip('Plant'), findsOneWidget);
     expect(find.byTooltip('Water'), findsOneWidget, reason: 'beside Plant');
+  });
+
+  testWidgets('the shop opens on Plants, and Items is a tap away', (
+    tester,
+  ) async {
+    await _openJar(tester);
+    await tester.tap(find.byTooltip('Plant'));
+    await tester.pump();
+    expect(find.text('Plants'), findsOneWidget);
+    expect(find.text('Items'), findsOneWidget);
+    final handle = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Plants')),
+      isSemantics(isButton: true, isSelected: true),
+    );
+    await tester.tap(find.text('Items'));
+    await tester.pump();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Items')),
+      isSemantics(isButton: true, isSelected: true),
+    );
+    handle.dispose();
   });
 
   testWidgets('the Paint button lights up with its hint, and a second tap '
@@ -192,7 +214,7 @@ void main() {
     await tester.tap(find.byTooltip('Plant'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Tap a plant to change its color'), findsNothing);
-    expect(find.text('Seeds'), findsOneWidget);
+    expect(find.text('Shop'), findsOneWidget);
   });
 
   testWidgets('a drag on the jar starts where the finger touched', (
