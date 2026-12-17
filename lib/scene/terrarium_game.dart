@@ -1453,7 +1453,7 @@ class TerrariumGame extends FlameGame {
 
   /// How far apart pieces appearing together start falling in
   /// ([_fallIn]), in seconds: one after another, not all at once.
-  static const fallStagger = (0.25, 0.6);
+  static const fallStagger = (0.4, 1.1);
 
   /// The pieces [ids] just appeared on the moss while the jar's open: each
   /// falls in ([DebrisSprite.fallIn]), staggered by [fallStagger] in a

@@ -167,7 +167,7 @@ void main() {
       }
       final most =
           fresh.length * TerrariumGame.fallStagger.$2 +
-          DebrisSprite.flutterTime.$2 +
+          DebrisSprite.blowLongest +
           1;
       for (var i = 0; i < most * 60; i++) {
         game.update(1 / 60);
@@ -188,6 +188,23 @@ void main() {
       expect(game.litter.pieces, isEmpty, reason: 'nothing drifts in');
     },
   );
+
+  test('blown in, a piece is carried in fast, then swings down to land '
+      'where it lies', () {
+    const start = ui.Offset(-300, 200);
+    ui.Offset at(double k) =>
+        DebrisSprite.blownAt(start, k, swings: 3, sway: 10, bob: 4);
+    expect(at(0), start);
+    expect(at(1).dx, closeTo(0, 1e-9));
+    expect(at(1).dy, closeTo(0, 1e-9));
+    final early = (at(0.1).dx - at(0).dx).abs();
+    final late = (at(0.9).dx - at(0.8).dx).abs();
+    expect(early, greaterThan(late * 3), reason: 'the wind lets it go');
+    expect(at(0.1).dy, greaterThan(start.dy * 0.9), reason: 'carried level');
+    for (var k = 0.0; k <= 1; k += 0.01) {
+      expect(at(k).dy, greaterThanOrEqualTo(-1e-9), reason: 'never under');
+    }
+  });
 
   test('swept off, a piece crouches back, then whooshes off the jar the '
       'way it was flung, swirling', () {
@@ -310,7 +327,7 @@ void main() {
 
     /// Steps [sprite] in 60ths of a second until it's landed (at most
     /// [most] seconds), calling [each] after every step.
-    void fall(DebrisSprite sprite, void Function() each, {double most = 6}) {
+    void fall(DebrisSprite sprite, void Function() each, {double most = 16}) {
       for (var i = 0; i < most * 60 && sprite.dropping; i++) {
         sprite.update(1 / 60);
         each();
@@ -339,22 +356,23 @@ void main() {
           expect(sprite.waiting, isTrue);
           expect(sprite.shadowShare, 0, reason: 'no shadow before it falls');
           final flutter = kind == 'leaf';
-          final top = flutter
-              ? DebrisSprite.flutterHeight.$2
-              : DebrisSprite.dropHeight.$2;
           var t = 0.0, flips = 0, highest = 0.0, lastShare = 0.0;
           var lastCell = cell;
+          ui.Offset? first;
           fall(sprite, () {
             t += 1 / 60;
             if (t < 0.5 - 1e-9) {
               expect(sprite.waiting, isTrue, reason: 'at $t');
               return;
             }
+            first ??= sprite.at;
             final at = sprite.topLeft;
             expect(at.dx, at.dx.roundToDouble());
             expect(at.dy, at.dy.roundToDouble());
-            expect(sprite.lift, lessThanOrEqualTo(top));
             expect(sprite.lift, greaterThanOrEqualTo(0));
+            if (sprite.lift > DebrisSprite.shadowFrom) {
+              expect(sprite.shadowShare, 0, reason: 'no shadow up high');
+            }
             highest = sprite.lift > highest ? sprite.lift : highest;
             if (sprite.slot.cell != lastCell) flips++;
             lastCell = sprite.slot.cell;
@@ -372,13 +390,20 @@ void main() {
           expect(sprite.at, lies.at, reason: 'where it lies');
           expect(sprite.slot.cell, cell, reason: 'as it lies');
           expect(sprite.shadowShare, 1);
-          expect(highest, greaterThan(top * 0.6), reason: 'from up high');
+          expect(highest, greaterThan(100), reason: 'from up high');
+          final start = first!;
+          expect(
+            start.dy < -100 ||
+                start.dx < -DebrisSprite.blowSide + 10 ||
+                start.dx > TerrariumArt.size.width + DebrisSprite.blowSide - 10,
+            isTrue,
+            reason: 'it blows in from off the screen: $start',
+          );
+          expect(t, greaterThan(2.5), reason: 'it takes its time');
           if (flutter) {
             expect(flips, greaterThanOrEqualTo(4), reason: 'it turns over');
-            expect(t, greaterThan(DebrisSprite.flutterTime.$1));
           } else {
-            expect(flips, 0, reason: 'a twig drops straight');
-            expect(t, lessThan(1.5), reason: 'faster than a leaf');
+            expect(flips, 0, reason: 'a twig doesn\'t turn over');
           }
         },
       );

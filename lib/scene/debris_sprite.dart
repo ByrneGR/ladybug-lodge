@@ -94,26 +94,83 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     _follow();
   }
 
-  /// A leaf's or frond's flutter down ([fallIn], [DebrisFall.flutter]):
-  /// from [flutterHeight] art pixels up, over [flutterTime] seconds (each
-  /// a range, picked per piece), rocking [flutterSwings] times each way
-  /// by up to [flutterSway] (calming as it nears the moss) and turning
-  /// over at each end of a rock, drifting in [flutterDrift] from the
-  /// window's side as it comes down. It falls steadily and slows as it
-  /// nears the moss.
-  static const flutterHeight = (44.0, 58.0), flutterTime = (2.2, 3.0);
+  /// A sawn-off leaf's or frond's flutter down ([fallIn]'s `from`,
+  /// [DebrisFall.flutter]): rocking [flutterSwings] times each way by up
+  /// to [flutterSway] (calming as it nears the moss) and turning over at
+  /// each end of a rock. It falls steadily and slows as it nears the moss.
+  static const flutterHeight = (44.0, 58.0);
   static const flutterSwings = (2, 3), flutterSway = (3.0, 5.0);
-  static const flutterDrift = (5.0, 11.0);
+
+  /// Where a drift's pieces blow in from ([fallIn] with no `from`): off
+  /// the screen, above its top ([blowFromTop] rows, up to [blowAboveAside]
+  /// either side of where it'll lie) or past its left or right side
+  /// ([blowSide] art pixels out from the art, [blowSideRows] down, so it's
+  /// carried in well above the moss), by [blowWeights] (above, left,
+  /// right: mostly the breeze's way, which runs a little right).
+  static const blowFromTop = (-150.0, -120.0), blowAboveAside = (20.0, 90.0);
+  static const blowSide = 70.0, blowSideRows = (40.0, 220.0);
+  static const blowWeights = (above: 0.4, left: 0.42, right: 0.18);
+
+  /// A blown-in piece travels about [blowSpeed] art pixels a second along
+  /// its way in (a twig [blowTwigSpeed]), plus [blowSettle] seconds to
+  /// come to rest, each piece [blowVary] quicker or slower.
+  static const blowSpeed = 80.0, blowTwigSpeed = 130.0, blowSettle = 1.2;
+  static const blowVary = 0.15;
+
+  /// The longest a blown-in piece takes.
+  static double get blowLongest {
+    final far = ui.Offset(TerrariumArt.size.width + 2 * blowSide, 800);
+    return (far.distance / blowSpeed + blowSettle) * (1 + blowVary);
+  }
+
+  /// A blown-in leaf or frond swings like a falling leaf once the wind
+  /// lets it go: [blowSwings] times each way, out to [blowSway], dipping
+  /// as it swings through the middle and floating up [blowBob] at each
+  /// end, turning over there.
+  static const blowSwings = (3, 4), blowSway = (7.0, 12.0), blowBob = 4.0;
+
+  /// Higher than this (art pixels), a blown-in piece is drawn over
+  /// everything on the ground ([Depth.guide]), not sorted among it.
+  static const blowOverFrom = 24.0;
+
+  /// A falling piece's shadow shows only from [shadowFrom] art pixels up
+  /// ([shadowShare]).
+  static const shadowFrom = 48.0;
+
+  /// Where a blown-in piece is [k] of the way in (0 to 1), as its offset
+  /// from where it lies: across (right is plus) and up. The wind carries
+  /// it in quickly from [start] (its offset at 0) and lets go; meanwhile
+  /// it sinks, slowly at first and slowing to land, and swings [swings]
+  /// times each way out to [sway] (starting [phase]'s way), dipping
+  /// mid-swing and floating up [bob] at each end. At 1 it's where it lies.
+  static ui.Offset blownAt(
+    ui.Offset start,
+    double k, {
+    required int swings,
+    required double sway,
+    required double bob,
+    int phase = 1,
+  }) {
+    k = k.clamp(0.0, 1.0);
+    final carry = math.pow(1 - k, 2.2).toDouble();
+    final sink = k * k * (3 - 2 * k);
+    final s = math.sin(k * swings * 2 * math.pi);
+    final ramp = (k / 0.35).clamp(0.0, 1.0);
+    final swing = ramp * ramp * (3 - 2 * ramp) * math.sqrt(1 - k);
+    return ui.Offset(
+      start.dx * carry + sway * swing * s * phase,
+      start.dy * (1 - sink) + bob * swing * s * s,
+    );
+  }
 
   /// A sawn-off piece's flutter down from the plant ([fallIn]'s `from`):
   /// [fromTime] seconds for a fall of [flutterHeight]'s middle, in
   /// proportion (less, the lower it starts), from at least [minFromHeight].
   static const fromTime = (1.6, 2.0), minFromHeight = 6.0;
 
-  /// A twig's drop ([DebrisFall.drop]): from [dropHeight], quickening
-  /// over [dropTime], swaying [dropSway] at most; then it bounces once
-  /// ([bounceHeight], over [bounceTime]).
-  static const dropHeight = (30.0, 38.0), dropTime = (0.6, 0.75);
+  /// A twig ([DebrisFall.drop]) doesn't swing: dropped from a plant it
+  /// quickens down, swaying [dropSway] at most. Either way it bounces once
+  /// as it lands ([bounceHeight], over [bounceTime]).
   static const dropSway = 1.0;
   static const bounceHeight = 2.0, bounceTime = 0.22;
 
@@ -147,9 +204,12 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     final f = _fall;
     if (f == null) return 1;
     if (f.t < 0) return 0;
-    final k = 1 - _drop / f.height;
-    return math.max(0.25, (k.clamp(0.0, 1.0) * 4).ceil() / 4);
+    final k = 1 - _drop / math.min(f.height, shadowFrom);
+    return (k.clamp(0.0, 1.0) * 4).ceil() / 4;
   }
+
+  /// Whether it's blowing in high in the air, drawn over the ground.
+  bool get _overGround => (_fall?.blown ?? false) && _drop > blowOverFrom;
 
   /// It's just appeared on the moss (a plant shed it, or it's the new
   /// day's litter): after [delay] seconds (not shown until then) it falls
@@ -164,30 +224,68 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     double pick((double, double) range) =>
         range.$1 + (range.$2 - range.$1) * r.nextDouble();
     final flutter = kind.fall == DebrisFall.flutter;
-    final height = from == null
-        ? pick(flutter ? flutterHeight : dropHeight)
-        : math.max(minFromHeight, debris.at.dy - from.dy).roundToDouble();
+    _hopping = null;
+    if (from == null) {
+      final start = _blowStart(r, pick);
+      final speed = flutter ? blowSpeed : blowTwigSpeed;
+      _fall = _Fall(
+        flutter: flutter,
+        blown: true,
+        t: -delay,
+        time:
+            (start.distance / speed + blowSettle) *
+            (1 + (r.nextDouble() * 2 - 1) * blowVary),
+        height: start.dy,
+        swings: flutter
+            ? blowSwings.$1 + r.nextInt(blowSwings.$2 - blowSwings.$1 + 1)
+            : 1,
+        sway: flutter ? pick(blowSway) : 0,
+        drift: start.dx,
+        phase: r.nextBool() ? 1 : -1,
+      );
+      _stepFall(0);
+      return;
+    }
+    final height = math
+        .max(minFromHeight, debris.at.dy - from.dy)
+        .roundToDouble();
     final typical = (flutterHeight.$1 + flutterHeight.$2) / 2;
-    final drift = from == null
-        ? (flutter ? pick(flutterDrift) : 0.0)
-        : (from.dx - debris.at.dx).roundToDouble();
     _fall = _Fall(
       flutter: flutter,
       t: -delay,
-      time: from == null
-          ? pick(flutter ? flutterTime : dropTime)
-          : math.max(0.8, pick(fromTime) * height / typical),
+      time: math.max(0.8, pick(fromTime) * height / typical),
       height: height,
       swings: flutter
           ? flutterSwings.$1 +
                 r.nextInt(flutterSwings.$2 - flutterSwings.$1 + 1)
           : 1,
       sway: flutter ? pick(flutterSway) : dropSway,
-      drift: drift,
+      drift: (from.dx - debris.at.dx).roundToDouble(),
       phase: r.nextBool() ? 1 : -1,
     );
-    _hopping = null;
     _stepFall(0);
+  }
+
+  /// Where a drift's piece starts, off the screen ([blowWeights]), as its
+  /// offset from where it lies: across (right is plus) and up.
+  ui.Offset _blowStart(math.Random r, double Function((double, double)) pick) {
+    final lies = debris.at;
+    final w = blowWeights, roll = r.nextDouble();
+    if (roll < w.above) {
+      final aside = pick(blowAboveAside) * (r.nextBool() ? 1 : -1);
+      return ui.Offset(
+        aside.roundToDouble(),
+        (lies.dy - pick(blowFromTop)).roundToDouble(),
+      );
+    }
+    final x = roll < w.above + w.left
+        ? -blowSide
+        : TerrariumArt.size.width + blowSide;
+    final y = math.min(pick(blowSideRows), lies.dy - shadowFrom);
+    return ui.Offset(
+      (x - lies.dx).roundToDouble(),
+      (lies.dy - y).roundToDouble(),
+    );
   }
 
   void _hop(double height, double time) {
@@ -218,7 +316,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     f.t += dt;
     if (f.t < 0) {
       _drop = f.height;
-      _sway = 0;
+      _sway = f.blown ? -f.drift : 0;
     } else if (f.t >= f.time) {
       _fall = null;
       _drop = _sway = 0;
@@ -230,6 +328,21 @@ class DebrisSprite extends PositionComponent with DepthSorted {
       }
       onLanded?.call(debris.at);
       return;
+    } else if (f.blown) {
+      final k = f.t / f.time;
+      final p = blownAt(
+        ui.Offset(f.drift, f.height),
+        k,
+        swings: f.swings,
+        sway: f.sway,
+        bob: f.flutter ? blowBob : 0,
+        phase: f.phase,
+      );
+      _sway = -p.dx.roundToDouble();
+      _drop = p.dy.roundToDouble();
+      // A leaf turns over at each end of a swing: an even number of times
+      // in all, so it lands as it lies.
+      _flipped = f.flutter ? (k * f.swings * 2 + 0.5).floor().isOdd : null;
     } else {
       final k = f.t / f.time;
       if (f.flutter) {
@@ -409,7 +522,12 @@ class DebrisSprite extends PositionComponent with DepthSorted {
       ..cell = kind.cell(debris.look, flip: debris.flip != (_flipped ?? false))
       ..offset = p
       ..depth = outside ? 1 : SceneLight.depthOfRow(debris.at.dy);
-    if (_flying == null) updateDepth();
+    if (_flying != null) return;
+    if (_overGround) {
+      priority = Depth.guide - 2;
+    } else {
+      updateDepth();
+    }
   }
 
   /// Swept off in a glowing pile ([sweepOff]): it waits [delay] seconds
@@ -712,6 +830,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
 class _Fall {
   _Fall({
     required this.flutter,
+    this.blown = false,
     required this.t,
     required this.time,
     required this.height,
@@ -722,6 +841,10 @@ class _Fall {
   });
 
   final bool flutter;
+
+  /// Whether a drift blew it in ([DebrisSprite.blownAt]): [drift] and
+  /// [height] are where it starts, across (right is plus) and up.
+  final bool blown;
   double t;
   final double time, height, sway, drift;
   final int swings, phase;
