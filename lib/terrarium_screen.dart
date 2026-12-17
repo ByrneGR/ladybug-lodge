@@ -1655,6 +1655,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           : HapticFeedback.lightImpact())
       ..onBallCharged = HapticFeedback.mediumImpact
       ..onBallReturned = ((_) => HapticFeedback.lightImpact())
+      ..onBallBounced = ((first) => first
+          ? HapticFeedback.lightImpact()
+          : HapticFeedback.selectionClick())
       ..onBallBlinked = ((left) {
         if (left < 0.5) HapticFeedback.selectionClick();
       })

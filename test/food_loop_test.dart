@@ -150,22 +150,65 @@ void main() {
     final y = (MossEdges.back + MossEdges.front) / 2;
     final mid = (MossEdges.leftAt(y) + MossEdges.rightAt(y)) / 2;
 
-    test('a shot arcs over, lands where it was sent and settles', () {
+    test('a shot arcs over, bounces on and rolls to a stop where it was '
+        'sent', () {
       final ball = Ball(Offset(mid, y));
-      final to = Offset(mid + 70, y + 10);
+      final to = Offset(mid + 90, y + 10);
       ball.shoot(to);
       expect(ball.catchable, isFalse, reason: 'not in the air');
       final events = <BallEvent>[];
-      var top = 0.0;
-      for (var t = 0.0; t < 4; t += dt) {
-        if (ball.update(dt) case final e?) events.add(e);
+      var top = 0.0, left = (to - ball.at).distance;
+      Offset? landedAt;
+      for (var t = 0.0; t < 6; t += dt) {
+        final e = ball.update(dt);
+        if (e != null) events.add(e);
+        if (e == BallEvent.landed) landedAt = ball.at;
         expect(ball.height, greaterThanOrEqualTo(0));
         top = math.max(top, ball.height);
+        // Always on toward where it's going, never back.
+        final now = (to - ball.at).distance;
+        expect(now, lessThanOrEqualTo(left + 1e-9));
+        left = now;
       }
-      expect(events, [BallEvent.landed, BallEvent.settled]);
+      expect(events.first, BallEvent.landed);
+      expect(events.last, BallEvent.settled);
+      expect(events.where((e) => e == BallEvent.bounced), isNotEmpty);
       expect(top, greaterThan(Ball.shotPeak));
+      // It came down well short, and carried on.
+      expect((to - landedAt!).distance, greaterThan(15));
       expect(ball.at, to);
       expect(ball.mode, BallMode.lying);
+    });
+
+    test('a harder throw bounces more and carries further', () {
+      (int, double) bounces(double power) {
+        final ball = Ball(Offset(mid - 100, y))
+          ..shoot(Offset(mid + 100, y), power: power);
+        Offset? landedAt;
+        while (ball.mode == BallMode.shot) {
+          if (ball.update(dt) == BallEvent.landed) landedAt = ball.at;
+        }
+        return (ball.touchdowns, (ball.at - landedAt!).distance);
+      }
+
+      final (soft, softCarry) = bounces(0);
+      final (hard, hardCarry) = bounces(1);
+      expect(hard, greaterThanOrEqualTo(soft));
+      expect(soft, greaterThanOrEqualTo(2));
+      expect(hardCarry, greaterThan(softCarry));
+    });
+
+    test('with Reduce Motion a shot just lands where it was sent', () {
+      final ball = Ball(Offset(mid, y));
+      final to = Offset(mid + 90, y + 10);
+      ball.shoot(to, power: 1, still: true);
+      final events = <BallEvent>[];
+      for (var t = 0.0; t < 3; t += dt) {
+        if (ball.update(dt, still: true) case final e?) events.add(e);
+      }
+      expect(events, [BallEvent.landed]);
+      expect(ball.at, to);
+      expect(ball.touchdowns, 0);
     });
 
     test('headed up, it floats, blinks, and drops where it floated', () {
@@ -256,7 +299,11 @@ void main() {
         expect(gardens.last.ball, ball.at);
         var games = 0, returns = 0, fizzles = 0;
         game.onBallGame = (_) => games++;
-        game.onBallReturned = (_) => returns++;
+        Offset? headedAt;
+        game.onBallReturned = (_) {
+          returns++;
+          headedAt = ball.at;
+        };
         game.onBallFizzled = () => fizzles++;
         // Let it land, then throw it and catch it each time it floats.
         for (var t = 0.0; t < 3; t += dt) {
@@ -268,6 +315,11 @@ void main() {
         for (; t < 60 && games < 2; t += dt) {
           game.update(dt);
           if (ball.mode == BallMode.floating && ball.catchable) {
+            // The bug heads it well away, never just up.
+            expect(
+              (ball.at - headedAt!).distance,
+              greaterThan(BallGame.floatNear - 4),
+            );
             expect(game.throwBall(), isTrue);
           }
         }
@@ -335,9 +387,11 @@ void main() {
         final quick = [for (var i = 0; i < 4; i++) flown(0)];
         final full = [for (var i = 0; i < 4; i++) flown(Ball.chargeTime)];
         double mean(List<double> xs) => xs.reduce((a, b) => a + b) / xs.length;
-        expect(mean(full), greaterThan(mean(quick) + 60));
+        expect(mean(full), greaterThan(mean(quick) + 100));
         for (final d in quick) {
           expect(d, lessThan(BallGame.reachOf(0) + BallGame.spread + 30));
+          // Never a dribble: it lands beside a node at least that far.
+          expect(d, greaterThan(BallGame.least - 30));
         }
       },
     );

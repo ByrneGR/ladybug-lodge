@@ -46,14 +46,24 @@ class Ball {
   /// Its fall, art pixels a second squared, dropping.
   static const gravity = 260.0;
 
-  /// How fast it comes off the moss as a shot lands, the share of its
-  /// speed a bounce keeps, and under what speed it stops bouncing.
-  static const landBounce = 50.0, bounciness = 0.4, stopBounce = 30.0;
+  /// Dropping (its magic gone out): the share of its speed a bounce keeps,
+  /// and under what speed it stops bouncing.
+  static const bounciness = 0.5, stopBounce = 25.0;
+
+  /// A shot's landing, like a real ball's: it comes down short of where
+  /// it's going and bounces on toward it, each bounce lower and shorter,
+  /// then rolls to a stop there. [firstBounce] of its speed coming down it
+  /// keeps going up off the first, [bounceKeep] off each after; it keeps
+  /// [grip] of its speed along the moss at each, bounces while a bounce
+  /// would rise [minHop] or more, then rolls for [rollTime] (plus
+  /// [rollPer] of its power), slowing to a stop.
+  static const firstBounce = 0.55, bounceKeep = 0.5, grip = 0.65;
+  static const minHop = 1.5, rollTime = 0.5, rollPer = 0.3;
 
   /// Floating: how long it takes to rise to its spot, how long it hangs
   /// there glowing, and how long it then blinks before its magic goes
   /// out.
-  static const liftTime = 0.8, holdFor = 1.0, blinkFor = 3.0;
+  static const liftTime = 1.0, holdFor = 1.0, blinkFor = 3.0;
 
   /// How high it floats.
   static const floatHeight = 40.0;
@@ -140,10 +150,27 @@ class Ball {
   double _fromHeight = 0, _for = 0, _t = 0, _peak = 0, _floatHeight = 0;
   double _blink = 0;
 
+  // A shot's way along the moss, its speed in the air, its bounces' speeds
+  // up and their gravity, how long it rolls, and which leg it's on (0 the
+  // arc, then each bounce, then the roll).
+  Offset _way = Offset.zero;
+  double _speed = 0, _fall = gravity, _roll = 0;
+  List<double> _bounces = const [];
+  int _leg = 0;
+
+  /// How many times it's touched down on the moss (for its puffs of dust).
+  int get touchdowns => _touchdowns;
+  int _touchdowns = 0;
+
+  /// How long a shot takes in all, from the throw to rolling to a stop.
+  double get shotTime =>
+      _for + _bounces.fold(0.0, (t, v) => t + 2 * v / _fall) + _roll;
+
   /// Shot to [to] with [power] (0 to 1): it arcs over (from where it is,
-  /// however high), quicker and higher the harder it's thrown, lands
-  /// there and bounces.
-  void shoot(Offset to, {double power = 0.3}) {
+  /// however high), quicker and higher the harder it's thrown, comes down
+  /// short of [to], bounces on toward it and rolls to a stop there ([still],
+  /// with Reduce Motion: it just lands there).
+  void shoot(Offset to, {double power = 0.3, bool still = false}) {
     _from = at;
     _to = to;
     _fromHeight = height;
@@ -151,12 +178,66 @@ class Ball {
     _charging = false;
     _charge = 0;
     final gap = (to - at).distance;
+    _way = gap > 0 ? (to - at) / gap : Offset.zero;
     _for = (gap / (shotSpeed * (0.8 + 0.6 * power))).clamp(shotLeast, shotMost);
     _peak = shotPeak * (0.7 + 0.8 * power) + gap * shotPeakPer;
+    // Its bounces fall as its arc does, and start from how fast it comes
+    // down.
+    _fall = 8 * _peak / (_for * _for);
+    final down = (_fromHeight + 4 * _peak) / _for;
+    _bounces = [
+      if (!still)
+        for (
+          var v = down * firstBounce;
+          v * v / (2 * _fall) >= minHop;
+          v *= bounceKeep
+        )
+          v,
+    ];
+    _roll = still ? 0 : rollTime + rollPer * power;
+    // Its speed along the moss, so the arc, the bounces (each keeping
+    // [grip] of it) and the roll come to [to] just so.
+    var along = _for, keep = 1.0;
+    for (final v in _bounces) {
+      keep *= grip;
+      along += keep * 2 * v / _fall;
+    }
+    along += keep * grip * _roll / 2;
+    _speed = gap / along;
+    _leg = 0;
     _t = 0;
     _shift = 0;
     rise = 0;
     _mode = BallMode.shot;
+  }
+
+  /// Where a shot is [t] seconds in: how far along it's come, how high it
+  /// is and which leg it's on (past the last, it's done).
+  (double, double, int) _shotAt(double t) {
+    if (t < _for) {
+      final s = t / _for;
+      return (_speed * t, _fromHeight * (1 - s) + 4 * _peak * s * (1 - s), 0);
+    }
+    var d = _speed * _for, speed = _speed, left = t - _for;
+    for (var i = 0; i < _bounces.length; i++) {
+      final v = _bounces[i], lasts = 2 * v / _fall;
+      speed *= grip;
+      if (left < lasts) {
+        return (
+          d + speed * left,
+          math.max(0.0, v * left - _fall * left * left / 2),
+          i + 1,
+        );
+      }
+      d += speed * lasts;
+      left -= lasts;
+    }
+    speed *= grip;
+    final leg = _bounces.length + 1;
+    if (left < _roll) {
+      return (d + speed * (left - left * left / (2 * _roll)), 0, leg);
+    }
+    return (d + speed * _roll / 2, 0, leg + 1);
   }
 
   /// Headed up by a bug: it rises over [liftTime] to float [up] high over
@@ -191,17 +272,24 @@ class Ball {
         return null;
       case BallMode.shot:
         _t += dt;
-        final s = (_t / _for).clamp(0.0, 1.0);
+        final (d, h, leg) = _shotAt(_t);
         final was = at;
-        at = Offset.lerp(_from, _to, s)!;
+        final done = leg > _bounces.length + 1;
+        at = done ? _to : _from + _way * d;
         rolled += (at - was).distance;
-        height = _fromHeight * (1 - s) + 4 * _peak * s * (1 - s);
-        if (s < 1) return null;
-        at = _to;
-        height = 0;
-        rise = still ? 0 : landBounce;
-        _mode = still ? BallMode.lying : BallMode.dropping;
-        return BallEvent.landed;
+        height = h;
+        if (leg == _leg) return null;
+        final from = _leg;
+        _leg = leg;
+        if (done) {
+          height = 0;
+          _mode = BallMode.lying;
+          // Landing and stopping in one frame (a quick one, or no bounces):
+          // it still landed.
+          return from == 0 ? BallEvent.landed : BallEvent.settled;
+        }
+        _touchdowns++;
+        return from == 0 ? BallEvent.landed : BallEvent.bounced;
       case BallMode.floating:
         _t += dt;
         if (_t < liftTime) {
@@ -240,7 +328,8 @@ class Ball {
         height = 0;
         if (!still && -rise > stopBounce) {
           rise = -rise * bounciness;
-          return null;
+          _touchdowns++;
+          return BallEvent.bounced;
         }
         rise = 0;
         _mode = BallMode.lying;
@@ -254,8 +343,11 @@ enum BallMode { lying, shot, floating, dropping }
 
 /// What happened to a [Ball] in an [Ball.update].
 enum BallEvent {
-  /// A shot came down where it was going.
+  /// A shot came down, bouncing on toward where it was going.
   landed,
+
+  /// It bounced again, lower.
+  bounced,
 
   /// It blinked, floating.
   blinked,
@@ -282,14 +374,15 @@ abstract final class BallGame {
 
   /// How far a throw goes, with no charge and charged full (it lands by a
   /// path node about that far from where it was, [spread] either way).
-  static const near = 30.0, far = 170.0, spread = 20.0;
+  static const near = 80.0, far = 280.0, spread = 20.0;
 
   /// How far a throw with [power] goes.
   static double reachOf(double power) =>
       near + (far - near) * power.clamp(0.0, 1.0);
 
-  /// How far from where it lies a throw goes, at least.
-  static const least = 24.0;
+  /// How far from where it lies a throw goes, at least: never a dribble,
+  /// however quick the tap.
+  static const least = near - spread;
 
   /// How far beside the node the bug stands on the ball lands, at least
   /// (further for a bug whose head reaches further forward:
@@ -303,8 +396,9 @@ abstract final class BallGame {
   /// it.
   static const reachSlack = 10.0;
 
-  /// How far from where it's headed it floats, at least and at most.
-  static const floatNear = 20.0, floatFar = 80.0;
+  /// How far from where it's headed it floats, at least and at most (or,
+  /// with no path node that far, the nearest to it).
+  static const floatNear = 60.0, floatFar = 150.0;
 
   /// How long a bug tries to get to it before giving up, at least; for a
   /// long walk, [chaseSlack] more than its walk takes at [chasePace] of its

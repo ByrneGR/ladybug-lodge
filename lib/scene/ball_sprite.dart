@@ -164,6 +164,7 @@ class BallSprite extends PositionComponent {
   final _sparkles = <_Sparkle>[];
   final _random = math.Random(7);
   BallMode _was = BallMode.lying;
+  int _touchdowns = 0;
   bool _wasCharging = false;
   double _trail = 0, _draw = 0, _shakeIn = 0;
 
@@ -198,6 +199,10 @@ class BallSprite extends PositionComponent {
         _burst(burstOf, magic: true);
       } else if (mode == BallMode.dropping && _was == BallMode.floating) {
         _burst(4, magic: false);
+      }
+      if (ball.touchdowns > _touchdowns) {
+        // A puff of dust where it touches down.
+        _dust(ball.mode == BallMode.shot && ball.power > 0.5 ? 6 : 4);
       }
       if (ball.charging) {
         // Sparks drawn in, quicker the fuller it is.
@@ -258,6 +263,7 @@ class BallSprite extends PositionComponent {
       }
     }
     _was = mode;
+    _touchdowns = ball.touchdowns;
     _wasCharging = ball.charging;
     for (final s in _sparkles) {
       s
@@ -266,6 +272,24 @@ class BallSprite extends PositionComponent {
       if (s.falls) s.velocity += ui.Offset(0, s.magic ? 4 : 120) * dt;
     }
     _sparkles.removeWhere((s) => s.age >= s.life);
+  }
+
+  /// Specks of dust kicked up off the moss either side of where it
+  /// touched down.
+  void _dust(int count) {
+    for (var i = 0; i < count; i++) {
+      final side = i.isEven ? 1.0 : -1.0;
+      _sparkles.add(
+        _Sparkle(
+          ball.at + ui.Offset(side * 3, -1),
+          ui.Offset(
+            side * (10 + _random.nextDouble() * 16),
+            -12 - _random.nextDouble() * 14,
+          ),
+          magic: false,
+        ),
+      );
+    }
   }
 
   void _burst(int count, {required bool magic}) {

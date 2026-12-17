@@ -2546,6 +2546,10 @@ class TerrariumGame extends FlameGame {
   /// Called as the ball's magic goes out.
   void Function()? onBallFizzled;
 
+  /// The ball touched down on the moss: [first], a shot landing; else a
+  /// bounce after.
+  void Function(bool first)? onBallBounced;
+
   /// Called as a bug's game of ball ends ([BallGame.returns] returns),
   /// whether or not it filled a block of Happy.
   void Function(CritterSprite bug)? onBallGame;
@@ -2576,7 +2580,11 @@ class TerrariumGame extends FlameGame {
         onBallFizzled?.call();
       case BallEvent.settled:
         onGardenChanged?.call(gardenNow);
-      case BallEvent.landed || null:
+      case BallEvent.landed:
+        onBallBounced?.call(true);
+      case BallEvent.bounced:
+        onBallBounced?.call(false);
+      case null:
         break;
     }
     final c = _rallier;
@@ -2631,11 +2639,19 @@ class TerrariumGame extends FlameGame {
   /// [c] heads the ball back up: it floats over a path node nearby, and
   /// the return counts toward a game.
   void _header(CritterSprite c, Ball b) {
+    double off(PathNode n) {
+      final d = (n.at - b.at).distance;
+      return d < BallGame.floatNear
+          ? BallGame.floatNear - d
+          : math.max(0.0, d - BallGame.floatFar);
+    }
+
+    final all = _ballSpots;
+    // As far as it should go; with none that far, the nearest to it.
+    final best = all.isEmpty ? 0.0 : all.map(off).reduce(math.min);
     final spots = [
-      for (final n in _ballSpots)
-        if ((n.at - b.at).distance >= BallGame.floatNear &&
-            (n.at - b.at).distance <= BallGame.floatFar)
-          n.at,
+      for (final n in all)
+        if (off(n) <= best + 4) n.at,
     ];
     final over = spots.isEmpty
         ? b.at
@@ -2800,7 +2816,7 @@ class TerrariumGame extends FlameGame {
         }
       }
     }
-    b.shoot(to, power: power);
+    b.shoot(to, power: power, still: reduceMotion);
     _rallyTo = to;
     _endRally();
     if (c != null) {
@@ -2811,7 +2827,7 @@ class TerrariumGame extends FlameGame {
       _rallyUntil =
           _clockSeconds +
           math.max(
-            BallGame.chaseFor,
+            math.max(BallGame.chaseFor, b.shotTime + BallGame.chaseSlack),
             BallGame.chaseSlack +
                 walk / (Wander.speed * BallGame.scamper * BallGame.chasePace),
           );
