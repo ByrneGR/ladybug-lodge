@@ -193,6 +193,12 @@ void main() {
         expect(game.readyToGrow(c), isTrue);
         expect(game.canEat(c), isFalse, reason: 'it has had its fill');
         expect(saved.single.critters.single.stage, 0);
+        // It glows gold, halo and stars and all, and draws cleanly.
+        game.update(0.5);
+        expect(c.glow, greaterThan(0));
+        final canvas = ui.Canvas(ui.PictureRecorder());
+        c.render(canvas);
+        expect(canvas.getSaveCount(), 1);
       },
     );
 

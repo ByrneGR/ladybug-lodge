@@ -391,6 +391,117 @@ class CritterSprite extends PositionComponent
     ui.Offset(0, TerrariumArt.coarse * 1.0),
   ];
 
+  /// A bug [ready] to grow up glows gold, after v1's evolve glow, so it's
+  /// plain it wants a tap: its outline in [readyColor], a soft golden halo
+  /// behind it pulsing with the outline ([haloOf]) and gold stars
+  /// twinkling round it ([sparkles], [sparkleAt]).
+  static const readyColor = Palette.glow3;
+
+  /// The halo's colors, middle to rim (soft light, so smooth).
+  static const haloColors = [Palette.cream3, Palette.glow3, Palette.glow2];
+
+  /// How big the halo is, as a share of its frame's longer side (its
+  /// radius), and how much it swells with each pulse.
+  static const haloSize = 0.58, haloSwell = 0.06;
+
+  /// Where its halo centers (its frame's middle across, so a long baby's
+  /// whole body is in it; [haloRise] of its height above its feet) and its
+  /// radius: [haloSize] of its longer side, swelling with [glow].
+  static ({ui.Offset middle, double radius}) haloOf({
+    required ui.Size size,
+    required ui.Offset foot,
+    required double glow,
+  }) {
+    final k = ((glow - glowFaint) / (glowBright - glowFaint)).clamp(0.0, 1.0);
+    final side = math.max(size.width, size.height);
+    return (
+      middle: ui.Offset(size.width / 2, foot.dy - size.height * haloRise),
+      radius: side * (haloSize + haloSwell * k),
+    );
+  }
+
+  static const haloRise = 0.42;
+
+  void _renderReadyHalo(ui.Canvas canvas) {
+    if (!ready || glowing || egg != null) return;
+    final a = glow;
+    if (a <= 0) return;
+    final h = haloOf(size: stage.size, foot: stage.footFacing(facing), glow: a);
+    canvas.drawCircle(
+      h.middle,
+      h.radius,
+      ui.Paint()
+        ..blendMode = ui.BlendMode.screen
+        ..shader = ui.Gradient.radial(
+          h.middle,
+          h.radius,
+          [
+            haloColors[0].withValues(alpha: 0.8 * a),
+            haloColors[1].withValues(alpha: 0.5 * a),
+            haloColors[2].withValues(alpha: 0),
+          ],
+          const [0, 0.45, 1],
+        ),
+    );
+  }
+
+  /// Where its stars twinkle, as shares of its halo's radius from its
+  /// middle (right of it is facing's way), each on its own beat.
+  static const sparkles = [
+    ui.Offset(0.55, -0.6),
+    ui.Offset(-0.7, -0.3),
+    ui.Offset(0.7, 0.25),
+    ui.Offset(-0.35, 0.45),
+  ];
+
+  /// How long one star's twinkle takes.
+  static const sparkleCycle = 1.4;
+
+  /// A star's arms at [time] seconds of glowing, for star [i]: 0 (gone)
+  /// to 2 coarse pixels, then back; 1 always with Reduce Motion.
+  static int sparkleAt(int i, double time, {bool reduceMotion = false}) {
+    if (reduceMotion) return 1;
+    final k = (time / sparkleCycle + i / sparkles.length) % 1;
+    if (k < 0.15 || k >= 0.75) return 0;
+    if (k < 0.3 || k >= 0.6) return 1;
+    return 2;
+  }
+
+  void _renderReadySparkles(ui.Canvas canvas) {
+    if (!ready || glowing || egg != null) return;
+    const c = TerrariumArt.coarse * 1.0;
+    final h = haloOf(
+      size: stage.size,
+      foot: stage.footFacing(facing),
+      glow: glow,
+    );
+    final arm = ui.Paint()..color = readyColor;
+    final heart = ui.Paint()..color = Palette.cream3;
+    final side = facing == Facing.left ? -1.0 : 1.0;
+    for (var i = 0; i < sparkles.length; i++) {
+      final r = sparkleAt(i, _glowTime, reduceMotion: reduceMotion);
+      if (r == 0) continue;
+      final s = sparkles[i];
+      final at = h.middle + ui.Offset(s.dx * side, s.dy) * stage.size.height;
+      final x = (at.dx / c).roundToDouble() * c;
+      final y = (at.dy / c).roundToDouble() * c;
+      for (var k = 1; k <= r; k++) {
+        for (final d in const [
+          ui.Offset(1, 0),
+          ui.Offset(-1, 0),
+          ui.Offset(0, 1),
+          ui.Offset(0, -1),
+        ]) {
+          canvas.drawRect(
+            ui.Rect.fromLTWH(x + d.dx * k * c, y + d.dy * k * c, c, c),
+            arm,
+          );
+        }
+      }
+      canvas.drawRect(ui.Rect.fromLTWH(x, y, c, c), heart);
+    }
+  }
+
   /// Its silhouette moved a coarse pixel each way (as its sheet is drawn),
   /// filled with [glowColor] at [glow]: its outline, once it's drawn over.
   void _renderGlow(ui.Canvas canvas) {
@@ -404,6 +515,8 @@ class CritterSprite extends PositionComponent
                   ? WarmTones.of(egg!.warmth)
                   : wantsWarmth
                   ? WarmTones.beckon
+                  : ready && !glowing
+                  ? readyColor
                   : glowColor)
               .withValues(alpha: a),
           ui.BlendMode.srcIn,
@@ -423,8 +536,11 @@ class CritterSprite extends PositionComponent
   void render(ui.Canvas canvas) {
     final t = _popTime;
     if (t == null) {
+      _renderReadyHalo(canvas);
       _renderGlow(canvas);
-      return slot.render(canvas);
+      slot.render(canvas);
+      _renderReadySparkles(canvas);
+      return;
     }
     final k = PlantSprite.squashAt(pop, t, popFrame);
     final foot = stage.footFacing(facing);
