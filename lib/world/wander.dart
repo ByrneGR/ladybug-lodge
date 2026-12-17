@@ -328,6 +328,58 @@ class Wander {
 
   /// Its happy reaction to a tap, while it lasts ([cheer]).
   Cheer? get cheering => _cheer;
+
+  /// Stops beaming, if it's cheering and not in the air: off to do
+  /// something else at once.
+  void endCheer() {
+    final c = _cheer;
+    if (c == null || c.lift > 0 || c.sipping) return;
+    _cheer = null;
+    _sinceCheer = 0;
+  }
+
+  /// About how long till it gets where it's walking, in seconds (0 if it
+  /// isn't): what's left of its way at its pace, a [stopCost] for each
+  /// turn round on it, and slowing to a stop at the end.
+  double get arrivesIn {
+    if (!walking || _legs.isEmpty) return 0;
+    var left = math.max(0.0, _length - _along);
+    for (var i = _leg + 1; i < _legs.length; i++) {
+      left += _lengthOf(_legs[i]);
+    }
+    final turns = _turns?.length ?? 0;
+    final top = speed * math.max(0.1, _pace);
+    return left / top +
+        turns * stopCost(_hurry) +
+        top / (2 * accelAt(_hurry)) +
+        _turnLeft +
+        _pauseLeft +
+        _waitLeft;
+  }
+
+  /// What a walk at [hurry] loses each time it turns round on its way:
+  /// slowing to a stop, the turn, and getting going again.
+  static double stopCost(double hurry) =>
+      turnTimeAt(hurry) + speed * paceMid * hurry / accelAt(hurry);
+
+  /// About how long a walk along [path] takes at [hurry], setting off
+  /// facing [facing]: its length at its usual pace, a [stopCost] each time
+  /// it turns round, and getting going and stopping at its ends.
+  static double walkTime(List<Offset> path, Facing facing, double hurry) {
+    if (path.length < 2) return 0;
+    final length = _lengthOf(path);
+    final turns = turnsAlong(path, length, facing).length;
+    return length / (speed * paceMid * hurry) +
+        turns * stopCost(hurry) +
+        speed * paceMid * hurry / accelAt(hurry);
+  }
+
+  /// A walk's usual pace ([paceRange]'s middle).
+  static const paceMid = (0.85 + 1.08) / 2;
+
+  /// [path]'s length.
+  static double lengthOf(List<Offset> path) => _lengthOf(path);
+
   Cheer? _cheer;
 
   /// The way it faced when tapped: walking, it turns back to it after.
@@ -448,14 +500,14 @@ class Wander {
     if (turning) {
       // Facing straight out over the middle half of the turn; a cheer's
       // turn ends beaming.
-      final into = turnTime - _turnLeft;
-      if (into >= turnTime / 4 && into < turnTime * 3 / 4) {
+      final into = _turnFor - _turnLeft;
+      if (into >= _turnFor / 4 && into < _turnFor * 3 / 4) {
         return CritterPose.front;
       }
-      if (_cheer case final c? when into >= turnTime / 2) {
+      if (_cheer case final c? when into >= _turnFor / 2) {
         return c.wink ? CritterPose.wink : CritterPose.happy;
       }
-      return _noticeLeft > 0 && into >= turnTime / 2
+      return _noticeLeft > 0 && into >= _turnFor / 2
           ? CritterPose.surprised
           : CritterPose.rest;
     }
@@ -536,7 +588,7 @@ class Wander {
     }
     if (_turnLeft > 0) {
       _turnLeft -= dt;
-      if (_turnLeft <= turnTime / 2) _facing = _turnTo;
+      if (_turnLeft <= _turnFor / 2) _facing = _turnTo;
       return;
     }
     if (_graze case final g?) {
@@ -702,7 +754,8 @@ class Wander {
   /// what it was doing. Not in the air (flying or fluttering), nor while
   /// it's already beaming.
   /// Returns whether it did.
-  bool cheer({required Facing toward}) {
+  /// [hopHeight] is how high it hops ([Cheer.height]).
+  bool cheer({required Facing toward, double hopHeight = Cheer.hopHeight}) {
     if (flying ||
         _flutter != null ||
         _cheer != null ||
@@ -722,7 +775,11 @@ class Wander {
     _noticeLeft = 0;
     _noticeVisit = false;
     _cheerFrom = _facing;
-    _cheer = Cheer(hop: !reduceMotion, wink: _sinceCheer < winkWithin);
+    _cheer = Cheer(
+      hop: !reduceMotion,
+      wink: _sinceCheer < winkWithin,
+      height: hopHeight,
+    );
     idle.putOffSmile();
     _v = 0;
     if (toward != _facing) _turn(toward);
@@ -1046,8 +1103,27 @@ class Wander {
 
   void _turn(Facing to) {
     _turnTo = to;
-    _turnLeft = turnTime;
+    _turnFor = turnTimeAt(_hurry);
+    _turnLeft = _turnFor;
     _v = 0;
+  }
+
+  /// How long its turn round takes (quicker scampering: [turnTimeAt]).
+  double _turnFor = turnTime;
+
+  /// How long a turn round takes at [hurry]: quicker scampering after a
+  /// ball, up to [quickestTurn] times as quick.
+  static double turnTimeAt(double hurry) =>
+      turnTime / hurry.clamp(1.0, quickestTurn);
+
+  static const quickestTurn = 1.6;
+
+  /// How quickly it gets going and stops at [hurry], in art pixels a
+  /// second, a second: scampering after a ball, nimbler the faster it
+  /// goes (so a sprint isn't all getting going).
+  static double accelAt(double hurry) {
+    final h = math.max(1.0, hurry);
+    return accel * h * h;
   }
 
   void _setOff() {
@@ -1266,7 +1342,7 @@ class Wander {
     final left = stopAt - _along;
     // As fast as it can go and still slow down in time to stop.
     // Scampering, it gets going and stops quicker too.
-    final a = accel * math.max(1.0, _hurry);
+    final a = accelAt(_hurry);
     final stopping = math.sqrt(2 * a * math.max(0, left));
     final cap = _v > top ? math.max(top, _v - a * dt) : top;
     _v = math.max(minSpeed, math.min(cap, math.min(_v + a * dt, stopping)));

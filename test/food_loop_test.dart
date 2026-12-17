@@ -4,6 +4,7 @@ import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/ball.dart';
+import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/debris.dart';
 import 'package:little_critters/world/field_book.dart';
 import 'package:little_critters/world/garden.dart';
@@ -173,7 +174,7 @@ void main() {
       expect(events.first, BallEvent.landed);
       expect(events.last, BallEvent.settled);
       expect(events.where((e) => e == BallEvent.bounced), isNotEmpty);
-      expect(top, greaterThan(Ball.shotPeak));
+      expect(top, greaterThan(Ball.peakOf(Ball.shotLeast)));
       // It came down well short, and carried on.
       expect((to - landedAt!).distance, greaterThan(15));
       expect(ball.at, to);
@@ -216,20 +217,28 @@ void main() {
       final over = Offset(mid - 40, y);
       ball.lift(over);
       final events = <BallEvent>[];
-      var t = 0.0, catchableAt = -1.0, fizzledAt = -1.0;
+      var t = 0.0, catchableAt = -1.0, fizzledAt = -1.0, top = 0.0;
       for (; t < 10 && ball.mode != BallMode.lying; t += dt) {
         final e = ball.update(dt);
         if (e != null) events.add(e);
         if (ball.catchable && catchableAt < 0) catchableAt = t;
         if (e == BallEvent.fizzled) fizzledAt = t;
-        if (ball.mode == BallMode.floating && t > Ball.liftTime) {
+        if (ball.mode == BallMode.floating && t < ball.liftFor) {
+          top = math.max(top, ball.height);
+        }
+        if (ball.mode == BallMode.floating && t > ball.liftFor) {
           expect(ball.height, greaterThan(Ball.floatHeight - Ball.bob - 1));
         }
       }
-      expect(catchableAt, closeTo(Ball.liftTime, 2 * dt));
+      // It flies a while, in an arc well over where it floats.
+      expect(ball.liftFor, Ball.liftTimeFor(40));
+      expect(ball.liftFor, greaterThan(1.5));
+      expect(top, greaterThan(Ball.floatHeight + Ball.arcBase / 2));
+      // Catchable from just after it's hit, while it's still flying.
+      expect(catchableAt, closeTo(Ball.catchFrom, 2 * dt));
       expect(
         fizzledAt,
-        closeTo(Ball.liftTime + Ball.holdFor + Ball.blinkFor, 2 * dt),
+        closeTo(ball.liftFor + Ball.holdFor + Ball.blinkFor, 2 * dt),
       );
       final blinks = events.where((e) => e == BallEvent.blinked).length;
       expect(blinks, greaterThan(Ball.blinkFor * Ball.blinkFrom));
@@ -251,13 +260,21 @@ void main() {
       expect(ball.charge, 1);
       expect(ball.release(), 1);
       expect(ball.charging, isFalse);
-      // Floating, it can't be held till it's up; held, it never goes out.
-      ball.lift(Offset(mid + 20, y));
+      // Just hit, it can't be held; flying, it can, and held it stops
+      // where it is; held, it never goes out.
+      ball.lift(Offset(mid + 80, y));
       expect(ball.startCharge(), isFalse);
-      for (var t = 0.0; t < Ball.liftTime + dt; t += dt) {
+      for (var t = 0.0; t < ball.liftFor / 2; t += dt) {
         ball.update(dt);
       }
+      expect(ball.flying, isTrue);
       expect(ball.startCharge(), isTrue);
+      final caughtAt = ball.at, caughtHeight = ball.height;
+      for (var t = 0.0; t < 1; t += dt) {
+        ball.update(dt);
+      }
+      expect(ball.at, caughtAt);
+      expect(ball.height, caughtHeight);
       for (var t = 0.0; t < 10; t += dt) {
         expect(ball.update(dt), isNot(BallEvent.fizzled));
       }
@@ -312,9 +329,11 @@ void main() {
         expect(game.throwBall(), isTrue);
         expect(game.rallier, bug);
         var t = 0.0;
-        for (; t < 60 && games < 2; t += dt) {
+        for (; t < 120 && games < 2; t += dt) {
           game.update(dt);
-          if (ball.mode == BallMode.floating && ball.catchable) {
+          if (ball.mode == BallMode.floating &&
+              ball.catchable &&
+              !ball.flying) {
             // The bug heads it well away, never just up.
             expect(
               (ball.at - headedAt!).distance,
@@ -340,6 +359,177 @@ void main() {
         expect(game.rallier, isNull);
         expect(ball.mode, BallMode.lying);
         expect(gardens.last.ball, ball.at, reason: 'saved where it lies');
+      },
+    );
+
+    test('a shot meets the bug where it is, still going: a header high, a '
+        'volley low, a kick on the bounce or the roll', () {
+      for (final touch in [
+        BallTouch.header,
+        BallTouch.volley,
+        BallTouch.bounce,
+        BallTouch.roll,
+      ]) {
+        for (final share in [0.1, 0.6, 0.9]) {
+          final ball = Ball(Offset(mid - 90, y));
+          final to = Offset(mid + 60, y + 8);
+          expect(
+            ball.shoot(
+              to,
+              power: 0.8,
+              touch: touch,
+              share: share,
+              contactHeight: 50,
+            ),
+            isTrue,
+            reason: '$touch',
+          );
+          var met = 0;
+          Offset? at;
+          double? up;
+          var before = ball.at;
+          var step = 0.0;
+          for (var t = 0.0; t < 8 && ball.mode == BallMode.shot; t += dt) {
+            before = ball.at;
+            if (ball.update(dt) == BallEvent.contact) {
+              met++;
+              at = ball.at;
+              up = ball.height;
+              step = (ball.at - before).distance;
+              break;
+            }
+          }
+          expect(met, 1, reason: '$touch $share');
+          expect((at! - to).distance, lessThan(0.01), reason: '$touch');
+          expect(step, greaterThan(0), reason: '$touch: still moving');
+          switch (touch) {
+            case BallTouch.header:
+              expect(up, closeTo(50, 0.01));
+              expect(ball.touchdowns, 0);
+            case BallTouch.volley:
+              expect(up, inInclusiveRange(Ball.volleyLow, Ball.volleyHigh));
+              expect(ball.touchdowns, 0, reason: 'before it lands');
+            case BallTouch.bounce:
+              expect(up, greaterThan(0));
+              expect(ball.touchdowns, greaterThan(0));
+            case BallTouch.roll:
+              expect(up, 0);
+              expect(ball.touchdowns, greaterThan(0));
+            case BallTouch.rest:
+          }
+        }
+      }
+      // A soft throw never gets high enough for a tall header.
+      expect(
+        Ball(Offset(mid - 40, y)).shoot(
+          Offset(mid + 40, y),
+          power: 0,
+          touch: BallTouch.header,
+          contactHeight: 200,
+        ),
+        isFalse,
+      );
+    });
+
+    testWithGame<TerrariumGame>(
+      'the bug meets throws on the move: headers off its head, kicks off its '
+      'front, the harder the likelier a header',
+      () => TerrariumGame(
+        content: testContent,
+        plants: const [],
+        nursery: Nursery([
+          Nursling('ladybug', stage: 3, checkedAt: arrived, name: 'Dotty'),
+        ]),
+        now: FakeClock(arrived).call,
+        random: math.Random(11),
+      ),
+      (game) async {
+        await game.ready();
+        game.giveBall();
+        final ball = game.ball!;
+        final bug = game.critterSprites.single;
+        for (var t = 0.0; t < 3; t += dt) {
+          game.update(dt);
+        }
+        var headed = 0;
+        final touches = <(double, BallTouch)>[];
+        var power = 0.0;
+        game.onBallReturned = (_) => headed++;
+        Offset? kickedFrom;
+        game.onBallTouched = (touch) {
+          touches.add((power, touch));
+          kickedFrom = touch == BallTouch.header ? null : ball.at;
+          final w = bug.wander;
+          final facing = (ball.at.dx - w.at.dx).abs() < 1
+              ? w.facing
+              : ball.at.dx > w.at.dx
+              ? Facing.right
+              : Facing.left;
+          if (touch == BallTouch.header) {
+            // Its bottom on the top of its head, mid-hop.
+            final head = bug.stage.headFrom(facing);
+            expect(ball.at.dx - w.at.dx, closeTo(head.dx, 1));
+            expect(ball.height, closeTo(head.dy + w.lift, 3));
+          } else {
+            // At its front, low.
+            expect(
+              (ball.at - w.at).distance,
+              lessThanOrEqualTo(
+                bug.stage.frontReach +
+                    Ball.radius +
+                    BallGame.besideGap +
+                    BallGame.standSlack,
+              ),
+            );
+            expect(ball.height, lessThan(Ball.volleyHigh + 6));
+          }
+        };
+        const throws = 18;
+        var kicks = 0, forward = 0;
+        for (var i = 0; i < throws; i++) {
+          power = [0.0, 0.5, 1.0][i % 3];
+          final before = headed;
+          expect(game.throwBall(power: power), isTrue);
+          for (var t = 0.0; t < 20 && headed == before; t += dt) {
+            game.update(dt);
+            expect(game.rallier, isNotNull, reason: 'throw $i: it gave up');
+          }
+          expect(headed, before + 1, reason: 'throw $i');
+          for (
+            var t = 0.0;
+            t < 4 && (!ball.catchable || ball.flying);
+            t += dt
+          ) {
+            game.update(dt);
+          }
+          if (kickedFrom case final from?) {
+            kicks++;
+            if (ball.at.dy > from.dy) forward++;
+            kickedFrom = null;
+          }
+        }
+        // Nearly all met on the move, not lying still.
+        expect(touches.length, greaterThan(throws * 0.75));
+        final kinds = {for (final (_, t) in touches) t};
+        expect(kinds.length, greaterThanOrEqualTo(2), reason: '$kinds');
+        // Mostly it lands, and the bug runs to it and kicks it.
+        final landed = touches.where(
+          (e) => e.$2 == BallTouch.bounce || e.$2 == BallTouch.roll,
+        );
+        expect(landed.length, greaterThan(touches.length * 0.6));
+        // Kicked, it comes your way: toward the front.
+        expect(forward, greaterThan(kicks * 0.7), reason: '$forward of $kicks');
+        // The harder, the likelier a header; at middling power, mostly
+        // kicks on the ground.
+        double w(BallTouch t, double p) => BallGame.touchWeight(t, p);
+        expect(w(BallTouch.header, 1), greaterThan(w(BallTouch.header, 0.5)));
+        expect(w(BallTouch.header, 0.5), greaterThan(w(BallTouch.header, 0)));
+        expect(
+          w(BallTouch.bounce, 0.5) + w(BallTouch.roll, 0.5),
+          greaterThan(
+            2 * (w(BallTouch.header, 0.5) + w(BallTouch.volley, 0.5)),
+          ),
+        );
       },
     );
 

@@ -359,6 +359,7 @@ class CritterStage {
     required this.foot,
     this.mouth,
     this.front,
+    this.head,
     required this.shadow,
     this.poses = CritterPose.values,
     this.flight = CritterFlight.fly,
@@ -443,6 +444,7 @@ class CritterStage {
       foot: json.offset('foot'),
       mouth: map['mouth'] == null ? null : json.offset('mouth'),
       front: map['front'] == null ? null : json.number('front'),
+      head: map['head'] == null ? null : json.offset('head'),
       shadow: FootShadow.fromJson(json.object('shadow').map),
       poses: poses,
       flight: flight,
@@ -490,6 +492,20 @@ class CritterStage {
   /// right, on its rest frame): where a ball it heads meets it. The
   /// manifest's `front`; by default half the canvas ahead of its feet.
   final double? front;
+
+  /// The top of its head, in art pixels from its canvas's top-left (facing
+  /// right, on its rest frame, its antennae left out): where a ball it
+  /// heads meets it. The manifest's `head`; by default over its feet, four
+  /// fifths of the canvas up.
+  final Offset? head;
+
+  /// [head] (or its default) from its feet, facing [facing]: how far
+  /// ahead and how far up.
+  Offset headFrom(Facing facing) {
+    final h = head ?? Offset(foot.dx, foot.dy - size.height * 0.8);
+    final ahead = h.dx - foot.dx;
+    return Offset(facing == Facing.right ? ahead : -ahead, foot.dy - h.dy);
+  }
 
   /// [front], or its default.
   double get frontReach => front ?? (size.width - foot.dx) / 2;

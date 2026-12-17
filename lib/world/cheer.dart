@@ -23,7 +23,7 @@ import 'critters.dart';
 /// [sipFor]. With Reduce Motion there's no hop, falling drop or hearts:
 /// just the faces.
 class Cheer {
-  Cheer({this.hop = true, this.wink = false})
+  Cheer({this.hop = true, this.wink = false, this.height = hopHeight})
     : sipping = false,
       length = happyFor,
       hopAt = crouchTime;
@@ -32,6 +32,7 @@ class Cheer {
   Cheer.sip({this.hop = true})
     : sipping = true,
       wink = false,
+      height = hopHeight,
       length = sipFor,
       hopAt = sipHopAt;
 
@@ -84,6 +85,9 @@ class Cheer {
   /// When the hearts pop up, and how long they last.
   static const heartsAt = 1.5, heartsFor = 1.1;
 
+  /// How high it hops ([hopHeight], unless it's springing for a ball).
+  final double height;
+
   /// Whether it hops (not with Reduce Motion).
   final bool hop;
 
@@ -112,7 +116,7 @@ class Cheer {
   /// How high it is off the ground, in art pixels: a half sine over
   /// [hopTime] after its crouch, then 0.
   double get lift =>
-      hopping ? math.sin(math.pi * (_t - hopAt) / hopTime) * hopHeight : 0;
+      hopping ? math.sin(math.pi * (_t - hopAt) / hopTime) * height : 0;
 
   /// How far the nectar drop has fallen toward its mouth, 0 (just let go,
   /// above it) to 1 (in), or null when there's no drop (before, after, or

@@ -67,6 +67,7 @@
       "foot": [46, 52],
       "mouth": [54, 35],
       "front": 24,
+      "head": [56, 12],
       "shadow": { "halfWidth": 22, "halfHeight": 4, "offset": [-8, 0] },
       "poses": [
         "rest", "breatheHalf", "breathe", "blinkHalf", "blink", "twitchHalf", "twitch",
@@ -88,6 +89,7 @@
       "foot": [38, 68],
       "mouth": [38, 38],
       "front": 16,
+      "head": [38, 14],
       "shadow": { "halfWidth": 15, "halfHeight": 5, "offset": [2, 0] },
       "flight": "flutter",
       "poses": [
@@ -113,6 +115,7 @@
       "foot": [38, 68],
       "mouth": [38, 38],
       "front": 17,
+      "head": [38, 14],
       "shadow": { "halfWidth": 16, "halfHeight": 5, "offset": [2, 0] },
       "poses": [
         "rest", "breatheHalf", "breathe", "blinkHalf", "blink", "twitchHalf", "twitch",
