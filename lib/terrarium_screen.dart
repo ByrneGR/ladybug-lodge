@@ -21,6 +21,7 @@ import 'name_sheet.dart';
 import 'pixel_sprite.dart';
 import 'save/save_store.dart';
 import 'scene/offscreen.dart';
+import 'scene/ball_sprite.dart';
 import 'scene/bug_note.dart';
 import 'scene/critter_sprite.dart';
 import 'scene/plant_sprite.dart';
@@ -32,6 +33,7 @@ import 'scene/tap_hint.dart';
 import 'scene/terrarium_game.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
+import 'world/ball.dart';
 import 'world/egg_warmth.dart';
 import 'world/field_book.dart';
 import 'world/letters.dart';
@@ -164,7 +166,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void _didInJar() {
     if (!mounted || !_keepsMilestones) return;
     if (_milestones.done.contains(Milestone.rake)) game.mossTidied = true;
-    if (_milestones.claimed.contains(Milestone.hatch)) _giveBall();
     _did(
       Milestone.trueIn(
         content: game.content,
@@ -196,8 +197,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     // The next milestone's tool comes up with it.
     _revealTools();
     game.rewardMilestone(got.milestone.dew, Offset.zero);
-    // Hatched: the baby gets its ball.
-    if (got.milestone == Milestone.hatch) _giveBall();
     if (got.milestones.level > level) {
       HapticFeedback.heavyImpact();
       _showNote(levelNote(got.milestones.level));
@@ -212,12 +211,27 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What it says as the ball drops in.
   static const ballNote = 'A ball to play with! Hold it to power up';
 
-  /// Gives the jar its ball ([TerrariumGame.giveBall]), if it has none.
-  void _giveBall() {
-    if (game.ball != null || !game.isLoaded) return;
-    game.giveBall();
+  /// Buys the ball from the shop ([TerrariumGame.buyBall]): the shop
+  /// closes and it drops in, or the shop says why not.
+  void _buyBall() {
+    final why = game.buyBall();
+    if (why != null) {
+      _showNote(why);
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    setState(() => _trayOpen = false);
     _showNote(ballNote, forHow: const Duration(seconds: 4));
   }
+
+  /// Whether playing ball is the milestone on show and the jar has no
+  /// ball yet: the shop opens on Items and tags it.
+  bool get _wantsBall =>
+      game.isLoaded &&
+      game.ball == null &&
+      _keepsMilestones &&
+      _milestones.current == Milestone.play &&
+      !_milestones.ready;
 
   /// What it says as the caretaker level goes up.
   static String levelNote(int level) => 'Caretaker level $level!';
@@ -978,10 +992,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// Opens the shop from the Plant button: on Items when a bug wants a
-  /// thing, else on Plants.
+  /// thing or it's time for the ball ([_wantsBall]), else on Plants.
   void _openTray() => setState(() {
     _trayOpen = true;
-    _shopTab = game.isLoaded && game.wantsAThing
+    _shopTab = game.isLoaded && (game.wantsAThing || _wantsBall)
         ? ShopTab.items
         : ShopTab.plants;
   });
@@ -1429,7 +1443,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           // The trampoline's next.
           (_milestones.current == Milestone.trampoline &&
               game.thingSprites.isEmpty &&
-              game.content.things.any((k) => game.canAfford(k.price))),
+              game.content.things.any((k) => game.canAfford(k.price))) ||
+          // The ball's next.
+          (_wantsBall && game.canAfford(Ball.price)),
     );
     final shown = tool != null && _shownTools.contains(tool) ? tool : null;
     final spot = spotToNudge(
@@ -1991,6 +2007,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   tab: _shopTab,
                   onTab: (t) => setState(() => _shopTab = t),
                   onPick: _pick,
+                  onBuyBall: _buyBall,
+                  ballFor: _wantsBall ? (_firstBugName ?? 'Your bug') : null,
                   onClose: _closeTray,
                 ),
               ),
@@ -3111,23 +3129,33 @@ enum ShopTab {
 }
 
 /// The shop: two tabs, Plants (every kind of plant that's sold, shown
-/// grown) and Items (things for the bugs, like the trampoline), each a
+/// grown) and Items (the ball first, then things for the bugs, like the
+/// trampoline), each a
 /// row of tiles with a picture, a name, what it's for and a price button.
 /// One the bank can't pay for yet, or with no room for it in the jar,
 /// says why and can't be bought. A seed is paid for as it's planted, a
-/// thing as it's placed.
+/// thing as it's placed, the ball as it's bought (it drops straight in).
 class _Shop extends StatelessWidget {
   const _Shop({
     required this.game,
     required this.tab,
     required this.onTab,
     required this.onPick,
+    required this.onBuyBall,
     required this.onClose,
+    this.ballFor,
   });
   final TerrariumGame game;
   final ShopTab tab;
   final ValueChanged<ShopTab> onTab;
   final ValueChanged<Placeable> onPick;
+
+  /// Buys the ball ([Ball.price]), Items' first tile.
+  final VoidCallback onBuyBall;
+
+  /// The bug the ball's for, tagged on its tile while playing ball is
+  /// the milestone on show, or null.
+  final String? ballFor;
   final VoidCallback onClose;
 
   @override
@@ -3189,6 +3217,19 @@ class _Shop extends StatelessWidget {
           ),
       ],
       ShopTab.items => [
+        _ShopTile(
+          name: 'Ball',
+          about: 'Play ball with your bugs',
+          price: Ball.price,
+          tag: ballFor == null ? null : '$ballFor wants to play',
+          why: !loaded
+              ? null
+              : game.ball != null
+              ? 'In the jar'
+              : whyNot(Ball.price),
+          picture: const BallPicture(),
+          onTap: onBuyBall,
+        ),
         for (final kind in things)
           _ShopTile(
             name: kind.name,
@@ -3352,6 +3393,46 @@ class _ShopTabButton extends StatelessWidget {
 /// One thing in the shop: its picture, its name, what it's for ([about])
 /// and a button with its price, or why it can't be had yet ([why]: dimmed
 /// and not tappable).
+/// The ball's picture in the shop: its first frame ([BallSprite.frames]),
+/// crisp.
+class BallPicture extends StatelessWidget {
+  const BallPicture({super.key, this.pixel = 6});
+
+  /// How big each of its pixels is, in logical pixels.
+  final double pixel;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size(BallSprite.cols * pixel, BallSprite.rows * pixel),
+    painter: _BallPainter(pixel),
+  );
+}
+
+class _BallPainter extends CustomPainter {
+  _BallPainter(this.pixel);
+  final double pixel;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..isAntiAlias = false;
+    final rows = BallSprite.frames.first;
+    for (var y = 0; y < rows.length; y++) {
+      for (var x = 0; x < rows[y].length; x++) {
+        final c = BallSprite.colors[rows[y][x]];
+        if (c == null) continue;
+        paint.color = c;
+        canvas.drawRect(
+          Rect.fromLTWH(x * pixel, y * pixel, pixel, pixel),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BallPainter old) => old.pixel != pixel;
+}
+
 class _ShopTile extends StatelessWidget {
   const _ShopTile({
     required this.name,
@@ -3525,7 +3606,7 @@ class _ShopTile extends StatelessWidget {
 /// ([_TerrariumScreenState.nudgeAfter]), so there's always a next thing:
 /// a hungry bug first, then a dry plant, then litter, then an overgrown
 /// plant ([toTrim]), then a thing a bug
-/// wants (the trampoline: [wantsThing]), then a second plant, then trying
+/// wants (the ball or the trampoline: [wantsThing]), then a second plant, then trying
 /// a color once, then a third plant, the plants only once the bank can
 /// buy one ([canBuy]). Null for none.
 JarTool? toolToNudge({

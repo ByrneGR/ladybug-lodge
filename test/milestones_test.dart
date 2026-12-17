@@ -3,6 +3,7 @@ import 'package:little_critters/milestone_card.dart';
 import 'package:little_critters/scene/tap_hint.dart';
 import 'package:little_critters/terrarium_screen.dart'
     show JarTool, spotToNudge, toolWanted;
+import 'package:little_critters/world/ball.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/milestones.dart';
 import 'package:little_critters/world/nursery.dart';
@@ -116,6 +117,21 @@ void main() {
       expect(m.current, isNull, reason: 'never shown');
     });
 
+    test('the first steps pay for the ball by the time it is wanted', () {
+      final dearest = testContent.plants
+          .where((p) => p.price != null && p.id != 'mushroom')
+          .map((p) => p.price!)
+          .reduce((a, b) => a > b ? a : b);
+      final before = Milestone.inPlay
+          .takeWhile((m) => m != Milestone.play)
+          .fold(0, (sum, m) => sum + m.dew);
+      expect(
+        Wallet.startingDew - dearest + before,
+        greaterThanOrEqualTo(Ball.price),
+        reason: 'no waiting on the trickle',
+      );
+    });
+
     test('the first steps pay for the trampoline, whichever seed', () {
       final trampoline = testContent.thing('trampoline')!;
       expect(trampoline.price, isNotNull, reason: 'bought, not given');
@@ -125,7 +141,7 @@ void main() {
           .map((p) => p.price!)
           .reduce((a, b) => a > b ? a : b);
       expect(
-        Wallet.startingDew - dearest + Milestone.trampolineBudget,
+        Wallet.startingDew - dearest - Ball.price + Milestone.trampolineBudget,
         greaterThanOrEqualTo(trampoline.price!),
         reason: 'no waiting on the trickle',
       );

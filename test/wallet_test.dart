@@ -1,6 +1,7 @@
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/world/ball.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/milestones.dart';
@@ -164,6 +165,28 @@ void main() {
         onEarned: (e, _, _) => earned.add(e),
       );
     }
+
+    testWithGame<TerrariumGame>(
+      'the ball is bought: it drops in, once, if the bank can pay',
+      () => jar(dew: Ball.price - 1),
+      (game) async {
+        await game.ready();
+        expect(game.buyBall(), Wallet.needMore(1));
+        expect(game.ball, isNull);
+        game.giveBall();
+        expect(game.buyBall(), 'In the jar', reason: 'one to a jar');
+      },
+    );
+
+    testWithGame<TerrariumGame>('buying the ball takes its price', jar, (
+      game,
+    ) async {
+      await game.ready();
+      expect(game.buyBall(), isNull);
+      expect(game.ball, isNotNull);
+      expect(game.wallet!.dew, 30 - Ball.price);
+      expect(saved.last.dew, 30 - Ball.price);
+    });
 
     testWithGame<TerrariumGame>('watering pays a dewdrop, and is saved', jar, (
       game,

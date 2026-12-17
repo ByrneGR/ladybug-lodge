@@ -3,8 +3,8 @@ import 'dart:ui';
 
 import 'cheer.dart';
 
-/// The ball (`docs/ball-rally-plan.md`): the first toy, free, a magic ball
-/// lying loose on the moss (no plot). A rally: the player taps it and it
+/// The ball (`docs/ball-rally-plan.md`): the first toy, the shop's first
+/// item ([price]), a magic ball lying loose on the moss (no plot). A rally: the player taps it and it
 /// arcs over ([shoot]) to a spot by a bug, which heads or kicks it back
 /// ([knock]): it flies off in an arc, bounces and rolls to a stop like any
 /// ball, and a finger can catch it any time along the way ([catchable]),
@@ -35,6 +35,9 @@ class Ball {
 
   /// Its radius on the moss.
   static const radius = 5.0;
+
+  /// What it costs in the shop (dewdrops): one to a jar.
+  static const price = 10;
 
   /// How long a shot hangs in the air: [shotBase], plus a second per
   /// [shotSpeed] art pixels it goes, plus [shotPowerTime] at full power,

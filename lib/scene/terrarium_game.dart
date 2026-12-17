@@ -2478,7 +2478,19 @@ class TerrariumGame extends FlameGame {
     world.add(_ballSprite!);
   }
 
-  /// Gives the jar its ball (the hatch milestone's reward): it drops in
+  /// Buys the jar its ball from the shop ([Ball.price]) and drops it in
+  /// ([giveBall]); else why not ("In the jar", "Need 5 more dewdrops").
+  String? buyBall() {
+    if (!isLoaded) return null;
+    if (_ball != null) return 'In the jar';
+    if (!_spend(Ball.price)) {
+      return Wallet.needMore(_wallet!.shortOf(Ball.price));
+    }
+    giveBall();
+    return null;
+  }
+
+  /// Gives the jar its ball (bought in the shop, [buyBall]): it drops in
   /// onto the middle of the moss with a bounce (not with Reduce Motion),
   /// critters look, and the garden is saved. Nothing if it has one.
   void giveBall() {

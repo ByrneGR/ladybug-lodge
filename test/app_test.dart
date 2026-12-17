@@ -166,6 +166,8 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel('Items')),
       isSemantics(isButton: true, isSelected: true),
     );
+    // The ball, the first item, is there before the jar's content loads.
+    expect(find.text('Ball'), findsOneWidget);
     handle.dispose();
   });
 
