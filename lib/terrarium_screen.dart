@@ -1658,9 +1658,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onBallBounced = ((first) => first
           ? HapticFeedback.lightImpact()
           : HapticFeedback.selectionClick())
-      ..onBallBlinked = ((left) {
-        if (left < 0.5) HapticFeedback.selectionClick();
-      })
       ..onBallGame = ((_) => _did(const [Milestone.play]))
       ..onAte = ((_, _) => _did(const [Milestone.eat]))
       ..onNibbledWatered = ((_) => _did(const [Milestone.regrow]))

@@ -2498,7 +2498,7 @@ class TerrariumGame extends FlameGame {
     onGardenChanged?.call(gardenNow);
   }
 
-  /// The ball's own chances (where a throw lands, where it floats), apart
+  /// The ball's own chances (where a throw lands, where it's knocked back to), apart
   /// from the critters' ([ambientRandom]).
   late final math.Random _ballRandom = ambientRandom(41);
 
@@ -2550,11 +2550,9 @@ class TerrariumGame extends FlameGame {
   /// Called as a bug heads the ball back.
   void Function(CritterSprite bug)? onBallReturned;
 
-  /// Called as the floating ball blinks, with the share of its magic left.
-  void Function(double left)? onBallBlinked;
-
-  /// Called as the ball's magic goes out.
-  void Function()? onBallFizzled;
+  /// Called as a ball a bug knocked back comes to rest uncaught: the
+  /// rally's over.
+  void Function()? onBallRested;
 
   /// The ball touched down on the moss: [first], a shot landing; else a
   /// bounce after.
@@ -2565,7 +2563,7 @@ class TerrariumGame extends FlameGame {
   void Function(CritterSprite bug)? onBallGame;
 
   /// Each frame: the ball moves; the bug in the rally scampers to it once
-  /// it's free to, and heads it back up to float.
+  /// it's free to, and heads or kicks it back.
   void _updateBall(double dt) {
     final b = _ball;
     if (b == null) return;
@@ -2580,16 +2578,15 @@ class TerrariumGame extends FlameGame {
     switch (b.update(dt, still: reduceMotion)) {
       case BallEvent.charged:
         onBallCharged?.call();
-      case BallEvent.blinked:
-        onBallBlinked?.call(b.magicLeft);
-      case BallEvent.fizzled:
-        // The rally's over; the bug watches it fall.
-        final c = _rallier;
-        _endRally();
-        c?.wander.notice(b.at);
-        onBallFizzled?.call();
       case BallEvent.settled:
         onGardenChanged?.call(gardenNow);
+        if (b.hit) {
+          // Not caught: the rally's over; the bug watches it stop.
+          final c = _rallier;
+          _endRally();
+          c?.wander.notice(b.at);
+          onBallRested?.call();
+        }
       case BallEvent.landed:
         onBallBounced?.call(true);
       case BallEvent.bounced:
@@ -2610,8 +2607,8 @@ class TerrariumGame extends FlameGame {
       }
       return;
     }
-    // Floating, it waits for the player.
-    if (b.mode == BallMode.floating) return;
+    // Knocked back, it waits for the player.
+    if (b.hit) return;
     final w = c.wander;
     if (!_rallySent) {
       // Off on a walk of its own, it turns to go after the ball at once.
@@ -2701,21 +2698,25 @@ class TerrariumGame extends FlameGame {
         _rallyUntil,
         _clockSeconds +
             BallGame.chaseSlack +
-            (c.wander.at - b.at).distance *
-                BallGame.detour /
-                (Wander.speed * BallGame.scamper * BallGame.chasePace),
+            math.max(
+              BallGame.chaseFor,
+              (c.wander.at - b.at).distance *
+                  BallGame.detour /
+                  (Wander.speed * BallGame.scamper * BallGame.chasePace),
+            ),
       );
     }
   }
 
-  /// [c] heads the ball back up: it floats over a path node nearby, and
+  /// [c] heads or kicks the ball back ([Ball.knock]): it flies off and
+  /// comes to rest by a path node nearby ([kick]: toward the front), and
   /// the return counts toward a game.
   void _header(CritterSprite c, Ball b, {bool kick = true}) {
     double off(PathNode n) {
       final d = (n.at - b.at).distance;
-      return d < BallGame.floatNear
-          ? BallGame.floatNear - d
-          : math.max(0.0, d - BallGame.floatFar);
+      return d < BallGame.hitNear
+          ? BallGame.hitNear - d
+          : math.max(0.0, d - BallGame.hitFar);
     }
 
     // Where the bug can walk to it straight (not round by the stairs),
@@ -2759,7 +2760,7 @@ class TerrariumGame extends FlameGame {
     final over = spots.isEmpty
         ? b.at
         : spots[_ballRandom.nextInt(spots.length)];
-    b.lift(over);
+    b.knock(over, still: reduceMotion);
     _rallySent = false;
     for (final o in critterSprites) {
       if (!identical(o, c)) o.wander.notice(b.at);
@@ -2785,7 +2786,7 @@ class TerrariumGame extends FlameGame {
     onBallGame?.call(c);
   }
 
-  /// The path nodes the ball may land by or float over: on the moss and
+  /// The path nodes the ball may land or rest by: on the moss and
   /// in no wall.
   List<PathNode> get _ballSpots => [
     for (final n in map.nodes)
@@ -2851,8 +2852,8 @@ class TerrariumGame extends FlameGame {
     return (at - b.middle).distance <= grab;
   }
 
-  /// Throws the ball with [power] (0 to 1), if it's lying, flying or
-  /// floating ([Ball.catchable]): to beside a path node as far from it as the power
+  /// Throws the ball with [power] (0 to 1), if it's lying, or on its way
+  /// back from a bug ([Ball.catchable]): to beside a path node as far from it as the power
   /// says ([BallGame.reachOf]), any way, where the bug to play with
   /// ([_pickPlayer]) scampers to head it back. Returns whether it threw
   /// it.

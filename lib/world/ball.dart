@@ -5,16 +5,15 @@ import 'cheer.dart';
 
 /// The ball (`docs/ball-rally-plan.md`): the first toy, free, a magic ball
 /// lying loose on the moss (no plot). A rally: the player taps it and it
-/// arcs over ([shoot]) to a spot by a bug, which heads it back; the bug's
-/// touch fills it with magic and it floats up ([lift]) to hang over a path
-/// node, bobbing, then blinks ([blinking]); tapped while it can be
-/// ([catchable]) it's shot again, and if not, its magic goes out and it
-/// drops ([BallMode.dropping]) and lies there, an ordinary ball.
+/// arcs over ([shoot]) to a spot by a bug, which heads or kicks it back
+/// ([knock]): it flies off in an arc, bounces and rolls to a stop like any
+/// ball, and a finger can catch it any time along the way ([catchable]),
+/// or once it lies still.
 ///
 /// A throw is charged: a finger held on it ([startCharge]) powers it up
-/// over [chargeTime] (a floating one holds still meanwhile, its magic
-/// kept), and let go ([release]) the power says how far and high it goes
-/// ([shoot]'s `power`).
+/// over [chargeTime] (a ball caught on its way back stops where it is
+/// meanwhile), and let go ([release]) the power says how far and high it
+/// goes ([shoot]'s `power`).
 ///
 /// Everything it does lands on a point it's given (a path node, or beside
 /// one), so a bug can always get to it. All in art pixels and seconds.
@@ -90,34 +89,9 @@ class Ball {
       ? 0.6
       : 0.35;
 
-  /// Floating: how long it takes to rise to its spot, how long it hangs
-  /// there glowing, and how long it then blinks before its magic goes
-  /// out.
-  static const holdFor = 1.0, blinkFor = 3.0;
-
-  /// Hit by a bug, it flies [liftBase] plus a second per [liftSpeed] it
-  /// goes, up in an arc [arcBase] plus [arcPer] of the way it goes over a
-  /// straight line, slowing as it goes, till its magic catches it.
-  static const liftBase = 1.6, liftSpeed = 300.0;
-  static const arcBase = 30.0, arcPer = 0.25;
-
-  /// How long a hit flies [distance] (art pixels).
-  static double liftTimeFor(double distance) => liftBase + distance / liftSpeed;
-
-  /// How long this hit flies before it can be caught.
-  double get liftFor => _liftFor;
-  double _liftFor = liftBase;
-
-  /// How high it floats.
-  static const floatHeight = 40.0;
-
-  /// Its bob up and down and drift side to side while it floats: how far
-  /// and how often (a second).
-  static const bob = 1.5, bobRate = 0.7;
-  static const drift = 2.5, driftRate = 0.3;
-
-  /// Its blinks a second, as it starts blinking and as its magic goes out.
-  static const blinkFrom = 2.0, blinkTo = 8.0;
+  /// How hard a bug knocks it back ([knock]): its arc as a throw's
+  /// power.
+  static const knockPower = 0.6;
 
   /// How long a held finger takes to charge it full.
   static const chargeTime = 1.2;
@@ -161,47 +135,37 @@ class Ball {
   /// Whether it's anywhere but lying still.
   bool get moving => _mode != BallMode.lying;
 
-  /// Whether a finger can catch it now: lying still, or hit up by a bug,
-  /// from just after it's hit ([catchFrom]), still flying or floating. Held,
-  /// it stops where it is and charges.
+  /// Whether a finger can catch it now: lying still, or on its way back
+  /// from a bug ([hit]), from just after it's hit ([catchFrom]). Held, it
+  /// stops where it is and charges.
   bool get catchable =>
       _mode == BallMode.lying ||
-      (_mode == BallMode.floating && _t >= math.min(catchFrom, _liftFor));
+      (_mode == BallMode.shot && _hit && _t >= catchFrom);
 
-  /// Whether it's still flying off from a bug's hit.
-  bool get flying => _mode == BallMode.floating && _t < _liftFor;
+  /// Whether its last shot was a bug knocking it back ([knock]), not the
+  /// player's throw.
+  bool get hit => _hit;
+  bool _hit = false;
+
+  /// Whether it's on its way back from a bug, still moving.
+  bool get flying => _mode == BallMode.shot && _hit;
+
+  /// How many times a bug has knocked it back.
+  int get hits => _hits;
+  int _hits = 0;
 
   /// How soon after a bug hits it a finger can catch it.
   static const catchFrom = 0.25;
 
-  /// Whether it's glowing with magic: on its way to a bug, or floating.
-  bool get magic => _mode == BallMode.shot || _mode == BallMode.floating;
-
-  /// Whether it's floating and blinking, its magic running out.
-  bool get blinking =>
-      !_charging && _mode == BallMode.floating && _t >= _liftFor + holdFor;
-
-  /// The share of its magic left while it floats (1 till it blinks, 0 as
-  /// it goes out); 1 otherwise.
-  double get magicLeft => _mode != BallMode.floating
-      ? 1
-      : (1 - (_t - _liftFor - holdFor) / blinkFor).clamp(0.0, 1.0);
-
-  /// Whether its glow shows just now (it's off between blinks).
-  bool get glowing => magic && (!blinking || _blink % 1 < 0.5);
-
-  /// How far aside it's drawn from [at] as it drifts, floating.
-  double get shift => _shift;
-  double _shift = 0;
+  /// Whether it's glowing with magic: moving, thrown or knocked back.
+  bool get magic => _mode == BallMode.shot;
 
   /// Where it is in the air, as drawn: its middle.
-  Offset get middle => at + Offset(_shift, -radius - height);
+  Offset get middle => at + Offset(0, -radius - height);
 
-  // A shot's or a float's start, end and time.
+  // A shot's start, end and time.
   Offset _from = Offset.zero, _to = Offset.zero;
-  double _fromHeight = 0, _for = 0, _t = 0, _peak = 0, _floatHeight = 0;
-  double _arc = 0;
-  double _blink = 0;
+  double _fromHeight = 0, _for = 0, _t = 0, _peak = 0;
 
   // A shot's way along the moss, its speed in the air, its bounces' speeds
   // up and their gravity, how long it rolls, and which leg it's on (0 the
@@ -342,8 +306,8 @@ class Ball {
     pace = 1;
     _leg = 0;
     _t = 0;
-    _shift = 0;
     rise = 0;
+    _hit = false;
     _mode = BallMode.shot;
     return true;
   }
@@ -400,35 +364,25 @@ class Ball {
     return (d + speed * _roll / 2, 0, leg + 1);
   }
 
-  /// Hit by a bug: it flies in an arc over [liftFor] to float [up] high
-  /// over [over], then hangs there, then blinks.
-  void lift(Offset over, {double up = floatHeight}) {
-    _from = at;
-    _to = over;
-    _fromHeight = height;
-    _floatHeight = up;
-    final d = (over - at).distance;
-    _liftFor = liftTimeFor(d);
-    _arc = arcBase + arcPer * d;
-    _contactAt = null;
-    _touch = BallTouch.rest;
-    pace = 1;
-    _t = 0;
-    _blink = 0;
-    rise = 0;
-    _mode = BallMode.floating;
+  /// Headed or kicked back by a bug: off it in an arc to [to], bouncing
+  /// on and rolling to a stop there, as a throw at [knockPower] would
+  /// ([still] with Reduce Motion: no bounces). A finger can catch it on
+  /// the way ([catchable]).
+  void knock(Offset to, {bool still = false}) {
+    shoot(to, power: knockPower, still: still);
+    _hit = true;
+    _hits++;
   }
 
-  /// Moves on [dt] ([still] with Reduce Motion: no bob, drift or bounce).
+  /// Moves on [dt] ([still] with Reduce Motion: no bounce dropping).
   /// Returns what happened, if anything.
   BallEvent? update(double dt, {bool still = false}) {
     if (_charging) {
       final was = _charge;
       _charge = (_charge + dt / chargeTime).clamp(0.0, 1.0);
       if (_charge >= 1) _fullFor += dt;
-      if (_mode == BallMode.floating) {
-        // Held, it hangs still where it is.
-        _shift = 0;
+      if (flying) {
+        // Caught on its way back, it stops where it is.
         return was < 1 && _charge >= 1 ? BallEvent.charged : null;
       }
       if (was < 1 && _charge >= 1) return BallEvent.charged;
@@ -467,42 +421,6 @@ class Ball {
           }
         }
         return meets ? BallEvent.contact : event;
-      case BallMode.floating:
-        _t += dt;
-        if (_t < _liftFor) {
-          // Off the bug fast, slowing as it flies (the air, then its magic
-          // catching it), up in an arc and down onto where it floats.
-          final u = _t / _liftFor;
-          final e = 1 - math.pow(1 - u, 1.5).toDouble();
-          at = Offset.lerp(_from, _to, e)!;
-          height =
-              _fromHeight +
-              (_floatHeight - _fromHeight) * e +
-              4 * _arc * e * (1 - e);
-          _shift = 0;
-          return null;
-        }
-        at = _to;
-        final f = _t - _liftFor;
-        // The bob and drift ease in as it gets there.
-        final ease = math.min(1.0, f / 0.5);
-        height =
-            _floatHeight +
-            (still ? 0 : bob * ease * math.sin(f * bobRate * 2 * math.pi));
-        _shift = still
-            ? 0
-            : drift * ease * math.sin(f * driftRate * 2 * math.pi);
-        if (!blinking) return null;
-        final left = magicLeft;
-        if (left <= 0) {
-          _shift = 0;
-          rise = 0;
-          _mode = BallMode.dropping;
-          return BallEvent.fizzled;
-        }
-        final before = _blink.floor();
-        _blink += dt * (blinkFrom + (blinkTo - blinkFrom) * (1 - left));
-        return _blink.floor() > before ? BallEvent.blinked : null;
       case BallMode.dropping:
         rise -= gravity * dt;
         height += rise * dt;
@@ -521,7 +439,7 @@ class Ball {
 }
 
 /// What a [Ball] is doing.
-enum BallMode { lying, shot, floating, dropping }
+enum BallMode { lying, shot, dropping }
 
 /// Where a thrown ball meets the bug playing with it ([Ball.shoot]).
 enum BallTouch {
@@ -553,14 +471,8 @@ enum BallEvent {
   /// played, or [Ball.stopHere]. Left alone, it carries on.
   contact,
 
-  /// It blinked, floating.
-  blinked,
-
   /// A finger holding it charged it full.
   charged,
-
-  /// Its magic went out; it's dropping.
-  fizzled,
 
   /// It's come to rest on the moss.
   settled,
@@ -600,11 +512,11 @@ abstract final class BallGame {
   /// it.
   static const reachSlack = 10.0;
 
-  /// How far from where it's headed it floats, at least and at most (or,
-  /// with no path node that far, the nearest to it).
-  static const floatNear = 100.0, floatFar = 220.0;
+  /// How far a bug knocks it back, at least and at most (it comes to
+  /// rest by a path node about that far away).
+  static const hitNear = 100.0, hitFar = 220.0;
 
-  /// Kicked, it floats your way: toward the front of the jar, at least
+  /// Kicked, it comes your way: toward the front of the jar, at least
   /// this share of the way it goes (the cosine off straight at you).
   static const kickAhead = 0.35;
 

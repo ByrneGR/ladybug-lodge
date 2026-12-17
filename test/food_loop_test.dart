@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/ball_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/ball.dart';
 import 'package:little_critters/world/critters.dart';
@@ -212,43 +213,43 @@ void main() {
       expect(ball.touchdowns, 0);
     });
 
-    test('headed up, it floats, blinks, and drops where it floated', () {
+    test('knocked back by a bug, it flies off in an arc, bounces and rolls '
+        'to a stop where it was sent, catchable all the way', () {
       final ball = Ball(Offset(mid, y));
-      final over = Offset(mid - 40, y);
-      ball.lift(over);
+      final to = Offset(mid - 150, y + 20);
+      ball.knock(to);
+      expect(ball.hit, isTrue);
       final events = <BallEvent>[];
-      var t = 0.0, catchableAt = -1.0, fizzledAt = -1.0, top = 0.0;
+      var t = 0.0, catchableAt = -1.0, top = 0.0;
       for (; t < 10 && ball.mode != BallMode.lying; t += dt) {
         final e = ball.update(dt);
         if (e != null) events.add(e);
+        top = math.max(top, ball.height);
         if (ball.catchable && catchableAt < 0) catchableAt = t;
-        if (e == BallEvent.fizzled) fizzledAt = t;
-        if (ball.mode == BallMode.floating && t < ball.liftFor) {
-          top = math.max(top, ball.height);
-        }
-        if (ball.mode == BallMode.floating && t > ball.liftFor) {
-          expect(ball.height, greaterThan(Ball.floatHeight - Ball.bob - 1));
+        if (catchableAt >= 0) {
+          expect(ball.catchable, isTrue, reason: 'catchable all the way');
         }
       }
-      // It flies a while, in an arc well over where it floats.
-      expect(ball.liftFor, Ball.liftTimeFor(40));
-      expect(ball.liftFor, greaterThan(1.5));
-      expect(top, greaterThan(Ball.floatHeight + Ball.arcBase / 2));
-      // Catchable from just after it's hit, while it's still flying.
-      expect(catchableAt, closeTo(Ball.catchFrom, 2 * dt));
-      expect(
-        fizzledAt,
-        closeTo(ball.liftFor + Ball.holdFor + Ball.blinkFor, 2 * dt),
-      );
-      final blinks = events.where((e) => e == BallEvent.blinked).length;
-      expect(blinks, greaterThan(Ball.blinkFor * Ball.blinkFrom));
+      // Up in an arc, then it bounces on and rolls to a stop: no hanging
+      // in the air.
+      expect(top, greaterThan(20));
+      expect(events.first, BallEvent.landed);
+      expect(events, contains(BallEvent.bounced));
       expect(events.last, BallEvent.settled);
-      expect(ball.at, over, reason: 'it drops straight down');
+      expect(t, greaterThan(2), reason: 'it flows on a while');
+      expect(catchableAt, closeTo(Ball.catchFrom, 2 * dt));
+      expect(ball.at, to);
+      expect(ball.height, 0);
       expect(ball.catchable, isTrue, reason: 'lying, it can be thrown');
+      // Thrown, it's the player's throw, not catchable on its way.
+      ball.shoot(Offset(mid, y));
+      expect(ball.hit, isFalse);
+      ball.update(Ball.catchFrom + dt);
+      expect(ball.catchable, isFalse);
     });
 
-    test('held, it charges full; floating, it holds still and keeps its '
-        'magic', () {
+    test('held, it charges full; caught on its way back, it stops where it '
+        'is', () {
       final ball = Ball(Offset(mid, y));
       expect(ball.startCharge(), isTrue);
       expect(ball.startCharge(), isFalse, reason: 'already held');
@@ -260,37 +261,67 @@ void main() {
       expect(ball.charge, 1);
       expect(ball.release(), 1);
       expect(ball.charging, isFalse);
-      // Just hit, it can't be held; flying, it can, and held it stops
-      // where it is; held, it never goes out.
-      ball.lift(Offset(mid + 80, y));
+      // Just hit, it can't be held; on its way, it can, and held it stops
+      // where it is as long as it's held.
+      ball.knock(Offset(mid + 150, y));
       expect(ball.startCharge(), isFalse);
-      for (var t = 0.0; t < ball.liftFor / 2; t += dt) {
+      for (var t = 0.0; t < 0.6; t += dt) {
         ball.update(dt);
       }
       expect(ball.flying, isTrue);
       expect(ball.startCharge(), isTrue);
       final caughtAt = ball.at, caughtHeight = ball.height;
-      for (var t = 0.0; t < 1; t += dt) {
+      for (var t = 0.0; t < 10; t += dt) {
         ball.update(dt);
       }
       expect(ball.at, caughtAt);
       expect(ball.height, caughtHeight);
-      for (var t = 0.0; t < 10; t += dt) {
-        expect(ball.update(dt), isNot(BallEvent.fizzled));
-      }
-      expect(ball.mode, BallMode.floating);
-      expect(ball.blinking, isFalse);
+      expect(ball.mode, BallMode.shot);
       expect(ball.release(), 1);
       ball.shoot(Offset(mid, y), power: 1);
       expect(ball.power, 1);
+    });
+
+    test('caught on its way back, it charges as it would lying: no trail '
+        'of sparks rising off it', () {
+      final ball = Ball(Offset(mid, y));
+      final sprite = BallSprite(ball);
+      ball.knock(Offset(mid + 200, y));
+      // Let the hit's burst and its trail go by.
+      for (var t = 0.0; t < 0.7; t += dt) {
+        ball.update(dt);
+        sprite.update(dt);
+      }
+      expect(ball.flying, isTrue);
+      expect(sprite.sparkles, greaterThan(0), reason: 'it trails, flying');
+      expect(ball.startCharge(), isTrue);
+      for (var t = 0.0; t < BallSprite.sparkleLife + dt; t += dt) {
+        ball.update(dt);
+        sprite.update(dt);
+      }
+      // Only the few sparks it draws in, each gone in [drawIn].
+      expect(
+        sprite.sparkles,
+        lessThanOrEqualTo((4 + 30 * ball.charge) * BallSprite.drawIn + 1),
+      );
+      // Let go, one burst as it's thrown.
+      ball.release();
+      ball.shoot(Offset(mid, y), power: 1);
+      final before = sprite.sparkles;
+      sprite.update(dt);
+      final burst = sprite.sparkles - before;
+      expect(burst, greaterThan(6));
+      ball.update(dt);
+      sprite.update(dt);
+      expect(sprite.sparkles - before - burst, lessThan(4), reason: 'once');
     });
 
     late FakeClock clock;
     final saved = <Nursery>[];
     final gardens = <Garden>[];
     testWithGame<TerrariumGame>(
-      'a rally: the bug heads it back, a game makes it happier, a miss '
-      'drops it',
+      'a rally: the bug knocks it back, a game makes it happier, not '
+      'caught it rolls to a stop',
       () {
         clock = FakeClock(arrived);
         saved.clear();
@@ -314,15 +345,16 @@ void main() {
         game.giveBall();
         final ball = game.ball!;
         expect(gardens.last.ball, ball.at);
-        var games = 0, returns = 0, fizzles = 0;
+        var games = 0, returns = 0, rests = 0;
         game.onBallGame = (_) => games++;
         Offset? headedAt;
         game.onBallReturned = (_) {
           returns++;
           headedAt = ball.at;
         };
-        game.onBallFizzled = () => fizzles++;
-        // Let it land, then throw it and catch it each time it floats.
+        game.onBallRested = () => rests++;
+        // Let it land, then throw it and catch it each time it comes back,
+        // before it stops.
         for (var t = 0.0; t < 3; t += dt) {
           game.update(dt);
         }
@@ -331,18 +363,14 @@ void main() {
         var t = 0.0;
         for (; t < 120 && games < 2; t += dt) {
           game.update(dt);
-          if (ball.mode == BallMode.floating &&
+          if (ball.flying &&
               ball.catchable &&
-              !ball.flying) {
-            // The bug heads it well away, never just up.
-            expect(
-              (ball.at - headedAt!).distance,
-              greaterThan(BallGame.floatNear - 4),
-            );
+              (ball.at - headedAt!).distance > BallGame.hitNear * 0.7) {
+            // The bug knocks it well away, never just up.
             expect(game.throwBall(), isTrue);
           }
         }
-        expect(fizzles, 0);
+        expect(rests, 0);
         expect(returns, 2 * BallGame.returns, reason: 'it played two games');
         expect(games, 2);
         // The first game made it happier; the second, too soon, didn't.
@@ -351,11 +379,11 @@ void main() {
           saved.last.critters.single.rested(gardenTimeOf(game), BallGame.rest),
           isFalse,
         );
-        // Not caught: its magic goes out and it drops where it floated.
+        // Not caught: it rolls to a stop, and the rally's over.
         for (var t = 0.0; t < 10 && ball.moving; t += dt) {
           game.update(dt);
         }
-        expect(fizzles, 1);
+        expect(rests, 1);
         expect(game.rallier, isNull);
         expect(ball.mode, BallMode.lying);
         expect(gardens.last.ball, ball.at, reason: 'saved where it lies');
@@ -497,7 +525,7 @@ void main() {
           expect(headed, before + 1, reason: 'throw $i');
           for (
             var t = 0.0;
-            t < 4 && (!ball.catchable || ball.flying);
+            t < 10 && (!ball.catchable || ball.flying);
             t += dt
           ) {
             game.update(dt);

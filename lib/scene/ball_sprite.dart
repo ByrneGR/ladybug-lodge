@@ -10,12 +10,11 @@ import 'depth.dart';
 
 /// The ball ([Ball]) on the moss: a little red ball with a cream band that
 /// turns as it goes ([framesOf], by how far it's gone), and its shadow on
-/// the moss under it, shrinking as it rises. With its magic in it (a shot,
-/// floating) a halo glows round it, off between blinks ([Ball.glowing]),
-/// and sparkles trail off it; headed up it bursts with sparkles, and as
-/// its magic goes out a few dull specks fall off it. With Reduce Motion
-/// ([still]) no sparkles, and instead of blinking its halo goes out a
-/// pixel at a time ([Ball.magicLeft]).
+/// the moss under it, shrinking as it rises. With its magic in it (moving,
+/// thrown or knocked back: [Ball.magic]) a halo glows round it and
+/// sparkles trail off it; knocked back by a bug it bursts with sparkles,
+/// and coming to rest uncaught a few dull specks fall off it. With Reduce
+/// Motion ([still]) no sparkles.
 ///
 /// Held, charging a throw ([Ball.charging]), its halo is a power meter
 /// filling clockwise from the top in [heat] (cream through gold and orange
@@ -164,6 +163,7 @@ class BallSprite extends PositionComponent {
   final _sparkles = <_Sparkle>[];
   final _random = math.Random(7);
   BallMode _was = BallMode.lying;
+  int _hits = 0;
   int _touchdowns = 0;
   bool _wasCharging = false;
   double _trail = 0, _draw = 0, _shakeIn = 0;
@@ -188,16 +188,15 @@ class BallSprite extends PositionComponent {
       );
     }
     position = Vector2(
-      TerrariumArt.snapCoarse(ball.at.dx + ball.shift - cols * px / 2) +
-          _shake.$1 * px,
+      TerrariumArt.snapCoarse(ball.at.dx - cols * px / 2) + _shake.$1 * px,
       TerrariumArt.snapCoarse(ball.at.dy - rows * px + px) + _shake.$2 * px,
     );
     priority = ball.height > airborne ? Depth.guide : Depth.of(ball.at.dy);
     final mode = ball.mode;
     if (!still) {
-      if (mode == BallMode.floating && _was != BallMode.floating) {
+      if (ball.hits > _hits) {
         _burst(burstOf, magic: true);
-      } else if (mode == BallMode.dropping && _was == BallMode.floating) {
+      } else if (mode == BallMode.lying && _was == BallMode.shot && ball.hit) {
         _burst(4, magic: false);
       }
       if (ball.touchdowns > _touchdowns) {
@@ -224,7 +223,7 @@ class BallSprite extends PositionComponent {
           );
         }
       }
-      if (_wasCharging && mode == BallMode.shot) {
+      if (_wasCharging && !ball.charging && mode == BallMode.shot) {
         // Let go: a burst as hard as the throw.
         final count = 6 + (ball.power * 18).round();
         for (var i = 0; i < count; i++) {
@@ -240,8 +239,10 @@ class BallSprite extends PositionComponent {
           );
         }
       }
-      if (ball.magic) {
-        final hard = mode == BallMode.shot ? ball.power : 0.0;
+      if (ball.magic && !ball.charging) {
+        // A trail behind it: hot, as hard as it was thrown, for the
+        // player's throw; a bug's knock back trails soft cream.
+        final hard = ball.hit ? 0.0 : ball.power;
         _trail += dt * trailRate * (1 + 3 * hard);
         while (_trail >= 1) {
           _trail -= 1;
@@ -263,6 +264,7 @@ class BallSprite extends PositionComponent {
       }
     }
     _was = mode;
+    _hits = ball.hits;
     _touchdowns = ball.touchdowns;
     _wasCharging = ball.charging;
     for (final s in _sparkles) {
@@ -317,7 +319,7 @@ class BallSprite extends PositionComponent {
     paint.color = Palette.ink0.withValues(alpha: 0.3 * fade);
     canvas.drawRect(
       ui.Rect.fromLTWH(
-        TerrariumArt.snapCoarse(-ball.shift) + (1 + shrink / 2).floor() * px,
+        (1 + shrink / 2).floor() * px,
         (rows - 1) * px,
         (cols - 2 - shrink) * px,
         px,
@@ -361,9 +363,7 @@ class BallSprite extends PositionComponent {
         }
       }
     } else if (ball.magic) {
-      final lit = still
-          ? (ball.magicLeft * halo.length).ceil()
-          : (ball.glowing ? halo.length : 0);
+      final lit = halo.length;
       for (var i = 0; i < lit; i++) {
         final (x, y) = halo[i];
         final outer = x < 0 || x >= cols || y < 0 || y >= rows;
@@ -379,7 +379,7 @@ class BallSprite extends PositionComponent {
     final frame = frameOf(ball.rolled);
     final hot = ball.charging
         ? ball.charge
-        : ball.mode == BallMode.shot
+        : ball.mode == BallMode.shot && !ball.hit
         ? ball.power * 0.8
         : 0.0;
     final palette = hot > 0 ? colorsAt(hot) : colors;

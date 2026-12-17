@@ -202,8 +202,8 @@ enum Milestone {
       play => [
         'Hold a finger on the ball: the longer you hold, the hotter it '
             'glows and the farther it flies. Let go to throw it.',
-        '$who runs over and heads it back. It floats up, glowing: catch '
-            'it before it stops blinking and throw it again.',
+        '$who runs over and kicks it back. Catch it before it stops '
+            'rolling and throw it again.',
         'Three returns make $who happier.',
       ],
       grow => [
