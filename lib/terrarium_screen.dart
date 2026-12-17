@@ -206,8 +206,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     }
   }
 
+  /// How long after the ball's let go a tap is still the throw's.
+  static const ballTapGrace = Duration(milliseconds: 400);
+
   /// What it says as the ball drops in.
-  static const ballNote = 'A ball to play with! Tap it';
+  static const ballNote = 'A ball to play with! Hold it to power up';
 
   /// Gives the jar its ball ([TerrariumGame.giveBall]), if it has none.
   void _giveBall() {
@@ -1088,11 +1091,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       game.mistStart(e.localPosition);
       return;
     }
-    if (_warmPointer != null) return;
+    if (_warmPointer != null || _ballPointer != null) return;
     _heldEgg = null;
     if (_activeTool != null) return;
-    // The ball's thrown by a tap (`_tap`).
-    if (game.ballAtScreen(e.localPosition)) return;
+    // On the ball, a finger held charges a throw; let go, it flies.
+    if (game.ballHold(e.localPosition)) {
+      _ballPointer = e.pointer;
+      return;
+    }
     if (!game.warmStart(e.localPosition)) return;
     _warmPointer = e.pointer;
     _heldEgg = game.warming;
@@ -1109,8 +1115,21 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (e.pointer == _warmPointer) game.warmMove(e.localPosition);
   }
 
+  /// The finger charging the ball ([TerrariumGame.ballHold]), or null.
+  int? _ballPointer;
+
+  /// When the ball was last let go, so the tap that lifts the finger
+  /// doesn't land on whatever's under it once the ball's flown.
+  DateTime? _ballLetGo;
+
   void _pointerUp(PointerEvent e) {
     if (e.pointer == _mistPointer) return _mistLifted();
+    if (e.pointer == _ballPointer) {
+      _ballPointer = null;
+      _ballLetGo = DateTime.now();
+      game.ballRelease();
+      return;
+    }
     if (e.pointer != _warmPointer) return;
     _warmPointer = null;
     game.warmEnd();
@@ -1468,8 +1487,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         good ? HapticFeedback.mediumImpact() : HapticFeedback.selectionClick();
         return;
       }
-      // The ball's thrown, or caught and thrown again.
-      if (game.ballTap(at)) return;
+      // The ball's held and let go (`_pointerUp`).
+      if (game.ballAtScreen(at)) return;
+      if (_ballLetGo case final t?
+          when DateTime.now().difference(t) < ballTapGrace) {
+        return;
+      }
       // An egg's letter, unread, unfolds.
       if (game.letterAtScreen(at) case final egg?) {
         _openLetter(egg);
@@ -1622,7 +1645,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onEggBeat = _eggBeat
       ..onEggWarmed = _eggWarmed
       ..onEggStirred = _eggStirred
-      ..onBallThrown = HapticFeedback.lightImpact
+      ..onBallThrown = ((power) => power > 0.85
+          ? HapticFeedback.heavyImpact()
+          : power > 0.4
+          ? HapticFeedback.mediumImpact()
+          : HapticFeedback.lightImpact())
+      ..onBallCharging = ((charge) => charge < 0.5
+          ? HapticFeedback.selectionClick()
+          : HapticFeedback.lightImpact())
+      ..onBallCharged = HapticFeedback.mediumImpact
       ..onBallReturned = ((_) => HapticFeedback.lightImpact())
       ..onBallBlinked = ((left) {
         if (left < 0.5) HapticFeedback.selectionClick();

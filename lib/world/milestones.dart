@@ -142,7 +142,7 @@ enum Milestone {
     trampoline => 'Open the shop, then pick it under Items',
     warm => 'Hold a finger on the egg',
     hatch => 'Keep it warm till it hatches',
-    play => 'Tap the ball, then catch it as it floats',
+    play => 'Hold the ball to power up, let go to throw',
     grow => "Water it each time it's dry",
     eat => 'Grown plants feed hungry bugs',
     regrow => 'Water a plant with bites out of it',
@@ -200,9 +200,10 @@ enum Milestone {
         'Three warmings and it hatches. Then give your baby a name.',
       ],
       play => [
-        'Tap the ball to throw it. $who runs over and heads it back.',
-        'It floats up, glowing. Tap it before it stops blinking to throw '
-            'it again.',
+        'Hold a finger on the ball: the longer you hold, the hotter it '
+            'glows and the farther it flies. Let go to throw it.',
+        '$who runs over and heads it back. It floats up, glowing: catch '
+            'it before it stops blinking and throw it again.',
         'Three returns make $who happier.',
       ],
       grow => [

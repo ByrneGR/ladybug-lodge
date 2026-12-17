@@ -14,6 +14,10 @@ Each return counts: `BallGame.returns` (3) of them fill a block of Happy, if the
 
 With Reduce Motion: no bob, drift or hop; instead of blinking, a ring of pixels round it goes out one by one.
 
+## The power hold
+
+Hold a finger on the ball to charge the throw; let go to throw it. Over 1.2 s its halo fills clockwise from the top as a power meter, cream through gold and orange to deep red, the ball turns redder, trembles harder and draws sparks in, and the haptic ticks come closer together. Full, the ring flashes and a second ring pulses round it. Let go: it bursts off with sparks, as far as the power says (30 to 170 pixels, any way), higher and quicker the harder, trailing red sparks. A floating ball held hangs still and keeps its magic. A quick tap is the gentlest throw.
+
 ## Later
 
 - The bug plays by itself when nobody's throwing: dribbling it along the paths, now and then popping it up to float and blink as an invitation.

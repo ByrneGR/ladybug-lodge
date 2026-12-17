@@ -9,6 +9,11 @@ import 'dart:ui';
 /// ([catchable]) it's shot again, and if not, its magic goes out and it
 /// drops ([BallMode.dropping]) and lies there, an ordinary ball.
 ///
+/// A throw is charged: a finger held on it ([startCharge]) powers it up
+/// over [chargeTime] (a floating one holds still meanwhile, its magic
+/// kept), and let go ([release]) the power says how far and high it goes
+/// ([shoot]'s `power`).
+///
 /// Everything it does lands on a point it's given (a path node, or beside
 /// one), so a bug can always get to it. All in art pixels and seconds.
 /// [at] is the point on the moss under it; [height] is how far up it is.
@@ -32,7 +37,7 @@ class Ball {
 
   /// A shot's speed over the moss, and its least and most time in the air.
   static const shotSpeed = 120.0;
-  static const shotLeast = 0.55, shotMost = 1.0;
+  static const shotLeast = 0.5, shotMost = 1.3;
 
   /// How high a shot arcs: [shotPeak] plus [shotPeakPer] of how far it
   /// goes.
@@ -61,6 +66,45 @@ class Ball {
   /// Its blinks a second, as it starts blinking and as its magic goes out.
   static const blinkFrom = 2.0, blinkTo = 8.0;
 
+  /// How long a held finger takes to charge it full.
+  static const chargeTime = 1.2;
+
+  /// How far it's charged (0 to 1), while a finger holds it.
+  double get charge => _charge;
+  double _charge = 0;
+
+  /// Whether a finger is holding it, charging it.
+  bool get charging => _charging;
+  bool _charging = false;
+
+  /// How long it's been charged full.
+  double get fullFor => _fullFor;
+  double _fullFor = 0;
+
+  /// The power of its last throw (0 to 1).
+  double get power => _power;
+  double _power = 0;
+
+  /// A finger down on it: it starts charging, if it can be thrown
+  /// ([catchable]). Returns whether it did.
+  bool startCharge() {
+    if (!catchable || _charging) return false;
+    _charging = true;
+    _charge = 0;
+    _fullFor = 0;
+    return true;
+  }
+
+  /// The finger lifted: its charge, for the throw (it's no longer
+  /// charging).
+  double release() {
+    final p = _charge;
+    _charging = false;
+    _charge = 0;
+    _fullFor = 0;
+    return p;
+  }
+
   /// Whether it's anywhere but lying still.
   bool get moving => _mode != BallMode.lying;
 
@@ -72,7 +116,8 @@ class Ball {
   bool get magic => _mode == BallMode.shot || _mode == BallMode.floating;
 
   /// Whether it's floating and blinking, its magic running out.
-  bool get blinking => _mode == BallMode.floating && _t >= liftTime + holdFor;
+  bool get blinking =>
+      !_charging && _mode == BallMode.floating && _t >= liftTime + holdFor;
 
   /// The share of its magic left while it floats (1 till it blinks, 0 as
   /// it goes out); 1 otherwise.
@@ -95,15 +140,19 @@ class Ball {
   double _fromHeight = 0, _for = 0, _t = 0, _peak = 0, _floatHeight = 0;
   double _blink = 0;
 
-  /// Shot to [to]: it arcs over (from where it is, however high), lands
+  /// Shot to [to] with [power] (0 to 1): it arcs over (from where it is,
+  /// however high), quicker and higher the harder it's thrown, lands
   /// there and bounces.
-  void shoot(Offset to) {
+  void shoot(Offset to, {double power = 0.3}) {
     _from = at;
     _to = to;
     _fromHeight = height;
+    _power = power;
+    _charging = false;
+    _charge = 0;
     final gap = (to - at).distance;
-    _for = (gap / shotSpeed).clamp(shotLeast, shotMost);
-    _peak = shotPeak + gap * shotPeakPer;
+    _for = (gap / (shotSpeed * (0.8 + 0.6 * power))).clamp(shotLeast, shotMost);
+    _peak = shotPeak * (0.7 + 0.8 * power) + gap * shotPeakPer;
     _t = 0;
     _shift = 0;
     rise = 0;
@@ -126,6 +175,17 @@ class Ball {
   /// Moves on [dt] ([still] with Reduce Motion: no bob, drift or bounce).
   /// Returns what happened, if anything.
   BallEvent? update(double dt, {bool still = false}) {
+    if (_charging) {
+      final was = _charge;
+      _charge = (_charge + dt / chargeTime).clamp(0.0, 1.0);
+      if (_charge >= 1) _fullFor += dt;
+      if (_mode == BallMode.floating) {
+        // Held, it hangs still where it is.
+        _shift = 0;
+        return was < 1 && _charge >= 1 ? BallEvent.charged : null;
+      }
+      if (was < 1 && _charge >= 1) return BallEvent.charged;
+    }
     switch (_mode) {
       case BallMode.lying:
         return null;
@@ -200,6 +260,9 @@ enum BallEvent {
   /// It blinked, floating.
   blinked,
 
+  /// A finger holding it charged it full.
+  charged,
+
   /// Its magic went out; it's dropping.
   fizzled,
 
@@ -217,8 +280,13 @@ abstract final class BallGame {
   /// How long between games that count, while the jar is open.
   static const rest = Duration(seconds: 45);
 
-  /// How far from the bug a throw lands, at least and at most.
-  static const near = 30.0, far = 90.0;
+  /// How far a throw goes, with no charge and charged full (it lands by a
+  /// path node about that far from where it was, [spread] either way).
+  static const near = 30.0, far = 170.0, spread = 20.0;
+
+  /// How far a throw with [power] goes.
+  static double reachOf(double power) =>
+      near + (far - near) * power.clamp(0.0, 1.0);
 
   /// How far from where it lies a throw goes, at least.
   static const least = 24.0;
@@ -238,8 +306,15 @@ abstract final class BallGame {
   /// How far from where it's headed it floats, at least and at most.
   static const floatNear = 20.0, floatFar = 80.0;
 
-  /// How long a bug tries to get to it before giving up.
-  static const chaseFor = 12.0;
+  /// How long a bug tries to get to it before giving up, at least; for a
+  /// long walk, [chaseSlack] more than its walk takes at [chasePace] of its
+  /// scamper.
+  static const chaseFor = 8.0, chaseSlack = 4.0, chasePace = 0.6;
+
+  /// A throw lands where the bug's walk there is at most [detour] times as
+  /// long as the throw, plus [detourSlack] (so not over a wall the long
+  /// way round), unless there's nowhere like that.
+  static const detour = 1.5, detourSlack = 40.0;
 
   /// How much quicker than its walk a bug scampers after it.
   static const scamper = 2.2;

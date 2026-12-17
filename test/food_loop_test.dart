@@ -195,6 +195,36 @@ void main() {
       expect(ball.catchable, isTrue, reason: 'lying, it can be thrown');
     });
 
+    test('held, it charges full; floating, it holds still and keeps its '
+        'magic', () {
+      final ball = Ball(Offset(mid, y));
+      expect(ball.startCharge(), isTrue);
+      expect(ball.startCharge(), isFalse, reason: 'already held');
+      var charged = 0;
+      for (var t = 0.0; t < Ball.chargeTime * 2; t += dt) {
+        if (ball.update(dt) == BallEvent.charged) charged++;
+      }
+      expect(charged, 1);
+      expect(ball.charge, 1);
+      expect(ball.release(), 1);
+      expect(ball.charging, isFalse);
+      // Floating, it can't be held till it's up; held, it never goes out.
+      ball.lift(Offset(mid + 20, y));
+      expect(ball.startCharge(), isFalse);
+      for (var t = 0.0; t < Ball.liftTime + dt; t += dt) {
+        ball.update(dt);
+      }
+      expect(ball.startCharge(), isTrue);
+      for (var t = 0.0; t < 10; t += dt) {
+        expect(ball.update(dt), isNot(BallEvent.fizzled));
+      }
+      expect(ball.mode, BallMode.floating);
+      expect(ball.blinking, isFalse);
+      expect(ball.release(), 1);
+      ball.shoot(Offset(mid, y), power: 1);
+      expect(ball.power, 1);
+    });
+
     late FakeClock clock;
     final saved = <Nursery>[];
     final gardens = <Garden>[];
@@ -258,6 +288,57 @@ void main() {
         expect(game.rallier, isNull);
         expect(ball.mode, BallMode.lying);
         expect(gardens.last.ball, ball.at, reason: 'saved where it lies');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'held longer, it flies farther',
+      () => TerrariumGame(
+        content: testContent,
+        plants: const [],
+        nursery: Nursery([
+          Nursling('ladybug', stage: 1, checkedAt: arrived, name: 'Dotty'),
+        ]),
+        now: FakeClock(arrived).call,
+        random: math.Random(3),
+      ),
+      (game) async {
+        await game.ready();
+        game.giveBall();
+        final ball = game.ball!;
+        for (var t = 0.0; t < 3; t += dt) {
+          game.update(dt);
+        }
+        final start = ball.at;
+        double flown(double hold) {
+          ball
+            ..shoot(start, power: 0)
+            ..update(5);
+          while (ball.moving) {
+            ball.update(dt);
+          }
+          var ticks = 0;
+          game.onBallCharging = (_) => ticks++;
+          expect(ball.startCharge(), isTrue);
+          for (var t = 0.0; t < hold; t += dt) {
+            game.update(dt);
+          }
+          if (hold > 0.5) expect(ticks, greaterThan(2));
+          game.ballRelease();
+          expect(ball.mode, BallMode.shot);
+          while (ball.mode == BallMode.shot) {
+            ball.update(dt);
+          }
+          return (ball.at - start).distance;
+        }
+
+        final quick = [for (var i = 0; i < 4; i++) flown(0)];
+        final full = [for (var i = 0; i < 4; i++) flown(Ball.chargeTime)];
+        double mean(List<double> xs) => xs.reduce((a, b) => a + b) / xs.length;
+        expect(mean(full), greaterThan(mean(quick) + 60));
+        for (final d in quick) {
+          expect(d, lessThan(BallGame.reachOf(0) + BallGame.spread + 30));
+        }
       },
     );
 

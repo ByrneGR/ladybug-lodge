@@ -2511,7 +2511,21 @@ class TerrariumGame extends FlameGame {
   /// on, whether it's been sent there yet, and when it was thrown.
   String? _rallyNode;
   bool _rallySent = false;
-  double _rallySince = 0;
+
+  /// When the bug gives up getting to it ([_clockSeconds]).
+  double _rallyUntil = 0;
+
+  /// How far it is along the paths from node [from] to [to], or null if
+  /// there's no way.
+  double? _walkLength(String from, String to) {
+    final route = map.route(from, to);
+    if (route == null) return null;
+    var length = 0.0;
+    for (var i = 1; i < route.length; i++) {
+      length += map.edgeLength(route[i - 1], route[i]);
+    }
+    return length;
+  }
 
   /// Seconds till the bug's header meets the ball, or null.
   double? _headerIn;
@@ -2520,8 +2534,8 @@ class TerrariumGame extends FlameGame {
   /// Happy).
   final _returns = <CritterSprite, int>{};
 
-  /// Called as the player throws the ball (a tap on it).
-  void Function()? onBallThrown;
+  /// Called as the player throws the ball, with the throw's power.
+  void Function(double power)? onBallThrown;
 
   /// Called as a bug heads the ball back.
   void Function(CritterSprite bug)? onBallReturned;
@@ -2541,7 +2555,17 @@ class TerrariumGame extends FlameGame {
   void _updateBall(double dt) {
     final b = _ball;
     if (b == null) return;
+    if (b.charging) {
+      _chargeTick -= dt;
+      if (_chargeTick <= 0) {
+        final (slow, quick) = chargeTicks;
+        _chargeTick = slow + (quick - slow) * b.charge;
+        onBallCharging?.call(b.charge);
+      }
+    }
     switch (b.update(dt, still: reduceMotion)) {
+      case BallEvent.charged:
+        onBallCharged?.call();
       case BallEvent.blinked:
         onBallBlinked?.call(b.magicLeft);
       case BallEvent.fizzled:
@@ -2584,7 +2608,7 @@ class TerrariumGame extends FlameGame {
       }
       return;
     }
-    if (_clockSeconds - _rallySince > BallGame.chaseFor) return _endRally();
+    if (_clockSeconds > _rallyUntil) return _endRally();
     if (b.mode == BallMode.shot || w.travelling || w.cheering != null) return;
     if ((w.at - b.at).distance > _besideOf(c) + BallGame.reachSlack) {
       return _endRally();
@@ -2705,36 +2729,60 @@ class TerrariumGame extends FlameGame {
     return (at - b.middle).distance <= grab;
   }
 
-  /// A tap at [screenPoint]: on the ball, it's thrown if it can be
-  /// ([throwBall]). Returns whether it was on the ball (a tap on it in
-  /// the air does nothing more).
-  bool ballTap(ui.Offset screenPoint) {
-    if (!ballAtScreen(screenPoint)) return false;
-    throwBall();
-    return true;
-  }
-
-  /// Throws the ball, if it's lying or floating up ([Ball.catchable]): to
-  /// a spot beside a path node [BallGame.near] to [BallGame.far] from the
-  /// bug to play with ([_pickPlayer]), which scampers there to head it
-  /// back; with none, just somewhere near. Returns whether it threw it.
-  bool throwBall() {
+  /// Throws the ball with [power] (0 to 1), if it's lying or floating up
+  /// ([Ball.catchable]): to beside a path node as far from it as the power
+  /// says ([BallGame.reachOf]), any way, where the bug to play with
+  /// ([_pickPlayer]) scampers to head it back. Returns whether it threw
+  /// it.
+  bool throwBall({double power = 0.3}) {
     final b = _ball;
     if (b == null || !b.catchable) return false;
     final c = _pickPlayer(b);
     final from = c?.wander.at ?? b.at;
     final taken = c?.wander.claimed ?? <String>{};
-    final spots = [
+    // As far from where it is as the power says, any way.
+    final reach = BallGame.reachOf(power);
+    // Where the bug can get by a short walk: not the long way round
+    // through the stairs.
+    final walks = <String, double>{
+      if (c != null)
+        for (final n in _ballSpots)
+          n.id: _walkLength(c.wander.node, n.id) ?? double.infinity,
+    };
+    final shortWalk = reach * BallGame.detour + BallGame.detourSlack;
+    var free = [
       for (final n in _ballSpots)
         if (!taken.contains(n.id) &&
-            (n.at - from).distance >= BallGame.near &&
-            (n.at - from).distance <= BallGame.far &&
-            (n.at - b.at).distance >= BallGame.least)
+            (n.at - b.at).distance >= BallGame.least &&
+            (walks[n.id] ?? 0) <= shortWalk)
           n,
     ];
+    if (free.isEmpty) {
+      free = [
+        for (final n in _ballSpots)
+          if (!taken.contains(n.id) && (n.at - b.at).distance >= BallGame.least)
+            n,
+      ];
+    }
+    double off(PathNode n) => ((n.at - b.at).distance - reach).abs();
+    var spots = [
+      for (final n in free)
+        if (off(n) <= BallGame.spread) n,
+    ];
+    if (spots.isEmpty && free.isNotEmpty) {
+      // None that far: the nearest to it.
+      final best = free.map(off).reduce(math.min);
+      spots = [
+        for (final n in free)
+          if (off(n) <= best + 4) n,
+      ];
+    }
     if (spots.isEmpty && c != null) {
-      // Nowhere in reach: right by the bug.
-      spots.addAll(_ballSpots.where((n) => n.id == c.wander.node));
+      // Nowhere at all: right by the bug.
+      spots = [
+        for (final n in _ballSpots)
+          if (n.id == c.wander.node) n,
+      ];
     }
     if (spots.isEmpty) return false;
     final node = spots[_ballRandom.nextInt(spots.length)];
@@ -2752,17 +2800,54 @@ class TerrariumGame extends FlameGame {
         }
       }
     }
-    b.shoot(to);
+    b.shoot(to, power: power);
     _rallyTo = to;
     _endRally();
     if (c != null) {
       _rallier = c;
       _rallyNode = node.id;
-      _rallySince = _clockSeconds;
+      // Time enough to scamper there, however far.
+      final walk = walks[node.id] ?? 0;
+      _rallyUntil =
+          _clockSeconds +
+          math.max(
+            BallGame.chaseFor,
+            BallGame.chaseSlack +
+                walk / (Wander.speed * BallGame.scamper * BallGame.chasePace),
+          );
     }
-    onBallThrown?.call();
+    onBallThrown?.call(power);
     return true;
   }
+
+  /// A finger down at [screenPoint]: on the ball, it starts charging a
+  /// throw ([Ball.startCharge]) if it can be thrown. Returns whether it
+  /// was on the ball (so nothing else takes the finger).
+  bool ballHold(ui.Offset screenPoint) {
+    if (!ballAtScreen(screenPoint)) return false;
+    if (_ball!.startCharge()) _chargeTick = 0;
+    return true;
+  }
+
+  /// The finger holding the ball lifted: it's thrown with the power it
+  /// charged ([throwBall]). Nothing if it wasn't charging.
+  void ballRelease() {
+    final b = _ball;
+    if (b == null || !b.charging) return;
+    throwBall(power: b.release());
+  }
+
+  /// Seconds till the next tick of a charging ball's haptic, and how far
+  /// apart they are, empty and full.
+  double _chargeTick = 0;
+  static const chargeTicks = (0.2, 0.05);
+
+  /// Called on each tick as the ball charges, with its charge: closer
+  /// together the fuller it is.
+  void Function(double charge)? onBallCharging;
+
+  /// Called as the ball charges full.
+  void Function()? onBallCharged;
 
   /// Whether [critter] is an egg still incubating ([_incubating]).
   bool incubating(CritterSprite critter) =>
