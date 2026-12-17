@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flame/components.dart' show Vector2;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/critter_sprite.dart';
@@ -174,7 +175,7 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'a ladybug fed long enough while the jar was shut opens ready, '
-      'glowing for a tap',
+      'glowing for its card',
       () => jar(
         Nursery([
           Nursling(
@@ -199,6 +200,16 @@ void main() {
         final canvas = ui.Canvas(ui.PictureRecorder());
         c.render(canvas);
         expect(canvas.getSaveCount(), 1);
+        // A tap on it only cheers: it grows up from its card's button.
+        game.setDevicePixelRatio(3);
+        game.onGameResize(Vector2(402, 874));
+        final fit = game.fit!;
+        final shell = c.hitBox(zoom: fit.zoom).center;
+        expect(game.critterAt(shell), c);
+        game.tapAt(fit.artOrigin + shell * fit.zoom);
+        await Future<void>.delayed(Duration.zero);
+        expect(c.stage.name, 'young');
+        expect(game.readyToGrow(c), isTrue);
       },
     );
 

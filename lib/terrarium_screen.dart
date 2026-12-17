@@ -600,7 +600,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _showNote('${bug.type.name} grew up!');
   }
 
-  /// Grows up the bug whose card is open, from its card.
   /// The bug card's Get one: closes the card and opens the shop on its
   /// Items, which have what the bug wants.
   void _getThingFromCard() {
@@ -613,8 +612,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_activeTool != JarTool.plant) _toolTap(JarTool.plant);
   }
 
+  /// Grows up the bug whose card is open, from its card's [_GrowUpCall].
   void _growFromCard(CritterSprite bug) {
-    if (game.growUp(bug)) _closeCard();
+    if (game.growUp(bug)) {
+      _closeCard();
+    } else {
+      _showNote(airHint);
+    }
   }
 
   void _statFilled(CritterSprite bug, Stat stat) {
@@ -1517,11 +1521,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       // A bug cheers, and (once it's out of its egg) shows its card.
       final bug = game.critterAtScreen(at);
       if (bug != null) {
-        // One glowing, ready to grow up, grows up.
-        if (game.readyToGrow(bug)) {
-          if (!game.growUp(bug)) _showNote('Wait till it lands');
-          return;
-        }
         // Just hatched under the finger warming it: its name sheet's up.
         if (identical(bug, _heldEgg) && bug.egg == null) return;
         game.tapAt(at);
@@ -2680,7 +2679,8 @@ class _BugCard extends StatelessWidget {
   final bool canFeed;
   final VoidCallback onFeed;
 
-  /// Whether it's ready to grow up, glowing: a Grow up button.
+  /// Whether it's ready to grow up, glowing: a [_GrowUpCall] in place of
+  /// its note.
   final bool canGrow;
   final VoidCallback? onGrow;
   final VoidCallback onClose;
@@ -2744,32 +2744,40 @@ class _BugCard extends StatelessWidget {
             style: const TextStyle(color: _Cozy.soft, fontSize: 14),
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  bugNote(
-                    type,
-                    nursling,
-                    now,
-                    food: food.firstOrNull?.name,
-                    foodReady: foodReady,
+          if (canGrow && onGrow != null)
+            _GrowUpCall(
+              name: name,
+              from: stageLabel(bug.stage),
+              to: switch (type.stages.indexOf(bug.stage) + 1) {
+                final i when i < type.stages.length => stageLabel(
+                  type.stages[i],
+                ),
+                _ => null,
+              },
+              onTap: onGrow!,
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    bugNote(
+                      type,
+                      nursling,
+                      now,
+                      food: food.firstOrNull?.name,
+                      foodReady: foodReady,
+                    ),
+                    style: const TextStyle(color: _Cozy.text, fontSize: 15),
                   ),
-                  style: const TextStyle(color: _Cozy.text, fontSize: 15),
                 ),
-              ),
-              if (canFeed)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8, right: 8),
-                  child: _FeedButton(onTap: onFeed),
-                ),
-              if (canGrow && onGrow != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8, right: 8),
-                  child: _FeedButton(onTap: onGrow!, label: 'Grow up'),
-                ),
-            ],
-          ),
+                if (canFeed)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8, right: 8),
+                    child: _FeedButton(onTap: onFeed),
+                  ),
+              ],
+            ),
           if (nursling?.sipsIn(type, now) case (final done, final current)?)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -2946,12 +2954,157 @@ class _SipSlots extends StatelessWidget {
   );
 }
 
+/// A bug's card, once it glows ready to grow up: a lit gold panel saying
+/// so ("Dotty is ready to grow up!", "Baby → Adolescent") over a big
+/// breathing gold button, "Help Dotty grow up" (still with Reduce Motion).
+class _GrowUpCall extends StatefulWidget {
+  const _GrowUpCall({
+    required this.name,
+    required this.from,
+    required this.to,
+    required this.onTap,
+  });
+
+  /// What it's called, and the stage it's in and the one it grows into.
+  final String name;
+  final String from;
+  final String? to;
+  final VoidCallback onTap;
+
+  /// How long the button takes to breathe in and out.
+  static const breath = Duration(milliseconds: 1400);
+
+  @override
+  State<_GrowUpCall> createState() => _GrowUpCallState();
+}
+
+class _GrowUpCallState extends State<_GrowUpCall>
+    with SingleTickerProviderStateMixin {
+  late final _breath = AnimationController(
+    vsync: this,
+    duration: _GrowUpCall.breath,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still =
+        MediaQuery.maybeReduceMotionOf(context) == true ||
+        MediaQuery.maybeDisableAnimationsOf(context) == true;
+    if (still) {
+      _breath.value = 0.5;
+    } else if (!_breath.isAnimating) {
+      _breath.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _breath.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(right: 8, top: 2),
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+    decoration: BoxDecoration(
+      color: Palette.wood0.withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: _Cozy.litEdge, width: 2),
+    ),
+    child: Column(
+      children: [
+        Text(
+          '${widget.name} is ready to grow up!',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: _Cozy.text,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (widget.to case final to?)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              '${widget.from} → $to',
+              style: const TextStyle(color: _Cozy.soft, fontSize: 13),
+            ),
+          ),
+        const SizedBox(height: 10),
+        AnimatedBuilder(
+          animation: _breath,
+          builder: (context, child) {
+            final t = Curves.easeInOut.transform(_breath.value);
+            return Transform.scale(
+              scale: 1 + 0.04 * t,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(30),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _Cozy.litEdge.withValues(alpha: 0.25 + 0.35 * t),
+                      blurRadius: 8 + 10 * t,
+                      spreadRadius: 1 + 2 * t,
+                    ),
+                  ],
+                ),
+                child: child,
+              ),
+            );
+          },
+          child: Material(
+            color: _Cozy.litEdge,
+            shape: const StadiumBorder(
+              side: BorderSide(color: Palette.glow0, width: 2),
+            ),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: widget.onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 11,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.auto_awesome,
+                      size: 18,
+                      color: Palette.wood2,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Help ${widget.name} grow up',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Palette.wood2,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Feeds a bug nectar from its card, like the plant card's [_WaterButton].
 class _FeedButton extends StatelessWidget {
   const _FeedButton({required this.onTap, this.label});
   final VoidCallback onTap;
 
-  /// Its words in place of "Feed", with no icon ("Grow up").
+  /// Its words in place of "Feed", with no icon.
   final String? label;
 
   @override

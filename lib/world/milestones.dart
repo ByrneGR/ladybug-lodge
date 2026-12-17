@@ -149,7 +149,7 @@ enum Milestone {
     feed => 'Tap Feed, then ${bug ?? 'your bug'}',
     mist => 'Tap Mist, then sweep over it',
     nectar => 'Tap the gold drop over a grown plant',
-    growUp => 'Fed and happy, then tap it',
+    growUp => 'When it glows, tap it and help it grow',
     paint => 'Tap Paint, then a plant',
     trim => 'Saw across its dotted line',
   };
@@ -241,7 +241,7 @@ enum Milestone {
       growUp => [
         'Keep $who fed: it eats grown plants by itself.',
         'Some stages need $who happier too: play ball with it.',
-        'When it glows, tap it to grow it up.',
+        'When it glows, tap it and help it grow up from its card.',
       ],
       paint => [
         'Tap Paint to get the brush out.',

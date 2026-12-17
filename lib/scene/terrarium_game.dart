@@ -1964,8 +1964,9 @@ class TerrariumGame extends FlameGame {
 
   /// Brings each nursling up to [at] ([Nursling.checked]). One fed long
   /// enough for its next stage, with its stats met, doesn't grow by
-  /// itself: it glows ([CritterSprite.ready]) until it's tapped
-  /// ([growUp]), as v1's bugs did, and what it grows into starts loading.
+  /// itself: it glows ([CritterSprite.ready]) until the player helps it
+  /// grow up from its card ([growUp]), and what it grows into starts
+  /// loading.
   void _growCritters(DateTime at) {
     for (var i = 0; i < _nurslings.length; i++) {
       _nurslings[i] = _nurslings[i]?.checked(at);
@@ -1973,8 +1974,8 @@ class TerrariumGame extends FlameGame {
     _readyCritters(at);
   }
 
-  /// Whether [critter] is being raised and ready to grow up, glowing for
-  /// a tap ([Nursling.readyToGrow]).
+  /// Whether [critter] is being raised and ready to grow up, glowing, its
+  /// card offering to help it ([Nursling.readyToGrow]).
   bool readyToGrow(CritterSprite critter) {
     final i = critterSprites.indexOf(critter);
     if (i < 0) return false;
@@ -1990,7 +1991,8 @@ class TerrariumGame extends FlameGame {
   /// and the nursery is saved.
   Future<void> grewUp = Future.value();
 
-  /// A tap on [critter], [readyToGrow]: it grows into its next stage
+  /// The card's grow-up button for [critter], [readyToGrow]: it grows into
+  /// its next stage
   /// ([CritterSprite.growTo]) with a pop (not with Reduce Motion), hops
   /// for joy, critters near it turn to look, it pays and the nursery is
   /// saved ([onNurseryChanged], [onGrewUp]). Grown up into a grazer, it
@@ -4952,7 +4954,6 @@ class TerrariumGame extends FlameGame {
       tapEgg(critter);
       return true;
     }
-    if (readyToGrow(critter)) return growUp(critter);
     return critter.tap(at);
   }
 
