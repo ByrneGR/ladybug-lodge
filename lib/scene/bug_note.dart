@@ -50,7 +50,7 @@ String bugNote(
   if (left == Duration.zero) {
     final needs = checked.needsIn(type);
     if (needs.isNotEmpty) return 'Fed · Needs to be ${needs.keys.first.more}';
-    return 'Ready to grow up!';
+    return 'Ready to grow!';
   }
   final until = n.fedUntil;
   if (n.hungry(now) || until == null) {

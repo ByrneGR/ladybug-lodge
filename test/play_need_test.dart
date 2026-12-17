@@ -77,7 +77,7 @@ void main() {
       // Happy enough: it's ready, and grows up when it's tapped.
       expect(happy.stageIn(ladybug), 1);
       expect(happy.readyToGrow(ladybug), isTrue);
-      expect(bugNote(ladybug, happy, arrived), 'Ready to grow up!');
+      expect(bugNote(ladybug, happy, arrived), 'Ready to grow!');
       expect(happy.grownUp(ladybug).stageIn(ladybug), 2);
     });
   });

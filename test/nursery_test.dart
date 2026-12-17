@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/nursery.dart';
+import 'package:little_critters/world/stats.dart';
 
 import 'content_helper.dart';
 
@@ -131,6 +132,46 @@ void main() {
       // A grown one saved with less fed time stays grown.
       final odd = Nursling('ladybug', stage: 1, checkedAt: arrived);
       expect(odd.stageIn(ladybug), 1);
+    });
+
+    test('each stage earns its own growth: nothing carries over', () {
+      // The real ladybug: egg, baby, adolescent, grown.
+      final bug = testContent.critter('ladybug');
+      final baby = bug.stages[1].growTime!;
+      final teen = bug.stages[2].growTime!;
+      // A baby fed far longer than it needed while it waited on Happy, its
+      // last meal still in its belly.
+      var c = Nursling(
+        'ladybug',
+        stage: 1,
+        checkedAt: arrived,
+        stats: const Stats(happy: 3),
+      ).fed(arrived, lasts: const Duration(hours: 2));
+      final now = at(const Duration(hours: 1));
+      c = c.checked(now);
+      expect(c.fedFor, greaterThan(baby + teen));
+      expect(c.readyToGrow(bug), isTrue);
+
+      final up = c.grownUp(bug);
+      expect(up.stageIn(bug), 2);
+      expect(up.readyToGrow(bug), isFalse, reason: 'not ready at once');
+      expect(up.fedFor, bug.startOf(2));
+      expect(up.toGrowIn(bug), teen);
+      expect(up.hungry(now), isTrue, reason: 'arrives hungry');
+      expect(up.sipsIn(bug, now), (0, 0.0));
+      // Its leftover meal doesn't count on.
+      expect(up.checked(at(const Duration(hours: 3))).fedFor, up.fedFor);
+
+      // It takes its own stage's meals to be ready.
+      var t = now;
+      var teenNow = up;
+      for (var i = 0; i < bug.stages[2].sips; i++) {
+        expect(teenNow.readyToGrow(bug), isFalse);
+        teenNow = teenNow.fed(t, lasts: bug.stages[2].sipTime!);
+        t = t.add(bug.stages[2].sipTime!);
+        teenNow = teenNow.checked(t);
+      }
+      expect(teenNow.readyToGrow(bug), isTrue);
     });
 
     test('a clock set backwards never shrinks it', () {

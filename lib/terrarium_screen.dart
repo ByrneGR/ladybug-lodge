@@ -2955,8 +2955,8 @@ class _SipSlots extends StatelessWidget {
 }
 
 /// A bug's card, once it glows ready to grow up: a lit gold panel saying
-/// so ("Dotty is ready to grow up!", "Baby → Adolescent") over a big
-/// breathing gold button, "Help Dotty grow up" (still with Reduce Motion).
+/// so ("Dotty is ready to grow!", "Baby → Adolescent") over a big
+/// breathing gold button, "Grow Dotty" (still with Reduce Motion).
 class _GrowUpCall extends StatefulWidget {
   const _GrowUpCall({
     required this.name,
@@ -3017,7 +3017,7 @@ class _GrowUpCallState extends State<_GrowUpCall>
     child: Column(
       children: [
         Text(
-          '${widget.name} is ready to grow up!',
+          '${widget.name} is ready to grow!',
           textAlign: TextAlign.center,
           style: const TextStyle(
             color: _Cozy.text,
@@ -3079,7 +3079,7 @@ class _GrowUpCallState extends State<_GrowUpCall>
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        'Help ${widget.name} grow up',
+                        'Grow ${widget.name}',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Palette.wood2,

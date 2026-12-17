@@ -763,6 +763,17 @@ class CritterType {
     return stages.length - 1;
   }
 
+  /// How long a critter has grown (since it hatched, if it [hatches]) when
+  /// it starts the stage at [index]: the [CritterStage.growTime]s of the
+  /// stages before it. The reverse of [stageAt].
+  Duration startOf(int index) {
+    var start = Duration.zero;
+    for (var i = firstAfterEgg; i < index && i < stages.length - 1; i++) {
+      start += stages[i].growTime!;
+    }
+    return start;
+  }
+
   /// How long it takes from its first stage to its last (an egg's wait
   /// included).
   Duration get growTime => stages.fold(

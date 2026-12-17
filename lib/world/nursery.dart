@@ -245,10 +245,7 @@ class Nursling {
     final at = stageIn(type);
     final sip = type.stages[at].sipTime;
     if (sip == null || sip == Duration.zero) return null;
-    var start = Duration.zero;
-    for (var i = type.firstAfterEgg; i < at; i++) {
-      start += type.stages[i].growTime!;
-    }
+    final start = type.startOf(at);
     final into = (checked(now).fedFor - start).inMicroseconds;
     if (into <= 0) return (0, 0.0);
     final done = into ~/ sip.inMicroseconds;
@@ -275,9 +272,22 @@ class Nursling {
   }
 
   /// Grown up into its next stage of [type], if it's [readyToGrow]; one
-  /// stage at a time.
-  Nursling grownUp(CritterType type) =>
-      readyToGrow(type) ? _with(stage: stageIn(type) + 1) : this;
+  /// stage at a time. Each stage earns its own growth: fed time past what
+  /// its last stage took (fed on while it waited on its stats, the last
+  /// meal's leftover) doesn't carry over, so it starts the new stage from
+  /// its start ([CritterType.startOf]), and hungry, its belly emptied as of
+  /// [checkedAt], to eat that stage's meals (the grown one is fed by the
+  /// game as it arrives). Bring it up to date ([checked]) first.
+  Nursling grownUp(CritterType type) {
+    if (!readyToGrow(type)) return this;
+    final next = stageIn(type) + 1;
+    final start = type.startOf(next);
+    return _with(
+      stage: next,
+      fedFor: fedFor > start ? start : fedFor,
+      fedUntil: fedUntil == null ? null : checkedAt,
+    );
+  }
 
   /// The stats it still needs to grow out of the stage it's at in [type]:
   /// none if it has them (or it's grown).
@@ -292,11 +302,7 @@ class Nursling {
   Duration? toGrowIn(CritterType type) {
     final at = stageIn(type);
     if (isEggIn(type) || at >= type.stages.length - 1) return null;
-    var need = Duration.zero;
-    for (var i = type.firstAfterEgg; i <= at; i++) {
-      need += type.stages[i].growTime!;
-    }
-    final left = need - fedFor;
+    final left = type.startOf(at + 1) - fedFor;
     return left.isNegative ? Duration.zero : left;
   }
 

@@ -421,7 +421,7 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'a baby fed long enough grows up while the jar is open: an '
-      'adolescent tries its wings, then grown, it flies',
+      'adolescent tries its wings, hungry and not ready again at once',
       () => jar(
         Nursery([
           Nursling(
@@ -457,14 +457,49 @@ void main() {
         expect(c.wander.canFly, isFalse);
         expect(c.wander.canFlutter, isTrue);
         expect(saved.last.critters.single.stage, 2);
-        // Fed on through its sips, it grows up again, and flies.
+        // Its baby meal doesn't feed it on: with nothing it eats in the jar
+        // it stays an adolescent, however long it's been.
+        expect(game.readyToGrow(c), isFalse);
+        clock.wind(ladybug.stages[2].growTime! * 3);
+        for (var i = 0; i < 5; i++) {
+          game.update(TerrariumGame.growCheckEvery);
+          await game.growing;
+        }
+        expect(game.readyToGrow(c), isFalse);
+        expect(game.growUp(c), isFalse);
+        expect(saved.last.critters.single.stage, 2);
+        // Hatched before names, it was given one as the jar opened.
+        expect(ladybug.names, contains(saved.last.critters.single.name));
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'an adolescent fed through its own meals grows up, and flies',
+      () => jar(
+        Nursery([
+          Nursling(
+            'ladybug',
+            stage: 2,
+            fedFor: ladybug.startOf(2),
+            fedUntil: arrived.add(const Duration(hours: 4)),
+            checkedAt: arrived,
+            arrivedAt: arrived.subtract(const Duration(hours: 2)),
+          ),
+        ]),
+      ),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        expect(c.stage.name, 'adolescent');
         clock.wind(ladybug.stages[2].growTime!);
-        await growUp();
+        for (var i = 0; i < 200 && !game.growUp(c); i++) {
+          game.update(TerrariumGame.growCheckEvery);
+          await game.growing;
+        }
+        await game.grewUp;
         expect(c.stage.name, 'grown');
         expect(c.wander.canFly, isTrue);
         expect(saved.last.critters.single.stage, 3);
-        // Hatched before names, it was given one as the jar opened.
-        expect(ladybug.names, contains(saved.last.critters.single.name));
       },
     );
   });
