@@ -145,6 +145,30 @@ void main() {
       }
     });
 
+    test('sweeping the moss clear gives it a whole wait before the next', () {
+      var t = start;
+      final litter = Litter(now: () => t, random: math.Random(8));
+      t = litter.next;
+      litter.drift();
+      // Raked slowly: the next drift is long due by the time it's swept.
+      t = litter.next.add(const Duration(minutes: 10));
+      final mid = Litter.pileMiddle(litter.pieces);
+      for (final d in litter.pieces.toList()) {
+        litter.push(d.id, mid);
+      }
+      expect(litter.sweep(), isNotEmpty);
+      expect(litter.drift(), isEmpty, reason: 'not straight after a sweep');
+      expect(
+        litter.next.difference(t).inSeconds,
+        inInclusiveRange(
+          Litter.every.fewest.inSeconds,
+          Litter.every.most.inSeconds,
+        ),
+      );
+      t = litter.next;
+      expect(litter.drift(), isNotEmpty);
+    });
+
     test('planting sweeps what lies on the plot', () {
       var t = start;
       final litter = Litter(now: () => t, random: math.Random(5));

@@ -73,8 +73,10 @@ class LitterState {
 /// calendar, so playing fast never means more raking) a drift of a few
 /// pieces ([perDrift], never fewer than [pileOf]) comes in through the
 /// window and lands scattered on the open moss ([drift]), but only onto
-/// bare moss: while any is still lying there, the next drift waits. While
-/// the jar is closed it keeps time, so one drift is waiting when it opens.
+/// bare moss: while any is still lying there, the next drift waits, and
+/// once the moss is cleared the next is at least a whole wait off
+/// ([_cleared]), so a pile swept away is never followed by a drift at once.
+/// While the jar is closed it keeps time, so one drift is waiting when it opens.
 /// The rake pulls the pieces together ([push], never off the moss); once
 /// they're all in one [pile] it glows, and one stroke sweeps the whole pile
 /// off ([sweep]). Planting sweeps what lies on the plot ([plantedOn]).
@@ -243,14 +245,24 @@ class Litter {
     if (swept == null) return const [];
     _pieces.clear();
     _changes++;
+    _cleared();
     return swept;
+  }
+
+  /// The moss was just cleared: however long the last drift waited to be
+  /// raked, the next stays a whole wait ([every]) off from now.
+  void _cleared() {
+    final rested = now().add(_wait());
+    if (_next.isBefore(rested)) _next = rested;
   }
 
   /// Something was planted on [patch]: the debris lying on it goes.
   void plantedOn(Rect patch) {
     final before = _pieces.length;
     _pieces.removeWhere((_, d) => patch.contains(d.at));
-    if (_pieces.length != before) _changes++;
+    if (_pieces.length == before) return;
+    _changes++;
+    if (_pieces.isEmpty) _cleared();
   }
 
   /// Lays the drift due by now, if the moss is bare: [perDrift] pieces
