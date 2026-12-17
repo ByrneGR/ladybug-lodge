@@ -597,30 +597,46 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   }
 
   /// Out the window, a piece sails off into the view: it carries on the
-  /// way it went out at [outSpeed], slowing as it recedes ([recede]),
-  /// drifts right with the breeze ([breeze]) and up ([rise]), rocks
-  /// ([outSway] at [outSwayRate]) and tumbles slower ([outSpinEvery]). It
+  /// way it went out at the [speed] it crossed the sill at ([outSpeed] if
+  /// not said), easing to a drift as it recedes, at most [outReach] on,
+  /// so the fling's speed carries through the window and never stops
+  /// dead. It drifts right with the breeze ([breeze]) and up ([rise]),
+  /// rocks ([outSway] at [outSwayRate], easing in over [swayIn]) and
+  /// tumbles slower as it slows, from [spinEvery] to [outSpinEvery]. It
   /// shrinks: whole, then half ([halfAt]), then a speck ([speckAt]),
   /// fading over its last [outFade] of [outLife] seconds.
-  static const outSpeed = 190.0, recede = 5.0, breeze = 14.0, rise = 6.0;
-  static const outSway = 3.0, outSwayRate = 5.0, outSpinEvery = 0.16;
-  static const halfAt = 0.35, speckAt = 0.8, outFade = 0.5, outLife = 2.2;
+  static const outSpeed = 190.0, outReach = 80.0, breeze = 14.0;
+  static const rise = 6.0, outSway = 3.0, outSwayRate = 5.0, swayIn = 0.3;
+  static const outSpinEvery = 0.16;
+  static const halfAt = 0.22, speckAt = 0.7, outFade = 0.5, outLife = 2.2;
+
+  /// How quickly a piece out the window slows, going [speed] as it
+  /// crosses the sill: its speed falls off by e each 1 / this seconds.
+  static double recedeOf(double speed) => math.max(speed, outSpeed) / outReach;
+
+  /// How far a piece out the window has slowed [t] seconds on, from 1 at
+  /// the sill to 0 at a drift.
+  static double outPaceAt(double t, double speed) =>
+      math.exp(-recedeOf(speed) * t);
 
   /// Where a piece that went out the window at [from], going [way] (a
-  /// unit step), is [t] seconds on, and how it's drawn: its [scale] (1,
-  /// 0.5, or 0 for a speck) and [alpha].
+  /// unit step) at [speed], is [t] seconds on, and how it's drawn: its
+  /// [scale] (1, 0.5, or 0 for a speck) and [alpha].
   static ({ui.Offset at, double scale, double alpha}) outsideAt(
     ui.Offset from,
     ui.Offset way,
     double t, {
     double phase = 0,
+    double speed = outSpeed,
   }) {
-    final travel = math.log(1 + recede * t) / recede;
+    final k = recedeOf(speed);
+    final travel = speed / k * (1 - math.exp(-k * t));
+    final swayK = 1 - math.exp(-t / swayIn);
     final at =
         from +
-        way * (outSpeed * travel) +
+        way * travel +
         ui.Offset(
-          breeze * t + outSway * math.sin(t * outSwayRate + phase),
+          breeze * t + outSway * swayK * math.sin(t * outSwayRate + phase),
           -rise * t,
         );
     final scale = t < halfAt
@@ -709,13 +725,15 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     final flown = s.t - windup;
     _flipped = flown > 0 && (flown / spinEvery).floor().isOdd;
     if (s.window && _flying!.dy < opening.bottom) {
-      // Through the opening: behind the sill, off into the view.
+      // Through the opening: behind the sill, off into the view, going on
+      // as fast as it came, tumbling as it was.
       final went = _flying! - _trail.last;
       s.out = _Out(
         from: _flying!,
         way: went.distance == 0 ? s.way : went / went.distance,
+        speed: dt > 0 && went.distance > 0 ? went.distance / dt : sweepSpeed,
+        spin: math.max(0, flown) / spinEvery,
       );
-      _trail.clear();
       priority = Depth.outside;
       _follow();
       return;
@@ -729,12 +747,27 @@ class DebrisSprite extends PositionComponent with DepthSorted {
 
   void _stepOutside(_Sweep s, _Out out, double dt) {
     out.t += dt;
-    final now = outsideAt(out.from, out.way, out.t, phase: s.phase);
+    final now = outsideAt(
+      out.from,
+      out.way,
+      out.t,
+      phase: s.phase,
+      speed: out.speed,
+    );
+    // Its trail of glints runs out behind it as it slows.
+    _trail.add(_flying!);
+    final keep = (trailLength * outPaceAt(out.t, out.speed)).floor();
+    while (_trail.length > keep) {
+      _trail.removeAt(0);
+    }
     _flying = now.at;
     out
       ..scale = now.scale
       ..alpha = now.alpha;
-    _flipped = (out.t / outSpinEvery).floor().isOdd;
+    // Tumbling slower as it slows.
+    final pace = outPaceAt(out.t, out.speed);
+    out.spin += dt / (outSpinEvery + (spinEvery - outSpinEvery) * pace);
+    _flipped = out.spin.floor().isOdd;
     _follow();
     if (out.t >= outLife) removeFromParent();
   }
@@ -745,6 +778,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   void _renderOutside(ui.Canvas canvas, _Out out) {
     canvas.save();
     canvas.clipRect(opening.shift(-topLeft));
+    _renderTrail(canvas);
     if (out.alpha < 1) {
       canvas.saveLayer(
         null,
@@ -798,23 +832,26 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   void render(ui.Canvas canvas) {
     if (waiting) return;
     if (_sweep?.out case final out?) return _renderOutside(canvas, out);
-    if (_trail.isNotEmpty) {
-      // Its trail of glints, faint at the tail, on whole coarse pixels.
-      const c = TerrariumArt.coarse * 1.0;
-      final paint = ui.Paint()..isAntiAlias = false;
-      final origin = ui.Offset(position.x, position.y);
-      for (final (i, p) in _trail.indexed) {
-        final k = (i + 1) / (_trail.length + 1);
-        paint.color = (i.isEven ? Palette.cream3 : Palette.cream2).withValues(
-          alpha: 0.85 * k,
-        );
-        final x = TerrariumArt.snapCoarse(p.dx) - origin.dx;
-        final y = TerrariumArt.snapCoarse(p.dy) - origin.dy;
-        canvas.drawRect(ui.Rect.fromLTWH(x, y, c, c), paint);
-      }
-    }
+    _renderTrail(canvas);
     if (_sweep == null) _renderGlow(canvas);
     slot.render(canvas);
+  }
+
+  /// Its trail of glints, faint at the tail, on whole coarse pixels.
+  void _renderTrail(ui.Canvas canvas) {
+    if (_trail.isEmpty) return;
+    const c = TerrariumArt.coarse * 1.0;
+    final paint = ui.Paint()..isAntiAlias = false;
+    final origin = ui.Offset(position.x, position.y);
+    for (final (i, p) in _trail.indexed) {
+      final k = (i + 1) / (_trail.length + 1);
+      paint.color = (i.isEven ? Palette.cream3 : Palette.cream2).withValues(
+        alpha: 0.85 * k,
+      );
+      final x = TerrariumArt.snapCoarse(p.dx) - origin.dx;
+      final y = TerrariumArt.snapCoarse(p.dy) - origin.dy;
+      canvas.drawRect(ui.Rect.fromLTWH(x, y, c, c), paint);
+    }
   }
 
   @override
@@ -879,8 +916,19 @@ class _Sweep {
 /// ([DebrisSprite.outsideAt]): where it went through and which way, how
 /// long since ([t]), and how it's drawn now.
 class _Out {
-  _Out({required this.from, required this.way});
+  _Out({
+    required this.from,
+    required this.way,
+    required this.speed,
+    required this.spin,
+  });
 
   final ui.Offset from, way;
+
+  /// How fast it crossed the sill, in art pixels a second.
+  final double speed;
+
+  /// How many half turns it's tumbled, counting from its flight in.
+  double spin;
   double t = 0, scale = 1, alpha = 1;
 }

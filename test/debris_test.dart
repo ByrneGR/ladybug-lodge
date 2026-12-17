@@ -318,6 +318,34 @@ void main() {
     }
   });
 
+  test('through the window a piece keeps the speed it flew in at, then '
+      'eases to a drift, never jumping or stopping dead', () {
+    final opening = DebrisSprite.opening;
+    const from = ui.Offset(176, 148), way = ui.Offset(0.6, -0.8);
+    for (final speed in const [200.0, 700.0, 1200.0]) {
+      final start = DebrisSprite.outsideAt(from, way, 0, speed: speed);
+      expect(start.at, from, reason: 'no jump at the sill');
+      const dt = 1 / 120;
+      final first = DebrisSprite.outsideAt(from, way, dt, speed: speed);
+      final pace = (first.at - from).distance / dt;
+      expect(
+        pace,
+        closeTo(speed, speed * 0.1),
+        reason: 'it goes on as fast as it came',
+      );
+      var last = first;
+      for (var t = 2 * dt; t <= DebrisSprite.outLife; t += dt) {
+        final now = DebrisSprite.outsideAt(from, way, t, speed: speed);
+        final step = (now.at - last.at).distance / dt;
+        expect(step, lessThan(speed * 1.05), reason: 'only slowing');
+        if (now.alpha > 0) {
+          expect(now.at.dy, greaterThan(opening.top), reason: 'in the view');
+        }
+        last = now;
+      }
+    }
+  });
+
   group('falling in', () {
     test('leaves and fronds flutter; twigs drop', () {
       expect(testContent.debrisKind('leaf')!.fall, DebrisFall.flutter);
