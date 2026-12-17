@@ -141,7 +141,12 @@ String soilNote(PlantType type, Plant plant, DateTime now) {
     final dryIn = plant.dryIn(type, now);
     if (plant.needsRegrowing(type, now)) {
       if (dryIn == null) return 'Nibbled · Needs water';
-      final n = plant.bittenAt(type, now).total;
+      // As many as this watering's wet soil grows back, no more.
+      final per = type.bites!.regrowTime.inMicroseconds;
+      final n = math.min(
+        plant.bittenAt(type, now).total,
+        (dryIn.inMicroseconds + per - 1) ~/ per,
+      );
       return 'Wet · Growing back $n ${n == 1 ? 'bite' : 'bites'}';
     }
     if (plant.nectarReady(type, now)) return 'Nectar ready · Tap to pick';

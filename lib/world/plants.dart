@@ -629,6 +629,15 @@ class PlantType implements Placeable {
   /// waterings of about this long.
   final Duration wetTime;
 
+  /// How long a watering keeps it wet once grown: one bite's
+  /// [PlantBites.regrowTime] for a kind eaten and making no nectar, so a
+  /// watering grows back one bite and food comes from plants and
+  /// waterings, not wet hours; else [wetTime].
+  Duration get grownWetTime {
+    final b = bites;
+    return b != null && nectar == null ? b.regrowTime : wetTime;
+  }
+
   /// The most waterings a stage takes.
   static const maxWaterings = 5;
 
@@ -714,8 +723,8 @@ class PlantType implements Placeable {
 /// Grown, a kind with [PlantType.bites] can be eaten ([eaten]): a bite out
 /// of one side of its cap. Bites grow back only while its soil is wet, one
 /// per [PlantBites.regrowTime] ([bittenAt]); watering a grown plant keeps
-/// its soil wet for [PlantType.wetTime]. Being eaten never touches its
-/// growth.
+/// its soil wet for [PlantType.grownWetTime] (one bite's regrowth while it
+/// makes no nectar). Being eaten never touches its growth.
 class Plant {
   const Plant(
     this.type, {
@@ -922,7 +931,7 @@ class Plant {
 
   /// When it was last watered, or null if never. The soil stays wet until
   /// that watering's growth is done ([PlantType.stepEnd] of [growth]), or
-  /// for [PlantType.wetTime] if it was grown then ([wetUntil]).
+  /// for [PlantType.grownWetTime] if it was grown then ([wetUntil]).
   final DateTime? wateredAt;
 
   /// The bites out of it as of [bitesAt] (it may have grown some back
@@ -938,12 +947,12 @@ class Plant {
   /// When its soil dries from its last watering, or null if it's never
   /// been watered. A watering while growing lasts its step's growth
   /// ([PlantType.stepEnd]); one when grown (its [growth] then, which it
-  /// keeps, was all its stages'), [PlantType.wetTime].
+  /// keeps, was all its stages'), [PlantType.grownWetTime].
   DateTime? wetUntil(PlantType type) {
     final at = wateredAt;
     if (at == null) return null;
     final grown = type.stageAt(growth) >= type.stages.length - 1;
-    return at.add(grown ? type.wetTime : type.stepEnd(growth) - growth);
+    return at.add(grown ? type.grownWetTime : type.stepEnd(growth) - growth);
   }
 
   /// How long its soil was wet between [from] and [to].
@@ -1119,7 +1128,14 @@ class Plant {
       wateredAt: now,
       bites: r.bitten,
       bitesAt: r.bitten.total == 0 ? null : now,
-      regrowth: r.toward,
+      // Grown, a watering of a kind making no nectar grows back one bite,
+      // from scratch, however far the last had got.
+      regrowth:
+          type.bites != null &&
+              type.nectar == null &&
+              stageAt(type, now) >= type.stages.length - 1
+          ? Duration.zero
+          : r.toward,
     );
   }
 

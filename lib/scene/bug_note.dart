@@ -20,7 +20,7 @@ String stageLabel(CritterStage stage) => stage.name.isEmpty
 /// What a bug's card says about how it's doing at [now]: "Hungry · Needs
 /// nectar to grow", "Fed · Hungry again in 2m", "Fed · Needs to be
 /// happier", "All grown up". Grown bugs find their own food, never nectar:
-/// one that grazes ([Grazing.grazes]) is "Full · Hungry again in 3h", or
+/// one that grazes ([Grazing.grazes]) is "Full · Hungry again in 40m", or
 /// hungry, "Hungry · Off for a nibble" ([foodReady]: a plant it eats has a
 /// bite to give) or "Hungry · Wants a grown fittonia" ([food], the plant
 /// it eats). [nursling] is null for a bug that isn't being raised.

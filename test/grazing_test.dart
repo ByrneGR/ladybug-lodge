@@ -127,15 +127,15 @@ void main() {
       final r = away(
         [grownFittonia('r3c2')],
         [grown(fedUntil: arrived)],
-        const Duration(hours: 9),
+        const Duration(minutes: 150),
       );
-      // Hungry at 0h, 4h and 8h.
+      // Hungry at 0h, 1h and 2h.
       expect(r.bites, 3);
       final p = r.plants.single;
       expect(p.bittenAt(fittonia, p.bitesAt!).total, 3);
       expect(r.nurslings.single!.fedUntil, p.bitesAt!.add(Nursling.biteFill));
       expect(
-        r.nurslings.single!.hungry(arrived.add(const Duration(hours: 9))),
+        r.nurslings.single!.hungry(arrived.add(const Duration(minutes: 150))),
         isFalse,
       );
     });
@@ -177,10 +177,10 @@ void main() {
         [grownFittonia('r3c2')],
         [
           grown(fedUntil: arrived),
-          grown(fedUntil: arrived.add(const Duration(minutes: 30))),
+          grown(fedUntil: arrived.add(const Duration(minutes: 10))),
           grown(fedUntil: arrived.add(const Duration(hours: 10))),
         ],
-        const Duration(hours: 2),
+        const Duration(minutes: 30),
       );
       expect(r.bites, 2);
       expect(r.plants.single.bites.total, 2, reason: 'one each');
@@ -286,11 +286,11 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'opened after hours away, the plant has bites out of it and the bug '
+      'opened after a while away, the plant has bites out of it and the bug '
       'is full',
       () {
         final game = jar([grownFittonia('r3c2')], grown(fedUntil: arrived));
-        clock.wind(const Duration(hours: 5));
+        clock.wind(const Duration(minutes: 75));
         return game;
       },
       (game) async {

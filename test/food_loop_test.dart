@@ -68,6 +68,43 @@ void main() {
     });
   });
 
+  group('food is finite', () {
+    final last = fittonia.stages.length - 1;
+    Plant nibbled(Bitten bites) => Plant(
+      'fittonia',
+      plot: Garden.startingPlot,
+      stage: last,
+      growth: fittonia.growthTo(last),
+      bites: bites,
+      bitesAt: arrived,
+    );
+
+    test('a watering grows back one bite, then it wants water again', () {
+      final regrow = fittonia.bites!.regrowTime;
+      var p = nibbled(const Bitten(2, 1)).watered(fittonia, arrived);
+      expect(p.dryIn(fittonia, arrived), regrow);
+      final later = arrived.add(const Duration(hours: 3));
+      expect(p.bittenAt(fittonia, later).total, 2, reason: 'one back');
+      expect(p.canWater(fittonia, later), isTrue);
+      p = p.watered(fittonia, later);
+      expect(p.bittenAt(fittonia, later.add(regrow)).total, 1);
+    });
+
+    test('a bite eaten while it soaks doesn\'t make the watering grow back '
+        'more', () {
+      final regrow = fittonia.bites!.regrowTime;
+      final half = arrived.add(regrow ~/ 2);
+      final p = nibbled(const Bitten(1, 0))
+          .watered(fittonia, arrived)
+          .eaten(fittonia, half, PlantSide.right);
+      expect(p.bittenAt(fittonia, arrived.add(regrow * 10)).total, 1);
+    });
+
+    test('a grown bug is hungry again in an hour', () {
+      expect(ladybug.grown.mealTime, const Duration(hours: 1));
+    });
+  });
+
   group("Scout's letter", () {
     test('a first egg comes with it, and it never says what\'s inside', () {
       final egg = Nursery.starting(arrived).critters.single;

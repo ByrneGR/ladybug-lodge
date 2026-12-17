@@ -206,8 +206,10 @@ class Nursling {
   Nursling fed(DateTime now, {Duration lasts = bellyTime}) =>
       checked(now)._with(fedUntil: now.add(lasts), lasts: lasts);
 
-  /// How long a bite of a plant fills a grown bug ([ate]).
-  static const biteFill = Duration(hours: 4);
+  /// How long a bite of a plant fills a grown bug ([ate]): an hour, so a
+  /// bug or two soon eat what one plant grows back and a bigger garden
+  /// feeds more of them.
+  static const biteFill = Duration(hours: 1);
 
   /// Grazed a bite of a plant at [at] (`Grazing`): brought up to date,
   /// then its belly is full for [lasts] (its stage's

@@ -75,8 +75,8 @@ void main() {
       );
       final ate = up.ate(arrived);
       expect(
-        bugNote(ladybug, ate, arrived.add(const Duration(hours: 1))),
-        'Full · Hungry again in 3h',
+        bugNote(ladybug, ate, arrived.add(const Duration(minutes: 20))),
+        'Full · Hungry again in 40m',
       );
       expect(
         bugNote(ladybug, ate, arrived.add(Nursling.biteFill)),
