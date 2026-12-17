@@ -57,28 +57,28 @@
     "carry1",
     "carry2"
   ],
-  "speed": 84,
-  "stride": 3,
+  "speed": 66,
+  "stride": 4.5,
   "work": [
     [
       "raise",
-      0.096
+      0.154
     ],
     [
       "windup",
-      0.112
+      0.179
     ],
     [
       "strike",
-      0.064
+      0.102
     ],
     [
       "recoil",
-      0.064
+      0.102
     ],
     [
       "rest",
-      0.16
+      0.256
     ]
   ],
   "beat": "strike",

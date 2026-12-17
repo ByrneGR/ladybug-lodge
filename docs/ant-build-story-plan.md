@@ -62,21 +62,21 @@ that make them land. Times are a first pass for the storyboard.
 
 | | Beat | Randy | Chip | The thing |
 |---|---|---|---|---|
-| 1 | **Arrive** | plods in, plants his feet | follows a step behind | the makings in a pile (`build0`) |
-| 2 | **Survey** (2s) | a curt point at the spot, hands on hips | takes out the blueprint, it's upside down; turns it round, nods | |
-| 3 | **Measure, try 1** (4s) | crouches holding the tape's end; looks away, lets go | walks the tape out; it zips back into his case and he startles | a tape ribbon between them |
-| 4 | **Measure, try 2** (5s) | wanders off whistling | hooks the tape on a pebble himself, walks it out, reads it, a tiny proud nod; reels it in | |
-| 5 | **Mark** (4s) | pencils an X at each end, then looks it over | steps aside | two stakes pop up at the X's |
-| 6 | **Legs** (5s) | hammers each side's legs in | crouches holding it steady, flinching at each strike | the legs go up (`build1`) |
-| 7 | **Hoop** (3s) | hammers the joints; the hoop springs and he leans back, startled, then grumbles | saws and bends the hoop | the hoop on (`build2`) |
-| 8 | **Leaf** (2s) | pulls the leaf over from his side | pulls from his | the leaf on (`build3`) |
-| 9 | **Test** (2s) | presses the leaf, it springs his hands up; a small smile | phew | built (`rest`) |
-| 10 | **Cheer, and off** | no hop: a wink and a thumbs up to Chip | hops for joy, wipes his brow | |
+| 1 | **Arrive** | skips in grinning | skips in a step behind, grinning | the makings in a pile (`build0`) |
+| 2 | **Survey** (1.4s) | a point at the spot, hands on hips | checks the blueprint, nods | |
+| 3 | **Measure** (3.5s) | crouches holding the tape's end, pencils an X | walks the tape out, reads it, sets a stake; it reels in | a tape ribbon between them, X marks and stakes |
+| 4 | **Legs** (6.5s) | hammers each side's legs in | crouches holding them steady, flinching a little | the legs go up (`build1`) |
+| 5 | **Hoop** (3.5s) | hammers the joints; it springs into place and he beams | saws the hoop to length | the hoop on (`build2`) |
+| 6 | **Leaf** (1.6s) | pulls the leaf over from his side | pulls from his | the leaf on (`build3`) |
+| 7 | **Test** (1.9s) | presses the leaf, it springs his hands up; a smile | phew | built (`rest`) |
+| 8 | **Cheer, and off** | no hop: a wink and a thumbs up to Chip | hops for joy, wipes his brow | |
 
-About 26 seconds of building after they arrive, at a brisk walk. The first
-pass ran 70 (a third measuring try where the tape drooped between them,
-Randy whacking his thumb, the leaf slipping); that was cut to make the
-build three times quicker.
+About 18 seconds of building after they arrive, at an easy stroll with
+mallet swings of about 0.8s. The first pass ran 70 (a third measuring try,
+Randy whacking his thumb, the leaf slipping), then 26 with the tape fumbles
+and an upside-down blueprint, played too fast to read; the fumbles were cut
+so the build is smooth and carefree, and the silliness moved to their
+grinning, skipping walk over.
 
 ## What it needs
 

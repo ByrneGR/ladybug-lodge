@@ -64,24 +64,24 @@
     "carry1",
     "carry2"
   ],
-  "speed": 84,
-  "stride": 4,
+  "speed": 66,
+  "stride": 5.5,
   "work": [
     [
       "sawback",
-      0.128
+      0.205
     ],
     [
       "sawpush",
-      0.12
+      0.192
     ],
     [
       "sawback",
-      0.128
+      0.205
     ],
     [
       "sawpush",
-      0.12
+      0.192
     ]
   ],
   "beat": "sawpush",

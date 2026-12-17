@@ -732,10 +732,10 @@ RANDY = {
     "rest": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.2, -1)),
     "blink": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.2, -1), face="blink"),
     # A strut: the mallet swinging with his step, his hand on his hip.
-    "walk1": Pose(near=((30, 41), (33, 42)), far=HIP, tool=(0.55, -1), feet=((2, 0), (-2, 0)), antennae=1),
-    "walk2": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.25, -1), feet=((0, 1), (0, 0)), bob=-1),
-    "walk3": Pose(near=((28, 41), (29, 43)), far=HIP, tool=(-0.05, -1), feet=((-2, 0), (2, 0)), antennae=-1),
-    "walk4": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.25, -1), feet=((0, 0), (0, 1)), bob=-1),
+    "walk1": Pose(near=((30, 41), (33, 42)), far=HIP, tool=(0.55, -1), feet=((2, 0), (-2, 0)), antennae=1, face="happy"),
+    "walk2": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.25, -1), feet=((0, 1), (0, 0)), bob=-1, face="happy"),
+    "walk3": Pose(near=((28, 41), (29, 43)), far=HIP, tool=(-0.05, -1), feet=((-2, 0), (2, 0)), antennae=-1, face="happy"),
+    "walk4": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.25, -1), feet=((0, 0), (0, 1)), bob=-1, face="happy"),
     # Hammering: the mallet up behind his head, cocked back as he leans
     # into it, down on the thing with a "hup!", and bouncing off it.
     "raise": Pose(near=((32, 33), (32, 27)), far=HIP, tool=(0.3, -1), behind=True, face="grit"),
@@ -932,10 +932,10 @@ CHIP = {
     "rest": Pose(near=HOLD, far=HANG, far_front=False, tool=DOWN),
     "blink": Pose(near=HOLD, far=HANG, face="blink", far_front=False, tool=DOWN),
     # A lanky lope: a long arm swinging, a big bob, antennae bouncing.
-    "walk1": Pose(near=HOLD, far=((5, 48), (8.5, 54)), feet=((3, 0), (-3, 0)), far_front=False, antennae=1, tool=DOWN),
-    "walk2": Pose(near=HOLD, far=HANG, feet=((0, 2), (0, 0)), bob=-2, far_front=False, antennae=-1, tool=DOWN),
-    "walk3": Pose(near=HOLD, far=((4, 48), (2.5, 54)), feet=((-3, 0), (3, 0)), far_front=False, antennae=-1, tool=DOWN),
-    "walk4": Pose(near=HOLD, far=HANG, feet=((0, 0), (0, 2)), bob=-2, far_front=False, antennae=1, tool=DOWN),
+    "walk1": Pose(near=HOLD, far=((5, 48), (8.5, 54)), feet=((3, 0), (-3, 0)), far_front=False, antennae=1, tool=DOWN, face="happy"),
+    "walk2": Pose(near=HOLD, far=HANG, feet=((0, 2), (0, 0)), bob=-2, far_front=False, antennae=-1, tool=DOWN, face="happy"),
+    "walk3": Pose(near=HOLD, far=((4, 48), (2.5, 54)), feet=((-3, 0), (3, 0)), far_front=False, antennae=-1, tool=DOWN, face="happy"),
+    "walk4": Pose(near=HOLD, far=HANG, feet=((0, 0), (0, 2)), bob=-2, far_front=False, antennae=1, tool=DOWN, face="happy"),
     # Sawing: his tongue out, the saw drawn back, then pushed through the
     # cut with his whole lanky body behind it, sawdust spilling.
     "sawback": Pose(near=((17, 50), (21, 56)), far=STEADY, tool=SAW, reach=20, head_dx=-1, face="focus"),

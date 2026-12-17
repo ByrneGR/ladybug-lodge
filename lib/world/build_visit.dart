@@ -263,6 +263,10 @@ class BuildVisit {
   /// How high it hops stepping over the rim, art pixels.
   static const overHop = 3.0;
 
+  /// How high it skips with each step walking the moss, art pixels: a
+  /// jaunty, grinning walk to the job and back.
+  static const skipHeight = 2.0;
+
   /// How far it walks a walk frame, art pixels: its legs keep pace.
   final double stride;
 
@@ -355,11 +359,18 @@ class BuildVisit {
     if (_acting case final a?) return still ? 0 : a.lift;
     final over = _overAt;
     if (over != null) return still ? 0 : overHop * math.sin(math.pi * over);
+    if (_skipping) {
+      return skipHeight * math.sin(math.pi * _along / (stride * 2)).abs();
+    }
     if (_phase != BuildPhase.cheering || still || !hop || _clock >= hopFor) {
       return 0;
     }
     return hopHeight * math.sin(math.pi * _clock / hopFor);
   }
+
+  /// Whether it's skipping along the moss, coming or going.
+  bool get _skipping =>
+      !still && _moving && _gaitAt(_along).gait == Gait.walk && !overRim;
 
   bool get done => _phase == BuildPhase.done;
 

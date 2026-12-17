@@ -106,12 +106,12 @@ class LadderTrip {
 
   /// How long the raise and the lean take, seconds, and how much of the
   /// raise Randy takes to step up to its foot.
-  static const raiseTime = 0.75;
-  static const leanTime = 0.25;
+  static const raiseTime = 1.0;
+  static const leanTime = 0.35;
   static const randySteps = 0.35;
 
   /// How far a running step goes, art pixels: they swap grips each.
-  static const stepEvery = 6.0;
+  static const stepEvery = 9.0;
 
   TripPhase get phase => _phase;
   TripPhase _phase;

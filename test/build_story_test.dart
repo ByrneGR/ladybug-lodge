@@ -109,7 +109,8 @@ void main() {
     final tapes = story.props
         .where((p) => p.kind == StoryPropKind.tape)
         .toList();
-    expect(tapes, hasLength(2));
+    // Measured once, and right.
+    expect(tapes, hasLength(1));
     final first = tapes.first;
     final zip = story.props.firstWhere(
       (p) => p.kind == StoryPropKind.zip && p.t > first.t,
@@ -124,9 +125,6 @@ void main() {
       lessThan((out.to - out.from).distance),
     );
     expect(sceneAt(zip.t + zip.seconds + 0.01).tape, isNull);
-    // The second, from a pebble.
-    expect(tapes.last.pebble, isNotNull);
-    expect(sceneAt(tapes.last.t + 0.1).pebble, tapes.last.pebble);
   });
 
   test('marks and stakes go down, then are cleared for the legs', () {
@@ -158,11 +156,11 @@ void main() {
     final byWall = StorySqueeze.fit(story, const Offset(60, 400), 20, 340);
     expect(byWall.flip, isTrue);
     // As written they cover each other only now and then; squeezed in by
-    // the wall as written, much more; mirrored, no more than as written.
+    // the wall and mirrored, no more than as written, nor than unmirrored.
     final unmirrored = StorySqueeze(left: byWall.left, right: byWall.right);
     expect(
-      story.crowdedFor(unmirrored),
-      greaterThan(story.crowdedFor(StorySqueeze.none) + 2),
+      story.crowdedFor(byWall),
+      lessThanOrEqualTo(story.crowdedFor(unmirrored)),
     );
     expect(
       story.crowdedFor(byWall),

@@ -95,6 +95,25 @@ void main() {
       expect(v.left, isFalse);
     });
 
+    test('it skips along the moss, a hop a step, but not with Reduce '
+        'Motion', () {
+      List<double> lifts({bool still = false}) {
+        final v = BuildVisit(
+          way: way,
+          site: const Offset(80, 48),
+          speed: 20,
+          still: still,
+        );
+        return [for (var i = 0; i < 40; i++) (v..update(0.05)).lift];
+      }
+
+      final skips = lifts();
+      expect(skips.reduce(math.max), greaterThan(1));
+      expect(skips.reduce(math.max), lessThanOrEqualTo(BuildVisit.skipHeight));
+      expect(skips.where((l) => l < 0.5), isNotEmpty);
+      expect(lifts(still: true), everyElement(0));
+    });
+
     // In along the floor, up a ladder of ten rungs, along the moss.
     final climb = [
       const Offset(-60, 200),
@@ -265,7 +284,7 @@ void main() {
           workFrom: from,
         );
         final at = <int>[];
-        for (var i = 0; i < 90; i++) {
+        for (var i = 0; i < 135; i++) {
           final before = v.strikes;
           v.update(1 / 30);
           if (v.strikes > before) at.add(i);

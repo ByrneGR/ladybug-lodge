@@ -39,17 +39,17 @@ STORYBOARD = ROOT / "docs/ant-build-story/img/story.js"
 
 RANDY, CHIP = "ant_randy", "ant_chip"
 
-# Walking paces in the story, art pixels a second: brisk, about their
-# visit's.
-RANDY_WALK = 60
-CHIP_WALK = 60
+# Walking paces in the story, art pixels a second: an easy stroll, Randy
+# plodding a little slower than Chip, so their legs keep a natural pace.
+RANDY_WALK = 42
+CHIP_WALK = 48
 
 keys: dict[str, list[dict]] = {RANDY: [], CHIP: []}
 props: list[dict] = []
 beats: list[dict] = []
 loop: list[float] = []
 
-STRIDE = {RANDY: 3, CHIP: 4}
+STRIDE = {RANDY: 4.5, CHIP: 5.5}
 WALK = ["walk1", "walk2", "walk3", "walk4"]
 
 
@@ -78,7 +78,7 @@ def beat(t, name, text):
     beats.append({"t": t, "name": name, "text": text})
 
 
-HAMMER = [("raise", 0.1), ("windup", 0.12), ("strike", 0.07), ("recoil", 0.07), ("rest", 0.14)]
+HAMMER = [("raise", 0.16), ("windup", 0.2), ("strike", 0.1), ("recoil", 0.12), ("rest", 0.22)]
 
 
 def hammer(t, x, left, loops, chip_x=None, chip_left=False, mark_loop=False):
@@ -93,7 +93,7 @@ def hammer(t, x, left, loops, chip_x=None, chip_left=False, mark_loop=False):
                 props.append({"t": t, "kind": "tap", "x": x + (-27 if left else 27)})
                 if chip_x is not None:
                     key(CHIP, t, "flinch", chip_x, y=-4, left=chip_left)
-                    key(CHIP, t + 0.28, "hold", chip_x, y=-4, left=chip_left)
+                    key(CHIP, t + 0.4, "hold", chip_x, y=-4, left=chip_left)
             t += d
         if mark_loop and i == loops - 1:
             loop[:] = [start, t]
@@ -103,107 +103,85 @@ def hammer(t, x, left, loops, chip_x=None, chip_left=False, mark_loop=False):
 def write_story() -> None:
     TAPE = ["tape1", "tape2"]
 
-    # Survey: they've just got to the spot.
-    beat(0, "Survey", "Randy gives the spot a curt point. Chip checks the blueprint, finds it's upside down, turns it round and nods.")
-    key(RANDY, 0, "point", -37)
-    key(RANDY, 1.0, "hips", -37)
-    key(CHIP, 0, "blueprint", -66, y=-3)
-    key(CHIP, 1.0, "blueprint2", -66, y=-3)
-    key(CHIP, 1.6, ["nod", "blueprint2"], -66, y=-3, fps=4)
-    key(CHIP, 2.1, "tapehold", -66, y=-3)
+    # Survey: they've just got to the spot, grinning from the walk over.
+    beat(0, "Survey", "Randy gives the spot a point and plants his hands on his hips. Chip checks the blueprint and nods.")
+    key(RANDY, 0, "point", -39)
+    key(RANDY, 0.9, "hips", -39)
+    key(CHIP, 0, "blueprint2", -66, y=-3)
+    key(CHIP, 0.9, "nod", -66, y=-3)
+    key(CHIP, 1.3, "tapehold", -66, y=-3)
 
-    # Measuring, the first try: Randy lets go.
-    t = 2.3
-    beat(t, "Measure, try 1", "Randy holds the tape's end; Chip walks it out. Randy's mind wanders, he lets go, and the tape zips back. Chip startles; Randy grumbles “hmph” and shrugs.")
-    key(RANDY, t, "crouch", -37)
-    out = walk(CHIP, t + 0.1, -66, 10, CHIP_WALK, y=-3, frames=TAPE, fps=6)
-    key(CHIP, out, "tapehold", 10, y=-3)
+    # Measuring, once and right: Randy holds the end, Chip walks it out.
+    t = 1.4
+    beat(t, "Measure", "Randy crouches with the tape's end; Chip walks it out and reads it. Randy pencils an X at his end, Chip sets a stake at his, and the tape reels back in.")
+    key(RANDY, t, "crouch", -39)
     props.append({"t": t + 0.1, "kind": "tape", "from": RANDY})
-    key(RANDY, out + 0.2, "crouchlook", -37)
-    props.append({"t": out + 0.6, "kind": "zip", "dur": 0.2})
-    key(CHIP, out + 0.8, "startle", 10, y=-3, lift=3)
-    key(RANDY, out + 0.8, "oops", -37)
-    key(RANDY, out + 1.4, "shrug", -37)
+    out = walk(CHIP, t + 0.1, -66, 10, CHIP_WALK, y=-3, frames=TAPE, fps=5)
+    key(CHIP, out, "read", 10, y=-3)
+    key(RANDY, out, "crouchlook", -39)
+    key(RANDY, out + 0.5, ["mark1", "mark2"], -39, fps=6)
+    key(CHIP, out + 0.5, "hook", 10, y=-3)
+    props.append({"t": out + 0.8, "kind": "x", "x": -24})
+    props.append({"t": out + 0.8, "kind": "x", "x": 24})
+    props.append({"t": out + 0.9, "kind": "stake", "x": -24})
+    props.append({"t": out + 0.9, "kind": "stake", "x": 24})
+    props.append({"t": out + 1.3, "kind": "zip", "dur": 0.3})
+    key(CHIP, out + 1.3, "prouder", 10, y=-3)
+    key(RANDY, out + 1.3, "hips", -39)
 
-    # The third: Chip does it himself while Randy whistles.
-    t = out + 2.0
-    beat(t, "Measure, try 2", "Randy wanders off whistling. Chip quietly hooks the tape on a pebble, measures it himself and has a tiny proud moment.")
-    away = walk(RANDY, t, -37, 66, RANDY_WALK)
-    key(RANDY, away, ["whistle", "whistle2"], 66, fps=3)
-    corner = walk(CHIP, t, 10, -38, CHIP_WALK, y=-3, frames=TAPE, fps=6)
-    key(CHIP, corner, "hook", -38, y=-3)
-    props.append({"t": corner + 0.3, "kind": "pebble", "x": -24})
-    props.append({"t": corner + 0.35, "kind": "tape", "pebble": -24})
-    measured = walk(CHIP, corner + 0.6, -38, 10, CHIP_WALK, y=-3, frames=TAPE, fps=6)
-    key(CHIP, measured, "read", 10, y=-3)
-    key(CHIP, measured + 0.6, ["prouder", "nod"], 10, y=-3, fps=4)
-    props.append({"t": measured + 1.2, "kind": "zip", "dur": 0.3})
-    key(CHIP, measured + 1.5, "rest", 10, y=-3)
-
-    # Marking out where it goes.
-    t = measured + 1.6
-    beat(t, "Mark", "Randy strolls back, pencils an X at each end of the spot, and two stakes pop up.")
-    at_l = walk(RANDY, t, 66, -39, RANDY_WALK)
-    key(RANDY, at_l, ["mark1", "mark2"], -39, fps=8)
-    props.append({"t": at_l + 0.4, "kind": "x", "x": -24})
-    props.append({"t": at_l + 0.5, "kind": "stake", "x": -24})
-    aside = walk(CHIP, t + 0.3, 10, 40, CHIP_WALK, y=-3)
-    key(CHIP, aside, "rest", 40, y=-3, left=True)
-    at_r = walk(RANDY, at_l + 0.6, -39, 8, RANDY_WALK)
-    key(RANDY, at_r, ["mark1", "mark2"], 8, fps=8)
-    props.append({"t": at_r + 0.4, "kind": "x", "x": 24})
-    props.append({"t": at_r + 0.5, "kind": "stake", "x": 24})
-    key(RANDY, at_r + 0.6, "proud", 8)
-
-    # The legs: Randy hammers, Chip holds each steady and flinches.
-    t = at_r + 1.2
-    beat(t, "Legs", "Chip crouches to hold each leg steady and flinches at every strike while Randy hammers away.")
+    # The legs: Randy hammers, Chip holds each steady, flinching a little.
+    t = out + 1.9
+    beat(t, "Legs", "Chip crouches to hold the legs steady while Randy hammers them in, one side then the other.")
     props.append({"t": t, "kind": "clear"})
-    b = walk(RANDY, t, 8, -46, RANDY_WALK)
-    c = walk(CHIP, t, 40, -8, CHIP_WALK, y=-4)
+    b = walk(RANDY, t, -39, -46, RANDY_WALK)
+    c = walk(CHIP, t, 10, -8, CHIP_WALK, y=-4)
     key(CHIP, c, "hold", -8, y=-4, left=True)
+    key(RANDY, b, "rest", -46)
     h = hammer(max(b, c) + 0.1, -46, False, 2, -8, True)
     b = walk(RANDY, h + 0.1, -46, 46, RANDY_WALK)
-    c = walk(CHIP, h + 0.1, -8, 6, CHIP_WALK, y=-4)
+    key(CHIP, h + 0.1, "rest", -8, y=-4, left=False)
+    c = walk(CHIP, b - 0.6, -8, 6, CHIP_WALK, y=-4)
     key(CHIP, c, "hold", 6, y=-4)
+    key(RANDY, b, "rest", 46, left=True)
     h = hammer(max(b, c) + 0.1, 46, True, 2, 6, False, mark_loop=True)
     props.append({"t": h, "kind": "build", "frame": "build1"})
 
-    # The hoop.
-    t = h + 0.3
-    beat(t, "Hoop", "Chip saws and bends the hoop while Randy hammers the joints. The hoop springs into place; Randy leans back, startled, then grumbles at it.")
-    c = walk(CHIP, t, 6, 40, CHIP_WALK, y=2)
-    key(CHIP, c, ["sawback", "sawpush"], 40, y=2, left=True, fps=6)
-    b = walk(RANDY, t, 46, -42, RANDY_WALK)
-    h = hammer(b + 0.1, -42, False, 2)
+    # The hoop: Chip saws it to length, Randy hammers the joints, and it
+    # springs into place.
+    t = h + 0.2
+    beat(t, "Hoop", "Chip saws the hoop to length while Randy hammers the joints. It springs into place, and Randy beams at it.")
+    c = walk(CHIP, t, 6, -40, CHIP_WALK, y=2)
+    key(CHIP, c, ["sawback", "sawpush"], -40, y=2, fps=5)
+    b = walk(RANDY, t, 46, 42, RANDY_WALK)
+    key(RANDY, b, "rest", 42, left=True)
+    h = hammer(c + 0.3, 42, True, 2)
     props.append({"t": h, "kind": "build", "frame": "build2", "wobble": True})
-    key(RANDY, h, "surprised", -42)
-    key(CHIP, h, "slip", 40, y=2, left=True)
-    key(RANDY, h + 0.6, "oops", -42)
-    key(CHIP, h + 0.6, "rest", 40, y=2, left=True)
+    key(RANDY, h, "surprised", 42, left=True)
+    key(RANDY, h + 0.35, "proud", 42, left=True)
+    key(CHIP, h, "prouder", -40, y=2)
 
     # The leaf, pulled over from both sides.
-    t = h + 1.2
+    t = h + 0.8
     beat(t, "Leaf", "They pull the leaf over the hoop from either side, and it's on.")
-    key(RANDY, t, "pull1", -40)
-    key(CHIP, t, "pull", 38, y=2, left=True)
+    key(RANDY, t, "pull1", 40, left=True)
+    key(CHIP, t, "pull", -38, y=2)
     props.append({"t": t, "kind": "leaf"})
-    props.append({"t": t + 0.8, "kind": "build", "frame": "build3"})
-    props.append({"t": t + 1.4, "kind": "noLeaf"})
-    props.append({"t": t + 1.4, "kind": "build", "frame": "rest"})
-    key(RANDY, t + 1.4, "hips", -40)
-    key(CHIP, t + 1.4, "phew", 38, y=2, left=True)
+    props.append({"t": t + 0.7, "kind": "build", "frame": "build3"})
+    props.append({"t": t + 1.2, "kind": "noLeaf"})
+    props.append({"t": t + 1.2, "kind": "build", "frame": "rest"})
+    key(RANDY, t + 1.2, "hips", 40, left=True)
+    key(CHIP, t + 1.2, "phew", -38, y=2)
 
     # Trying it out.
-    t += 1.9
-    beat(t, "Test", "Randy presses the leaf; it springs his hands up, and a small smile shows under his mustache. Chip gives a relieved phew.")
-    b = walk(RANDY, t, -40, -27, RANDY_WALK)
-    key(RANDY, b, "press", -27)
+    t += 1.6
+    beat(t, "Test", "Randy presses the leaf; it springs his hands up, and a smile shows under his mustache. Chip gives a happy phew.")
+    b = walk(RANDY, t, 40, 27, RANDY_WALK)
+    key(RANDY, b, "press", 27, left=True)
     props.append({"t": b, "kind": "build", "frame": "sag"})
     props.append({"t": b + 0.4, "kind": "build", "frame": "rest", "wobble": True})
-    key(RANDY, b + 0.4, "sprung", -27, lift=2)
-    key(RANDY, b + 0.9, "proud", -27)
-    return b + 1.6
+    key(RANDY, b + 0.4, "sprung", 27, left=True, lift=2)
+    key(RANDY, b + 0.9, "proud", 27, left=True)
+    return b + 1.5
 
 
 # ---- Where hands are, and how long each tape gets -----------------------
