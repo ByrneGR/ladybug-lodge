@@ -147,57 +147,60 @@ void main() {
   });
 
   group('the ball', () {
-    test('rolls to a stop, and never off the moss', () {
-      final y = (MossEdges.back + MossEdges.front) / 2;
-      final mid = (MossEdges.leftAt(y) + MossEdges.rightAt(y)) / 2;
-      final ball = Ball(Offset(mid, y))..flick(const Offset(900, 40));
-      expect(ball.velocity.distance, closeTo(Ball.fastest, 1e-6));
-      var bounced = false;
-      for (var t = 0.0; t < 10; t += dt) {
-        bounced = ball.update(dt) || bounced;
-        expect(MossEdges.contains(ball.at), isTrue, reason: 'at ${ball.at}');
-      }
-      expect(bounced, isTrue, reason: 'it hit the side');
-      expect(ball.moving, isFalse);
-    });
+    final y = (MossEdges.back + MossEdges.front) / 2;
+    final mid = (MossEdges.leftAt(y) + MossEdges.rightAt(y)) / 2;
 
-    test('bounces off a plant\'s stems', () {
-      final y = (MossEdges.back + MossEdges.front) / 2;
-      final mid = (MossEdges.leftAt(y) + MossEdges.rightAt(y)) / 2;
-      final plant = Offset(mid + 30, y);
-      final ball = Ball(Offset(mid, y))..flick(const Offset(120, 0));
-      for (var t = 0.0; t < 3; t += dt) {
-        ball.update(dt, plants: [plant]);
-        expect(
-          (ball.at - plant).distance,
-          greaterThanOrEqualTo(Ball.plantReach - 0.01),
-        );
-      }
-    });
-
-    test('a nudge sends it about as far as it means to', () {
-      final y = (MossEdges.back + MossEdges.front) / 2;
-      final mid = (MossEdges.leftAt(y) + MossEdges.rightAt(y)) / 2;
+    test('a shot arcs over, lands where it was sent and settles', () {
       final ball = Ball(Offset(mid, y));
-      final to = Offset(mid + 60, y);
-      ball.nudge(
-        Offset(mid - 10, y),
-        toward: to,
-        speed: 60 * Ball.friction + Ball.stopSpeed,
-        up: 0,
-        wobble: 0,
-      );
-      for (var t = 0.0; t < 10; t += dt) {
-        ball.update(dt);
+      final to = Offset(mid + 70, y + 10);
+      ball.shoot(to);
+      expect(ball.catchable, isFalse, reason: 'not in the air');
+      final events = <BallEvent>[];
+      var top = 0.0;
+      for (var t = 0.0; t < 4; t += dt) {
+        if (ball.update(dt) case final e?) events.add(e);
+        expect(ball.height, greaterThanOrEqualTo(0));
+        top = math.max(top, ball.height);
       }
-      expect((ball.at - to).distance, lessThan(8));
+      expect(events, [BallEvent.landed, BallEvent.settled]);
+      expect(top, greaterThan(Ball.shotPeak));
+      expect(ball.at, to);
+      expect(ball.mode, BallMode.lying);
+    });
+
+    test('headed up, it floats, blinks, and drops where it floated', () {
+      final ball = Ball(Offset(mid, y));
+      final over = Offset(mid - 40, y);
+      ball.lift(over);
+      final events = <BallEvent>[];
+      var t = 0.0, catchableAt = -1.0, fizzledAt = -1.0;
+      for (; t < 10 && ball.mode != BallMode.lying; t += dt) {
+        final e = ball.update(dt);
+        if (e != null) events.add(e);
+        if (ball.catchable && catchableAt < 0) catchableAt = t;
+        if (e == BallEvent.fizzled) fizzledAt = t;
+        if (ball.mode == BallMode.floating && t > Ball.liftTime) {
+          expect(ball.height, greaterThan(Ball.floatHeight - Ball.bob - 1));
+        }
+      }
+      expect(catchableAt, closeTo(Ball.liftTime, 2 * dt));
+      expect(
+        fizzledAt,
+        closeTo(Ball.liftTime + Ball.holdFor + Ball.blinkFor, 2 * dt),
+      );
+      final blinks = events.where((e) => e == BallEvent.blinked).length;
+      expect(blinks, greaterThan(Ball.blinkFor * Ball.blinkFrom));
+      expect(events.last, BallEvent.settled);
+      expect(ball.at, over, reason: 'it drops straight down');
+      expect(ball.catchable, isTrue, reason: 'lying, it can be thrown');
     });
 
     late FakeClock clock;
     final saved = <Nursery>[];
     final gardens = <Garden>[];
     testWithGame<TerrariumGame>(
-      'a baby chases it, nudges it, and a game makes it happier',
+      'a rally: the bug heads it back, a game makes it happier, a miss '
+      'drops it',
       () {
         clock = FakeClock(arrived);
         saved.clear();
@@ -221,26 +224,87 @@ void main() {
         game.giveBall();
         final ball = game.ball!;
         expect(gardens.last.ball, ball.at);
-        // Rest it by the bug, then flick it gently.
-        ball
-          ..height = 0
-          ..rise = 0
-          ..at = bug.at + const Offset(12, 0);
-        var games = 0, nudges = 0;
+        var games = 0, returns = 0, fizzles = 0;
         game.onBallGame = (_) => games++;
-        game.onBallNudged = (_) => nudges++;
-        game.flickBall(const Offset(20, 0));
-        for (var t = 0.0; t < 90 && games == 0; t += dt) {
+        game.onBallReturned = (_) => returns++;
+        game.onBallFizzled = () => fizzles++;
+        // Let it land, then throw it and catch it each time it floats.
+        for (var t = 0.0; t < 3; t += dt) {
           game.update(dt);
         }
-        expect(nudges, BallGame.nudges);
-        expect(games, 1);
+        expect(game.throwBall(), isTrue);
+        expect(game.rallier, bug);
+        var t = 0.0;
+        for (; t < 60 && games < 2; t += dt) {
+          game.update(dt);
+          if (ball.mode == BallMode.floating && ball.catchable) {
+            expect(game.throwBall(), isTrue);
+          }
+        }
+        expect(fizzles, 0);
+        expect(returns, 2 * BallGame.returns, reason: 'it played two games');
+        expect(games, 2);
+        // The first game made it happier; the second, too soon, didn't.
         expect(saved.last.critters.single.stats.blocks(Stat.happy), 2);
         expect(
           saved.last.critters.single.rested(gardenTimeOf(game), BallGame.rest),
           isFalse,
-          reason: 'it rests before the next game',
         );
+        // Not caught: its magic goes out and it drops where it floated.
+        for (var t = 0.0; t < 10 && ball.moving; t += dt) {
+          game.update(dt);
+        }
+        expect(fizzles, 1);
+        expect(game.rallier, isNull);
+        expect(ball.mode, BallMode.lying);
+        expect(gardens.last.ball, ball.at, reason: 'saved where it lies');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a bug off on a walk turns to go after it, and heads it from in front',
+      () => TerrariumGame(
+        content: testContent,
+        plants: const [],
+        nursery: Nursery([
+          Nursling('ladybug', stage: 1, checkedAt: arrived, name: 'Dotty'),
+        ]),
+        now: FakeClock(arrived).call,
+        random: math.Random(9),
+      ),
+      (game) async {
+        await game.ready();
+        final bug = game.critterSprites.single;
+        game.giveBall();
+        final ball = game.ball!;
+        for (var t = 0.0; t < 3; t += dt) {
+          game.update(dt);
+        }
+        // Send it off to the far side of the jar, then throw mid-walk.
+        final w = bug.wander;
+        final far = game.map.nodes.reduce(
+          (a, b) => (a.at - w.at).distance > (b.at - w.at).distance ? a : b,
+        );
+        w.walkTo(far.id);
+        for (var t = 0.0; t < 0.5; t += dt) {
+          game.update(dt);
+        }
+        expect(w.travelling, isTrue);
+        expect(game.throwBall(), isTrue);
+        var returns = 0;
+        Offset? headedFrom;
+        game.onBallReturned = (_) {
+          returns++;
+          headedFrom = w.at;
+        };
+        for (var t = 0.0; t < 10 && returns == 0; t += dt) {
+          game.update(dt);
+        }
+        expect(returns, 1, reason: 'it came straight for it');
+        // The ball lay just in front of its face, not under it.
+        final gap = (ball.at - headedFrom!).distance;
+        expect(gap, greaterThan(bug.stage.frontReach));
+        expect(gap, lessThan(bug.stage.frontReach + 2 * BallGame.reachSlack));
       },
     );
   });

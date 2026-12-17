@@ -511,6 +511,9 @@ class Wander {
   /// This walk's pace, a share of [speed] ([paceRange]).
   double _pace = 1;
 
+  /// How much quicker than a walk this one is (scampering after the ball).
+  double _hurry = 1;
+
   double _between((double, double) range) =>
       range.$1 + (range.$2 - range.$1) * _random.nextDouble();
 
@@ -984,6 +987,7 @@ class Wander {
     Offset plant, {
     (double, double)? stay,
     List<String> prefer = const [],
+    double hurry = 1,
   }) {
     _visitStay = stay;
     _grazeTo = null;
@@ -994,16 +998,18 @@ class Wander {
     _untilVisit = _between(visitEvery);
     _endGlance();
     _visit = plant;
-    if (node == _node) {
+    if (node == _node && !travelling) {
       _lookAt(plant);
       return true;
     }
+    // Walking somewhere, it turns off its way (back to the node it left,
+    // if that's where it's going now).
     final route = map.route(_node, node);
-    if (route == null || route.length < 2) {
+    if (route == null || (route.length < 2 && !travelling)) {
       _visit = null;
       return false;
     }
-    walkTo(node, pauses: false);
+    walkTo(node, pauses: false, hurry: hurry);
     return true;
   }
 
@@ -1108,10 +1114,17 @@ class Wander {
     _restLeft = _between(restFor);
   }
 
-  /// Starts walking to node [goal] along the paths (from where it rests).
-  void walkTo(String goal, {bool pauses = true}) {
+  /// Starts walking to node [goal] along the paths (from where it rests),
+  /// [hurry] times its pace (scampering after the ball).
+  void walkTo(String goal, {bool pauses = true, double hurry = 1}) {
     final route = map.route(_node, goal);
-    if (route == null || route.length < 2) return;
+    // Mid-walk, it may head back to the node it left.
+    if (route == null ||
+        route.isEmpty ||
+        (route.length < 2 &&
+            (!travelling || (map.pathOf(route).first - _at).distance < 0.02))) {
+      return;
+    }
     _endGlance();
     // Split the route where it'll stop on the way.
     final legs = <List<String>>[
@@ -1139,7 +1152,8 @@ class Wander {
       for (final leg in legs.skip(1)) smooth(map.pathOf(leg)),
     ];
     _legEnds = [for (final leg in legs) leg.last];
-    _pace = _between(paceRange);
+    _hurry = hurry;
+    _pace = _between(paceRange) * hurry;
     _startLeg(0);
   }
 
@@ -1251,9 +1265,11 @@ class Wander {
     final top = speed * _pace * (_passing == null ? 1 : passPace);
     final left = stopAt - _along;
     // As fast as it can go and still slow down in time to stop.
-    final stopping = math.sqrt(2 * accel * math.max(0, left));
-    final cap = _v > top ? math.max(top, _v - accel * dt) : top;
-    _v = math.max(minSpeed, math.min(cap, math.min(_v + accel * dt, stopping)));
+    // Scampering, it gets going and stops quicker too.
+    final a = accel * math.max(1.0, _hurry);
+    final stopping = math.sqrt(2 * a * math.max(0, left));
+    final cap = _v > top ? math.max(top, _v - a * dt) : top;
+    _v = math.max(minSpeed, math.min(cap, math.min(_v + a * dt, stopping)));
     // Slowest as a foot comes down (each half of the cycle's start), quickest
     // between.
     final cycle = (_frame + _sinceStep / stride) / CritterPose.walk.length;

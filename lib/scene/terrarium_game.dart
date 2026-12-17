@@ -35,6 +35,7 @@ import '../world/wallet.dart';
 import '../world/plants.dart';
 import '../world/sowing.dart';
 import '../world/stats.dart';
+import '../world/cheer.dart';
 import '../world/terrarium_map.dart';
 import '../world/things.dart';
 import '../world/wander.dart';
@@ -2141,7 +2142,7 @@ class TerrariumGame extends FlameGame {
     switch (spot) {
       case JarSpot.ball:
         final b = _ball;
-        return b == null ? null : b.at - const ui.Offset(0, Ball.radius);
+        return b?.middle;
       case JarSpot.letter:
         for (final l in eggLetters) {
           if (letterOf(l.critter) != null) return l.box.center;
@@ -2473,7 +2474,7 @@ class TerrariumGame extends FlameGame {
 
   void _addBall(Ball b) {
     _ball = b;
-    _ballSprite = BallSprite(b);
+    _ballSprite = BallSprite(b, stillNow: () => reduceMotion);
     world.add(_ballSprite!);
   }
 
@@ -2497,161 +2498,185 @@ class TerrariumGame extends FlameGame {
     onGardenChanged?.call(gardenNow);
   }
 
-  /// The ball's own chances (where a nudge sends it, a tap's kick), apart
+  /// The ball's own chances (where a throw lands, where it floats), apart
   /// from the critters' ([ambientRandom]).
   late final math.Random _ballRandom = ambientRandom(41);
 
-  /// Whether the ball was moving last frame, so it's saved once it stops.
-  bool _ballWasMoving = false;
+  /// The bug in the rally (`docs/ball-rally-plan.md`): going after the
+  /// ball or waiting for it to be thrown again; null when nobody's playing.
+  CritterSprite? get rallier => _rallier;
+  CritterSprite? _rallier;
 
-  /// Until when (in [_clockSeconds]) bugs want to chase the ball: a while
-  /// after it's flicked or nudged ([BallGame.playFor]).
-  double _playUntil = double.negativeInfinity;
+  /// Where the ball's going for [_rallier] to head it: the node it stands
+  /// on, whether it's been sent there yet, and when it was thrown.
+  String? _rallyNode;
+  bool _rallySent = false;
+  double _rallySince = 0;
 
-  /// The bug going after the ball, when it set off, and whether it's set
-  /// off again since the ball stopped.
-  CritterSprite? _chaser;
-  double _chaseSince = 0;
-  bool _chaseAimed = false;
+  /// Seconds till the bug's header meets the ball, or null.
+  double? _headerIn;
 
-  /// Each bug's nudges this game ([BallGame.nudges] fill a block of Happy).
-  final _nudges = <CritterSprite, int>{};
+  /// Each bug's returns this game ([BallGame.returns] fill a block of
+  /// Happy).
+  final _returns = <CritterSprite, int>{};
 
-  /// Called as a bug nudges the ball, for a haptic.
-  void Function(CritterSprite bug)? onBallNudged;
+  /// Called as the player throws the ball (a tap on it).
+  void Function()? onBallThrown;
 
-  /// Called as a bug's game of ball fills a block of Happy.
+  /// Called as a bug heads the ball back.
+  void Function(CritterSprite bug)? onBallReturned;
+
+  /// Called as the floating ball blinks, with the share of its magic left.
+  void Function(double left)? onBallBlinked;
+
+  /// Called as the ball's magic goes out.
+  void Function()? onBallFizzled;
+
+  /// Called as a bug's game of ball ends ([BallGame.returns] returns),
+  /// whether or not it filled a block of Happy.
   void Function(CritterSprite bug)? onBallGame;
 
-  /// The walls the ball bounces off.
-  List<Occluder> get _ballWalls => map.occluders;
-
-  /// Each frame: the ball rolls; while it's in play a bug that wants to
-  /// play goes after it and nudges it on ([BallGame]).
+  /// Each frame: the ball moves; the bug in the rally scampers to it once
+  /// it's free to, and heads it back up to float.
   void _updateBall(double dt) {
     final b = _ball;
     if (b == null) return;
-    b.update(
-      dt,
-      walls: _ballWalls,
-      plants: [
-        for (final p in plantSprites)
-          if (!p.plant.isSeed) p.foot,
-      ],
-    );
-    final moving = b.moving;
-    if (_ballWasMoving && !moving) onGardenChanged?.call(gardenNow);
-    _ballWasMoving = moving;
-    if (_clockSeconds > _playUntil) {
-      _chaser = null;
-      return;
+    switch (b.update(dt, still: reduceMotion)) {
+      case BallEvent.blinked:
+        onBallBlinked?.call(b.magicLeft);
+      case BallEvent.fizzled:
+        // The rally's over; the bug watches it fall.
+        final c = _rallier;
+        _endRally();
+        c?.wander.notice(b.at);
+        onBallFizzled?.call();
+      case BallEvent.settled:
+        onGardenChanged?.call(gardenNow);
+      case BallEvent.landed || null:
+        break;
     }
-    var c = _chaser;
-    if (c != null && !_wantsBall(c)) c = _chaser = null;
-    if (c != null && _clockSeconds - _chaseSince > BallGame.chaseFor) {
-      c = _chaser = null;
-    }
-    if (c == null) {
-      if (moving) return;
-      c = _pickChaser(b);
-      if (c == null) return;
-      _chaser = c;
-      _chaseSince = _clockSeconds;
-      _chaseAimed = false;
-    }
-    final w = c.wander;
-    if (moving || w.travelling) return;
-    final near = (w.at - b.at).distance <= BallGame.reach;
-    if (!near) {
-      // Once the ball's stopped, off to it (again, if it rolled on).
-      if (_chaseAimed && w.visiting == b.at) {
-        _chaser = null;
-        return;
+    final c = _rallier;
+    if (c == null) return;
+    if (!_canPlay(c)) return _endRally();
+    if (_headerIn case final left?) {
+      _headerIn = left - dt;
+      if (_headerIn! <= 0) {
+        _headerIn = null;
+        _header(c, b);
       }
-      _chaseAimed = true;
-      if (!w.visit(b.at, stay: (0.3, 0.5))) _chaser = null;
       return;
     }
-    _nudge(c, b);
+    // Floating, it waits for the player.
+    if (b.mode == BallMode.floating) return;
+    final w = c.wander;
+    if (!_rallySent) {
+      // Off on a walk of its own, it turns to go after the ball at once.
+      if (w.cheering != null) return;
+      _rallySent = true;
+      final node = _rallyNode;
+      if (!w.visit(
+        b.mode == BallMode.shot ? _rallyTo : b.at,
+        stay: (BallGame.chaseFor, BallGame.chaseFor),
+        prefer: [?node],
+        hurry: reduceMotion ? 1 : BallGame.scamper,
+      )) {
+        return _endRally();
+      }
+      return;
+    }
+    if (_clockSeconds - _rallySince > BallGame.chaseFor) return _endRally();
+    if (b.mode == BallMode.shot || w.travelling || w.cheering != null) return;
+    if ((w.at - b.at).distance > _besideOf(c) + BallGame.reachSlack) {
+      return _endRally();
+    }
+    // There: it heads it, the ball meeting it near the top of its hop.
+    c.tap(b.at);
+    _headerIn = reduceMotion ? 0 : Cheer.crouchTime + Cheer.hopTime * 0.45;
   }
 
-  /// [c] nudges the ball on: to a spot a bug can stand by (a path node on
-  /// the moss, [BallGame.near] to [BallGame.far] off), just hard enough
-  /// that it rolls to a stop there, with a hop; it turns to it and hops; a
-  /// game's last nudge fills a block of Happy.
-  void _nudge(CritterSprite c, Ball b) {
+  /// Where the ball's going ([shoot]'s end).
+  ui.Offset _rallyTo = ui.Offset.zero;
+
+  void _endRally() {
+    _rallier = null;
+    _rallyNode = null;
+    _rallySent = false;
+    _headerIn = null;
+  }
+
+  /// [c] heads the ball back up: it floats over a path node nearby, and
+  /// the return counts toward a game.
+  void _header(CritterSprite c, Ball b) {
     final spots = [
-      for (final n in map.nodes)
-        if (MossEdges.contains(n.at) &&
-            !map.occluders.any((o) => o.contains(n.at)) &&
-            (n.at - b.at).distance >= BallGame.near &&
-            (n.at - b.at).distance <= BallGame.far)
+      for (final n in _ballSpots)
+        if ((n.at - b.at).distance >= BallGame.floatNear &&
+            (n.at - b.at).distance <= BallGame.floatFar)
           n.at,
     ];
-    final toward = spots.isEmpty
-        ? null
+    final over = spots.isEmpty
+        ? b.at
         : spots[_ballRandom.nextInt(spots.length)];
-    final gap = toward == null ? 60.0 : (toward - b.at).distance;
-    b.nudge(
-      c.wander.at,
-      toward: toward,
-      speed: math.min(gap * Ball.friction + Ball.stopSpeed, Ball.fastest),
-      up: reduceMotion ? 0 : 6,
-      random: _ballRandom,
-      wobble: 0.15,
-    );
-    c.tap(b.at);
+    b.lift(over);
+    _rallySent = false;
     for (final o in critterSprites) {
       if (!identical(o, c)) o.wander.notice(b.at);
     }
-    onBallNudged?.call(c);
-    _playUntil = _clockSeconds + BallGame.playFor;
-    _chaser = null;
-    final count = (_nudges[c] ?? 0) + 1;
-    if (count < BallGame.nudges) {
-      _nudges[c] = count;
+    onBallReturned?.call(c);
+    final count = (_returns[c] ?? 0) + 1;
+    if (count < BallGame.returns) {
+      _returns[c] = count;
       return;
     }
-    _nudges.remove(c);
+    _returns.remove(c);
     final i = critterSprites.indexOf(c);
     final n = i < 0 ? null : _nurslings[i];
     if (n == null) return;
-    final before = n.stats.blocks(Stat.happy);
-    _nurslings[i] = n.jumped(gardenTime, Stat.happy);
-    if (_nurslings[i]!.stats.blocks(Stat.happy) > before) {
-      onStatFilled?.call(c, Stat.happy);
+    if (!n.stats.full(Stat.happy) && n.rested(gardenTime, BallGame.rest)) {
+      final before = n.stats.blocks(Stat.happy);
+      _nurslings[i] = n.jumped(gardenTime, Stat.happy);
+      if (_nurslings[i]!.stats.blocks(Stat.happy) > before) {
+        onStatFilled?.call(c, Stat.happy);
+      }
+      onNurseryChanged?.call(nursery!);
     }
     onBallGame?.call(c);
-    onNurseryChanged?.call(nursery!);
   }
 
-  /// Whether [c] wants to chase the ball: being raised, out of its egg,
-  /// not full of Happy, rested since its last game ([BallGame.rest]), and
-  /// on the ground and not busy.
-  bool _wantsBall(CritterSprite c) {
+  /// The path nodes the ball may land by or float over: on the moss and
+  /// in no wall.
+  List<PathNode> get _ballSpots => [
+    for (final n in map.nodes)
+      if (MossEdges.contains(n.at) &&
+          !map.occluders.any((o) => o.contains(n.at)))
+        n,
+  ];
+
+  /// Whether [c] can play ball: being raised, out of its egg, on the
+  /// ground and not busy. (A tired or full one still plays; its game just
+  /// fills no Happy.)
+  bool _canPlay(CritterSprite c) {
     final i = critterSprites.indexOf(c);
     final n = i < 0 ? null : _nurslings[i];
     if (n == null || c.egg != null || n.isEggIn(c.type)) return false;
-    if (n.stats.full(Stat.happy)) return false;
-    if (!n.rested(gardenTime, BallGame.rest) && !_nudges.containsKey(c)) {
-      return false;
-    }
     final w = c.wander;
     return !w.flying &&
         !w.grazing &&
         !w.jumping &&
         w.fluttering == null &&
-        w.cheering == null &&
         !w.holding;
   }
 
-  /// The bug nearest the ball that [_wantsBall], or null.
-  CritterSprite? _pickChaser(Ball b) {
+  /// The bug to play with: the one already playing, else the nearest that
+  /// [_canPlay] and isn't walking somewhere, else the nearest walking.
+  CritterSprite? _pickPlayer(Ball b) {
+    final r = _rallier;
+    if (r != null && _canPlay(r)) return r;
     CritterSprite? best;
     var gap = double.infinity;
     for (final c in critterSprites) {
-      if (!_wantsBall(c)) continue;
-      final d = (c.wander.at - b.at).distance;
+      if (!_canPlay(c)) continue;
+      final d =
+          (c.wander.at - b.at).distance + (c.wander.travelling ? 1000 : 0);
       if (d < gap) {
         gap = d;
         best = c;
@@ -2660,84 +2685,84 @@ class TerrariumGame extends FlameGame {
     return best;
   }
 
-  /// How far from the ball a finger still picks it up, in art pixels.
-  static const ballGrab = 16.0;
+  /// How far beside a bug's feet the ball lands for it to head: just in
+  /// front of its face ([CritterStage.frontReach]).
+  double _besideOf(CritterSprite c) => math.max(
+    BallGame.beside,
+    c.stage.frontReach + Ball.radius + BallGame.besideGap,
+  );
 
-  /// Where a finger flicking the ball has been lately: (seconds, point).
-  final _flickTrail = <(double, ui.Offset)>[];
-  bool _flicking = false;
+  /// How far from the ball a finger still picks it up, in art pixels (at
+  /// least half a finger's width).
+  static const ballGrab = 12.0;
 
   /// Whether a finger at [screenPoint] is on the ball.
   bool ballAtScreen(ui.Offset screenPoint) {
     final f = fit, b = _ball;
     if (f == null || b == null || !isLoaded) return false;
     final at = f.toArt(screenPoint);
-    final middle = b.at - ui.Offset(0, Ball.radius + b.height);
-    return (at - middle).distance <= ballGrab;
+    final grab = math.max(ballGrab, CritterSprite.minTapSize / 2 / f.zoom);
+    return (at - b.middle).distance <= grab;
   }
 
-  /// A finger down on the ball: it's about to be flicked. Returns whether
-  /// it was on it.
-  bool ballStart(ui.Offset screenPoint) {
+  /// A tap at [screenPoint]: on the ball, it's thrown if it can be
+  /// ([throwBall]). Returns whether it was on the ball (a tap on it in
+  /// the air does nothing more).
+  bool ballTap(ui.Offset screenPoint) {
     if (!ballAtScreen(screenPoint)) return false;
-    _flicking = true;
-    _flickTrail
-      ..clear()
-      ..add((_clockSeconds, fit!.toArt(screenPoint)));
+    throwBall();
     return true;
   }
 
-  /// The finger moved, flicking.
-  void ballMove(ui.Offset screenPoint) {
-    final f = fit;
-    if (!_flicking || f == null) return;
-    _flickTrail.add((_clockSeconds, f.toArt(screenPoint)));
-    while (_flickTrail.length > 2 &&
-        _clockSeconds - _flickTrail.first.$1 > flickWindow) {
-      _flickTrail.removeAt(0);
-    }
-  }
-
-  /// Seconds of the finger's last moves a flick reads its speed from.
-  static const flickWindow = 0.12;
-
-  /// The finger lifted: the ball is flicked the way it was going, as fast
-  /// (a tap with no move gives it a little kick), bugs want to chase it,
-  /// and it's played with. Returns whether it was flicked.
-  bool ballEnd() {
+  /// Throws the ball, if it's lying or floating up ([Ball.catchable]): to
+  /// a spot beside a path node [BallGame.near] to [BallGame.far] from the
+  /// bug to play with ([_pickPlayer]), which scampers there to head it
+  /// back; with none, just somewhere near. Returns whether it threw it.
+  bool throwBall() {
     final b = _ball;
-    if (!_flicking || b == null) return false;
-    _flicking = false;
-    final first = _flickTrail.first, last = _flickTrail.last;
-    final time = last.$1 - first.$1;
-    final move = last.$2 - first.$2;
-    if (move.distance < 2 || time <= 0) {
-      final a = _ballRandom.nextDouble() * 2 * math.pi;
-      flickBall(ui.Offset(math.cos(a), math.sin(a) * 0.6) * 60, hop: true);
-    } else {
-      flickBall(move / time);
+    if (b == null || !b.catchable) return false;
+    final c = _pickPlayer(b);
+    final from = c?.wander.at ?? b.at;
+    final taken = c?.wander.claimed ?? <String>{};
+    final spots = [
+      for (final n in _ballSpots)
+        if (!taken.contains(n.id) &&
+            (n.at - from).distance >= BallGame.near &&
+            (n.at - from).distance <= BallGame.far &&
+            (n.at - b.at).distance >= BallGame.least)
+          n,
+    ];
+    if (spots.isEmpty && c != null) {
+      // Nowhere in reach: right by the bug.
+      spots.addAll(_ballSpots.where((n) => n.id == c.wander.node));
     }
+    if (spots.isEmpty) return false;
+    final node = spots[_ballRandom.nextInt(spots.length)];
+    var to = node.at;
+    if (c != null) {
+      // Beside the node, on the far side from the bug, so it comes up
+      // facing it (the other side if that's off the moss or in a wall).
+      final away = node.at.dx >= from.dx ? 1.0 : -1.0;
+      final beside = _besideOf(c);
+      for (final side in [away, -away]) {
+        final p = node.at + ui.Offset(side * beside, 0);
+        if (MossEdges.contains(p) && !map.occluders.any((o) => o.contains(p))) {
+          to = p;
+          break;
+        }
+      }
+    }
+    b.shoot(to);
+    _rallyTo = to;
+    _endRally();
+    if (c != null) {
+      _rallier = c;
+      _rallyNode = node.id;
+      _rallySince = _clockSeconds;
+    }
+    onBallThrown?.call();
     return true;
   }
-
-  /// The ball flicked at [velocity] (art pixels a second; with a little
-  /// [hop]): bugs want to chase it for a while ([BallGame.playFor]) and
-  /// look. Nothing with no ball.
-  void flickBall(ui.Offset velocity, {bool hop = false}) {
-    final b = _ball;
-    if (b == null) return;
-    b.flick(velocity);
-    if (hop && !reduceMotion) b.rise = 50;
-    _playUntil = _clockSeconds + BallGame.playFor;
-    _chaser = null;
-    for (final c in critterSprites) {
-      c.wander.notice(b.at);
-    }
-    onBallFlicked?.call();
-  }
-
-  /// Called as the player flicks the ball.
-  void Function()? onBallFlicked;
 
   /// Whether [critter] is an egg still incubating ([_incubating]).
   bool incubating(CritterSprite critter) =>

@@ -1,191 +1,246 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'debris.dart';
-import 'terrarium_map.dart';
-
-/// The ball (`docs/food-loop-plan.md`): the first toy, free, lying loose on
-/// the moss (no plot). The player flicks it ([flick]); it rolls, slowing
-/// by [friction], bouncing off the moss's edges, the walls ([Occluder]s)
-/// and plants' stems ([plantReach]); a bug that wants to play walks over
-/// and nudges it on ([nudge]), hopping it up a little. A few nudges are a
-/// game, which fills a block of Happy ([BallGame]).
+/// The ball (`docs/ball-rally-plan.md`): the first toy, free, a magic ball
+/// lying loose on the moss (no plot). A rally: the player taps it and it
+/// arcs over ([shoot]) to a spot by a bug, which heads it back; the bug's
+/// touch fills it with magic and it floats up ([lift]) to hang over a path
+/// node, bobbing, then blinks ([blinking]); tapped while it can be
+/// ([catchable]) it's shot again, and if not, its magic goes out and it
+/// drops ([BallMode.dropping]) and lies there, an ordinary ball.
 ///
-/// All in art pixels and seconds. [at] is the point on the moss under it;
-/// [height] is how far it's hopped up off it.
+/// Everything it does lands on a point it's given (a path node, or beside
+/// one), so a bug can always get to it. All in art pixels and seconds.
+/// [at] is the point on the moss under it; [height] is how far up it is.
 class Ball {
   Ball(this.at);
 
-  /// Where it lies on the moss.
+  /// The point on the moss under it.
   Offset at;
 
-  /// How fast it's rolling, art pixels a second.
-  Offset velocity = Offset.zero;
-
-  /// How far up it's hopped, and how fast it's rising.
+  /// How far up it is, and (dropping) how fast it's rising.
   double height = 0, rise = 0;
 
-  /// How far it has rolled in all, for its spin.
+  /// How far it has gone in all, for its spin.
   double rolled = 0;
+
+  BallMode get mode => _mode;
+  BallMode _mode = BallMode.lying;
 
   /// Its radius on the moss.
   static const radius = 5.0;
 
-  /// How far in from the moss's edges it keeps.
-  static const margin = radius + 2;
+  /// A shot's speed over the moss, and its least and most time in the air.
+  static const shotSpeed = 120.0;
+  static const shotLeast = 0.55, shotMost = 1.0;
 
-  /// How quickly it slows: its speed shrinks by e each 1/[friction]
-  /// seconds.
-  static const friction = 1.4;
+  /// How high a shot arcs: [shotPeak] plus [shotPeakPer] of how far it
+  /// goes.
+  static const shotPeak = 22.0, shotPeakPer = 0.12;
 
-  /// Under this speed it stops.
-  static const stopSpeed = 4.0;
-
-  /// The fastest a flick sends it.
-  static const fastest = 240.0;
-
-  /// The share of its speed a bounce keeps.
-  static const bounciness = 0.7;
-
-  /// How close to a plant's foot it bounces off its stems.
-  static const plantReach = 10.0;
-
-  /// Its fall, art pixels a second squared, when hopped up.
+  /// Its fall, art pixels a second squared, dropping.
   static const gravity = 260.0;
 
-  /// Whether it's rolling or in the air.
-  bool get moving => velocity.distance > 0 || height > 0 || rise != 0;
+  /// How fast it comes off the moss as a shot lands, the share of its
+  /// speed a bounce keeps, and under what speed it stops bouncing.
+  static const landBounce = 50.0, bounciness = 0.4, stopBounce = 30.0;
 
-  /// Flicked at [v] (art pixels a second; capped at [fastest]).
-  void flick(Offset v) {
-    final speed = v.distance;
-    velocity = speed > fastest ? v / speed * fastest : v;
+  /// Floating: how long it takes to rise to its spot, how long it hangs
+  /// there glowing, and how long it then blinks before its magic goes
+  /// out.
+  static const liftTime = 0.8, holdFor = 1.0, blinkFor = 3.0;
+
+  /// How high it floats.
+  static const floatHeight = 40.0;
+
+  /// Its bob up and down and drift side to side while it floats: how far
+  /// and how often (a second).
+  static const bob = 1.5, bobRate = 0.7;
+  static const drift = 2.5, driftRate = 0.3;
+
+  /// Its blinks a second, as it starts blinking and as its magic goes out.
+  static const blinkFrom = 2.0, blinkTo = 8.0;
+
+  /// Whether it's anywhere but lying still.
+  bool get moving => _mode != BallMode.lying;
+
+  /// Whether a tap now throws it: lying still, or floating once it's up.
+  bool get catchable =>
+      _mode == BallMode.lying || (_mode == BallMode.floating && _t >= liftTime);
+
+  /// Whether it's glowing with magic: on its way to a bug, or floating.
+  bool get magic => _mode == BallMode.shot || _mode == BallMode.floating;
+
+  /// Whether it's floating and blinking, its magic running out.
+  bool get blinking => _mode == BallMode.floating && _t >= liftTime + holdFor;
+
+  /// The share of its magic left while it floats (1 till it blinks, 0 as
+  /// it goes out); 1 otherwise.
+  double get magicLeft => _mode != BallMode.floating
+      ? 1
+      : (1 - (_t - liftTime - holdFor) / blinkFor).clamp(0.0, 1.0);
+
+  /// Whether its glow shows just now (it's off between blinks).
+  bool get glowing => magic && (!blinking || _blink % 1 < 0.5);
+
+  /// How far aside it's drawn from [at] as it drifts, floating.
+  double get shift => _shift;
+  double _shift = 0;
+
+  /// Where it is in the air, as drawn: its middle.
+  Offset get middle => at + Offset(_shift, -radius - height);
+
+  // A shot's or a float's start, end and time.
+  Offset _from = Offset.zero, _to = Offset.zero;
+  double _fromHeight = 0, _for = 0, _t = 0, _peak = 0, _floatHeight = 0;
+  double _blink = 0;
+
+  /// Shot to [to]: it arcs over (from where it is, however high), lands
+  /// there and bounces.
+  void shoot(Offset to) {
+    _from = at;
+    _to = to;
+    _fromHeight = height;
+    final gap = (to - at).distance;
+    _for = (gap / shotSpeed).clamp(shotLeast, shotMost);
+    _peak = shotPeak + gap * shotPeakPer;
+    _t = 0;
+    _shift = 0;
+    rise = 0;
+    _mode = BallMode.shot;
   }
 
-  /// Nudged on by a bug at [from]: off away from it, toward [toward] if
-  /// given, at [speed], with a hop [up] high.
-  void nudge(
-    Offset from, {
-    Offset? toward,
-    double speed = 90,
-    double up = 6,
-    math.Random? random,
-    double wobble = 0.6,
-  }) {
-    var way = toward != null ? toward - at : at - from;
-    if (way.distance < 0.01) way = const Offset(0, 1);
-    // A little off straight, so it's never quite the same twice.
-    final off = ((random ?? math.Random()).nextDouble() - 0.5) * wobble;
-    final angle = math.atan2(way.dy, way.dx) + off;
-    velocity = Offset(math.cos(angle), math.sin(angle)) * speed;
-    rise = math.sqrt(2 * gravity * up);
+  /// Headed up by a bug: it rises over [liftTime] to float [up] high over
+  /// [over], then hangs there, then blinks.
+  void lift(Offset over, {double up = floatHeight}) {
+    _from = at;
+    _to = over;
+    _fromHeight = height;
+    _floatHeight = up;
+    _t = 0;
+    _blink = 0;
+    rise = 0;
+    _mode = BallMode.floating;
   }
 
-  /// Rolls on [dt]: slowing, bouncing off the moss's edges, [walls] and
-  /// [plants] (their feet). Returns whether it bounced off anything.
-  bool update(
-    double dt, {
-    List<Occluder> walls = const [],
-    List<Offset> plants = const [],
-  }) {
-    // Its hop.
-    if (height > 0 || rise > 0) {
-      rise -= gravity * dt;
-      height += rise * dt;
-      if (height <= 0) {
+  /// Moves on [dt] ([still] with Reduce Motion: no bob, drift or bounce).
+  /// Returns what happened, if anything.
+  BallEvent? update(double dt, {bool still = false}) {
+    switch (_mode) {
+      case BallMode.lying:
+        return null;
+      case BallMode.shot:
+        _t += dt;
+        final s = (_t / _for).clamp(0.0, 1.0);
+        final was = at;
+        at = Offset.lerp(_from, _to, s)!;
+        rolled += (at - was).distance;
+        height = _fromHeight * (1 - s) + 4 * _peak * s * (1 - s);
+        if (s < 1) return null;
+        at = _to;
         height = 0;
-        // A little second bounce, then down.
-        rise = rise.abs() > 40 ? rise.abs() * 0.35 : 0;
-      }
+        rise = still ? 0 : landBounce;
+        _mode = still ? BallMode.lying : BallMode.dropping;
+        return BallEvent.landed;
+      case BallMode.floating:
+        _t += dt;
+        if (_t < liftTime) {
+          final s = _t / liftTime;
+          final e = 1 - (1 - s) * (1 - s);
+          at = Offset.lerp(_from, _to, e)!;
+          height = _fromHeight + (_floatHeight - _fromHeight) * e;
+          _shift = 0;
+          return null;
+        }
+        at = _to;
+        final f = _t - liftTime;
+        // The bob and drift ease in as it gets there.
+        final ease = math.min(1.0, f / 0.5);
+        height =
+            _floatHeight +
+            (still ? 0 : bob * ease * math.sin(f * bobRate * 2 * math.pi));
+        _shift = still
+            ? 0
+            : drift * ease * math.sin(f * driftRate * 2 * math.pi);
+        if (!blinking) return null;
+        final left = magicLeft;
+        if (left <= 0) {
+          _shift = 0;
+          rise = 0;
+          _mode = BallMode.dropping;
+          return BallEvent.fizzled;
+        }
+        final before = _blink.floor();
+        _blink += dt * (blinkFrom + (blinkTo - blinkFrom) * (1 - left));
+        return _blink.floor() > before ? BallEvent.blinked : null;
+      case BallMode.dropping:
+        rise -= gravity * dt;
+        height += rise * dt;
+        if (height > 0) return null;
+        height = 0;
+        if (!still && -rise > stopBounce) {
+          rise = -rise * bounciness;
+          return null;
+        }
+        rise = 0;
+        _mode = BallMode.lying;
+        return BallEvent.settled;
     }
-    final speed = velocity.distance;
-    if (speed == 0) return false;
-    final slowed = speed * math.exp(-friction * dt);
-    if (slowed < stopSpeed) {
-      velocity = Offset.zero;
-      return false;
-    }
-    velocity = velocity / speed * slowed;
-    final was = at;
-    var next = at + velocity * dt;
-    var vx = velocity.dx, vy = velocity.dy;
-    var bounced = false;
-    // The moss's back and front.
-    final back = MossEdges.back + margin, front = MossEdges.front - margin;
-    if (next.dy < back) {
-      next = Offset(next.dx, back);
-      vy = vy.abs() * bounciness;
-      bounced = true;
-    } else if (next.dy > front) {
-      next = Offset(next.dx, front);
-      vy = -vy.abs() * bounciness;
-      bounced = true;
-    }
-    // Its sides.
-    final left = MossEdges.leftAt(next.dy) + margin;
-    final right = MossEdges.rightAt(next.dy) - margin;
-    if (next.dx < left) {
-      next = Offset(left, next.dy);
-      vx = vx.abs() * bounciness;
-      bounced = true;
-    } else if (next.dx > right) {
-      next = Offset(right, next.dy);
-      vx = -vx.abs() * bounciness;
-      bounced = true;
-    }
-    // The walls: it can't roll into one; it bounces back the way it came
-    // across them.
-    for (final w in walls) {
-      if (!w.contains(next)) continue;
-      next = Offset(next.dx, was.dy);
-      vy = -vy * bounciness;
-      if (w.contains(next)) {
-        next = was;
-        vx = -vx * bounciness;
-      }
-      bounced = true;
-    }
-    // Plants' stems.
-    for (final p in plants) {
-      final gap = next - p;
-      final d = gap.distance;
-      if (d >= plantReach) continue;
-      final n = d < 0.01 ? const Offset(0, 1) : gap / d;
-      next = p + n * plantReach;
-      final along = vx * n.dx + vy * n.dy;
-      if (along < 0) {
-        vx -= (1 + bounciness) * along * n.dx;
-        vy -= (1 + bounciness) * along * n.dy;
-      }
-      bounced = true;
-    }
-    velocity = Offset(vx, vy);
-    rolled += (next - at).distance;
-    at = next;
-    return bounced;
   }
 }
 
-/// A bug's game of ball: [nudges] of it, each [nudgesFor] the bug walking
-/// over and nudging it on, fill a block of Happy; then it rests [rest]
-/// (`Nursling.rested`) before it plays again.
-abstract final class BallGame {
-  /// Nudges a game.
-  static const nudges = 3;
+/// What a [Ball] is doing.
+enum BallMode { lying, shot, floating, dropping }
 
-  /// How long between games, while the jar is open.
+/// What happened to a [Ball] in an [Ball.update].
+enum BallEvent {
+  /// A shot came down where it was going.
+  landed,
+
+  /// It blinked, floating.
+  blinked,
+
+  /// Its magic went out; it's dropping.
+  fizzled,
+
+  /// It's come to rest on the moss.
+  settled,
+}
+
+/// A bug's game of ball: [returns] of the ball back to the player fill a
+/// block of Happy (if it's rested [rest] since its last game and not full
+/// of Happy); a tired or full bug still plays.
+abstract final class BallGame {
+  /// Returns a game.
+  static const returns = 3;
+
+  /// How long between games that count, while the jar is open.
   static const rest = Duration(seconds: 45);
 
-  /// How near the ball a bug's feet must be to nudge it.
-  static const reach = 50.0;
+  /// How far from the bug a throw lands, at least and at most.
+  static const near = 30.0, far = 90.0;
 
-  /// How long after a flick (or a nudge) bugs still want to chase it.
-  static const playFor = 10.0;
+  /// How far from where it lies a throw goes, at least.
+  static const least = 24.0;
+
+  /// How far beside the node the bug stands on the ball lands, at least
+  /// (further for a bug whose head reaches further forward:
+  /// `TerrariumGame._besideOf`).
+  static const beside = 12.0;
+
+  /// The gap between its face and the ball, landed.
+  static const besideGap = 1.0;
+
+  /// How much further than that from the ball a bug's feet may be to head
+  /// it.
+  static const reachSlack = 10.0;
+
+  /// How far from where it's headed it floats, at least and at most.
+  static const floatNear = 20.0, floatFar = 80.0;
 
   /// How long a bug tries to get to it before giving up.
-  static const chaseFor = 9.0;
+  static const chaseFor = 12.0;
 
-  /// How far a nudge sends it, at least and at most: to a spot a bug can
-  /// stand by.
-  static const near = 40.0, far = 110.0;
+  /// How much quicker than its walk a bug scampers after it.
+  static const scamper = 2.2;
 }

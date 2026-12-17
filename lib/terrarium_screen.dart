@@ -215,7 +215,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// What it says as the ball drops in.
-  static const ballNote = 'A ball to play with! Flick it';
+  static const ballNote = 'A ball to play with! Tap it';
 
   /// Gives the jar its ball ([TerrariumGame.giveBall]), if it has none.
   void _giveBall() {
@@ -1113,14 +1113,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       game.mistStart(e.localPosition);
       return;
     }
-    if (_warmPointer != null || _ballPointer != null) return;
+    if (_warmPointer != null) return;
     _heldEgg = null;
     if (_activeTool != null) return;
-    // On the ball, a drag flicks it.
-    if (game.ballStart(e.localPosition)) {
-      _ballPointer = e.pointer;
-      return;
-    }
+    // The ball's thrown by a tap (`_tap`).
+    if (game.ballAtScreen(e.localPosition)) return;
     if (!game.warmStart(e.localPosition)) return;
     _warmPointer = e.pointer;
     _heldEgg = game.warming;
@@ -1132,22 +1129,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     }
   }
 
-  /// The finger flicking the ball ([TerrariumGame.ballStart]), or null.
-  int? _ballPointer;
-
   void _pointerMove(PointerMoveEvent e) {
-    if (e.pointer == _ballPointer) game.ballMove(e.localPosition);
     if (e.pointer == _mistPointer) game.mistMove(e.localPosition);
     if (e.pointer == _warmPointer) game.warmMove(e.localPosition);
   }
 
   void _pointerUp(PointerEvent e) {
     if (e.pointer == _mistPointer) return _mistLifted();
-    if (e.pointer == _ballPointer) {
-      _ballPointer = null;
-      game.ballEnd();
-      return;
-    }
     if (e.pointer != _warmPointer) return;
     _warmPointer = null;
     game.warmEnd();
@@ -1452,7 +1440,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     final shown = tool != null && _shownTools.contains(tool) ? tool : null;
     final spot = spotToNudge(
       letter: game.eggLetters.any((l) => game.letterOf(l.critter) != null),
-      ball: game.ball != null && !game.ball!.moving,
+      ball: game.ball?.catchable ?? false,
       quest: _keepsMilestones ? _milestones.current : null,
       cardSeen: _bugCardSeen,
       wantsThing: game.wantsAThing,
@@ -1505,8 +1493,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         good ? HapticFeedback.mediumImpact() : HapticFeedback.selectionClick();
         return;
       }
-      // The ball's flicked by the finger itself (`_pointerUp`).
-      if (game.ballAtScreen(at)) return;
+      // The ball's thrown, or caught and thrown again.
+      if (game.ballTap(at)) return;
       // An egg's letter, unread, unfolds.
       if (game.letterAtScreen(at) case final egg?) {
         _openLetter(egg);
@@ -1659,8 +1647,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onEggBeat = _eggBeat
       ..onEggWarmed = _eggWarmed
       ..onEggStirred = _eggStirred
-      ..onBallFlicked = HapticFeedback.selectionClick
-      ..onBallNudged = ((_) => HapticFeedback.lightImpact())
+      ..onBallThrown = HapticFeedback.lightImpact
+      ..onBallReturned = ((_) => HapticFeedback.lightImpact())
+      ..onBallBlinked = ((left) {
+        if (left < 0.5) HapticFeedback.selectionClick();
+      })
       ..onBallGame = ((_) => _did(const [Milestone.play]))
       ..onAte = ((_, _) => _did(const [Milestone.eat]))
       ..onNibbledWatered = ((_) => _did(const [Milestone.regrow]))
