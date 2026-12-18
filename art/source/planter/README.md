@@ -17,8 +17,9 @@ around it. Everything else is the original's pixels.
 
 `dusk_reference.webp` (1448 × 1086) is a painting of the town at dusk, a
 reference for the dusk view's colors only (its houses and hills don't line up
-with ours): `art/pipeline/build_days.py` recolors the midday view part by part
-to it, so the dusk window shows the same town.
+with ours). It was the dusk view's first source; `art/pipeline/build_days.py`
+now recolors the midday view part by part in hand-picked colors (a backlit,
+hazier town under a setting sun), so the dusk window shows the same town.
 
 `window_view.png` (1448 × 1086) is the view through the window, painted for
 its taller shape (the window is `WINDOW_GROW` rows taller than in

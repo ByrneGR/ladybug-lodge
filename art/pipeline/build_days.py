@@ -3,16 +3,16 @@
 The window's view (`build_planter.py`) is the painting's bright midday. Every
 other day is the same view, pixel for pixel (the same houses, hills, beach,
 island and lighthouse, so it reads as a real window), recolored for its light
-from a painting of the town in that light (a reference for its colors only:
-its houses and hills needn't line up). Each part of the view is matched on
-its own (`parts`): the sky by its rows to the reference's sky (`sky`), with
-the sun's glow low over the sea; the clouds, the sea, the hills and trees,
-roofs, walls, sand and rocks each by its own shading to the reference's
-(`transfer`: a pixel's place among its part's lightnesses picks the
-reference's color at that place), so every highlight and outline stays where
-it was; then the day's own touches (at dusk, lit windows and the sun's
-glitter on the sea). It's locked to the game's palette, so it's drawn as
-painted like the midday view.
+with hand-picked colors. Each part of the view (`parts`) is drawn on its own:
+the sky by its rows (`sky`, a gradient down to the horizon) with the sun's
+disc half set and its glow round it; the sea mirroring it, glowing at the
+horizon and deepening toward us, with the sun's road of glitter on it; the
+hills, trees, roofs, walls, sand, rocks and tower each to its own ramp by its
+midday shading (`ramped`: a pixel's place among its part's lightnesses is
+its place along the ramp, so every highlight and outline stays where it
+was), far land eased into the haze; the clouds lit from below (`under_share`);
+then the day's own touches (at dusk, lit windows). It's locked to its own
+colors, so it's drawn as painted like the midday view.
 
 The midday view is the art's own (`terrarium.png`, with its sky run up into
 `room.png`); each other day is written to `assets/images/days/`:
@@ -71,64 +71,90 @@ class Day:
 
     Boxes are in the reference's pixels (left, top, right, bottom)."""
 
-    def __init__(self, name: str, ref: str, **kw):
+    def __init__(self, name: str, **kw):
         self.name = name
-        self.ref = ROOT / ref
         self.__dict__.update(kw)
 
 
 DUSK = Day(
     "dusk",
-    "art/source/planter/dusk_reference.webp",
-    # The reference's sky runs from its top down to its horizon; the
-    # window shows it from `sky_top` (its crop, as `view_at` crops the
-    # midday's painting) down.
-    sky_top=186,
-    horizon=522,
-    # Its sky is sampled down to `sky_sampled`; below that it eases to
-    # `glow` at the horizon.
-    sky_sampled=420,
-    glow=(250, 150, 125),
-    # Where the sun sets, across the view (0 its left, 1 its right), and
-    # its glow: how far it reaches across and up, in art pixels, and how
-    # strongly it warms the sky toward `sun`.
-    sun_x=0.66,
-    sun_reach=(80, 18),
-    sun_strength=0.75,
-    sun=(255, 178, 104),
-    sea=(720, 545, 1448, 830),
-    sea_keep_out=[(1080, 440, 1400, 620), (900, 600, 1050, 670), (1300, 500, 1380, 545)],
-    hills=(0, 430, 860, 560),
-    trees=(0, 560, 1448, 1086),
-    roofs=(0, 640, 1448, 1086),
-    walls=(0, 640, 1448, 1086),
-    windows=(0, 640, 1448, 1086),
-    sand=(200, 610, 420, 700),
-    rocks=(1100, 560, 1385, 610),
-    tower=(1230, 480, 1272, 560),
-    # The share of windows lit (each house's own, seeded), and the sun's
-    # glitter on the sea: dashes under the sun, `glitter` of its pixels.
-    shade=(0.78, 0.62, 0.82),
+    # The sky from the view's top to the horizon (0 to 1 down it): a deep
+    # blue-violet overhead through mauve and rose to peach and gold low down.
+    sky=[
+        (0.00, (38, 52, 132)),
+        (0.30, (62, 72, 160)),
+        (0.55, (116, 90, 172)),
+        (0.72, (186, 112, 162)),
+        (0.84, (230, 140, 138)),
+        (0.93, (250, 172, 124)),
+        (1.00, (255, 204, 140)),
+    ],
+    # Where the sun sets, across the view (0 its left, 1 its right): its
+    # disc, half under the horizon, and its glow, how far it reaches across
+    # and up in art pixels and how strongly it warms the sky toward `sun`.
+    sun_x=0.68,
+    sun_radius=7,
+    sun_disc=(255, 238, 186),
+    sun_rim=(255, 214, 140),
+    sun_reach=(70, 22),
+    sun_strength=0.7,
+    sun=(255, 206, 140),
+    # The sea from the horizon (0) to the nearest water (1): the glow
+    # mirrored, darker than the sky, deepening toward us.
+    sea=[
+        (0.00, (206, 150, 164)),
+        (0.10, (150, 116, 170)),
+        (0.30, (94, 90, 162)),
+        (0.60, (60, 68, 140)),
+        (1.00, (40, 48, 112)),
+    ],
+    # The sun's road on the sea: glitter in these, `glitter` of its pixels
+    # under the sun, its half width `road` at the horizon and the shore.
+    glitter=0.3,
+    road=(6, 26),
+    glints=[(255, 226, 160), (252, 190, 130), (236, 150, 140)],
+    # Each part of the land by its midday shading (darkest to lightest),
+    # the light side warm from the low sun, the shade cool.
+    ramps={
+        "trees": [(18, 30, 46), (28, 50, 60), (42, 72, 68), (68, 96, 74), (112, 120, 80), (164, 146, 96)],
+        "hills": [(56, 54, 100), (70, 66, 112), (86, 78, 122), (110, 92, 132), (140, 108, 140)],
+        "roofs": [(22, 26, 56), (32, 40, 80), (46, 56, 104), (66, 74, 126), (100, 98, 146), (150, 128, 158)],
+        "walls": [(58, 44, 70), (92, 70, 92), (130, 98, 112), (168, 126, 128), (204, 154, 140)],
+        "sand": [(110, 84, 110), (150, 110, 124), (186, 136, 132), (214, 160, 140)],
+        "rocks": [(40, 32, 56), (62, 46, 70), (92, 64, 82), (132, 88, 96), (180, 118, 108)],
+        "tower": [(96, 84, 126), (140, 118, 150), (190, 152, 164), (230, 186, 170)],
+        "dim_windows": [(26, 26, 54), (40, 40, 76), (60, 56, 96)],
+        "lit_windows": [(172, 100, 62), (226, 152, 76), (250, 196, 112), (255, 226, 160)],
+    },
+    # The air between: far land eases toward `haze`, by how far it is.
+    haze=(170, 120, 156),
+    haze_most=0.35,
+    # The lighthouse's cap, darkened.
+    shade=(0.42, 0.36, 0.52),
+    # The clouds, lit from below by the sun under the horizon: shade to
+    # lit, low clouds lit warmer, high ones duskier.
+    clouds_low=[(150, 100, 156), (206, 124, 150), (244, 158, 140), (255, 198, 148), (255, 230, 180)],
+    clouds_high=[(96, 80, 152), (138, 96, 164), (190, 116, 162), (230, 142, 156), (248, 180, 160)],
+    # The share of windows lit (each house's own, seeded), and of the far
+    # village's houses' pixels.
     lit_share=0.75,
     far_lit=0.3,
     colors=80,
-    glitter=0.22,
     seed=11,
     # The colors of what moves in the view (`SeaColors`) and its birds,
-    # each the nearest of the view's own: foam this pale over the sea (the
-    # sun's pinks glinting), the rest as picked.
-    foam=(215, 215, 255),
+    # each the nearest of the view's own.
+    foam=(214, 170, 196),
     picks={
-        "foamEdge": (230, 225, 255),
-        "glint": (250, 165, 150),
-        "glintDim": (160, 140, 220),
-        "glintPeak": (255, 235, 200),
-        "sail": (245, 205, 195),
-        "sailShade": (170, 130, 175),
-        "hull": (70, 45, 75),
-        "lamp": (255, 215, 110),
-        "lampRay": (255, 200, 120),
-        "bird": (40, 30, 80),
+        "foamEdge": (236, 196, 200),
+        "glint": (252, 190, 130),
+        "glintDim": (160, 116, 158),
+        "glintPeak": (255, 238, 186),
+        "sail": (240, 196, 170),
+        "sailShade": (140, 108, 150),
+        "hull": (34, 30, 60),
+        "lamp": (255, 214, 120),
+        "lampRay": (255, 204, 140),
+        "bird": (34, 30, 66),
     },
 )
 
@@ -213,9 +239,12 @@ def parts(view: np.ndarray, sky: np.ndarray, sea: np.ndarray) -> dict[str, np.nd
     bluish = (b > g + 5) & (b > r + 12)
     green = ~bluish & (g > r + 8)
     far = box(FAR_HILLS) & (ys < 80)
-    out["hills"] = rest & green & far
+    # The far hills' shade is a teal blue, like the roofs': it's hills all
+    # the same (no roof is up there).
+    far_shade = far & bluish & (ys < 74)
+    out["hills"] = rest & (green & far | far_shade)
     out["trees"] = rest & green & ~far
-    rest &= ~green
+    rest &= ~green & ~far_shade
     # Windows: little blue panes set in the walls (most of the ring round
     # them is wall or frame); roofs are the big blues.
     lab, n = ndimage.label(rest & bluish)
@@ -239,115 +268,48 @@ def parts(view: np.ndarray, sky: np.ndarray, sea: np.ndarray) -> dict[str, np.nd
     return out
 
 
-def ref_parts(ref: np.ndarray, day: Day) -> dict[str, np.ndarray]:
-    """The reference's pixels for each part, from its boxes and colors."""
-    h, w = ref.shape[:2]
-    ys, xs = np.mgrid[0:h, 0:w]
-    r, g, b = (ref[..., i].astype(int) for i in range(3))
-
-    def box(bx):
-        x0, y0, x1, y1 = bx
-        return (xs >= x0) & (xs < x1) & (ys >= y0) & (ys < y1)
-
-    green = (g > r + 8) & (g >= b - 10)
-    bluish = (b > r + 25) & ~green
-    gold = (r > 190) & (g > 130) & (b < 140) & (r > b + 80)
-    out = {}
-    sea = box(day.sea)
-    for k in day.sea_keep_out:
-        sea &= ~box(k)
-    out["sea"] = sea & bluish
-    out["hills"] = box(day.hills) & green
-    out["trees"] = box(day.trees) & green & ~box(day.hills)
-    out["roofs"] = box(day.roofs) & bluish & (lum(ref) < 110) & ~sea
-    out["windows"] = box(day.windows) & gold
-    out["walls"] = box(day.walls) & ~green & ~bluish & ~gold & (r > 110) & (r >= b - 10) & ~sea
-    out["sand"] = box(day.sand) & (r > b + 15) & (r > 110) & ~green
-    out["rocks"] = box(day.rocks) & ~green & ~bluish
-    out["tower"] = box(day.tower) & (lum(ref) > 150) & ~bluish
-    return out
+def stops_at(stops, f: np.ndarray) -> np.ndarray:
+    """The color [f] (0 to 1) of the way along [stops], (place, color)
+    pairs, eased between."""
+    f = np.clip(np.asarray(f, float), 0, 1)
+    xs = np.array([p for p, _ in stops])
+    cs = np.array([c for _, c in stops], float)
+    return np.stack([np.interp(f, xs, cs[:, i]) for i in range(3)], -1)
 
 
-def transfer(day_px: np.ndarray, ref_px: np.ndarray, spread: float = 1.0) -> np.ndarray:
-    """[day_px] (n x 3) recolored to [ref_px] (m x 3) by lightness: a
-    pixel's place among its part's lightnesses picks the color the
-    reference has at that place (the average round it), so its shading
-    keeps its order. [spread] < 1 keeps the reference's middle."""
-    if len(day_px) == 0:
-        return day_px
-    rank = np.argsort(np.argsort(lum(day_px), kind="stable"), kind="stable")
-    q = (rank + 0.5) / len(day_px)
-    q = 0.5 + (q - 0.5) * spread
-    srt = ref_px[np.argsort(lum(ref_px), kind="stable")].astype(float)
-    m = len(srt)
-    win = max(1, m // 60)
-    cum = np.concatenate([[[0, 0, 0]], np.cumsum(srt, 0)])
-    i = np.clip((q * m).astype(int), 0, m - 1)
-    lo = np.clip(i - win, 0, m - 1)
-    hi = np.clip(i + win + 1, 1, m)
-    return (cum[hi] - cum[lo]) / (hi - lo)[:, None]
+def ramped(px: np.ndarray, ramp) -> np.ndarray:
+    """[px] (n x 3) to [ramp] (darkest first) by their shading: a pixel's
+    place among its part's lightnesses is its place along the ramp, so its
+    highlights and outlines stay where they were."""
+    if len(px) == 0:
+        return px.astype(float)
+    rank = np.argsort(np.argsort(lum(px), kind="stable"), kind="stable")
+    q = (rank + 0.5) / len(px)
+    return stops_at(list(zip(np.linspace(0, 1, len(ramp)), ramp)), q)
 
 
-def sky_rows(ref: np.ndarray, day: Day, clouds_ref: np.ndarray) -> np.ndarray:
-    """The reference's sky color per row, from its top to its horizon:
-    each row's clear sky (its clouds left out), smoothed."""
-    rows = []
-    for y in range(day.horizon):
-        row = ref[y].astype(float)
-        # Not the hills or the far mountains along the horizon.
-        rr, gg, bb = row[:, 0], row[:, 1], row[:, 2]
-        open_sky = ~((gg > rr + 8) & (gg >= bb - 25)) & (lum(row) > 95)
-        clear = row[~clouds_ref[y] & open_sky]
-        if len(clear) < 40:
-            clear = row[open_sky] if open_sky.sum() >= 40 else row
-        rows.append(np.median(clear, 0))
-    return ndimage.uniform_filter1d(np.array(rows), 9, axis=0)
-
-
-def ref_clouds(ref: np.ndarray, day: Day) -> np.ndarray:
-    """The reference's clouds: sky pixels a good deal redder or lighter
-    than their row's clear sky."""
-    out = np.zeros(ref.shape[:2], bool)
-    for y in range(day.horizon):
-        row = ref[y].astype(float)
-        base = np.median(row[lum(row) <= np.percentile(lum(row), 35)], 0)
-        out[y] = (row[:, 0] > base[0] + 35) | (lum(row) > lum(base) + 30)
-    return out
+def under_share(mask: np.ndarray) -> np.ndarray:
+    """For each pixel of [mask], how near the bottom of its run down its
+    column it is (1 at the bottom row, 0 eight or more rows up)."""
+    h, w = mask.shape
+    out = np.zeros((h, w))
+    below = np.zeros(w)
+    for y in range(h - 1, -1, -1):
+        below = np.where(mask[y], below + 1, 0)
+        out[y] = np.clip(1 - (below - 1) / 7, 0, 1)
+    return out * mask
 
 
 # --- a day ---------------------------------------------------------------------------
 
 
 def build(day: Day, view, clouds, sky, sea) -> tuple[np.ndarray, np.ndarray]:
-    ref = np.asarray(Image.open(day.ref).convert("RGB"))
     rng = np.random.default_rng(day.seed)
     h, w = sky.shape
     l, t, r, b = VIEW
     ys, xs = np.mgrid[t:b, l:r]
     out = view.astype(float).copy()
     where = parts(view, sky, sea)
-    rp = ref_parts(ref, day)
-
-    # The sky, by its rows: the view's top row to the horizon is the
-    # reference's `sky_top` to its horizon. Each pixel keeps how much lighter
-    # it was than its row's sky (the faint wisps), and the sun warms it.
-    cref = ref_clouds(ref, day)
-    rows = sky_rows(ref, day, cref)
-
-    def sky_at(y):
-        f = (np.asarray(y, float) - t) / (HORIZON - t)
-        i = day.sky_top + f * (day.horizon - day.sky_top)
-        # Low down, the reference's sky is behind its hills: its glow
-        # there is the day's own, eased into from the last row sampled.
-        j = np.clip(i, 0, day.sky_sampled - 1)
-        lo = np.floor(j).astype(int)
-        hi = np.minimum(lo + 1, day.sky_sampled - 1)
-        k = (j - lo)[..., None]
-        c = rows[lo] * (1 - k) + rows[hi] * k
-        g = np.clip((i - day.sky_sampled) / (day.horizon - day.sky_sampled), 0, 1)[..., None]
-        g = g ** 0.8
-        return c * (1 - g) + np.array(day.glow, float) * g
-
     sun_x = l + day.sun_x * (r - l)
     rx, ry = day.sun_reach
 
@@ -356,52 +318,51 @@ def build(day: Day, view, clouds, sky, sea) -> tuple[np.ndarray, np.ndarray]:
         k = (day.sun_strength * np.exp(-d2))[..., None]
         return c * (1 - k) + np.array(day.sun, float) * k
 
+    # The sky, by its rows, warmed round the sun. Each pixel keeps a little
+    # of how much lighter it was than its row's sky (the faint wisps).
     m = where["sky"]
     base = np.zeros(h)
     for y in range(h):
-        row = m[y]
-        if row.any():
-            base[y] = np.median(lum(view[y][row]))
+        if m[y].any():
+            base[y] = np.median(lum(view[y][m[y]]))
     lift = (lum(view) - base[:, None])[m]
-    out[m] = sunned(sky_at(ys[m]), ys[m], xs[m]) + 0.6 * lift[:, None]
+    f = (ys[m] - t) / (HORIZON - t)
+    out[m] = sunned(stops_at(day.sky, f), ys[m], xs[m]) + 0.15 * lift[:, None]
+    # The sun, half set: a pale disc with a warm rim on the horizon.
+    d = np.hypot(xs - sun_x, (ys - HORIZON + 0.5) * 1.0)
+    disc = m & (d <= day.sun_radius)
+    out[disc] = day.sun_rim
+    out[disc & (d <= day.sun_radius - 1.5)] = day.sun_disc
 
-    # The sea: its rows to the reference sea's rows, keeping each pixel's
-    # whitecap or shade over its row.
-    sx0, sy0, sx1, sy1 = day.sea
-    seas = rp["sea"]
-    srows = []
-    for y in range(sy0, sy1):
-        px = ref[y][seas[y]]
-        srows.append(np.median(px, 0) if len(px) else srows[-1])
-    srows = ndimage.uniform_filter1d(np.array(srows, float), 15, axis=0)
+    # The sea mirrors the sky: glowing at the horizon, deepening toward us,
+    # each pixel keeping a little of its whitecap or shade over its row.
     m = where["sea"]
-    sea_ys = ys[m]
-    top, bottom = HORIZON, sea_ys.max()
-    i = ((sea_ys - top) / max(1, bottom - top) * (len(srows) - 1)).astype(int)
+    bottom = ys[m].max()
+    f = (ys[m] - HORIZON) / max(1, bottom - HORIZON)
     sea_base = np.zeros(h)
     for y in range(h):
         if m[y].any():
             sea_base[y] = np.median(lum(view[y][m[y]]))
     lift = (lum(view) - sea_base[:, None])[m]
-    out[m] = srows[i] + 0.45 * lift[:, None]
+    col = stops_at(day.sea, f ** 0.8) + 0.3 * lift[:, None]
+    # Under the sun the water's warmer, a soft road of light.
+    half = day.road[0] + (day.road[1] - day.road[0]) * f
+    k = 0.45 * np.exp(-(((xs[m] - sun_x) / half) ** 2)) * (1 - 0.6 * f)
+    out[m] = col * (1 - k[:, None]) + np.array(day.sun, float) * k[:, None]
 
-    # The sun's glitter on the sea: short dashes in the reference sea's
-    # brightest colors, under the sun, thinning out toward the shore.
-    bright = ref[seas]
-    bright = bright[lum(bright) > np.percentile(lum(bright), 96)]
+    # The sun's glitter on that road: short dashes, thinning toward us.
+    glints = np.array(day.glints, float)
     for y in range(h):
-        row = np.nonzero(m[y])[0]
-        if not len(row):
+        if not m[y].any():
             continue
         depth = (ys[y, 0] - HORIZON) / max(1, bottom - HORIZON)
-        half = 10 + 30 * depth
+        half = day.road[0] + (day.road[1] - day.road[0]) * depth
         x = 0
         while x < w:
-            ax = xs[y, x]
-            near = abs(ax - sun_x) < half
-            if m[y, x] and near and rng.random() < day.glitter * (1 - 0.7 * depth):
-                run = rng.integers(2, 6)
-                c = bright[rng.integers(len(bright))]
+            near = np.exp(-(((xs[y, x] - sun_x) / half) ** 2))
+            if m[y, x] and rng.random() < day.glitter * near * (1 - 0.5 * depth):
+                run = rng.integers(2, 5)
+                c = glints[min(len(glints) - 1, int(depth * len(glints) + rng.random()))]
                 for k in range(run):
                     if x + k < w and m[y, x + k]:
                         out[y, x + k] = c
@@ -409,39 +370,57 @@ def build(day: Day, view, clouds, sky, sea) -> tuple[np.ndarray, np.ndarray]:
             else:
                 x += 1
 
-    # Everything on land, each part to its own.
+    # Everything on land, each part to its own ramp.
     for name in ("hills", "trees", "roofs", "walls", "sand", "rocks", "tower"):
         m = where[name]
-        if m.any() and rp[name].any():
-            out[m] = transfer(view[m], ref[rp[name]])
+        out[m] = ramped(view[m], day.ramps[name])
 
-    # The lighthouse's cap and shading, darkened toward dusk's mauve.
+    # The lighthouse's cap and shading, darkened.
     m = where["lantern"]
     out[m] = view[m] * np.array(day.shade)
 
     # The windows lit, a house at a time: each lit pane a warm gold by its
-    # own shading, the rest dusky like the walls.
+    # own shading, the rest dusky like the roofs.
     m = where["windows"]
     lab, n = ndimage.label(ndimage.binary_dilation(m, iterations=3))
     lit = np.zeros_like(m)
     for k in range(1, n + 1):
         if rng.random() < day.lit_share:
             lit |= (lab == k) & m
-    out[lit] = transfer(view[lit], ref[rp["windows"]], spread=0.6)
+    out[lit] = ramped(view[lit], day.ramps["lit_windows"])
     dim = m & ~lit
-    out[dim] = transfer(view[dim], ref[rp["roofs"]])
-
-    # The clouds: by their shading, to the reference's.
-    cm = clouds[..., 3] > 0
-    cl = clouds[..., :3].astype(float)
-    cref_px = ref[: day.horizon][cref[: day.horizon]]
-    cl[cm] = transfer(clouds[..., :3][cm], cref_px)
+    out[dim] = ramped(view[dim], day.ramps["dim_windows"])
 
     # The far village's houses: a few of their pixels lit.
     fx0, fy0, fx1, fy1 = FAR_VILLAGE
     far = where["walls"] & (xs >= fx0) & (xs < fx1) & (ys >= fy0) & (ys < fy1)
     far &= rng.random(far.shape) < day.far_lit
-    out[far] = transfer(view[far], ref[rp["windows"]], spread=0.4)
+    out[far] = ramped(view[far], day.ramps["lit_windows"][1:])
+
+    # The air: land eases toward the haze the further off it is (the
+    # horizon's rows most, the window's foot not at all).
+    land = ~where["sky"] & ~where["sea"] & ~far
+    away = np.clip((b - ys) / (b - HORIZON), 0, 1) ** 2.2
+    a = (day.haze_most * away)[land][:, None]
+    out[land] = out[land] * (1 - a) + np.array(day.haze, float) * a
+
+    # The clouds, lit from below: their undersides catch the sun, their
+    # tops in shade; low clouds warmer than high ones.
+    cm = clouds[..., 3] > 0
+    cl = clouds[..., :3].astype(float)
+    if cm.any():
+        rank = np.argsort(np.argsort(lum(clouds[..., :3][cm]), kind="stable"), kind="stable")
+        shading = (rank + 0.5) / cm.sum()
+        under = under_share(cm)[cm]
+        light = np.clip(0.55 * shading + 0.5 * under, 0, 1)
+        low = np.clip((ys[cm] - t) / (HORIZON - t), 0, 1) ** 1.5
+        near_sun = np.exp(-(((xs[cm] - sun_x) / 90) ** 2))
+        light = np.clip(light + 0.2 * near_sun * low, 0, 1)
+        lo = np.linspace(0, 1, len(day.clouds_low))
+        hi = np.linspace(0, 1, len(day.clouds_high))
+        c_low = stops_at(list(zip(lo, day.clouds_low)), light)
+        c_high = stops_at(list(zip(hi, day.clouds_high)), light)
+        cl[cm] = c_high * (1 - low[:, None]) + c_low * low[:, None]
 
     # Its own colors (the view is drawn as painted, outside the light's
     # palette): the view's and its clouds' together.
@@ -453,14 +432,14 @@ def build(day: Day, view, clouds, sky, sea) -> tuple[np.ndarray, np.ndarray]:
     clouds_out = np.zeros((h, w, 4), np.uint8)
     clouds_out[..., :3] = np.where(cm[..., None], lock(cl.clip(0, 255), pal), 0)
     clouds_out[..., 3] = np.where(cm, 255, 0)
+
     # What moves in the view, in its own colors: the nearest of them to
     # each of the day's picks.
     def nearest(c):
         return tuple(int(v) for v in pal[((pal - np.array(c)) ** 2).sum(1).argmin()])
 
-    sea_mid = np.median(out[where["sea"]], 0)
     picks = {name: nearest(c) for name, c in day.picks.items()}
-    picks["foam"] = nearest(sea_mid * 0.45 + np.array(day.foam) * 0.55)
+    picks["foam"] = nearest(day.foam)
     return view_out, clouds_out, where, pal, picks
 
 

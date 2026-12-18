@@ -84,6 +84,35 @@ void main() {
       }
     });
 
+    test('dusk glows warm low down, over a darker, backlit town', () async {
+      final (px, w, h) = await _pixels('days/dusk_view.png');
+      // The rows' average (red, green, blue), from column [from] on.
+      List<double> mean(int y0, int y1, [int from = 0]) {
+        final sum = [0.0, 0.0, 0.0];
+        var n = 0;
+        for (var y = y0; y < y1; y++) {
+          for (var x = from; x < w; x++) {
+            final i = (y * w + x) * 4;
+            for (var k = 0; k < 3; k++) {
+              sum[k] += px[i + k];
+            }
+            n++;
+          }
+        }
+        return [for (final s in sum) s / n];
+      }
+
+      double lum(List<double> c) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+      final horizon = (TerrariumArt.sea.horizon - TerrariumArt.view.top)
+          .round();
+      final overhead = mean(0, 10);
+      final low = mean(horizon - 6, horizon, w * 2 ~/ 3);
+      final town = mean(h - 40, h);
+      expect(overhead[2], greaterThan(overhead[0]), reason: 'blue overhead');
+      expect(low[0], greaterThan(low[2]), reason: 'warm at the horizon');
+      expect(lum(town), lessThan(lum(low) * 0.6), reason: 'backlit town');
+    });
+
     test('what moves in the dusk view is in its colors', () {
       final sea = WindowDays.dusk.lighting.sea;
       for (final c in [
