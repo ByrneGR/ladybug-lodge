@@ -14,6 +14,7 @@ import 'dew_flight.dart';
 import 'color_toast.dart';
 import 'dev_simulator.dart';
 import 'field_book_view.dart';
+import 'grow_up_intro.dart';
 import 'intro/intro_screen.dart';
 import 'letter_sheet.dart';
 import 'milestone_card.dart';
@@ -35,6 +36,7 @@ import 'scene/terrarium_game.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/ball.dart';
+import 'world/critters.dart';
 import 'world/egg_warmth.dart';
 import 'world/field_book.dart';
 import 'world/letters.dart';
@@ -605,7 +607,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// Whether the naming sheet is up (not while a crossed-off moment plays
   /// or the book is open on it).
-  bool get _namingOpen => _naming.isNotEmpty && _crossing.isEmpty && !_bookOpen;
+  bool get _namingOpen =>
+      _naming.isNotEmpty && _crossing.isEmpty && !_bookOpen && _growing == null;
 
   /// [bug] came out of its egg, named already: the sheet asks the player
   /// to keep its name or give their own.
@@ -664,10 +667,31 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What it says as a thing's placed and the carpenter ants come.
   static const builderHint = 'The carpenter ants are coming to build it';
 
+  /// A bug grew up a stage: its intro ([GrowUpIntro]), which has its own
+  /// haptics; with Reduce Motion, a heavy tap and a note.
   void _grewUp(CritterSprite bug) {
-    HapticFeedback.heavyImpact();
-    _showNote('${bug.type.name} grew up!');
+    if (!mounted) return;
+    final stages = bug.type.stages;
+    final at = stages.indexOf(bug.stage);
+    if (game.reduceMotion || at < 1) {
+      HapticFeedback.heavyImpact();
+      _showNote('${bug.type.name} grew up!');
+      return;
+    }
+    setState(
+      () => _growing = (
+        name: game.nameOf(bug),
+        type: bug.type,
+        from: stages[at - 1],
+        to: bug.stage,
+      ),
+    );
   }
+
+  /// The bug whose grow-up intro is playing ([GrowUpIntro]): its book
+  /// moment and naming wait for it.
+  ({String name, CritterType type, CritterStage from, CritterStage to})?
+  _growing;
 
   /// The bug card's Get one: closes the card and opens the shop on its
   /// Items, which have what the bug wants.
@@ -2171,7 +2195,18 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   ),
                 ),
               ],
-            if (_crossing.isNotEmpty)
+            if (_growing case final g?)
+              Positioned.fill(
+                child: GrowUpIntro(
+                  key: ObjectKey(g),
+                  name: g.name,
+                  type: g.type,
+                  from: g.from,
+                  to: g.to,
+                  onDone: () => setState(() => _growing = null),
+                ),
+              )
+            else if (_crossing.isNotEmpty)
               Positioned.fill(
                 child: CrossedOffMoment(
                   key: ValueKey(_crossing.first.id),
