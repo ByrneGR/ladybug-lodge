@@ -195,20 +195,35 @@ FACES = {
     "yum": dict(eyes=EYE_HAPPY, mouth=MOUTH_YUM, blush=BLUSH_HAPPY),
 }
 
-# A foot: a dark plum nub, lit at its upper left, its top hidden under the
-# shell. Each foot's left column ([FEET]), the bottom on the ground row.
-FOOT = [".KhhK.",
-        ".KhhK.",
-        "KHhhhK",
-        "KhhhkK",
-        ".KKKK."]
-FEET = {"left": 8, "right": 20}
+# A leg: a short dark plum shin coming down from under the belly ([BELLY])
+# into a rounded foot, its toe turned out, lit at its upper left. Its top
+# rows hide under the belly and shell. One for each side, as the light
+# isn't mirrored; each foot's left column ([FEET]), the bottom on the
+# ground row, so the two stand close together under the shell's middle.
+FOOT = {"left": ["..KhhK.",
+                 "..KhhK.",
+                 "..KHhK.",
+                 ".KHhhhK",
+                 "KHhhhhK",
+                 ".KKKKK."],
+        "right": [".KhhK..",
+                  ".KhhK..",
+                  ".KHhK..",
+                  "KHhhhK.",
+                  "KHhhhkK",
+                  ".KKKKK."]}
+FEET = {"left": 9, "right": 19}
+# The belly: the dark underside of the body showing under the shell's
+# bottom edge, a row deep ((first column, last column, row) of the body),
+# so the legs come out of something rather than from under a ball.
+BELLY = (11, 23, 61)
 # The walk's eight frames: each foot planted for four, sliding back two
 # pixels (an art pixel) a frame as the bug moves an art pixel on, so it
-# stays put on the ground; then swinging forward for four, lifted (under
-# the shell, which hides it). (dx, rows lifted) for the left foot; the
+# stays put on the ground; then swinging forward for four, lifted a row,
+# two, two, one, so it still shows below the belly as it swings past
+# (drawn over the planted one). (dx, rows lifted) for the left foot; the
 # right one is four frames on.
-STEP = [(2, 0), (0, 0), (-2, 0), (-4, 0), (-4, 2), (-2, 3), (0, 3), (2, 2)]
+STEP = [(2, 0), (0, 0), (-2, 0), (-4, 0), (-4, 1), (-2, 2), (0, 2), (2, 1)]
 # The antennae wobble as it walks, once a cycle.
 WOBBLE = [1, 1, 0, -1, -1, -1, 0, 1]
 
@@ -234,6 +249,18 @@ def body():
     """The body as traced: (x, y) -> (ch, part, mark)."""
     return {(x, y): (ch, *part_of(x, y, ch))
             for y, row in enumerate(BODY) for x, ch in enumerate(row) if ch != "."}
+
+
+def belly(cells):
+    """[cells] with the belly ([BELLY]) under the shell: a row of the dark
+    underside, outlined at its ends, a little lit at its left; part of the
+    shell's dome, so it moves, sags and opens with it."""
+    x0, x1, y = BELLY
+    out = dict(cells)
+    for x in range(x0, x1 + 1):
+        ch = "K" if x in (x0, x1) else "h" if x < x0 + 2 else "k"
+        out[(x, y)] = (ch, "dome", ch != "K")
+    return out
 
 
 def antennae(cells, sway=(0, 0)):
@@ -279,11 +306,13 @@ def face(cells, name):
 
 # The canvas: wider and a little taller than the body (`W` x `H`), so the
 # wings have room at its sides and its legs can hang below it in flight.
-# The body's top-left sits at (OX, OY); its feet stay on the bottom row, in
+# The body's top-left sits at (OX, OY), standing on legs [LEGS] rows longer
+# than its body's last row reaches; its feet stay on the bottom row, in
 # the middle. 76 x 68 fine pixels: 38 x 34 art pixels, feet at (19, 34).
 CW, CH = 76, 68
-OX, OY = 20, 4
-GROUND = OY + H - 1
+LEGS = 2
+OX, OY = 20, 4 - LEGS
+GROUND = CH - 1
 
 
 def seam_x(y):
@@ -420,10 +449,10 @@ def wing(g, joint, side, length, angle, bend=0.0, ghost=None):
             put(g, x, y, "f", "wing")
 
 
-def foot(g, left, bottom, extra=0):
-    """A foot ([FOOT]) on the canvas with its bottom on row [bottom], and
-    [extra] rows of leg above it, so it hangs."""
-    rows = [FOOT[0]] * extra + FOOT
+def foot(g, side, left, bottom, extra=0):
+    """[side]'s leg ([FOOT]) on the canvas with its bottom on row [bottom],
+    and [extra] rows of leg above it, so it hangs."""
+    rows = [FOOT[side][0]] * extra + FOOT[side]
     top = bottom - len(rows) + 1
     for fy, row in enumerate(rows):
         for fx, ch in enumerate(row):
@@ -448,14 +477,15 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
         ghost = rest[1] if len(rest) > 1 else None
         for jx, jy, side in JOINTS:
             wing(g, (jx + side * open_ * 0.5, jy + settle - stretch), side, length, angle, bend, ghost)
-    for side, left in FEET.items():
+    # the lifted foot (swinging past) over the planted one
+    for side, left in sorted(FEET.items(), key=lambda f: (step or {}).get(f[0], (0, 0))[1]):
         if feet is None:
             dx, up = (step or {}).get(side, (0, 0))
-            foot(g, left + dx, GROUND - up)
+            foot(g, side, left + dx, GROUND - up)
         else:
             dx, up, extra = feet[side]
-            foot(g, left + dx, GROUND - up, extra)
-    cells = open_shell(face(antennae(body(), sway), face_name), open_)
+            foot(g, side, left + dx, GROUND - up, extra)
+    cells = open_shell(face(antennae(belly(body()), sway), face_name), open_)
     layers = [cells]
     if sag or stretch or lean != (0, 0):
         shell = {p: v for p, v in cells.items() if p[1] > 38}
@@ -492,7 +522,7 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
         for side, left in FEET.items():
             dx, up, extra = feet[side]
             if dx >= KICKED_OUT:
-                foot(g, left + dx, GROUND - up, extra)
+                foot(g, side, left + dx, GROUND - up, extra)
     return g
 
 
@@ -567,7 +597,7 @@ TOUCHDOWN = (28, -8, 2.0)
 # hanging,
 # kicking (the front foot tucked up and forward, the back one hanging
 # back), reaching (both stretched down and apart, the body a row higher).
-UP = -2
+UP = -2 + LEGS  # where it was in the air before its legs grew
 HANG = {"left": (1, 1, 2), "right": (-1, 1, 2)}
 KICK = {"left": (-2, 1, 2), "right": (3, 4, 0)}
 REACH = {"left": (-2, 0, 3), "right": (2, 0, 3)}

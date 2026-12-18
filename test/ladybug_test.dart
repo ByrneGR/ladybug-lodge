@@ -80,15 +80,16 @@ void main() {
         expect(opaqueIn(pose, 0, body.$1), isTrue, reason: '$pose');
         expect(opaqueIn(pose, body.$2, w), isTrue, reason: '$pose');
       }
-      // Standing, it's 64 fine pixels tall, its legs' room left above it.
+      // Standing, it's 66 fine pixels tall: its 64 tall body up on two rows
+      // of leg, its antennae's room left above it.
       var top = 0;
       while ([for (var x = 0; x < w; x++) at(CritterPose.rest, x, top) & 0xFF]
           .every((a) => a == 0)) {
         top++;
       }
-      expect(h - top, 64);
+      expect(h - top, 66);
       // A wink: its left eye as it rests, its right shut like when happy.
-      for (var y = 27; y < 37; y++) {
+      for (var y = 25; y < 35; y++) {
         for (var x = 28; x < 35; x++) {
           expect(at(CritterPose.wink, x, y), at(CritterPose.rest, x, y));
         }
