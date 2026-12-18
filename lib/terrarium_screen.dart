@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'art/palette.dart';
 import 'bank.dart';
+import 'dew_flight.dart';
 import 'color_toast.dart';
 import 'dev_simulator.dart';
 import 'field_book_view.dart';
@@ -157,7 +158,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     final wasReady = _milestones.ready;
     setState(() => _milestones = next);
     _saveMilestones();
-    if (!wasReady && next.ready) HapticFeedback.selectionClick();
+    if (!wasReady && next.ready) HapticFeedback.lightImpact();
   }
 
   /// Crosses off whatever is already true in the jar
@@ -186,23 +187,91 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     game.breezeSoon();
   }
 
-  /// Collects the milestone on show: its dew floats into the bank, its exp
-  /// fills the level, and a level up says so.
-  void _collectMilestone() {
+  /// Collects the milestone on show: its dewdrops fly from the pill
+  /// ([from], where its dewdrop is) into the bank ([DewFlight]), which
+  /// counts each in as it lands, its exp fills the level, and a level up
+  /// says so. The dew is banked at once; only the count shown waits.
+  void _collectMilestone(Rect? from) {
     final got = _milestones.collect();
     if (got == null) return;
     final level = _milestones.level;
+    final levelled = got.milestones.level > level;
     setState(() => _milestones = got.milestones);
     _saveMilestones();
     // The next milestone's tool comes up with it.
     _revealTools();
-    game.rewardMilestone(got.milestone.dew, Offset.zero);
-    if (got.milestones.level > level) {
+    final dew = got.milestone.dew;
+    game.rewardMilestone(dew, Offset.zero);
+    final to = _centerOf(_bankDewKey);
+    final still =
+        MediaQuery.reduceMotionOf(context) ||
+        MediaQuery.disableAnimationsOf(context);
+    if (still || from == null || to == null || dew <= 0) {
+      if (dew > 0) setState(() => _gains[_gainKey++] = dew);
+      _milestoneLanded(levelled);
+      return;
+    }
+    HapticFeedback.lightImpact();
+    final drops = DewFlight.dropsFor(dew);
+    var left = dew;
+    setState(() => _dewInFlight += dew);
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => DewFlight(
+        from: from.center,
+        to: to,
+        drops: drops,
+        onLand: (i) {
+          final share = i == drops - 1 ? left : dew ~/ drops;
+          left -= share;
+          if (!mounted) return;
+          HapticFeedback.selectionClick();
+          setState(() {
+            _dewInFlight -= share;
+            _bankBumps++;
+          });
+        },
+        onDone: () {
+          entry.remove();
+          _flights.remove(entry);
+          if (!mounted) return;
+          setState(() => _gains[_gainKey++] = dew);
+          _milestoneLanded(levelled);
+        },
+      ),
+    );
+    _flights.add(entry);
+    Overlay.of(context).insert(entry);
+  }
+
+  /// A collected milestone's dew is all in the bank: a level up says so.
+  void _milestoneLanded(bool levelled) {
+    if (levelled) {
       HapticFeedback.heavyImpact();
-      _showNote(levelNote(got.milestones.level));
+      _showNote(levelNote(_milestones.level));
     } else {
       HapticFeedback.mediumImpact();
     }
+  }
+
+  /// The bank's dewdrop, for collected milestones' drops to fly to.
+  final _bankDewKey = GlobalKey();
+
+  /// Dew banked but still flying in, left off the bank's count till it
+  /// lands.
+  int _dewInFlight = 0;
+
+  /// Drops landed in the bank, to bump it.
+  int _bankBumps = 0;
+
+  /// Milestones' drops still flying.
+  final _flights = <OverlayEntry>[];
+
+  /// Where [key]'s widget is on the screen, or null.
+  static Offset? _centerOf(GlobalKey key) {
+    final r = key.currentContext?.findRenderObject();
+    if (r is! RenderBox || !r.attached || !r.hasSize) return null;
+    return r.localToGlobal(r.size.center(Offset.zero));
   }
 
   /// How long after the ball's let go a tap is still the throw's.
@@ -1047,7 +1116,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// Something paid ([Earning]): it floats up into the bank.
   void _earned(Earning earning, int dew, Offset at) {
     if (!mounted) return;
-    setState(() => _gains[_gainKey++] = dew);
+    // A milestone's shows as its drops land (_collectMilestone).
+    if (earning != Earning.milestone) setState(() => _gains[_gainKey++] = dew);
     if (earning == Earning.away) _showNote(awayNote(dew));
     if (Milestone.forEarning(earning) case final m?) _did([m]);
   }
@@ -1585,6 +1655,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _noteReset?.cancel();
     _feedHintReset?.cancel();
     _cardTick?.cancel();
+    for (final f in _flights) {
+      f.remove();
+    }
     super.dispose();
   }
 
@@ -1914,7 +1987,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 top: MediaQuery.paddingOf(context).top + 6,
                 left: 10,
                 child: Bank(
-                  dew: game.wallet!.dew,
+                  dew: game.wallet!.dew - _dewInFlight,
+                  dewKey: _bankDewKey,
+                  bumps: _bankBumps,
                   nectar: Shelf.nectar ? null : game.wallet!.nectar,
                   gains: Map.of(_gains),
                   nectarGains: Map.of(_nectarGains),

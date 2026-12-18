@@ -195,7 +195,15 @@ class Bank extends StatelessWidget {
     this.nectarGains = const {},
     required this.onTap,
     required this.onGainShown,
+    this.dewKey,
+    this.bumps = 0,
   });
+
+  /// On the bank's dewdrop, for drops flying in to find it.
+  final Key? dewKey;
+
+  /// Counts up as each flying drop lands: each change bumps the bank.
+  final int bumps;
 
   /// The balance.
   final int dew;
@@ -229,51 +237,54 @@ class Bank extends StatelessWidget {
     child: Stack(
       clipBehavior: Clip.none,
       children: [
-        Material(
-          color: Palette.wood2.withValues(alpha: 0.92),
-          shape: const StadiumBorder(
-            side: BorderSide(color: Palette.wood8, width: 2),
-          ),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const DewIcon(size: 20),
-                  const SizedBox(width: 6),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(end: dew.toDouble()),
-                    duration: const Duration(milliseconds: 500),
-                    builder: (context, value, _) => Text(
-                      '${value.round()}',
-                      key: const ValueKey('bankDew'),
-                      style: const TextStyle(
-                        color: Palette.cream3,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                  if (nectar case final n?) ...[
-                    const SizedBox(width: 12),
-                    NectarIcon(size: 20, faded: n == 0),
+        _Bump(
+          bumps: bumps,
+          child: Material(
+            color: Palette.wood2.withValues(alpha: 0.92),
+            shape: const StadiumBorder(
+              side: BorderSide(color: Palette.wood8, width: 2),
+            ),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    KeyedSubtree(key: dewKey, child: const DewIcon(size: 20)),
                     const SizedBox(width: 6),
-                    Text(
-                      '$n',
-                      key: const ValueKey('bankNectar'),
-                      style: const TextStyle(
-                        color: Palette.cream3,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(end: dew.toDouble()),
+                      duration: const Duration(milliseconds: 500),
+                      builder: (context, value, _) => Text(
+                        '${value.round()}',
+                        key: const ValueKey('bankDew'),
+                        style: const TextStyle(
+                          color: Palette.cream3,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
+                    if (nectar case final n?) ...[
+                      const SizedBox(width: 12),
+                      NectarIcon(size: 20, faded: n == 0),
+                      const SizedBox(width: 6),
+                      Text(
+                        '$n',
+                        key: const ValueKey('bankNectar'),
+                        style: const TextStyle(
+                          color: Palette.cream3,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -306,6 +317,47 @@ class Bank extends StatelessWidget {
             ),
           ),
       ],
+    ),
+  );
+}
+
+/// The bank swelling a little and back each time [bumps] changes, as a
+/// flying drop lands in it.
+class _Bump extends StatefulWidget {
+  const _Bump({required this.bumps, required this.child});
+  final int bumps;
+  final Widget child;
+
+  @override
+  State<_Bump> createState() => _BumpState();
+}
+
+class _BumpState extends State<_Bump> with SingleTickerProviderStateMixin {
+  late final _bump = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  );
+
+  @override
+  void didUpdateWidget(_Bump old) {
+    super.didUpdateWidget(old);
+    if (widget.bumps != old.bumps) _bump.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _bump.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _bump,
+    child: widget.child,
+    builder: (context, child) => Transform.scale(
+      scale: 1 + 0.09 * math.sin(math.pi * _bump.value),
+      alignment: Alignment.centerLeft,
+      child: child,
     ),
   );
 }

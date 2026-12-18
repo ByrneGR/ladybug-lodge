@@ -324,7 +324,7 @@ void main() {
           body: MilestoneCard(
             milestones: m,
             bug: 'Dotty',
-            onCollect: onCollect,
+            onCollect: (_) => onCollect(),
           ),
         ),
       ),
@@ -364,6 +364,21 @@ void main() {
       // Once only, while it's still the one on show.
       await tester.pump(MilestoneCard.collectAfter * 2);
       expect(collected, 1);
+    });
+
+    testWidgets('done, nothing in it moves: same width, title in place', (
+      tester,
+    ) async {
+      await show(tester, Milestones.fresh, () {});
+      await tester.pumpAndSettle();
+      final title = find.text(Milestone.letter.titleFor('Dotty'));
+      final width = tester.getSize(find.byType(MilestoneCard)).width;
+      final left = tester.getTopLeft(title).dx;
+      await show(tester, Milestones.fresh.did(Milestone.letter), () {});
+      await tester.pump(MilestoneCard.doneDelay + MilestoneCard.doneTime);
+      expect(tester.getSize(find.byType(MilestoneCard)).width, width);
+      expect(tester.getTopLeft(title).dx, left);
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('done, a tap collects it at once', (tester) async {
