@@ -33,6 +33,10 @@ class MilestoneCard extends StatelessWidget {
   /// What a crossed-off one says, to be collected.
   static const collectHint = 'Tap to collect';
 
+  /// How solid the pill is while its milestone isn't done: a little
+  /// see-through, so the window's view shows behind it. Done, it's solid.
+  static const pendingAlpha = 0.83;
+
   /// What a screen reader adds to one not done yet.
   static const helpHint = 'Tap for how to do it';
 
@@ -54,7 +58,9 @@ class MilestoneCard extends StatelessWidget {
     final bold = small.copyWith(color: _ink, fontWeight: FontWeight.w700);
     final pill = Material(
       key: ValueKey((m, ready)),
-      color: ready ? Palette.cream2 : Palette.cream3.withValues(alpha: 0.88),
+      color: ready
+          ? Palette.cream2
+          : Palette.cream3.withValues(alpha: pendingAlpha),
       shape: StadiumBorder(
         side: BorderSide(
           color: ready ? Palette.glow3 : Palette.cream0.withValues(alpha: 0.5),

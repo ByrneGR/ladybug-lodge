@@ -394,6 +394,29 @@ void main() {
       expect(find.byType(MilestoneHelp), findsNothing);
     });
 
+    testWidgets('not done, the view shows through it; done, it\'s solid', (
+      tester,
+    ) async {
+      double alpha() => tester
+          .widget<Material>(
+            find
+                .descendant(
+                  of: find.byType(MilestoneCard),
+                  matching: find.byType(Material),
+                )
+                .first,
+          )
+          .color!
+          .a;
+      await show(tester, Milestones.fresh, () {});
+      await tester.pumpAndSettle();
+      expect(alpha(), lessThan(1));
+      expect(alpha(), greaterThanOrEqualTo(0.75), reason: 'still readable');
+      await show(tester, Milestones.fresh.did(Milestone.letter), () {});
+      await tester.pumpAndSettle();
+      expect(alpha(), 1);
+    });
+
     test('every milestone says how to do it', () {
       for (final m in Milestone.values) {
         final steps = m.stepsFor(null);
