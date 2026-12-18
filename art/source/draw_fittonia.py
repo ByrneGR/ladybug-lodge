@@ -417,11 +417,13 @@ def mounding(pair: np.ndarray, mound: np.ndarray, t: float, pal) -> np.ndarray:
     """Between the pair and the mound, [t] of the way: the mound's leaves
     grow out from the foot round the pair, its curl rising last, the pair
     behind them till they've mostly covered it."""
-    reach = (t - 0.05) / 0.85
+    # Each part's done only as it reaches the mound (t of 1), so it never
+    # sits finished for its last frames.
+    reach = (t - 0.05) / 0.95
     grown = spreading(
         mound,
         mound[..., 3] > 0,
-        {"base": (t + 0.1) / 0.8, "curl": (t - 0.35) / 0.65} | {f: reach for f in MOUND - {"curl"}},
+        {"base": (t + 0.1) / 1.1, "curl": (t - 0.35) / 0.65} | {f: reach for f in MOUND - {"curl"}},
         pal,
     )
     out = grown.copy()

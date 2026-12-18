@@ -290,13 +290,20 @@ def ease(t: float) -> float:
     return t * t * (3 - 2 * t)
 
 
+def ease_in(t: float) -> float:
+    """Starts gently and keeps its pace to the end, so nothing finishes
+    early and holds."""
+    t = min(1.0, max(0.0, t))
+    return t * t * (2 - t)
+
+
 def lerp(a: float, b: float, t: float) -> float:
     return a + (b - a) * t
 
 
 def emerging(s: Sprite, rows: list[str], x0: int, share: float) -> None:
     """[rows] (a curl) pushed up out of the soil, [share] of it showing."""
-    n = int(round(len(rows) * ease(share)))
+    n = int(round(len(rows) * ease_in(share)))
     if n:
         s.stamp(rows[:n], x0, FOOT[1] - n)
 
@@ -310,17 +317,25 @@ def curl() -> np.ndarray:
 def rising(t: float) -> np.ndarray:
     """Between the curl and the fiddlehead, [t] of the way: the curl lifts
     on a growing stem, then opens out into the fiddlehead's head as the
-    stem stands up to its height."""
+    stem stands up to its height. Each half steps a pixel at a time at an
+    even pace (`steady`), not eased: eased, its last pixels held for most
+    of a second and it looked stuck just before the fiddlehead."""
     s = Sprite()
     if t < 0.5:
-        lift = int(round(lerp(0, 7, ease(t / 0.5))))
+        lift = steady(t / 0.5, 8)
         y0 = FOOT[1] - len(SMALL) - lift
         if lift:
             s.stem(line((FOOT[0], FOOT[1] - 1), (FOOT[0], y0 + len(SMALL))))
             s.outline()
         s.stamp(SMALL, FOOT[0] - 5, y0)
         return s.px
-    return fiddlehead(int(round(lerp(17, 24, ease((t - 0.5) / 0.5)))))
+    return fiddlehead(17 + steady((t - 0.5) / 0.5, 7))
+
+
+def steady(share: float, steps: int) -> int:
+    """How many of [steps] whole steps are taken [share] of the way, each
+    taken an even share apart, the last only at the end."""
+    return min(steps, int(share * steps + 1e-9))
 
 
 def fiddlehead(height: int = 24) -> np.ndarray:
@@ -338,7 +353,9 @@ def crook(t: float = 1.0) -> np.ndarray:
     grows taller and bows over, leaflets open up it from the bottom, and a
     small curl pushes up out of the soil beside it."""
     s = Sprite()
-    grow = ease(t)
+    # Eased in only: eased out too, it reached the crook's shape frames
+    # before the crook and sat there, looking stuck.
+    grow = ease_in(t)
     top = FOOT[1] - int(round(lerp(24, 38, grow)))
     hx = FOOT[0] + int(round(lerp(-3, 3, grow)))
     neck = (hx + HEAD_STEM[0], top + len(HEAD))
@@ -354,7 +371,7 @@ def crook(t: float = 1.0) -> np.ndarray:
     pts = [(int(round(lerp(straight[y], x, grow))), y) for x, y in bowed]
     s.stem(pts)
     leafy = [p for p in pts if top + 13 <= p[1] <= top + 31][::3]
-    leaves = ease((t - 0.3) / 0.7) * (len(leafy) + 3)
+    leaves = ease_in((t - 0.3) / 0.7) * (len(leafy) + 3)
     for i, (x, y) in enumerate(leafy):
         if i >= leaves:  # the leaflets open from the bottom up
             break

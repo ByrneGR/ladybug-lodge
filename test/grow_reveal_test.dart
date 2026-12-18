@@ -92,6 +92,21 @@ void main() {
             greaterThanOrEqualTo(last),
             reason: '${f.stages[stage].sprite}: the next stage',
           );
+          // Nor does it reach the next stage's look early and sit there,
+          // looking stuck just before it gets there: at most its last frame
+          // may already look like it.
+          final next = await _pixels(f.stages[stage + 1].sprite);
+          var early = 0;
+          for (var frame = f.growFrames - 1; frame > 0; frame--) {
+            final look = f.looks[f.lookOf(stage, Bitten.none, frame)];
+            if (!_same(await _pixels(look.sprite), next)) break;
+            early++;
+          }
+          expect(
+            early,
+            lessThanOrEqualTo(1),
+            reason: '${f.stages[stage].sprite}: it ends on time',
+          );
         }
       });
     }
@@ -313,6 +328,12 @@ void main() {
       },
     );
   });
+}
+
+Future<List<int>> _pixels(String sprite) async {
+  final bytes = File('assets/images/$sprite').readAsBytesSync();
+  final frame = await (await ui.instantiateImageCodec(bytes)).getNextFrame();
+  return (await frame.image.toByteData())!.buffer.asUint8List();
 }
 
 bool _same(List<int> a, List<int> b) {
