@@ -460,8 +460,65 @@ def foot(g, side, left, bottom, extra=0):
                 put(g, OX + left + fx, top + fy, ch, "flat", True)
 
 
+# Each leg's hip, under the belly (body pixels, continuous: between the
+# standing shin's two columns), where a leg in the air ([limb]) hangs from.
+HIP = {"left": (13.0, 60.5), "right": (22.0, 60.5)}
+# A shin's half width (2 pixels wide, as standing) and its foot's: pointed
+# (a dangling foot, toes down along the leg), flat (a sole, soles down, toes
+# turned out, for the ground) or a sole on the end of a leg kicked out.
+SHIN = 1.0
+FOOT_POINT = (1.7, 1.5)
+FOOT_FLAT = (2.7, 1.4)
+
+
+def limb(g, side, ankle, look="point", settle=0):
+    """[side]'s leg in the air: a shin from its hip ([HIP]) to [ankle]
+    (pixels from the hip: right, down) and a foot there, [look] `point`
+    (on along the leg: dangling, toes pointed), `flat` (a sole under it,
+    toes out, reaching for the ground) or `kick` (a sole across the leg's
+    end, striking). Outlined all round, lit at its upper left, so it's a
+    limb at any angle rather than a stack of rows."""
+    hx, hy = HIP[side]
+    hx, hy = OX + hx, OY + hy + settle
+    ax, ay = hx + ankle[0], hy + ankle[1]
+    lx, ly = ax - hx, ay - hy
+    length = math.hypot(lx, ly) or 1.0
+    ux, uy = lx / length, ly / length
+    out = 1 if side == "right" else -1
+    if look == "point":
+        fc, (ra, rb), axis = (ax + ux * 0.9, ay + uy * 0.9), FOOT_POINT, (ux, uy)
+    elif look == "flat":
+        fc, (ra, rb), axis = (ax + out * 0.9, ay + 0.6), FOOT_FLAT, (1.0, 0.0)
+    else:  # kick: the sole across the leg's end
+        fc, (ra, rb), axis = (ax + ux * 0.6, ay + uy * 0.6), (1.4, 2.4), (ux, uy)
+
+    def inside(px, py):
+        # the shin: within SHIN of the hip-to-ankle segment
+        t = max(0.0, min(1.0, ((px - hx) * lx + (py - hy) * ly) / (length * length)))
+        if math.hypot(px - hx - t * lx, py - hy - t * ly) <= SHIN:
+            return True
+        # the foot: an oval along [axis]
+        dx, dy = px - fc[0], py - fc[1]
+        a = dx * axis[0] + dy * axis[1]
+        b = -dx * axis[1] + dy * axis[0]
+        return (a / ra) ** 2 + (b / rb) ** 2 <= 1.0
+
+    x0, x1 = int(min(hx, fc[0]) - 5), int(max(hx, fc[0]) + 6)
+    y0, y1 = int(min(hy, fc[1]) - 5), int(max(hy, fc[1]) + 6)
+    fill = {(x, y) for y in range(y0, y1) for x in range(x0, x1) if inside(x + 0.5, y + 0.5)}
+    for x, y in fill:
+        lit = (x - 1, y) not in fill or (x, y - 1) not in fill
+        dark = (x + 1, y + 1) not in fill and (x + 1, y) not in fill
+        put(g, x, y, "H" if lit and not dark else "k" if dark and not lit else "h", "flat", True)
+    for x, y in fill:
+        for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            p = (x + ox, y + oy)
+            if p not in fill and 0 <= p[0] < CW and 0 <= p[1] < CH:
+                put(g, *p, "K", "flat", True)
+
+
 def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=0,
-          wings=None, open_=0, feet=None, lean=(0, 0)):
+          wings=None, open_=0, feet=None, lean=(0, 0), legs=None):
     """One frame on the canvas: the wings, the feet, then the body over
     them. [sag] stretches the shell that many rows down under the head,
     [stretch] up (the head rising with it), [settle] moves the whole body
@@ -469,7 +526,9 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
     [open_] how far the shell's halves part. [feet]: None stands (with
     [step]); else per foot (dx, rows up off the ground, rows of leg).
     [lean] moves the head (right, down) over the shell, reaching for a
-    bite; where it leaves the shell's top, the shell's shade shows ([neck])."""
+    bite; where it leaves the shell's top, the shell's shade shows ([neck]).
+    [legs], in the air, replaces [feet]: per leg (ankle right of its hip,
+    ankle below it, foot look[, drawn over the body]), each a [limb]."""
     g = [[None] * CW for _ in range(CH)]
     if wings:
         length, angle, *rest = wings
@@ -479,7 +538,11 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
             wing(g, (jx + side * open_ * 0.5, jy + settle - stretch), side, length, angle, bend, ghost)
     # the lifted foot (swinging past) over the planted one
     for side, left in sorted(FEET.items(), key=lambda f: (step or {}).get(f[0], (0, 0))[1]):
-        if feet is None:
+        if legs is not None:
+            dx, dy, look, *front = legs[side]
+            if not front:
+                limb(g, side, (dx, dy), look, settle)
+        elif feet is None:
             dx, up = (step or {}).get(side, (0, 0))
             foot(g, side, left + dx, GROUND - up)
         else:
@@ -516,7 +579,14 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
         neck(g, settle)
     if wings:
         tuck(g)
-    if feet is not None:
+    if legs is not None:
+        # a leg kicked out in front swings out from under its shell, so
+        # it's drawn over it
+        for side in FEET:
+            dx, dy, look, *front = legs[side]
+            if front and front[0]:
+                limb(g, side, (dx, dy), look, settle)
+    elif feet is not None:
         # a foot kicked out in front (playing ball) swings out from under
         # its shell, so it's drawn over it
         for side, left in FEET.items():
@@ -592,15 +662,27 @@ OPEN = 3  # the shell's halves in flight
 # touching down (out a little below level, braking).
 PUSH_OFF = (28, 48, -1.0)
 TOUCHDOWN = (28, -8, 2.0)
-# In flight the body rides two rows up, so its legs hang below it (off the
-# bottom row, which only a foot on the ground or reaching for it touches):
-# hanging,
-# kicking (the front foot tucked up and forward, the back one hanging
-# back), reaching (both stretched down and apart, the body a row higher).
-UP = -2 + LEGS  # where it was in the air before its legs grew
-HANG = {"left": (1, 1, 2), "right": (-1, 1, 2)}
-KICK = {"left": (-2, 1, 2), "right": (3, 4, 0)}
-REACH = {"left": (-2, 0, 3), "right": (2, 0, 3)}
+# In flight the body rides two rows up, so its legs have room to hang
+# below it (but never on the bottom row, which is the ground's), each a
+# [limb] (ankle right of its hip, below it, foot), per frame of the beat:
+UP = -2
+# hanging: loose, toes pointed, trailing back a little against the way
+# it flies; they lag the body's heave (drawn higher on the downstroke,
+# `CritterSprite.wingLift`), so they hang longer as it rises and tuck up
+# as it dips, the back (left) leg a frame behind the front one.
+HANG = [{"left": (lx, ly, "point"), "right": (rx, ry, "point")}
+        for (lx, ly), (rx, ry) in (((-1, 2), (-1, 2)), ((-1, 2), (-1, 2)),
+                                   ((-1, 2), (-1, 3)), ((-2, 3), (-1, 3)),
+                                   ((-2, 3), (-2, 3)), ((-1, 2), (-2, 3)))]
+# kicking: pedalling for joy, each foot tucking up a little forward, then
+# stretching down a little back, round a loop under its own hip, so the
+# two never cross, half a loop apart.
+PEDAL = [(1, 0), (1, 1), (0, 3), (-1, 3), (-1, 2), (0, 1)]
+KICK = [{"left": (*PEDAL[i], "point"), "right": (*PEDAL[(i + 3) % 6], "point")}
+        for i in range(6)]
+# reaching for the ground: splayed out under it like landing gear, soles
+# down and toes out on the bottom row, steady while the wings work.
+REACH = [{"left": (-2, 5, "flat"), "right": (2, 5, "flat")}] * 6
 # Kicking a ball, on the ground: (dx, rows up, rows of leg) per foot, as in
 # flight. Its front (right) foot drawn back, then swung out past its shell,
 # then on up.
@@ -612,13 +694,16 @@ KICKED_OUT = 8
 # Kicking a ball in the air (flown up to it): wings up and its front foot
 # drawn back, then the foot swung out as the wings sweep down, then on up
 # with the wings out, beaming. Feet as in flight, (dx, rows up, rows of leg).
+# Legs as in flight ([limb]): the front (right) one drawn back and up
+# behind it, then kicked out straight in front, sole first (over the
+# body), then carried on up; the other hangs back.
 AIR_KICK = [
     dict(wings=BEAT[0], face_name="half", sway=(1, -1),
-         feet={"left": (1, 1, 2), "right": (-4, 4, 0)}),
+         legs={"left": (-1, 3, "point"), "right": (-4, 2, "point")}),
     dict(wings=BEAT[3], face_name="munch", sway=(-2, 2),
-         feet={"left": (-1, 1, 2), "right": (12, 8, 4)}),
+         legs={"left": (-2, 3, "point"), "right": (9, 1, "kick", True)}),
     dict(wings=BEAT[2], face_name="happy", sway=(-1, 1),
-         feet={"left": (-1, 1, 2), "right": (11, 12, 3)}),
+         legs={"left": (-2, 3, "point"), "right": (8, -2, "point", True)}),
 ]
 
 
@@ -647,18 +732,18 @@ def frames():
         frame(wings=PUSH_OFF, open_=OPEN, settle=2, sway=(2, -2), face_name="curious"),
         # touchdown: wings still out, squashed onto its feet as it lands
         frame(wings=TOUCHDOWN, open_=OPEN, settle=2, sway=(2, -2)),
-        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, feet=HANG) for i in range(6)],
-        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, feet=KICK) for i in range(6)],
-        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP - 1, feet=REACH) for i in range(6)],
+        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, legs=HANG[i]) for i in range(6)],
+        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, legs=KICK[i]) for i in range(6)],
+        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, legs=REACH[i]) for i in range(6)],
         # flyHappy: the beat with its happy face (a happy flight)
-        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, feet=HANG, face_name="happy")
+        *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, legs=HANG[i], face_name="happy")
           for i in range(6)],
         frame(face_name="happy"),
         # crouch: happy, settled onto its feet
         frame(face_name="happy", settle=2),
         # stretch: happy, a row taller, legs hanging (the top of a hop)
         frame(face_name="happy", stretch=1, sway=(-2, 2),
-              feet={"left": (1, 0, 3), "right": (-1, 0, 3)}),
+              legs={"left": (-1, 2, "point"), "right": (1, 2, "point")}),
         # squash: landing a hop, happy, three rows down onto its feet, its
         # antennae carried on down
         frame(face_name="happy", settle=3, sway=(3, -3)),
