@@ -88,6 +88,7 @@ import 'thing_sprite.dart';
 import 'press_hint.dart';
 import 'warm_ring.dart';
 import 'watering.dart';
+import 'window_days.dart';
 
 /// The terrarium scene. World coordinates are art pixels (the background's
 /// top-left is 0, 0); the camera scales them up by a whole number of
@@ -952,8 +953,16 @@ class TerrariumGame extends FlameGame {
   /// ladybug on the path by the first plant.
   static const startingCritters = [Critter('ladybug', node: 'middleWest')];
 
-  /// The light: the painting's midday, the lodge's one time of day.
-  Lighting get lighting => Lighting.day;
+  /// The light: the painting's midday in the room, with the view's colors
+  /// the day's through the window ([windowDay]).
+  Lighting get lighting => WindowDays.all[windowDay.shown].lighting;
+
+  /// The day through the window, and how far it's dissolved into the next
+  /// ([WindowDays.at]: by the calendar, cut with Reduce Motion). Set each
+  /// frame.
+  DayShown windowDay = const DayShown(0, 0, 1);
+
+  void _turnDay() => windowDay = WindowDays.at(calendarTime, cut: reduceMotion);
 
   /// Set from the widget (MediaQuery) before layout.
   double devicePixelRatio = 1;
@@ -1106,10 +1115,25 @@ class TerrariumGame extends FlameGame {
       ),
     );
     final sky = await images.load(TerrariumArt.skyFile);
+    final dissolve = await Dissolve.load();
+    final artClouds = await images.load(TerrariumArt.cloudsFile);
+    _turnDay();
     world.addAll([
+      WindowView(
+        views: [
+          for (final d in WindowDays.all)
+            d.viewFile == null ? null : await images.load(d.viewFile!),
+        ],
+        dissolve: dissolve,
+      ),
       clouds = CloudLayer(
-        clouds: await images.load(TerrariumArt.cloudsFile),
+        clouds: artClouds,
         sky: sky,
+        days: [
+          for (final d in WindowDays.all)
+            d.cloudsFile == null ? artClouds : await images.load(d.cloudsFile!),
+        ],
+        dissolve: dissolve,
       ),
       birds = BirdLayer(sky: sky, random: random),
     ]);
@@ -5270,6 +5294,7 @@ class TerrariumGame extends FlameGame {
   @override
   void update(double dt) {
     _clockSeconds += dt;
+    if (isLoaded) _turnDay();
     if (isLoaded) _runClock(dt);
     if (isLoaded) _trickle(dt);
     _updateThump(dt);
