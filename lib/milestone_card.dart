@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'art/palette.dart';
@@ -8,10 +10,13 @@ import 'world/milestones.dart';
 /// The milestone on show (`docs/milestones-plan.md`): a box, what to do
 /// and a hint how, with its rewards and the caretaker level's exp bar.
 /// Done, its box ticks, its title is struck through in pen and it turns
-/// gold to be tapped ([onCollect]). Tapped before then, it opens its
+/// gold, then [collectAfter] later collects itself ([onCollect]), so the
+/// player sees the reward land without stopping to tap; a tap collects it
+/// at once. It only counts down while it's built, so a pill hidden behind
+/// a card or the shop waits to be seen. Tapped before then, it opens its
 /// help ([MilestoneHelp]): how to do it, step by step. With Reduce Motion
 /// it just changes.
-class MilestoneCard extends StatelessWidget {
+class MilestoneCard extends StatefulWidget {
   const MilestoneCard({
     required this.milestones,
     required this.bug,
@@ -30,8 +35,12 @@ class MilestoneCard extends StatelessWidget {
 
   final VoidCallback onCollect;
 
-  /// What a crossed-off one says, to be collected.
-  static const collectHint = 'Tap to collect';
+  /// What a crossed-off one says while it waits to collect itself.
+  static const doneHint = 'Done!';
+
+  /// How long a done one shows, ticked and struck through, before it
+  /// collects itself.
+  static const collectAfter = Duration(milliseconds: 1400);
 
   /// How solid the pill is while its milestone isn't done: a little
   /// see-through, so the window's view shows behind it. Done, it's solid.
@@ -47,20 +56,68 @@ class MilestoneCard extends StatelessWidget {
   static const _soft = Palette.wood10;
 
   @override
+  State<MilestoneCard> createState() => _MilestoneCardState();
+}
+
+class _MilestoneCardState extends State<MilestoneCard> {
+  /// The done milestone counting down to collect itself, if any.
+  Milestone? _waitingOn;
+  Timer? _collect;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(MilestoneCard old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  /// Starts the countdown once the one on show is done; a new one (done
+  /// before it showed, say) starts its own.
+  void _sync() {
+    final m = widget.milestones;
+    final due = m.ready ? m.current : null;
+    if (due == _waitingOn) return;
+    _collect?.cancel();
+    _collect = null;
+    _waitingOn = due;
+    if (due == null) return;
+    _collect = Timer(MilestoneCard.collectAfter, () {
+      _collect = null;
+      if (mounted) widget.onCollect();
+    });
+  }
+
+  @override
+  void dispose() {
+    _collect?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    const ink = MilestoneCard._ink;
+    const soft = MilestoneCard._soft;
+    final milestones = widget.milestones;
+    final bug = widget.bug;
+    final food = widget.food;
     final m = milestones.current;
     if (m == null) return const SizedBox.shrink();
     final still =
         MediaQuery.reduceMotionOf(context) ||
         MediaQuery.disableAnimationsOf(context);
     final ready = milestones.ready;
-    const small = TextStyle(color: _soft, fontSize: 11);
-    final bold = small.copyWith(color: _ink, fontWeight: FontWeight.w700);
+    const small = TextStyle(color: soft, fontSize: 11);
+    final bold = small.copyWith(color: ink, fontWeight: FontWeight.w700);
     final pill = Material(
       key: ValueKey((m, ready)),
       color: ready
           ? Palette.cream2
-          : Palette.cream3.withValues(alpha: pendingAlpha),
+          : Palette.cream3.withValues(alpha: MilestoneCard.pendingAlpha),
       shape: StadiumBorder(
         side: BorderSide(
           color: ready ? Palette.glow3 : Palette.cream0.withValues(alpha: 0.5),
@@ -70,7 +127,7 @@ class MilestoneCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: ready
-            ? onCollect
+            ? widget.onCollect
             : () => MilestoneHelp.show(
                 context,
                 milestone: m,
@@ -102,7 +159,7 @@ class MilestoneCard extends StatelessWidget {
                             name: m.titleFor(bug, food: food),
                             crossed: crossed,
                             size: 13,
-                            color: _ink,
+                            color: ink,
                           ),
                         ),
                         const SizedBox(height: 1),
@@ -112,7 +169,7 @@ class MilestoneCard extends StatelessWidget {
                             Flexible(
                               child: Text(
                                 ready
-                                    ? collectHint
+                                    ? MilestoneCard.doneHint
                                     : m.hintFor(bug, food: food),
                                 style: ready ? bold : small,
                                 overflow: TextOverflow.ellipsis,
@@ -137,15 +194,16 @@ class MilestoneCard extends StatelessWidget {
       ),
     );
     final shown = ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: maxWidth),
+      constraints: const BoxConstraints(maxWidth: MilestoneCard.maxWidth),
       child: pill,
     );
     return Semantics(
       liveRegion: true,
       button: true,
       label: ready
-          ? '${m.titleFor(bug, food: food)}, done. $collectHint'
-          : '${m.titleFor(bug, food: food)}. ${m.hintFor(bug, food: food)}. $helpHint',
+          ? '${m.titleFor(bug, food: food)}, done'
+          : '${m.titleFor(bug, food: food)}. ${m.hintFor(bug, food: food)}. '
+                '${MilestoneCard.helpHint}',
       excludeSemantics: true,
       child: still
           ? shown

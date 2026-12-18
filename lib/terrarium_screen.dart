@@ -1356,16 +1356,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _breezeForTidying();
     _revealTools();
     final now = [for (final t in JarTool.values) _ready(t)];
-    final (:pill, :spot, :tool) = _nudgeNow();
+    final (:spot, :tool) = _nudgeNow();
     game.tapHint = spot;
-    if (!listEquals(now, _wasReady) ||
-        tool != _nudge ||
-        pill != _nudgePill ||
-        spot != _nudgeSpot) {
+    if (!listEquals(now, _wasReady) || tool != _nudge || spot != _nudgeSpot) {
       setState(() {
         _wasReady = now;
         _nudge = tool;
-        _nudgePill = pill;
         _nudgeSpot = spot;
       });
     }
@@ -1391,10 +1387,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// The tool pulsing on the bar, or null ([toolToNudge]).
   JarTool? _nudge;
 
-  /// Whether the milestone pill pulses: one's done and waiting to be
-  /// collected.
-  bool _nudgePill = false;
-
   /// Where the finger taps in the jar, or null ([spotToNudge]).
   JarSpot? _nudgeSpot;
 
@@ -1408,26 +1400,24 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void _touched() {
     _touchedAt = DateTime.now();
     if (game.isLoaded) game.tapHint = null;
-    if (_nudge != null || _nudgePill || _nudgeSpot != null) {
+    if (_nudge != null || _nudgeSpot != null) {
       setState(() {
         _nudge = null;
-        _nudgePill = false;
         _nudgeSpot = null;
       });
     }
   }
 
-  /// What the idle nudge points at, one thing at a time: a milestone done
-  /// and waiting to be collected ([pill]) first, then a spot in the jar
-  /// to tap ([spotToNudge]), then a tool on the bar ([toolToNudge]).
-  ({bool pill, JarSpot? spot, JarTool? tool}) _nudgeNow() {
-    const none = (pill: false, spot: null, tool: null);
+  /// What the idle nudge points at, one thing at a time: a spot in the
+  /// jar to tap ([spotToNudge]), then a tool on the bar ([toolToNudge]).
+  /// A milestone done waits on nothing: it collects itself
+  /// ([MilestoneCard.collectAfter]).
+  ({JarSpot? spot, JarTool? tool}) _nudgeNow() {
+    const none = (spot: null, tool: null);
     if (!game.isLoaded || _stress != null) return none;
     if (_activeTool != null || _cardOpen || _trayOpen) return none;
     if (DateTime.now().difference(_touchedAt) < nudgeAfter) return none;
-    if (_keepsMilestones && _milestones.ready) {
-      return (pill: true, spot: null, tool: null);
-    }
+    if (_keepsMilestones && _milestones.ready) return none;
     final tool = toolToNudge(
       hungry: game.anyoneHungry && game.hasNectar,
       toWater: game.anyToWater,
@@ -1462,7 +1452,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       nectar: game.nectarDrops().isNotEmpty && game.nectarRoom,
       toolNudged: shown != null,
     );
-    return (pill: false, spot: spot, tool: spot == null ? shown : null);
+    return (spot: spot, tool: spot == null ? shown : null);
   }
 
   /// A tap on the jar: plants there while planting, paints the plant
@@ -1936,18 +1926,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 left: 10,
                 right: 10,
                 child: Center(
-                  child: _Nudge(
-                    on: _nudgePill,
-                    still:
-                        MediaQuery.reduceMotionOf(context) ||
-                        MediaQuery.disableAnimationsOf(context),
-                    pill: true,
-                    child: MilestoneCard(
-                      milestones: _milestones,
-                      bug: _firstBugName,
-                      food: _firstFood,
-                      onCollect: _collectMilestone,
-                    ),
+                  child: MilestoneCard(
+                    milestones: _milestones,
+                    bug: _firstBugName,
+                    food: _firstFood,
+                    onCollect: _collectMilestone,
                   ),
                 ),
               ),
@@ -3959,18 +3942,9 @@ class _PopIn extends StatelessWidget {
 /// ([toolToNudge]): a cream ring breathing out and the button swelling a
 /// little. With Reduce Motion the ring holds still.
 class _Nudge extends StatefulWidget {
-  const _Nudge({
-    required this.on,
-    required this.still,
-    this.pill = false,
-    required this.child,
-  });
+  const _Nudge({required this.on, required this.still, required this.child});
   final bool on;
   final bool still;
-
-  /// Round a pill (the milestone card), swelling less, rather than a
-  /// round button.
-  final bool pill;
   final Widget child;
 
   /// One breath, out and back.
@@ -4020,11 +3994,10 @@ class _NudgeState extends State<_Nudge> with SingleTickerProviderStateMixin {
       builder: (context, child) {
         final t = Curves.easeInOut.transform(_pulse.value);
         return Transform.scale(
-          scale: 1 + (widget.pill ? 0.04 : 0.08) * t,
+          scale: 1 + 0.08 * t,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              shape: widget.pill ? BoxShape.rectangle : BoxShape.circle,
-              borderRadius: widget.pill ? BorderRadius.circular(99) : null,
+              shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
                   color: _Cozy.litEdge.withValues(alpha: 0.35 + 0.4 * t),

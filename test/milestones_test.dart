@@ -347,16 +347,55 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('Wake the seed')), findsOneWidget);
     });
 
-    testWidgets('done, it says to collect, and a tap collects', (tester) async {
+    testWidgets('done, it shows a moment, then collects itself', (
+      tester,
+    ) async {
       var collected = 0;
       await show(
         tester,
         Milestones.fresh.did(Milestone.letter),
         () => collected++,
       );
-      await tester.pumpAndSettle();
-      expect(find.text(MilestoneCard.collectHint), findsOneWidget);
+      await tester.pump();
+      expect(find.text(MilestoneCard.doneHint), findsOneWidget);
+      expect(collected, 0);
+      await tester.pump(MilestoneCard.collectAfter);
+      expect(collected, 1);
+      // Once only, while it's still the one on show.
+      await tester.pump(MilestoneCard.collectAfter * 2);
+      expect(collected, 1);
+    });
+
+    testWidgets('done, a tap collects it at once', (tester) async {
+      var collected = 0;
+      await show(
+        tester,
+        Milestones.fresh.did(Milestone.letter),
+        () => collected++,
+      );
+      await tester.pump();
       await tester.tap(find.byType(MilestoneCard));
+      expect(collected, 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('hidden, it waits to be seen', (tester) async {
+      var collected = 0;
+      await show(
+        tester,
+        Milestones.fresh.did(Milestone.letter),
+        () => collected++,
+      );
+      await tester.pump(MilestoneCard.collectAfter ~/ 2);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(MilestoneCard.collectAfter * 2);
+      expect(collected, 0);
+      await show(
+        tester,
+        Milestones.fresh.did(Milestone.letter),
+        () => collected++,
+      );
+      await tester.pump(MilestoneCard.collectAfter);
       expect(collected, 1);
     });
 
