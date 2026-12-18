@@ -9,7 +9,7 @@ import 'field_book_view.dart';
 import 'world/milestones.dart';
 
 /// The milestone on show (`docs/milestones-plan.md`): a box, what to do
-/// and a hint how, with its rewards and the caretaker level's exp bar.
+/// and a hint how, with its rewards (the caretaker level is `LevelBadge`'s).
 ///
 /// Done, it plays its moment in place ([doneTime], `_Pill`): the pill
 /// bounces and glows gold, its box pops and a tick draws itself in with a
@@ -20,8 +20,7 @@ import 'world/milestones.dart';
 /// without stopping to tap; a tap collects it at once. It only counts down
 /// while it's built, so a pill hidden behind a card or the shop waits to
 /// be seen, and plays its moment as it shows. Collected, it shrinks off
-/// toward the bank as the next drops in ([swapTime]), whose exp line
-/// fills from where the last left it. Tapped before it's done, it opens
+/// toward the bank as the next drops in ([swapTime]). Tapped before it's done, it opens
 /// its help ([MilestoneHelp]): how to do it, step by step. With Reduce
 /// Motion it just changes.
 class MilestoneCard extends StatefulWidget {
@@ -85,10 +84,6 @@ class _MilestoneCardState extends State<MilestoneCard> {
   Milestone? _waitingOn;
   Timer? _collect;
 
-  /// The exp the last pill showed, so the next one's line fills from
-  /// there; null for the first shown.
-  int? _expFrom;
-
   /// Each pill's dewdrop, to fly the drops from.
   final _dewKeys = <Milestone, GlobalKey>{};
 
@@ -103,7 +98,6 @@ class _MilestoneCardState extends State<MilestoneCard> {
     super.didUpdateWidget(old);
     final was = old.milestones.current;
     if (was != widget.milestones.current) {
-      _expFrom = old.milestones.exp;
       _dewKeys.removeWhere((m, _) => m != was);
     }
     _sync();
@@ -164,8 +158,6 @@ class _MilestoneCardState extends State<MilestoneCard> {
       child: _Pill(
         milestone: m,
         ready: ready,
-        exp: milestones.exp,
-        expFrom: _expFrom,
         bug: bug,
         food: food,
         dewKey: _dewKeys.putIfAbsent(m, GlobalKey.new),
@@ -246,8 +238,6 @@ class _Pill extends StatefulWidget {
   const _Pill({
     required this.milestone,
     required this.ready,
-    required this.exp,
-    required this.expFrom,
     required this.bug,
     required this.food,
     required this.dewKey,
@@ -257,8 +247,6 @@ class _Pill extends StatefulWidget {
 
   final Milestone milestone;
   final bool ready;
-  final int exp;
-  final int? expFrom;
   final String? bug;
   final String food;
   final GlobalKey dewKey;
@@ -405,7 +393,6 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
             ],
           ),
         ),
-        _ExpLine(exp: widget.exp, from: widget.expFrom, still: widget.still),
       ],
     );
     final pill = Material(
@@ -546,8 +533,8 @@ class _Burst extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (share <= 0 || share >= 1) return;
     // The box's middle: the padding and half the box in, half the top
-    // row down (the pill less its padding and exp line).
-    final at = Offset(17.5, 5 + (size.height - 11.5) / 2);
+    // row down (the pill less its padding).
+    final at = Offset(17.5, 5 + (size.height - 9) / 2);
     final out = Curves.easeOutCubic.transform(share);
     final fade = 1 - share;
     canvas.drawCircle(
@@ -622,43 +609,6 @@ class _Shine extends CustomPainter {
 
   @override
   bool shouldRepaint(_Shine old) => old.share != share;
-}
-
-/// How far the caretaker level is to the next: a hairline along the
-/// pill's foot, its level ([Caretaker.levelOf]) for screen readers. A new
-/// pill fills it from where the last one left it ([from]), from empty if
-/// the level went up, once it's dropped in.
-class _ExpLine extends StatelessWidget {
-  const _ExpLine({required this.exp, required this.from, required this.still});
-
-  final int exp;
-  final int? from;
-  final bool still;
-
-  @override
-  Widget build(BuildContext context) {
-    final to = Caretaker.shareOf(exp);
-    final was = from;
-    final begin = was == null || still
-        ? to
-        : Caretaker.levelOf(was) < Caretaker.levelOf(exp)
-        ? 0.0
-        : Caretaker.shareOf(was);
-    return Semantics(
-      label: 'Lv ${Caretaker.levelOf(exp)}',
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: begin, end: to),
-        duration: still ? Duration.zero : const Duration(milliseconds: 1300),
-        curve: const Interval(0.45, 1, curve: Curves.easeOutCubic),
-        builder: (context, share, _) => LinearProgressIndicator(
-          value: share,
-          minHeight: 2.5,
-          color: Palette.glow3,
-          backgroundColor: Palette.cream1.withValues(alpha: 0.5),
-        ),
-      ),
-    );
-  }
 }
 
 /// How to do a milestone, step by step ([Milestone.stepsFor]): a little

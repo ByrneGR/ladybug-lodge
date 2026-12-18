@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'art/palette.dart';
 import 'bank.dart';
+import 'level_badge.dart';
 import 'dew_flight.dart';
 import 'color_toast.dart';
 import 'dev_simulator.dart';
@@ -203,6 +204,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     // The next milestone's tool comes up with it.
     _revealTools();
     final dew = got.milestone.dew;
+    final exp = got.milestone.exp;
+    // The level badge takes the exp as the drops land.
+    setState(() => _expInFlight += exp);
     game.rewardMilestone(dew, Offset.zero);
     final to = _centerOf(_bankDewKey);
     final still =
@@ -210,7 +214,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         MediaQuery.disableAnimationsOf(context);
     if (still || from == null || to == null || dew <= 0) {
       if (dew > 0) setState(() => _gains[_gainKey++] = dew);
-      _milestoneLanded(levelled);
+      _milestoneLanded(levelled, exp);
       return;
     }
     HapticFeedback.lightImpact();
@@ -238,7 +242,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           _flights.remove(entry);
           if (!mounted) return;
           setState(() => _gains[_gainKey++] = dew);
-          _milestoneLanded(levelled);
+          _milestoneLanded(levelled, exp);
         },
       ),
     );
@@ -246,8 +250,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     Overlay.of(context).insert(entry);
   }
 
-  /// A collected milestone's dew is all in the bank: a level up says so.
-  void _milestoneLanded(bool levelled) {
+  /// A collected milestone's dew is all in the bank: its [exp] goes to
+  /// the level badge, and a level up says so.
+  void _milestoneLanded(bool levelled, int exp) {
+    setState(() => _expInFlight -= exp);
     if (levelled) {
       HapticFeedback.heavyImpact();
       _showNote(levelNote(_milestones.level));
@@ -262,6 +268,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// Dew banked but still flying in, left off the bank's count till it
   /// lands.
   int _dewInFlight = 0;
+
+  /// Exp collected but still flying in with its drops, left off the level
+  /// badge till they land.
+  int _expInFlight = 0;
 
   /// Drops landed in the bank, to bump it.
   int _bankBumps = 0;
@@ -2010,18 +2020,33 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               Positioned(
                 top: MediaQuery.paddingOf(context).top + 6,
                 left: 10,
-                child: Bank(
-                  dew: game.wallet!.dew - _dewInFlight,
-                  dewKey: _bankDewKey,
-                  bumps: _bankBumps,
-                  nectar: Shelf.nectar ? null : game.wallet!.nectar,
-                  gains: Map.of(_gains),
-                  nectarGains: Map.of(_nectarGains),
-                  onTap: _openShop,
-                  onGainShown: (key) => setState(() {
-                    _gains.remove(key);
-                    _nectarGains.remove(key);
-                  }),
+                // The caretaker level in the corner, always on show, then
+                // the bank.
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_keepsMilestones) ...[
+                      LevelBadge(
+                        exp: _milestones.exp - _expInFlight,
+                        onTap: () =>
+                            LevelCard.show(context, exp: _milestones.exp),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Bank(
+                      dew: game.wallet!.dew - _dewInFlight,
+                      dewKey: _bankDewKey,
+                      bumps: _bankBumps,
+                      nectar: Shelf.nectar ? null : game.wallet!.nectar,
+                      gains: Map.of(_gains),
+                      nectarGains: Map.of(_nectarGains),
+                      onTap: _openShop,
+                      onGainShown: (key) => setState(() {
+                        _gains.remove(key);
+                        _nectarGains.remove(key);
+                      }),
+                    ),
+                  ],
                 ),
               ),
             if (_keepsMilestones &&
