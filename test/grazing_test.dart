@@ -82,8 +82,10 @@ void main() {
     expect(later.ate(arrived).fedFor, later.fedFor);
   });
 
-  test('a bite is reach, chomp, tug, chew, lick its lips, beam; the bite '
-      'is taken once, on the chomp', () {
+  test('a meal is mouthfuls of reach, chomp, tug, chew, then lick its '
+      'lips and beam; it lasts a while, and the bite is taken once, on the '
+      'first chomp', () {
+    expect(Graze.length, greaterThan(8), reason: 'it settles in to eat');
     final g = Graze();
     final seen = <CritterPose>[];
     var bites = 0;
@@ -102,6 +104,7 @@ void main() {
       CritterPose.tug,
     ]);
     expect(seen, containsAllInOrder([CritterPose.munch, CritterPose.yum]));
+    expect(seen.where((p) => p == CritterPose.chomp).length, Graze.mouthfuls);
     expect(seen.last, CritterPose.happy);
   });
 
