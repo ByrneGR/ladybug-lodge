@@ -8,6 +8,7 @@ import '../art/terrarium_art.dart';
 import '../world/ball_moves.dart';
 import '../world/critters.dart';
 import '../world/egg_rock.dart';
+import '../world/egg_warmth.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import '../world/wander.dart';
@@ -367,6 +368,9 @@ class CritterSprite extends PositionComponent
 
   /// How opaque a warmed egg's glow is at an empty ring and a full one.
   static const warmFaint = 0.2, warmBright = 0.92;
+
+  /// How much brighter its glow flares on a heartbeat.
+  static const warmBeat = 0.3;
   double _glowTime = 0;
 
   /// How opaque its glow is now (0 when it isn't [shining]).
@@ -378,10 +382,10 @@ class CritterSprite extends PositionComponent
     if (warm > 0 && !glowing && !ready && !(egg?.ready ?? false)) {
       final w = egg!.warmth;
       if (w.cooled >= 1) return warmBright * warm;
-      final beat = reduceMotion ? 0.0 : w.pulse * (0.3 + 0.7 * w.beatStrength);
+      final beat = reduceMotion ? 0.0 : w.pulse * (0.5 + 0.5 * w.beatStrength);
       return math.min(
         1.0,
-        warmFaint + (warmBright - warmFaint) * warm + 0.12 * beat,
+        warmFaint + (warmBright - warmFaint) * warm + warmBeat * beat,
       );
     }
     if (reduceMotion) return glowBright;
@@ -540,14 +544,19 @@ class CritterSprite extends PositionComponent
   @override
   void render(ui.Canvas canvas) {
     final t = _popTime;
-    if (t == null) {
+    final throb = reduceMotion ? 0.0 : (egg?.warmth.throb ?? 0);
+    if (t == null && throb <= 0) {
       _renderReadyHalo(canvas);
       _renderGlow(canvas);
       slot.render(canvas);
       _renderReadySparkles(canvas);
       return;
     }
-    final k = PlantSprite.squashAt(pop, t, popFrame);
+    // Popping as it grows, or a held egg swelling on each heartbeat
+    // ([EggWarmth.throb]), about its foot, its glow swelling with it.
+    final k = t != null
+        ? PlantSprite.squashAt(pop, t, popFrame)
+        : (1 + EggWarmth.throbWide * throb, 1 + EggWarmth.throbTall * throb);
     final foot = stage.footFacing(facing);
     final r = PlantSprite.popRect(
       size: stage.size,
@@ -560,6 +569,7 @@ class CritterSprite extends PositionComponent
       ..save()
       ..translate(r.left - x, r.top - y)
       ..scale(r.width / width, r.height / height);
+    if (t == null) _renderGlow(canvas);
     slot.render(canvas);
     canvas.restore();
   }

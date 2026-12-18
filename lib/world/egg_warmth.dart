@@ -146,6 +146,15 @@ class EggWarmth {
     return f * f;
   }
 
+  /// How much the egg itself swells on a heartbeat, as shares of its size
+  /// across and up ([throb] at full), and how strong the faintest beat's
+  /// throb is, so even the first is plain to see.
+  static const throbWide = 0.07, throbTall = 0.1, throbFloor = 0.5;
+
+  /// How far the egg is swelled by its heartbeat now, 0 to 1: the [pulse],
+  /// from [throbFloor] at an empty ring to whole near full.
+  double get throb => pulse * (throbFloor + (1 - throbFloor) * beatStrength);
+
   /// The gap to the next heartbeat at the ring's [fill].
   double get beat => slowBeat + (quickBeat - slowBeat) * fill;
 

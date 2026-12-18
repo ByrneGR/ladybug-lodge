@@ -129,4 +129,17 @@ void main() {
     run(w, EggWarmth.holdFor * 0.85);
     expect(w.beatStrength, greaterThan(0.6));
   });
+
+  test('the egg itself throbs plainly from its first heartbeat', () {
+    final w = EggWarmth()..press();
+    var most = 0.0;
+    for (var i = 0; i < 20; i++) {
+      w.update(1 / 120);
+      if (w.throb > most) most = w.throb;
+    }
+    expect(most, greaterThan(EggWarmth.throbFloor * 0.8));
+    w.lift();
+    w.update(dt);
+    expect(w.throb, 0, reason: 'let go, it stops throbbing');
+  });
 }

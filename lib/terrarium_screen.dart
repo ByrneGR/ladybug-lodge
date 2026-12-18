@@ -1153,9 +1153,21 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     game.warmEnd();
   }
 
-  /// A heartbeat under the finger, firmer as the ring fills.
-  void _eggBeat(double fill) =>
-      fill < 0.6 ? HapticFeedback.lightImpact() : HapticFeedback.mediumImpact();
+  /// A heartbeat under the finger, a lub-dub, firmer as the ring fills.
+  void _eggBeat(double fill) {
+    if (fill < 0.4) {
+      HapticFeedback.mediumImpact();
+    } else {
+      HapticFeedback.heavyImpact();
+    }
+    Future.delayed(eggDub, () {
+      if (!mounted) return;
+      fill < 0.4 ? HapticFeedback.lightImpact() : HapticFeedback.mediumImpact();
+    });
+  }
+
+  /// How long after a heartbeat's first tap its softer second one comes.
+  static const eggDub = Duration(milliseconds: 140);
 
   /// An egg warmed all the way once; the last time it hatches, and the
   /// name sheet says the rest.
