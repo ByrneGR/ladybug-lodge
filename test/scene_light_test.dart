@@ -42,6 +42,21 @@ void main() {
     expect(uniforms.length, lessThanOrEqualTo(31));
   });
 
+  test('a batch finds its slot and its cell\'s row half a step in', () {
+    // A GPU's quick division can make 66 / 66 0.9999999: floored, the
+    // first cell of a sheet's second row (a critter resting facing left)
+    // read off the end of the first, and it vanished, shadow and all
+    // left behind. Tests run on Skia, which divides exactly.
+    final source = File('shaders/light.frag').readAsStringSync();
+    expect(source, contains('floor((pixel.x + 0.5) / uBatch.x)'));
+    expect(source, contains('floor((s.x + 0.5) / uBatch.w)'));
+    expect(
+      RegExp(r'floor\([\w.]+ / u\w+\.\w\)').hasMatch(source),
+      isFalse,
+      reason: 'a whole number floored over a uniform, with nothing to spare',
+    );
+  });
+
   test('a flat surface in the middle keeps its painted colors', () {
     const p = SceneLight.neutralAt;
     expect(lum(day.relativeAt(p, (0, 0, 1))), closeTo(1, 0.07));

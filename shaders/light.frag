@@ -186,7 +186,10 @@ void main() {
   float hazeScale = 1.0;
   vec2 lightAt = p;
   if (uBatch.z > 0.0) {
-    float slot = floor(pixel.x / uBatch.x);
+    // Whole numbers over whole numbers, half a pixel in: a GPU's quick
+    // division can come out a hair under a whole answer (66 / 66 as
+    // 0.9999999), which floors a row or a slot short, off its cell.
+    float slot = floor((pixel.x + 0.5) / uBatch.x);
     vec2 local = vec2(pixel.x - slot * uBatch.x, pixel.y);
     vec4 s = vec4(0.0);
     // SkSL only indexes arrays with constants or loop counters.
@@ -196,7 +199,7 @@ void main() {
         break;
       }
     }
-    float row = floor(s.x / uBatch.w);
+    float row = floor((s.x + 0.5) / uBatch.w);
     vec2 cell = vec2(s.x - row * uBatch.w, row) * uBatch.xy;
     uv = (cell + local + 0.5) / uSheet.xy;
     p = s.yz + local + 0.5;
