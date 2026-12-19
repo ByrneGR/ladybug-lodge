@@ -70,6 +70,27 @@ void main() {
         expect(opaqueIn(pose, 0, body.$1), isFalse, reason: '$pose');
         expect(opaqueIn(pose, body.$2, w), isFalse, reason: '$pose');
       }
+      // Happy, its little arms come out from under its shell, both sides;
+      // the rest of the time they're tucked away (above).
+      for (final pose in [
+        CritterPose.happy,
+        CritterPose.crouch,
+        CritterPose.stretch,
+        CritterPose.squash,
+      ]) {
+        expect(opaqueIn(pose, 0, body.$1), isTrue, reason: '$pose');
+        expect(opaqueIn(pose, body.$2, w), isTrue, reason: '$pose');
+        // and they're as long as each other: as far out one side as the
+        // other (the shell isn't quite even, so one could hide behind it)
+        var left = 0, right = w - 1;
+        while (!opaqueIn(pose, left, left + 1)) {
+          left++;
+        }
+        while (!opaqueIn(pose, right, right + 1)) {
+          right--;
+        }
+        expect(left, w - 1 - right, reason: '$pose');
+      }
       for (final pose in [
         ...CritterPose.fly,
         ...CritterPose.flyHappy,

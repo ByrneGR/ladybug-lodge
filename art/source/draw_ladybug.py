@@ -493,22 +493,24 @@ FOOT_POINT = (1.7, 1.5)
 FOOT_FLAT = (2.7, 1.4)
 
 
-def limb(g, side, ankle, look="point", settle=0):
+def limb(g, side, ankle, look="point", settle=0, hip=None, shin=None, point=None):
     """[side]'s leg in the air: a shin from its hip ([HIP]) to [ankle]
     (pixels from the hip: right, down) and a foot there, [look] `point`
     (on along the leg: dangling, toes pointed), `flat` (a sole under it,
     toes out, reaching for the ground) or `kick` (a sole across the leg's
     end, striking). Outlined all round, lit at its upper left, so it's a
-    limb at any angle rather than a stack of rows."""
-    hx, hy = HIP[side]
+    limb at any angle rather than a stack of rows. [hip], [shin] and
+    [point] stand in for [HIP]'s, [SHIN] and [FOOT_POINT] (an arm: [arm])."""
+    hx, hy = hip or HIP[side]
     hx, hy = OX + hx, OY + hy + settle
     ax, ay = hx + ankle[0], hy + ankle[1]
     lx, ly = ax - hx, ay - hy
     length = math.hypot(lx, ly) or 1.0
     ux, uy = lx / length, ly / length
     out = 1 if side == "right" else -1
+    shin = SHIN if shin is None else shin
     if look == "point":
-        fc, (ra, rb), axis = (ax + ux * 0.9, ay + uy * 0.9), FOOT_POINT, (ux, uy)
+        fc, (ra, rb), axis = (ax + ux * 0.9, ay + uy * 0.9), point or FOOT_POINT, (ux, uy)
     elif look == "flat":
         fc, (ra, rb), axis = (ax + out * 0.9, ay + 0.6), FOOT_FLAT, (1.0, 0.0)
     else:  # kick: the sole across the leg's end
@@ -517,7 +519,7 @@ def limb(g, side, ankle, look="point", settle=0):
     def inside(px, py):
         # the shin: within SHIN of the hip-to-ankle segment
         t = max(0.0, min(1.0, ((px - hx) * lx + (py - hy) * ly) / (length * length)))
-        if math.hypot(px - hx - t * lx, py - hy - t * ly) <= SHIN:
+        if math.hypot(px - hx - t * lx, py - hy - t * ly) <= shin:
             return True
         # the foot: an oval along [axis]
         dx, dy = px - fc[0], py - fc[1]
@@ -539,8 +541,36 @@ def limb(g, side, ankle, look="point", settle=0):
                 put(g, *p, "K", "flat", True)
 
 
+# Its arms: its front pair of legs, little nubs out from under its shell's
+# shoulders, shown only when it's happy (tucked away the rest of the
+# time, so it keeps its round shape). Each arm's shoulder (body pixels,
+# under the shell's edge, so the shell covers its root), its shin's half
+# width and its hand's size; then where its hand goes (right, down of the
+# shoulder, for the left arm; the right mirrors it): out at its sides
+# beaming, up in the air at the top of a hop.
+ARM_HIP = {"left": (3.0, 45.0), "right": (33.0, 45.0)}
+ARM_SHIN = 1.0
+ARM_HAND = (1.7, 1.5)
+ARMS_OUT = (-5, -1)
+ARMS_UP = (-4, -7)
+
+
+def arm(g, side, hand, settle=0):
+    """[side]'s arm on the canvas, its hand at [hand] ([ARMS_OUT] or
+    [ARMS_UP], as the left one), drawn only where nothing is yet, so drawn
+    before the body it comes out from under the shell."""
+    dx = hand[0] if side == "left" else -hand[0]
+    a = [[None] * CW for _ in range(CH)]
+    limb(a, side, (dx, hand[1]), "point", settle,
+         hip=ARM_HIP[side], shin=ARM_SHIN, point=ARM_HAND)
+    for y in range(CH):
+        for x in range(CW):
+            if a[y][x] and g[y][x] is None:
+                g[y][x] = a[y][x]
+
+
 def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=0,
-          wings=None, open_=0, feet=None, lean=(0, 0), legs=None):
+          wings=None, open_=0, feet=None, lean=(0, 0), legs=None, arms=None):
     """One frame on the canvas: the wings, the feet, then the body over
     them. [sag] stretches the shell that many rows down under the head,
     [stretch] up (the head rising with it), [settle] moves the whole body
@@ -550,7 +580,8 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
     [lean] moves the head (right, down) over the shell, reaching for a
     bite; where it leaves the shell's top, the shell's shade shows ([neck]).
     [legs], in the air, replaces [feet]: per leg (ankle right of its hip,
-    ankle below it, foot look[, drawn over the body]), each a [limb]."""
+    ankle below it, foot look[, drawn over the body]), each a [limb].
+    [arms]: where its hands are ([arm]), or None, tucked away."""
     g = [[None] * CW for _ in range(CH)]
     if wings:
         length, angle, *rest = wings
@@ -570,6 +601,10 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
         else:
             dx, up, extra = feet[side]
             foot(g, side, left + dx, GROUND - up, extra)
+    if arms:
+        # its shoulders ride with the shell's top: up as it stretches
+        for side in ARM_HIP:
+            arm(g, side, arms, settle - stretch)
     cells = open_shell(face(antennae(belly(body()), sway), face_name), open_)
     layers = [cells]
     if sag or stretch or lean != (0, 0):
@@ -760,15 +795,17 @@ def frames():
         # flyHappy: the beat with its happy face (a happy flight)
         *[frame(wings=beat(i), open_=ELYTRA[i], settle=UP, legs=HANG[i], face_name="happy")
           for i in range(6)],
-        frame(face_name="happy"),
+        # happy: beaming, its arms out at its sides
+        frame(face_name="happy", arms=ARMS_OUT),
         # crouch: happy, settled onto its feet
-        frame(face_name="happy", settle=2),
-        # stretch: happy, a row taller, legs hanging (the top of a hop)
-        frame(face_name="happy", stretch=1, sway=(-2, 2),
+        frame(face_name="happy", settle=2, arms=ARMS_OUT),
+        # stretch: happy, a row taller, legs hanging, arms up in the air
+        # (the top of a hop)
+        frame(face_name="happy", stretch=1, sway=(-2, 2), arms=ARMS_UP,
               legs={"left": (-1, 2, "point"), "right": (1, 2, "point")}),
         # squash: landing a hop, happy, three rows down onto its feet, its
-        # antennae carried on down
-        frame(face_name="happy", settle=3, sway=(3, -3)),
+        # antennae carried on down, its arms out
+        frame(face_name="happy", settle=3, sway=(3, -3), arms=ARMS_OUT),
         # curious: looking up, antennae perked out
         frame(face_name="curious", sway=(-2, 2)),
         frame(face_name="wink", sway=(0, 2)),

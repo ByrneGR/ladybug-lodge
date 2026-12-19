@@ -271,6 +271,17 @@ WING_SCALE = 0.75
 WING_TINT = {"k": "C", "C": "f"}
 dl.WING_SCALE = WING_SCALE
 dl.WING_TINT = WING_TINT
+# Its arms: the grown one's, out and up the same, but slimmer and shorter,
+# a younger bug's: a thinner shin and a smaller hand, reaching about
+# three quarters as far, from shoulders a column in (its shell is
+# narrower) and lowered with the rest of its shell. Any thinner and a
+# slanting arm breaks up into bits of outline.
+dl.ARM_HIP = {side: (x + (1 if side == "left" else -1), lowered(y))
+              for side, (x, y) in dl.ARM_HIP.items()}
+dl.ARM_SHIN = 0.8
+dl.ARM_HAND = (1.4, 1.2)
+dl.ARMS_OUT = (-4, -1)
+dl.ARMS_UP = (-3, -5)
 
 # Landing badly: pitched forward over its front foot, its back foot off
 # the ground, eyes wide, wings drooping askew; then caught, leaning back,
