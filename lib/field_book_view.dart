@@ -351,12 +351,18 @@ class _FieldBookSheetState extends State<FieldBookSheet> {
         .where((p) => widget.fresh.contains(p.id))
         .firstOrNull;
     var n = 0;
-    Widget entry(BookPage p) => BookLine(
+    // An entry has nothing more to show, so a tap on one closes the book
+    // and the player is back in the jar.
+    Widget entry(BookPage p) => GestureDetector(
       key: identical(p, firstFresh) ? _freshKey : null,
-      page: p,
-      crossedAt: book.crossedAt(p.id),
-      fresh: widget.fresh.contains(p.id),
-      tilt: (n++).isEven ? -1 : 1,
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onClose,
+      child: BookLine(
+        page: p,
+        crossedAt: book.crossedAt(p.id),
+        fresh: widget.fresh.contains(p.id),
+        tilt: (n++).isEven ? -1 : 1,
+      ),
     );
     return Container(
       constraints: BoxConstraints(

@@ -305,4 +305,28 @@ void main() {
       reason: 'scrolled to',
     );
   });
+
+  testWidgets('tapping an entry closes the book', (tester) async {
+    final pages = BookPage.all(testContent.plants, testContent.critters);
+    var closed = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: FieldBookSheet(
+              book: FieldBook.empty.crossOff('plant:fern', opened),
+              pages: pages,
+              onClose: () => closed++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text(testContent.plant('fern').fact!));
+    expect(closed, 1);
+    await tester.tap(find.text(FieldBookSheet.keepsakesTab));
+    await tester.pump();
+    expect(closed, 1, reason: 'the tabs still switch');
+  });
 }
