@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:little_critters/intro/intro_screen.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
-import 'package:little_critters/scene/window_days.dart';
 import 'package:little_critters/sounds.dart';
 
 /// Runs before every test file. Most tests step the scene for what it does,
@@ -12,7 +11,6 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   TerrariumGame.relightEachFrame = false;
   Sounds.enabled = false;
   IntroScreen.enabled = false;
-  WindowDays.enabled = false;
   await testMain();
 }
 

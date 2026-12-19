@@ -130,11 +130,6 @@ abstract final class TerrariumArt {
   /// Keep in step with `VIEW` in `build_planter.py`.
   static const windowPanes = [Rect.fromLTRB(40, 0, 312, 150)];
 
-  /// The whole view through the window's opening, its sky run up into the
-  /// room ([roomFile]) to under its frame's top rail: where each day's view
-  /// is drawn (`WindowView`). Keep in step with `VIEW` in `build_days.py`.
-  static const view = Rect.fromLTRB(40, -19, 312, 150);
-
   /// The window's middle, sideways: where critters glance up to.
   static double get windowMiddleX =>
       (windowPanes.first.left + windowPanes.last.right) / 2;

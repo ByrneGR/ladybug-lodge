@@ -9,10 +9,6 @@ abstract final class Depth {
   static const room = 0;
   static const art = 1;
 
-  /// The window's view as the day has it (`WindowView`), over the art's
-  /// own midday.
-  static const view = 2;
-
   /// What moves on the sea through the window (foam, glints, a boat) and
   /// the lighthouse's lamp: over the art's sea, under the clouds.
   static const sea = 3;

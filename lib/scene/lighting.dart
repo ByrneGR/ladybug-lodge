@@ -7,9 +7,7 @@ import 'scene_light.dart';
 /// Everything the light layers read: how warm, how strong, which way.
 ///
 /// The layers never hard-code colors or strengths; they read the game's
-/// [Lighting] ([day], the painting's bright midday, the room's one light;
-/// each day through the window has it with its own view's colors,
-/// `WindowDays`).
+/// [Lighting] ([day], the painting's bright midday, the one light).
 class Lighting {
   const Lighting({
     required this.glow,
@@ -76,24 +74,6 @@ class Lighting {
     scene: SceneLight.day,
     grade: Grade.day,
     bloom: Bloom.day,
-  );
-
-  /// This light with another day through the window: the far birds' and
-  /// the sea's colors its own (`WindowDays`).
-  Lighting withView({required Color bird, required SeaColors sea}) => Lighting(
-    glow: glow,
-    glowStrength: glowStrength,
-    beam: beam,
-    beamStrength: beamStrength,
-    dust: dust,
-    dustStrength: dustStrength,
-    shade: shade,
-    shadeStrength: shadeStrength,
-    bird: bird,
-    sea: sea,
-    scene: scene,
-    grade: grade,
-    bloom: bloom,
   );
 }
 
