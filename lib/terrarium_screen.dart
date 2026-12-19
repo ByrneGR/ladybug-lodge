@@ -176,7 +176,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         content: game.content,
         plants: game.plants,
         nursery: game.nursery,
-        built: game.thingSprites.isNotEmpty,
+        built: game.trampoline != null,
       ),
     );
   }
@@ -693,7 +693,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// A bug's stat went up a block: a moment's note, and a happy tap.
   /// The carpenter ants have finished building [kind].
   void _thingBuilt(ThingKind kind) {
-    _did(const [Milestone.trampoline]);
+    if (kind.bounces) _did(const [Milestone.trampoline]);
     HapticFeedback.mediumImpact();
     _showNote("${kind.name}'s ready!");
   }
@@ -1593,8 +1593,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           game.wantsAThing ||
           // The trampoline's next.
           (_milestones.current == Milestone.trampoline &&
-              game.thingSprites.isEmpty &&
-              game.content.things.any((k) => game.canAfford(k.price))) ||
+              game.content.things.any(
+                (k) =>
+                    k.bounces && !game.hasThing(k) && game.canAfford(k.price),
+              )) ||
           // The ball's next.
           (_wantsBall && game.canAfford(Ball.price)),
     );
@@ -1713,8 +1715,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         _showNote(ballNote, forHow: const Duration(seconds: 4));
       case PlantingTapKind.planted:
         setState(() => _hint = _sowing ? _sowHint : null);
-        if (!_sowing && game.beingBuilt != null) {
-          _did(const [Milestone.trampoline]);
+        final built = _sowing ? null : game.beingBuilt;
+        if (built != null) {
+          if (built.kind.bounces) _did(const [Milestone.trampoline]);
           _showNote(builderHint);
         }
       case PlantingTapKind.picked:
@@ -2233,6 +2236,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   now: game.gardenTime,
                   thing: game.trampoline?.kind,
                   things: game.content.things,
+                  have: [
+                    for (final t in game.thingSprites)
+                      if (t.building == null) t.kind,
+                  ],
                   building: game.beingBuilt?.kind,
                   canFeed: game.canEat(bug) && game.hasNectar,
                   canGrow: game.readyToGrow(bug),
@@ -2856,6 +2863,7 @@ class _BugCard extends StatelessWidget {
     required this.now,
     this.thing,
     this.things = const [],
+    this.have = const [],
     this.building,
     required this.canFeed,
     this.canGrow = false,
@@ -2889,6 +2897,9 @@ class _BugCard extends StatelessWidget {
   /// every kind there is, for its stats' notes ([statNote]).
   final ThingKind? thing;
   final Iterable<ThingKind> things;
+
+  /// The kinds of thing built in the jar.
+  final Iterable<ThingKind> have;
 
   /// The thing the carpenter ants are building, if any.
   final ThingKind? building;
@@ -3010,10 +3021,18 @@ class _BugCard extends StatelessWidget {
                 stat: stat,
                 blocks: n.stats.blocks(stat),
                 need: bug.stage.needs[stat],
-                note: statNote(stat, n, thing, things, now, building: building),
+                note: statNote(
+                  stat,
+                  n,
+                  thing,
+                  things,
+                  now,
+                  building: building,
+                  have: have,
+                ),
                 onGet:
-                    thing == null &&
-                        building == null &&
+                    !have.any((k) => k.fills == stat) &&
+                        building?.fills != stat &&
                         !n.stats.full(stat) &&
                         (bug.stage.needs[stat] ?? 0) > n.stats.blocks(stat) &&
                         things.any((k) => k.fills == stat)
@@ -3549,9 +3568,13 @@ class _Shop extends StatelessWidget {
           ? "Your egg's food"
           : "${n.name ?? type.name}'s food";
     }
-    // What a bug being raised needs that a thing fills.
-    final wanted = loaded ? game.bugWantingAThing : null;
-    final wantedBy = wanted == null ? null : game.nameOf(wanted);
+    // Who, of the bugs being raised, wants a thing (needs the stat it
+    // fills, with none in the jar).
+    String? wantedBy(ThingKind kind) {
+      final bug = loaded ? game.bugWanting(kind) : null;
+      return bug == null ? null : game.nameOf(bug);
+    }
+
     String? whyNot(int? price) {
       final w = game.wallet;
       if (w == null || price == null || w.canAfford(price)) return null;
@@ -3604,9 +3627,10 @@ class _Shop extends StatelessWidget {
             name: kind.name,
             about: 'Makes bugs ${kind.fills.more}',
             price: kind.price,
-            tag: wantedBy != null && !owned.contains(kind.id)
-                ? '$wantedBy wants one'
-                : null,
+            tag: switch (wantedBy(kind)) {
+              final who? => '$who wants one',
+              null => null,
+            },
             why: owned.contains(kind.id)
                 ? 'In the jar'
                 : game.openSpotsFor(kind).isEmpty
@@ -3672,7 +3696,7 @@ class _Shop extends StatelessWidget {
                     child: _ShopTabButton(
                       label: t.label,
                       lit: t == tab,
-                      dot: t == ShopTab.items && wanted != null,
+                      dot: t == ShopTab.items && loaded && game.wantsAThing,
                       onTap: () => onTab(t),
                     ),
                   ),

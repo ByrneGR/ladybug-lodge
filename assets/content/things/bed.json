@@ -1,0 +1,31 @@
+{
+  "id": "bed",
+  "name": "Bed",
+  "about": "A bug's first bed: a little walnut bed with an arched headboard and a heart inlaid in it, round knobs on its posts, a cream mattress, a puffy pillow and a pink patchwork quilt turned down over a sheet. The jar's second thing, the one that fills Cozy (fills): bugs will nap in it and be tucked in (docs/rest-plan.md, to come); for now it stands on its plot. Drawn by art/source/draw_bed.py, built by art/pipeline/build_things.py. frames: made up, then build0 to build2, the carpenter ants building it (its makings in a pile, its frame and headboard, the bare mattress on). buildMinutes is how long the carpenter ants take to build it, in the garden's time. restMinutes is how long a bug waits between naps.",
+  "size": [
+    72,
+    54
+  ],
+  "foot": [
+    36,
+    53
+  ],
+  "shadow": {
+    "halfWidth": 31,
+    "halfHeight": 6,
+    "offset": [
+      1,
+      -5
+    ]
+  },
+  "frames": [
+    "rest",
+    "build0",
+    "build1",
+    "build2"
+  ],
+  "fills": "cozy",
+  "restMinutes": 3,
+  "price": 25,
+  "buildMinutes": 0.6
+}

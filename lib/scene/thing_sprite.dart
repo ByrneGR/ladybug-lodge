@@ -49,7 +49,7 @@ class ThingSprite extends PositionComponent
   }
 
   /// Where a bug's feet land on it, in the jar.
-  ui.Offset get bounceAt => topLeft + kind.bounce;
+  ui.Offset get bounceAt => topLeft + (kind.bounce ?? kind.foot);
 
   /// Whether its leaf is pressed down, a bug landing on it.
   bool get sag => _sag;

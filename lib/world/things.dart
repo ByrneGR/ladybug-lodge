@@ -8,10 +8,10 @@ import 'plants.dart';
 import 'stats.dart';
 
 /// A kind of thing for the jar: not a plant or a bug, just something that
-/// stands on a plot (the trampoline). Read from its manifest in
+/// stands on a plot (the trampoline, the bed). Read from its manifest in
 /// `assets/content/things/`: its canvas ([size], [foot] where it stands on
 /// its plot), its [shadow], its [frames] side by side on its sheet, where
-/// a bug's feet land on it ([bounce]), the stat a go on it fills
+/// a bug's feet land on it if it bounces ([bounce]), the stat it fills
 /// ([fills]), how long a bug rests between goes ([rest]) and how long the
 /// carpenter ants take to build it ([buildTime]), through its
 /// [buildFrames], and what they do building it ([story]).
@@ -23,7 +23,7 @@ class ThingKind implements Placeable {
     required this.foot,
     required this.shadow,
     required this.frames,
-    required this.bounce,
+    this.bounce,
     required this.fills,
     required this.rest,
     this.buildTime = Duration.zero,
@@ -46,7 +46,7 @@ class ThingKind implements Placeable {
       foot: json.offset('foot'),
       shadow: FootShadow.fromJson(json.object('shadow').map),
       frames: frames,
-      bounce: json.offset('bounce'),
+      bounce: map['bounce'] == null ? null : json.offset('bounce'),
       fills: fills,
       rest: Duration(seconds: (json.number('restMinutes') * 60).round()),
       buildTime: Duration(
@@ -86,16 +86,21 @@ class ThingKind implements Placeable {
   /// Its frames' names, in its sheet's order, starting with `rest`.
   final List<String> frames;
 
-  /// Where a bug's feet land on it, on its canvas.
-  final Offset bounce;
+  /// Where a bug's feet land on it, on its canvas, if it's one bugs
+  /// bounce on (the trampoline); null if not (the bed).
+  final Offset? bounce;
 
-  /// How far above its foot a bug's feet land on it, in art pixels.
-  double get bounceHeight => foot.dy - bounce.dy;
+  /// Whether bugs bounce on it ([bounce]).
+  bool get bounces => bounce != null;
 
-  /// The stat a go on it fills.
+  /// How far above its foot a bug's feet land on it, in art pixels (0 if
+  /// it doesn't [bounces]).
+  double get bounceHeight => bounce == null ? 0 : foot.dy - bounce!.dy;
+
+  /// The stat it fills (a go on the trampoline, a nap in the bed).
   final Stat fills;
 
-  /// How long a bug rests between goes on it.
+  /// How long a bug waits between goes on it.
   final Duration rest;
 
   /// How long the carpenter ants take to build it, in the garden's time

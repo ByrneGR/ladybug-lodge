@@ -78,9 +78,10 @@ String statNote(
   Iterable<ThingKind> kinds,
   DateTime now, {
   ThingKind? building,
+  Iterable<ThingKind> have = const [],
 }) {
   if (nursling.stats.full(stat)) return 'Full';
-  if (thing == null && building != null && building.fills == stat) {
+  if (building != null && building.fills == stat) {
     return "${building.name}'s being built";
   }
   if (thing != null && thing.fills == stat) {
@@ -88,6 +89,9 @@ String statNote(
     return left > Duration.zero
         ? 'Plays again in ${WateringTap.waitLabel(left)}'
         : 'Ready to play';
+  }
+  for (final k in have) {
+    if (k.fills == stat) return 'Has a ${k.name.toLowerCase()}';
   }
   for (final k in kinds) {
     if (k.fills == stat) return 'Wants a ${k.name.toLowerCase()}';

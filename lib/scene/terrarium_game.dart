@@ -1294,7 +1294,7 @@ class TerrariumGame extends FlameGame {
       // Only from when it was built, if it's built yet.
       final placed = garden.things
           .map((t) => (t, content.thing(t.kind)))
-          .where((p) => p.$2 != null)
+          .where((p) => p.$2?.bounces ?? false)
           .firstOrNull;
       ThingKind? thing;
       DateTime? ready;
@@ -2147,8 +2147,13 @@ class TerrariumGame extends FlameGame {
 
   /// The thing a bug jumps on (the trampoline), or null if the jar has
   /// none built yet.
-  ThingSprite? get trampoline =>
-      thingSprites.where((t) => t.building == null).firstOrNull;
+  ThingSprite? get trampoline => thingSprites
+      .where((t) => t.building == null && t.kind.bounces)
+      .firstOrNull;
+
+  /// Whether the jar has a thing of [kind] (built or not).
+  bool hasThing(ThingKind kind) =>
+      thingSprites.any((t) => t.kind.id == kind.id);
 
   /// A thing the carpenter ants are still building, or null.
   ThingSprite? get beingBuilt =>
@@ -2206,16 +2211,22 @@ class TerrariumGame extends FlameGame {
   /// The first bug being raised that needs a stat a thing the jar doesn't
   /// have yet fills, with room and dew for one ([wantsAThing]).
   CritterSprite? get bugWantingAThing {
-    if (!isLoaded || thingSprites.isNotEmpty) return null;
+    if (!isLoaded) return null;
+    for (final k in content.things) {
+      if (bugWanting(k) case final c?) return c;
+    }
+    return null;
+  }
+
+  /// The first bug being raised that needs the stat [kind] fills, if the
+  /// jar has none of it yet and has room and dew for one.
+  CritterSprite? bugWanting(ThingKind kind) {
+    if (!isLoaded || hasThing(kind)) return null;
+    if (!canAfford(kind.price) || openSpotsFor(kind).isEmpty) return null;
     for (final (i, n) in _nurslings.indexed) {
       if (n == null || n.isEggIn(critterSprites[i].type)) continue;
-      final needs = n.needsIn(critterSprites[i].type).keys;
-      for (final k in content.things) {
-        if (needs.contains(k.fills) &&
-            canAfford(k.price) &&
-            openSpotsFor(k).isNotEmpty) {
-          return critterSprites[i];
-        }
+      if (n.needsIn(critterSprites[i].type).containsKey(kind.fills)) {
+        return critterSprites[i];
       }
     }
     return null;
