@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/critter_sprite.dart';
+import 'package:little_critters/scene/first_flight_sparks.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/warm_ring.dart';
 import 'package:little_critters/world/critters.dart';
@@ -456,6 +457,8 @@ void main() {
         expect(c.stage.name, 'adolescent');
         expect(c.wander.canFly, isFalse);
         expect(c.wander.canFlutter, isTrue);
+        // Its wings are too soft yet: no first flight.
+        expect(game.firstFlightDue(c), isFalse);
         expect(saved.last.critters.single.stage, 2);
         // Its baby meal doesn't feed it on: with nothing it eats in the jar
         // it stays an adolescent, however long it's been.
@@ -500,6 +503,47 @@ void main() {
         expect(c.stage.name, 'grown');
         expect(c.wander.canFly, isTrue);
         expect(saved.last.critters.single.stage, 3);
+
+        // Its first flight waits for the grow-up's screens ...
+        expect(game.firstFlightDue(c), isTrue);
+        var waits = true, noted = 0;
+        game
+          ..firstFlightWaits = (() => waits)
+          ..onFirstFlight = (_) => noted++;
+        for (var i = 0; i < 30; i++) {
+          game.update(0.1);
+        }
+        expect(game.firstFlightDue(c), isTrue);
+        expect(c.wander.gathering, isNull);
+        expect(c.wander.flying, isFalse);
+        // ... then it gathers itself, trembling, and takes off, sparkling.
+        waits = false;
+        for (var i = 0; i < 30 && c.wander.gathering == null; i++) {
+          game.update(0.1);
+        }
+        expect(c.wander.gathering, isNotNull);
+        expect(game.firstFlightDue(c), isFalse);
+        expect(noted, 1);
+        game.update(0);
+        expect(
+          game.world.children.whereType<FirstFlightSparks>(),
+          hasLength(1),
+        );
+        for (var i = 0; i < 40 && !c.wander.flying; i++) {
+          game.update(0.1);
+        }
+        expect(c.wander.onFirstFlight, isTrue);
+        // It lands, and that was its only first flight.
+        for (var i = 0; i < 400 && c.wander.flying; i++) {
+          game.update(0.1);
+        }
+        expect(c.wander.flying, isFalse);
+        expect(c.wander.onFirstFlight, isFalse);
+        game
+          ..update(1)
+          ..update(0.1);
+        expect(game.world.children.whereType<FirstFlightSparks>(), isEmpty);
+        expect(noted, 1);
       },
     );
   });

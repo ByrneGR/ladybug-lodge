@@ -698,6 +698,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     );
   }
 
+  /// Whether a grow-up's screens are still up (its intro, a crossed-off
+  /// moment, the book, the naming sheet): a bug's first flight waits till
+  /// they're done, so it's seen back in the jar.
+  bool _grewUpScreensUp() =>
+      _growing != null || _crossing.isNotEmpty || _bookOpen || _namingOpen;
+
+  /// A bug that just grew its wings is off on its first flight: a happy
+  /// tap and a note.
+  void _firstFlight(CritterSprite bug) {
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    _showNote(firstFlightNote(game.nameOf(bug)));
+  }
+
+  /// What the note says as a bug takes its first flight.
+  static String firstFlightNote(String name) => "$name's first flight!";
+
   /// The bug whose grow-up intro is playing ([GrowUpIntro]): its book
   /// moment and naming wait for it.
   ({String name, CritterType type, CritterStage from, CritterStage to})?
@@ -1763,6 +1780,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onNectarPicked = _nectarPicked
       ..onStatFilled = _statFilled
       ..onGrewUp = _grewUp
+      ..firstFlightWaits = _grewUpScreensUp
+      ..onFirstFlight = _firstFlight
       ..onThingBuilt = _thingBuilt
       ..onCrossedOff = _crossedOff
       ..onHatched = _hatched

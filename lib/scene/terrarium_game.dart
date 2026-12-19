@@ -54,6 +54,7 @@ import 'nectar_treat.dart';
 import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
 import 'grown_finale.dart';
+import 'first_flight_sparks.dart';
 import 'misting.dart';
 import 'layers/birds.dart';
 import 'layers/snowfall.dart';
@@ -2058,13 +2059,54 @@ class TerrariumGame extends FlameGame {
     if (stage == type.stages.length - 1 && Grazing.grazes(type, next)) {
       _nurslings[i] = up.ate(gardenTime, lasts: next.mealTime);
     }
-    grewUp = _grewUp(critter, next);
+    final first =
+        next.flight == CritterFlight.fly &&
+        type.stages[stage - 1].flight != CritterFlight.fly;
+    grewUp = _grewUp(critter, next, firstFlight: first);
     return true;
   }
 
-  Future<void> _grewUp(CritterSprite critter, CritterStage next) async {
+  /// Bugs that have just grown their wings and will take their first
+  /// flight ([Wander.firstFlight]) as soon as [firstFlightWaits] lets
+  /// them (the grow-up's intro, book moment and book are done) and they're
+  /// free to. With Reduce Motion there's none.
+  final _firstFlightsDue = <CritterSprite>{};
+
+  /// Whether a bug's first flight waits (the screen: while its grow-up's
+  /// screens are up).
+  bool Function() firstFlightWaits = () => false;
+
+  /// Called as a bug sets off on its first flight: the screen's note.
+  void Function(CritterSprite bug)? onFirstFlight;
+
+  /// Whether [critter] has a first flight still to take.
+  bool firstFlightDue(CritterSprite critter) =>
+      _firstFlightsDue.contains(critter);
+
+  /// Starts each first flight that's due, once nothing waits and its bug
+  /// can ([Wander.firstFlight]), with its sparkles ([FirstFlightSparks]).
+  void _updateFirstFlights() {
+    if (_firstFlightsDue.isEmpty || firstFlightWaits()) return;
+    for (final c in [..._firstFlightsDue]) {
+      if (!critterSprites.contains(c) || !c.wander.canFly || reduceMotion) {
+        _firstFlightsDue.remove(c);
+        continue;
+      }
+      if (!c.wander.firstFlight()) continue;
+      _firstFlightsDue.remove(c);
+      world.add(FirstFlightSparks(critter: c));
+      onFirstFlight?.call(c);
+    }
+  }
+
+  Future<void> _grewUp(
+    CritterSprite critter,
+    CritterStage next, {
+    bool firstFlight = false,
+  }) async {
     final slot = (await _critterBatch(next)).add();
     critter.growTo(next, slot, animate: !reduceMotion);
+    if (firstFlight && !reduceMotion) _firstFlightsDue.add(critter);
     critter.wander.cheer(toward: critter.wander.facing);
     _earn(Earning.critterGrew, critter.at);
     _crossOff(BookPage.bug(critter.type, next));
@@ -2240,6 +2282,7 @@ class TerrariumGame extends FlameGame {
     ];
     for (var i = 0; i < critterSprites.length; i++) {
       if (!_wantsToJump(i, at)) continue;
+      if (_firstFlightsDue.contains(critterSprites[i])) continue;
       final wander = critterSprites[i].wander;
       if (wander.jumpOn(t.foot, t.kind.bounceHeight, prefer: spots)) return;
     }
@@ -2934,7 +2977,9 @@ class TerrariumGame extends FlameGame {
         !w.grazing &&
         !w.jumping &&
         w.fluttering == null &&
-        !w.holding;
+        !w.holding &&
+        w.gathering == null &&
+        !_firstFlightsDue.contains(c);
   }
 
   /// The bug to play with: the one already playing, else the nearest that
@@ -3600,6 +3645,7 @@ class TerrariumGame extends FlameGame {
     if (_feeding || sowing != null) return;
     for (final c in critterSprites) {
       if (!wantsABite(c) || c.wander.grazing) continue;
+      if (_firstFlightsDue.contains(c) || c.wander.gathering != null) continue;
       final options =
           [
             for (final (s, side) in _bitesFor(c))
@@ -5380,6 +5426,7 @@ class TerrariumGame extends FlameGame {
       _updateGrazing();
       _updateMisting(dt);
       _updateBall(dt);
+      _updateFirstFlights();
     }
     // After the plants' own update, so a pop starts on this frame.
     _sinceGrowCheck += dt;

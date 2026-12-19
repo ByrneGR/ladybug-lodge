@@ -334,7 +334,9 @@ class Wander {
   /// the air ([Flight.drift]), its teeter and stumble trying its wings
   /// ([HopFlutter.drift]), else 0.
   double get drift =>
-      _flight?.drift ?? _flutter?.drift(_facing == Facing.right ? 1 : -1) ?? 0;
+      _flight?.drift ??
+      _flutter?.drift(_facing == Facing.right ? 1 : -1) ??
+      (_gatherLeft > 0 ? _tremble : 0);
 
   /// Its try at its soft wings, while it lasts ([canFlutter]).
   HopFlutter? get fluttering => _flutter;
@@ -530,6 +532,96 @@ class Wander {
 
   bool get flying => _flight != null;
 
+  /// Its first flight, just grown its wings ([firstFlight]): seconds left
+  /// of gathering itself on its spot before it takes off, 0 once it has.
+  double _gatherLeft = 0;
+
+  /// Where its first flight lands, while it gathers itself.
+  String? _firstGoal;
+
+  /// Whether the flight it's on is its first.
+  bool _firstFlying = false;
+
+  /// How far it is through gathering itself for its first flight, 0 to 1,
+  /// or null if it isn't.
+  double? get gathering =>
+      _gatherLeft > 0 ? 1 - _gatherLeft / firstFlightGather : null;
+
+  /// Whether it's on its first flight, in the air or landing.
+  bool get onFirstFlight => _firstFlying && _flight != null;
+
+  /// Seconds it gathers itself before its first flight: looking up at the
+  /// sky with its curious face for [firstFlightLook] of them, then crouched
+  /// and trembling, quicker and quicker, as it works up to it.
+  static const firstFlightGather = 1.8, firstFlightLook = 0.6;
+
+  /// How far it trembles side to side gathering itself, in art pixels,
+  /// and how long each side's held at first and at last.
+  static const trembleSize = 0.5, trembleSlow = 0.12, trembleFast = 1 / 30;
+
+  /// Takes its first flight, just grown its wings (`TerrariumGame`, once
+  /// the grow-up's screens are done, after v1's): it looks up, crouches
+  /// and trembles as it gathers itself ([gathering]), then takes off on a
+  /// happy flight that ends in a circle, to a free node far across the
+  /// jar. Returns whether it could: it must fly, be on the ground and not
+  /// busy; never with Reduce Motion.
+  bool firstFlight() {
+    if (!canFly ||
+        reduceMotion ||
+        flying ||
+        travelling ||
+        _gatherLeft > 0 ||
+        _flutter != null ||
+        _cheer != null ||
+        _turnLeft > 0 ||
+        jumping ||
+        grazing) {
+      return false;
+    }
+    final taken = claimed;
+    final far = [
+      for (final n in map.nodes)
+        if (n.id != _node &&
+            !taken.contains(n.id) &&
+            map.route(_node, n.id) != null)
+          n,
+    ]..sort((a, b) => (b.at - _at).distance.compareTo((a.at - _at).distance));
+    if (far.isEmpty) return false;
+    _endGlance(swivel: false);
+    _noticeLeft = 0;
+    _noticeVisit = false;
+    _visitLeft = 0;
+    _visit = null;
+    _firstGoal = far[_random.nextInt(math.min(3, far.length))].id;
+    _gatherLeft = firstFlightGather;
+    _trembleSide = 0;
+    _trembleHeld = 0;
+    return true;
+  }
+
+  /// Gathering itself, side to side, quicker and quicker: how far aside.
+  double get _tremble {
+    if (firstFlightGather - _gatherLeft < firstFlightLook) return 0;
+    return _trembleSide.isEven ? trembleSize : -trembleSize;
+  }
+
+  /// Its tremble: which side it's on, and how long it's been there.
+  int _trembleSide = 0;
+  double _trembleHeld = 0;
+
+  /// Moves its tremble on by [dt]: each side held a little shorter than
+  /// the last, never under [trembleFast].
+  void _trembleOn(double dt) {
+    final into = firstFlightGather - _gatherLeft - firstFlightLook;
+    if (into <= 0) return;
+    final k = (into / (firstFlightGather - firstFlightLook)).clamp(0.0, 1.0);
+    _trembleHeld += dt;
+    if (_trembleHeld >= trembleSlow + (trembleFast - trembleSlow) * k) {
+      _trembleHeld = 0;
+      _trembleSide++;
+    }
+  }
+
   Facing get facing => (_bounce?.spun ?? 0).isOdd ? _other(_facing) : _facing;
   Facing _facing = Facing.right;
 
@@ -576,6 +668,11 @@ class Wander {
       return _noticeLeft > 0 && into >= _turnFor / 2
           ? CritterPose.surprised
           : CritterPose.rest;
+    }
+    if (_gatherLeft > 0) {
+      return firstFlightGather - _gatherLeft < firstFlightLook
+          ? CritterPose.curious
+          : CritterPose.crouch;
     }
     if (_graze case final g?) return g.pose;
     if (_cheer case final c?) return c.pose;
@@ -730,6 +827,17 @@ class Wander {
     if (_turnLeft > 0) {
       _turnLeft -= dt;
       if (_turnLeft <= _turnFor / 2) _facing = _turnTo;
+      return;
+    }
+    if (_gatherLeft > 0) {
+      _gatherLeft -= dt;
+      _trembleOn(dt);
+      if (_gatherLeft > 0) return;
+      _gatherLeft = 0;
+      final goal = _firstGoal!;
+      _firstGoal = null;
+      _firstFlying = true;
+      flyTo(goal, happy: true, circles: true);
       return;
     }
     if (_graze case final g?) {
@@ -1342,7 +1450,7 @@ class Wander {
   /// round first if it faces the other way from the way it sets off: up
   /// into the jar and round its sights ([Flight]), turning in the air as it
   /// goes.
-  void flyTo(String goal) {
+  void flyTo(String goal, {bool? happy, bool? circles}) {
     if (goal == _node) return;
     _endGlance();
     _goal = goal;
@@ -1354,7 +1462,8 @@ class Wander {
       facing: _facing,
       random: _random,
       hills: map.occluders,
-      happy: _random.nextDouble() < happyFlightChance,
+      happy: happy ?? _random.nextDouble() < happyFlightChance,
+      circles: circles,
     );
     _flight = flight;
     if (flight.facing != _facing) _turn(flight.facing);
@@ -1367,6 +1476,7 @@ class Wander {
     _facing = flight.facing;
     if (!flight.done) return;
     _flight = null;
+    _firstFlying = false;
     _node = _goal!;
     _goal = null;
     _restLeft = _between(restFor);

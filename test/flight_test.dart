@@ -6,6 +6,7 @@ import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/critter_sprite.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/flight.dart';
+import 'package:little_critters/world/idle.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
@@ -559,5 +560,47 @@ void main() {
       expect(f.lift, 0, reason: why);
       expect(f.pose, CritterPose.crouch, reason: why);
     }
+  });
+
+  test('a first flight: it looks up, crouches trembling, then flies off '
+      'happy, far across the jar', () {
+    final w = Wander(map: map, node: 'middleWest', random: math.Random(3));
+    expect(w.firstFlight(), isTrue);
+    expect(w.firstFlight(), isFalse, reason: 'already gathering');
+    expect(w.pose, CritterPose.curious);
+    final drifts = <double>{};
+    var held = 0.0, last = w.drift;
+    while (w.gathering != null) {
+      w.update(1 / 60);
+      if (w.gathering == null) break;
+      drifts.add(w.drift);
+      if (w.drift != last) {
+        // Each side of its tremble shows long enough to see.
+        expect(held, greaterThanOrEqualTo(IdleAnimation.minHold - 1e-9));
+        held = 0;
+        last = w.drift;
+      }
+      held += 1 / 60;
+    }
+    expect(drifts, containsAll([Wander.trembleSize, -Wander.trembleSize]));
+    expect(w.onFirstFlight, isTrue);
+    expect(w.flight!.happy, isTrue);
+    expect(w.flight!.circles, isTrue);
+    final from = map.node('middleWest').at;
+    expect((w.flight!.to - from).distance, greaterThan(60));
+    while (w.flying) {
+      w.update(1 / 30);
+    }
+    expect(w.onFirstFlight, isFalse);
+
+    final still = Wander(
+      map: map,
+      node: 'middleWest',
+      random: math.Random(3),
+      reduceMotion: true,
+    );
+    expect(still.firstFlight(), isFalse);
+    final larva = Wander(map: map, node: 'middleWest', canFly: false);
+    expect(larva.firstFlight(), isFalse);
   });
 }
