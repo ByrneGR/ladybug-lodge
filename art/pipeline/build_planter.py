@@ -135,7 +135,9 @@ MOSS_DITHER = 0.45
 MOSS_SEED = 7
 
 # The map (`lib/world/planter_map.dart`). Plots in staggered rows, two or
-# three a terrace: (row id, foot row, columns, tallest plant). A row's
+# three a terrace: (row id, foot row, columns, tallest plant, terrace: 0
+# the front, which is open from the start, 1 the middle, 2 the back;
+# `docs/terrace-unlock-plan.md`). A row's
 # columns are 77 apart, so a critter eating from either side of a plant
 # (`MossBed.eatReach`, `EAT_REACH`) has room between it and the next; each
 # row's plots sit between the next row's. The top terrace's back
@@ -150,14 +152,14 @@ TWOS = (137, 214)
 # the lower stair's foot.
 BACK_THREES = (60, 137, 214)
 PLOT_ROWS = [
-    ("r1", 216, TWOS, 65),
-    ("r2", 254, THREES, 80),
-    ("r3", 336, BACK_THREES, 80),
-    ("r4", 376, THREES, 80),
-    ("r5", 463, THREES, 80),
-    ("r6", 499, FOURS, 80),
-    ("r7", 535, THREES, 80),
-    ("r8", 571, FOURS, 80),
+    ("r1", 216, TWOS, 65, 2),
+    ("r2", 254, THREES, 80, 2),
+    ("r3", 336, BACK_THREES, 80, 1),
+    ("r4", 376, THREES, 80, 1),
+    ("r5", 463, THREES, 80, 0),
+    ("r6", 499, FOURS, 80, 0),
+    ("r7", 535, THREES, 80, 0),
+    ("r8", 571, FOURS, 80, 0),
 ]
 EAT_REACH, EAT_FRONT = 38, 2
 PATCH_HALF = (26, 7)
@@ -571,8 +573,12 @@ PALETTE_DART = ROOT / "lib/art/palette.dart"
 PALETTE_PNG = ROOT / "art/palette/palette.png"
 
 
-def plots() -> list[tuple[str, tuple[int, int], int]]:
-    return [(f"{rid}c{i + 1}", (x, y), tall) for rid, y, xs, tall in PLOT_ROWS for i, x in enumerate(xs)]
+def plots() -> list[tuple[str, tuple[int, int], int, int]]:
+    return [
+        (f"{rid}c{i + 1}", (x, y), tall, terrace)
+        for rid, y, xs, tall, terrace in PLOT_ROWS
+        for i, x in enumerate(xs)
+    ]
 
 
 def outline_of(alpha: np.ndarray, at: tuple[int, int], step: int = 3) -> list[tuple[float, float]]:
@@ -686,12 +692,12 @@ def build_map(occ, moss: np.ndarray):
         row = np.nonzero(moss[int(q[1])])[0]
         return min(q[0] - row.min(), row.max() - q[0])
 
-    for pid, (fx, fy), _ in the_plots:
+    for pid, (fx, fy), _, _ in the_plots:
         for side, dx in (("Left", -EAT_REACH), ("Right", EAT_REACH)):
             spot = (fx + dx, fy + EAT_FRONT)
             if margin(spot) >= EDGE_MARGIN:
                 nodes[f"{pid}{side}"] = spot
-    blocks = [(fx - PATCH_HALF[0], fy - PATCH_HALF[1], fx + PATCH_HALF[0], fy + PATCH_HALF[1]) for _, (fx, fy), _ in the_plots]
+    blocks = [(fx - PATCH_HALF[0], fy - PATCH_HALF[1], fx + PATCH_HALF[0], fy + PATCH_HALF[1]) for _, (fx, fy), _, _ in the_plots]
     # Only the stairs' own trails go up and down them.
     blocks += [(l - 2, t, r + 2, b) for l, t, r, b in STAIRS]
     for n, (x, y) in nodes.items():
@@ -785,8 +791,8 @@ def write_map(nodes, edges, occ) -> None:
     for a, b, via in edges:
         lines.append(f"    PathEdge('{a}', '{b}'),")
     lines += ["  ],", "  plots: ["]
-    for pid, foot, tall in plots():
-        lines.append(f"    Plot('{pid}', foot: {off(foot)}, maxHeight: {tall}),")
+    for pid, foot, tall, terrace in plots():
+        lines.append(f"    Plot('{pid}', foot: {off(foot)}, maxHeight: {tall}, terrace: {terrace}),")
     lines += ["  ],", "  occluders: ["]
     for oid, poly, base, _ in occ:
         lines.append(f"    Occluder('{oid}', [{', '.join(off(q) for q in poly)}], baseY: {base:g}),")
@@ -1165,7 +1171,7 @@ def main() -> None:
             d.line([tuple(2 * v for v in nodes[a]), tuple(2 * v for v in nodes[b])], fill=(255, 255, 255, 255), width=1)
         for q in nodes.values():
             d.ellipse([2 * q[0] - 3, 2 * q[1] - 3, 2 * q[0] + 3, 2 * q[1] + 3], fill=(255, 60, 60, 255))
-        for _, (fx, fy), _ in plots():
+        for _, (fx, fy), _, _ in plots():
             d.rectangle([2 * (fx - 26), 2 * (fy - 6), 2 * (fx + 26), 2 * (fy + 8)], outline=(120, 60, 20, 255))
         for _, poly, base, _ in occ:
             d.polygon([(2 * x, 2 * y) for x, y in poly], outline=(60, 160, 255, 255))

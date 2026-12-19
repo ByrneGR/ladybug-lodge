@@ -54,6 +54,7 @@ import 'world/saw.dart';
 import 'sounds.dart';
 import 'world/sowing.dart';
 import 'world/stats.dart';
+import 'world/terraces.dart';
 import 'world/things.dart';
 import 'world/wallet.dart';
 
@@ -256,7 +257,19 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     setState(() => _expInFlight -= exp);
     if (levelled) {
       HapticFeedback.heavyImpact();
-      _showNote(levelNote(_milestones.level));
+      final level = _milestones.level;
+      final was = game.openTerraces, open = Terraces.openAt(level);
+      game.openTerraces = open;
+      // A terrace opening shows where the new room is.
+      for (var t = was; t < open; t++) {
+        game.openTerrace(t);
+      }
+      _showNote(
+        open > was
+            ? '${levelNote(level)} ${Terraces.openedNote(open - 1)}'
+            : levelNote(level),
+        forHow: Duration(seconds: open > was ? 4 : 3),
+      );
     } else {
       HapticFeedback.mediumImpact();
     }
@@ -1747,6 +1760,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       game = _stressGame(_startStress);
     } else {
       game = _jarGame();
+      game.openTerraces = Terraces.openAt(_milestones.level);
     }
     _readTools();
     _logLoad();
@@ -3562,7 +3576,7 @@ class _Shop extends StatelessWidget {
             why:
                 game.whyNoMore(kind) ??
                 (game.openSpotsFor(kind).isEmpty
-                    ? 'No room left'
+                    ? game.moreRoomLater(kind) ?? 'No room left'
                     : whyNot(kind.price)),
             picture: PixelSprite(
               asset: 'assets/images/${kind.stages.last.sprite}',
@@ -3596,7 +3610,7 @@ class _Shop extends StatelessWidget {
             why: owned.contains(kind.id)
                 ? 'In the jar'
                 : game.openSpotsFor(kind).isEmpty
-                ? 'No room left'
+                ? game.moreRoomLater(kind) ?? 'No room left'
                 : whyNot(kind.price),
             picture: PixelSprite(
               asset: 'assets/images/${kind.sheet}',

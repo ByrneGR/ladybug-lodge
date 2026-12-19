@@ -30,6 +30,7 @@ import '../world/rake.dart';
 import '../world/saw.dart';
 import '../world/garden.dart';
 import '../world/moss_bed.dart';
+import '../world/terraces.dart';
 import '../world/grazing.dart';
 import '../world/nursery.dart';
 import '../world/wallet.dart';
@@ -77,6 +78,7 @@ import 'palette_index.dart';
 import 'pile_glow.dart';
 import 'cut_guide.dart';
 import 'planting_guide.dart';
+import 'terrace_opening.dart';
 import 'pixel_fit.dart';
 import 'plant_sprite.dart';
 import 'rake_marks.dart';
@@ -4014,9 +4016,51 @@ class TerrariumGame extends FlameGame {
     _guide = null;
   }
 
-  /// The plots a [type] of plant (or thing) could go on now.
-  List<String> openSpotsFor(Placeable type) =>
-      map.bed.openSpots(type, takenPlots, growing: growingPlots);
+  /// How many terraces, from the front, the player may plant on and
+  /// place things on ([Terraces]): the screen sets it from the caretaker
+  /// level. All of them unless it's told (the stress test, tests).
+  int openTerraces = Terraces.count;
+
+  /// The plots a [type] of plant (or thing) could go on now, on the open
+  /// terraces, or on every terrace with [all].
+  List<String> openSpotsFor(Placeable type, {bool all = false}) =>
+      map.bed.openSpots(
+        type,
+        takenPlots,
+        growing: growingPlots,
+        open: all ? null : openTerraces,
+      );
+
+  /// What the shop says when [type] has no room on the open terraces but
+  /// would on the next to open; null otherwise.
+  String? moreRoomLater(Placeable type) {
+    if (openSpotsFor(type).isNotEmpty) return null;
+    final later = openSpotsFor(type, all: true)
+        .map((id) => map.bed.plot(id).terrace)
+        .fold<int?>(null, (a, t) => a == null || t < a ? t : a);
+    return later == null ? null : Terraces.moreRoomAt(later);
+  }
+
+  /// The plots of [terrace], for its opening ([TerraceOpening]).
+  List<Plot> plotsOf(int terrace) => [
+    for (final p in map.bed.plots)
+      if (p.terrace == terrace) p,
+  ];
+
+  /// Shows [terrace] opening: its plots light up in a wave, left to right
+  /// ([TerraceOpening]); critters nearby look. Nothing with Reduce Motion.
+  void openTerrace(int terrace) {
+    if (!isLoaded || reduceMotion) return;
+    final plots = plotsOf(terrace);
+    world.add(TerraceOpening(plots));
+    if (plots.isEmpty) return;
+    final middle =
+        plots.map((p) => p.foot).reduce((a, b) => a + b) /
+        plots.length.toDouble();
+    for (final c in critterSprites) {
+      c.wander.notice(middle);
+    }
+  }
 
   /// How near a plot's soil patch a finger has to land to pick it, in art
   /// pixels.
@@ -4073,7 +4117,13 @@ class TerrariumGame extends FlameGame {
       }
       return PlantingTap.no(why);
     }
-    final why = map.bed.whyNot(type, plot, takenPlots, growing: growingPlots);
+    final why = map.bed.whyNot(
+      type,
+      plot,
+      takenPlots,
+      growing: growingPlots,
+      open: openTerraces,
+    );
     if (why != null) return PlantingTap.no(why);
     guide.picked = plot;
     return const PlantingTap.picked();
@@ -4109,7 +4159,9 @@ class TerrariumGame extends FlameGame {
     if (!isLoaded || !plantSprites.any((s) => !s.plant.isSeed)) {
       return nothingToMove;
     }
-    if (map.bed.freePlots(takenPlots) == 0) return noRoomToMove;
+    if (map.bed.freePlots(takenPlots, open: openTerraces) == 0) {
+      return noRoomToMove;
+    }
     return null;
   }
 
@@ -4191,6 +4243,7 @@ class TerrariumGame extends FlameGame {
       plot,
       {...takenPlots}..remove(from),
       growing: {...growingPlots}..remove(from),
+      open: openTerraces,
     );
   }
 
@@ -4255,7 +4308,15 @@ class TerrariumGame extends FlameGame {
     bool sow = false,
   }) async {
     if (!isLoaded) return null;
-    final why = map.bed.whyNot(type, plot, takenPlots, growing: growingPlots);
+    // Only a seed the player sows is held to the open terraces (tests and
+    // the stress test plant where they like).
+    final why = map.bed.whyNot(
+      type,
+      plot,
+      takenPlots,
+      growing: growingPlots,
+      open: sow ? openTerraces : null,
+    );
     if (why != null) return why;
     if (sow) {
       if (whyNoMore(type) case final full?) return full;
@@ -4280,7 +4341,13 @@ class TerrariumGame extends FlameGame {
   /// ([MossBed.whyNot]).
   Future<String?> placeOn(ThingKind kind, String plot) async {
     if (!isLoaded) return null;
-    final why = map.bed.whyNot(kind, plot, takenPlots, growing: growingPlots);
+    final why = map.bed.whyNot(
+      kind,
+      plot,
+      takenPlots,
+      growing: growingPlots,
+      open: openTerraces,
+    );
     if (why != null) return why;
     if (!_spend(kind.price)) {
       return Wallet.needMore(_wallet!.shortOf(kind.price!));

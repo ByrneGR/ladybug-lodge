@@ -43,7 +43,8 @@ class PlantingTap {
 /// rim, glowing softly in and out ([pulse]; still with Reduce Motion), one
 /// too low for it or where it would hide a neighbor or be hidden by one
 /// ([PlotLook.tooTall], `MossBed.crowding`) as a faint rim, so it's plain
-/// why it's left out, and a taken one not at all. The [picked] plot is drawn
+/// why it's left out, one on a terrace not open yet ([PlotLook.locked],
+/// `Terraces`) as a fainter dashed rim, and a taken one not at all. The [picked] plot is drawn
 /// brightest, with the plant grown standing on it, pale and see-through
 /// (a ghost), so it's plain what will grow where before it's planted. The
 /// ghost glows in and out with the open plots, a little paler and more
@@ -76,6 +77,10 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
   /// How opaque the rim of a plot too low for [type] is.
   static const tooTallRim = 0.3;
 
+  /// How opaque the dashed rim of a plot on a closed terrace is: plain
+  /// enough to see there's room coming, the dashes saying not yet.
+  static const lockedRim = 0.55;
+
   /// How opaque the ghost of the grown plant on the [picked] plot is, and
   /// how far its colors are mixed toward [ghostTint], at the bottom of a
   /// glow and at its top (held there with Reduce Motion, like the plots).
@@ -101,6 +106,8 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
       for (final p in bed.plots)
         p.id: taken.contains(p.id)
             ? PlotLook.taken
+            : p.terrace >= game.openTerraces && p.id != from
+            ? PlotLook.locked
             : type.height > p.maxHeight ||
                   bed.crowding(type, p.id, growing) != null
             ? PlotLook.tooTall
@@ -180,6 +187,12 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
     return (fill, rim);
   }();
 
+  /// Every other pixel of the oval's rim, a dashed outline.
+  late final List<ui.Offset> _dashed = [
+    for (final p in _oval.$2)
+      if ((p.dx + p.dy).round().isEven) p,
+  ];
+
   @override
   void update(double dt) => _time += dt;
 
@@ -207,6 +220,8 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
           break;
         case PlotLook.tooTall:
           dots(at, rim, Palette.cream2.withValues(alpha: tooTallRim));
+        case PlotLook.locked:
+          dots(at, _dashed, Palette.cream3.withValues(alpha: lockedRim));
         case PlotLook.open:
           dots(at, fill, Palette.cream2.withValues(alpha: a * 0.45));
           dots(at, rim, Palette.cream3.withValues(alpha: a));
@@ -250,6 +265,9 @@ enum PlotLook {
 
   /// Picked to plant on.
   picked,
+
+  /// On a terrace that isn't open yet (`Terraces`): a faint dashed rim.
+  locked,
 
   /// A plant grows on it.
   taken,

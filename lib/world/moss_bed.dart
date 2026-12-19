@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'terraces.dart';
+
 /// A side of a plant: a critter eating it stands on that side ([Plot.eatAt]),
 /// and the bite comes out of that side of its cap.
 enum PlantSide { left, right }
@@ -33,7 +35,12 @@ abstract interface class Placeable implements Footprint {
 
 /// One spot on the moss where one plant grows: its soil patch's size.
 class Plot {
-  const Plot(this.id, {required this.foot, required this.maxHeight});
+  const Plot(
+    this.id, {
+    required this.foot,
+    required this.maxHeight,
+    this.terrace = 0,
+  });
 
   /// Saved with the plant on it, so it never changes.
   final String id;
@@ -44,6 +51,11 @@ class Plot {
   /// The tallest plant that may grow here, in art pixels above its foot:
   /// low at the front, so plants there don't hide the planter.
   final double maxHeight;
+
+  /// Which terrace it's on: 0 the front, open from the start, then the
+  /// middle and the back, which open as the caretaker levels up
+  /// ([Terraces]).
+  final int terrace;
 
   /// Where a critter eating its plant from [side] stands: [MossBed.eatReach]
   /// to that side of its foot, a coarse row in front, so its head leaning in
@@ -137,46 +149,57 @@ class MossBed {
     return null;
   }
 
-  /// Whether [plant] fits on the plot called [id], none of [taken], and
-  /// not crowding what's [growing].
+  /// Whether [plant] fits on the plot called [id], none of [taken], on
+  /// one of the [open] terraces, and not crowding what's [growing].
   bool canPlace(
     Footprint plant,
     String id,
     Set<String> taken, {
     Map<String, Footprint> growing = const {},
-  }) => whyNot(plant, id, taken, growing: growing) == null;
+    int? open,
+  }) => whyNot(plant, id, taken, growing: growing, open: open) == null;
 
   /// Why [plant] can't go on the plot called [id], in a few words for the
   /// player; null when it fits. Given what's [growing] on each
   /// plot, it mustn't hide a neighbor or be hidden by one ([crowding]);
   /// loading a save leaves that out, so a garden is never moved for it.
+  /// Given how many terraces are [open] from the front ([Terraces]), a
+  /// plot on a closed one says when it opens; loading leaves that out too
+  /// (null: all open).
   String? whyNot(
     Footprint plant,
     String id,
     Set<String> taken, {
     Map<String, Footprint> growing = const {},
+    int? open,
   }) {
     final p = plotOrNull(id);
     if (p == null) return 'No room to grow here';
+    if (open != null && p.terrace >= open) {
+      return Terraces.lockedNote(p.terrace);
+    }
     if (taken.contains(id)) return 'Something is already here';
     if (plant.height > p.maxHeight) return 'Too tall for here';
     if (crowding(plant, id, growing) case final why?) return why;
     return null;
   }
 
-  /// Every plot [plant] could go on now, in order.
+  /// Every plot [plant] could go on now, in order, on the [open]
+  /// terraces (null: all).
   List<String> openSpots(
     Footprint plant,
     Set<String> taken, {
     Map<String, Footprint> growing = const {},
+    int? open,
   }) => [
     for (final p in plots)
-      if (canPlace(plant, p.id, taken, growing: growing)) p.id,
+      if (canPlace(plant, p.id, taken, growing: growing, open: open)) p.id,
   ];
 
-  /// Plots nothing has taken.
-  int freePlots(Set<String> taken) =>
-      plots.where((p) => !taken.contains(p.id)).length;
+  /// Plots nothing has taken, on the [open] terraces (null: all).
+  int freePlots(Set<String> taken, {int? open}) => plots
+      .where((p) => !taken.contains(p.id) && (open == null || p.terrace < open))
+      .length;
 
   /// A good open plot for [plant], or null when there's no room left: the
   /// one nearest the jar's middle ([middle]) and its center bed.

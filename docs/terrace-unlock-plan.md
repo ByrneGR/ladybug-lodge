@@ -8,6 +8,10 @@ Only building is locked. Bugs walk, fly, rest and visit on every terrace from th
 
 Locks only feel fair if you can see them coming, so the caretaker level is on screen all the time first (built: `LevelBadge`, beside the bank). It's a round token with the level number and a gold ring filling toward the next. Tapped, it opens a card with the level and how far to the next. Once terraces open by level, that card also says what's next ("Level 3 opens the middle terrace").
 
+## Built so far
+
+The first pass: the rule, the dashed look of a closed terrace's plots, its tap note, the shop's "More room at Lv 3", the opening wave and note on a level up, and the level card's "Level 3 opens the middle terrace". Not yet: something covering a closed terrace and the ants clearing it.
+
 ## The terraces
 
 From `PLOT_ROWS` in `build_planter.py`:

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'art/palette.dart';
 import 'world/milestones.dart';
+import 'world/terraces.dart';
 
 /// The caretaker level, always on show beside the bank: a gold rosette
 /// medallion with the level in it, and under it a little exp bar, like a
@@ -602,6 +603,12 @@ class LevelCard extends StatelessWidget {
   /// How exp is earned, for now.
   static const howTo = 'Finish milestones to earn exp.';
 
+  /// What the next level brings, if anything ([Terraces]).
+  static String? comingAt(int level) => switch (Terraces.nextAfter(level)) {
+    final t? => Terraces.comingNote(t),
+    null => null,
+  };
+
   /// Opens it over the screen.
   static Future<void> show(BuildContext context, {required int exp}) {
     final still =
@@ -724,7 +731,30 @@ class LevelCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    if (comingAt(level) case final coming?) ...[
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.lock_open_rounded,
+                            size: 16,
+                            color: Palette.glow2,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              coming,
+                              style: const TextStyle(
+                                color: _ink,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 8),
                     const Text(
                       howTo,
                       style: TextStyle(color: _ink, fontSize: 14, height: 1.3),
