@@ -159,7 +159,7 @@ void main() {
         expect(out.toSet(), hasLength(out.length));
         seen.add(out.join(','));
       }
-      expect(seen.length, greaterThan(3));
+      expect(seen.length, greaterThan(over.pieces.length));
     });
   });
 

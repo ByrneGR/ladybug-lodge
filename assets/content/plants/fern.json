@@ -73,8 +73,8 @@
     "perSide": 2,
     "regrowHours": 1,
     "sites": [
-      [[3, 31, 8.5]],
-      [[10, 21, 8]]
+      [[6, 34, 11], [15, 27, 4], [17, 34, 4], [15, 41, 4]],
+      [[13, 21, 9], [20, 16, 3.5], [22, 22, 3.5], [20, 27.5, 3]]
     ]
   },
   "overgrowth": {
@@ -84,9 +84,7 @@
     "clipping": "fern_clipping",
     "pieces": [
       {"name": "back_left", "cut": [35, 19, 45, 13]},
-      {"name": "back_right", "cut": [59, 12, 69, 18]},
-      {"name": "low_left", "cut": [6, 43, 18, 39]},
-      {"name": "low_right", "cut": [83, 39, 92, 47]}
+      {"name": "back_right", "cut": [59, 12, 69, 18]}
     ]
   },
   "patch": "soil_patch"

@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
@@ -348,5 +352,28 @@ void main() {
         expect(seedling.bitten, Bitten.none);
       },
     );
+  });
+
+  /// How many pixels of `assets/images/plants/[name].png` are opaque.
+  Future<int> solidCount(String name) async {
+    final codec = await ui.instantiateImageCodec(
+      File('assets/images/plants/$name.png').readAsBytesSync(),
+    );
+    final image = (await codec.getNextFrame()).image;
+    final Uint8List px = (await image.toByteData())!.buffer.asUint8List();
+    image.dispose();
+    return [for (var i = 3; i < px.length; i += 4) px[i] > 0]
+        .where((o) => o)
+        .length;
+  }
+
+  test('a bite of a bug\'s food plant plainly shows', () async {
+    for (final id in ['fittonia', 'fern']) {
+      final whole = await solidCount('${id}_grown');
+      final one = whole - await solidCount('${id}_grown_bitten_1_0');
+      final all = whole - await solidCount('${id}_grown_bitten_2_2');
+      expect(one / whole, greaterThan(0.05), reason: '$id: one bite');
+      expect(all / whole, greaterThan(0.15), reason: '$id: every bite');
+    }
   });
 }
