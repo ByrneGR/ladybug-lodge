@@ -470,6 +470,10 @@ class PlantSprite extends PositionComponent
   /// The row of ground it stands on: its foot's.
   double get groundRow => foot.dy;
 
+  /// The top row of its soil patch in the jar ([PlantType.patch]): flat
+  /// ground, so its patch (and a seed's hole) sorts by it.
+  double get patchTop => foot.dy - type.patch.foot.dy;
+
   /// One step of [Depth.of].
   static const step = 1 / 16;
 
@@ -781,15 +785,38 @@ class PlantSprite extends PositionComponent
   static const makeWayOpacity = 0.55;
   static const makeWayFade = 2.5;
 
+  /// How far its top bends aside as a bug walks through it, at most, art
+  /// pixels (`TerrariumGame.brushOf`).
+  static const brushLean = 5.0;
+
+  /// How see-through it goes, at most, with a bug walking through just
+  /// behind it, so the bug shows through as it comes out in front.
+  static const brushOpacity = 0.4;
+
+  /// How fast it fades for a bug walking through it and back, shares a
+  /// second: quick enough to keep up with the bug.
+  static const brushFade = 3.0;
+
   /// How fast it fades as it's picked up and back as it's put down,
   /// shares a second: quicker than making way, so it answers the finger.
   static const liftFade = 8.0;
 
   void _makeWay(double dt) {
-    if (game.reduceMotion || !game.isLoaded) {
+    if (!game.isLoaded) {
       _makesWay = 0;
       _aside = _asideSpeed = 0;
       _opacity = lifted ? liftedOpacity : 1;
+      return;
+    }
+    final brush = game.brushOf(this);
+    final seeThrough = brush.behind
+        ? 1 - (1 - brushOpacity) * brush.strength
+        : 1.0;
+    if (game.reduceMotion) {
+      // Nothing bends, but a bug walking through still shows through it.
+      _makesWay = 0;
+      _aside = _asideSpeed = 0;
+      _opacity = lifted ? liftedOpacity : seeThrough;
       return;
     }
     final side = game.makeWayOf(this);
@@ -800,7 +827,8 @@ class PlantSprite extends PositionComponent
       _wayHeld -= dt;
       if (_wayHeld <= 0) _makesWay = 0;
     }
-    final target = makeWayLean * _makesWay;
+    final target =
+        makeWayLean * _makesWay + brushLean * brush.side * brush.strength;
     final n = (dt / (1 / 120)).ceil().clamp(1, 8);
     final h = dt / n;
     for (var i = 0; i < n; i++) {
@@ -809,15 +837,19 @@ class PlantSprite extends PositionComponent
       _asideSpeed += accel * h;
       _aside += _asideSpeed * h;
     }
-    if (_makesWay == 0 && _aside.abs() < 0.05 && _asideSpeed.abs() < 0.05) {
+    if (target == 0 && _aside.abs() < 0.05 && _asideSpeed.abs() < 0.05) {
       _aside = _asideSpeed = 0;
     }
     final goal = lifted
         ? liftedOpacity
-        : _makesWay == 0
-        ? 1.0
-        : makeWayOpacity;
-    final step = (lifted ? liftFade : makeWayFade) * dt;
+        : math.min(_makesWay == 0 ? 1.0 : makeWayOpacity, seeThrough);
+    final step =
+        (lifted
+            ? liftFade
+            : _makesWay == 0
+            ? brushFade
+            : makeWayFade) *
+        dt;
     _opacity = _opacity < goal
         ? math.min(goal, _opacity + step)
         : math.max(goal, _opacity - step);
@@ -1026,8 +1058,10 @@ class SoilPatchSprite extends PositionComponent with DepthSorted {
     updateDepth();
   }
 
+  /// Sorted by its top row, not the plant's foot: it lies flat, so a bug
+  /// walking across its back is drawn over it, never with its feet under it.
   @override
-  double get footY => plant.footY - PlantSprite.step;
+  double get footY => plant.patchTop - PlantSprite.step;
 
   /// A seed's soil shows from its first scoop (`Plant.sowing`), its hole
   /// and mound drawn on it (`SowingSprite`).

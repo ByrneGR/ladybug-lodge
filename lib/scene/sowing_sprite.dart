@@ -131,7 +131,7 @@ class SowingSprite extends PositionComponent
   }
 
   @override
-  double get footY => plant.footY - PlantSprite.step;
+  double get footY => plant.patchTop - PlantSprite.step;
 
   @override
   void update(double dt) {

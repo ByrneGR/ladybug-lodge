@@ -4501,6 +4501,49 @@ class TerrariumGame extends FlameGame {
   /// step aside ([makeWayOf]).
   static const makeWayOverlap = 0.08;
 
+  /// How a bug walking through [plant] brushes it ([PlantSprite.brush]):
+  /// [side] the way its top bends (away from the bug: -1 left, 1 right),
+  /// [strength] how much, 0 to 1, and whether the bug is [behind] its foot
+  /// (so it goes see-through to show it). A bug walking onto an eating
+  /// spot between two plants crosses their foot rows, where it swaps from
+  /// drawn behind them to drawn in front: the plant parting and fading as
+  /// it comes softens the swap. The strongest is closest in depth (within
+  /// [brushBehind] rows behind its foot, [brushFront] in front) times how
+  /// much of the bug's body is across it.
+  ({double side, double strength, bool behind}) brushOf(PlantSprite plant) {
+    var best = 0.0;
+    var side = 0.0;
+    var behind = false;
+    if (plant.plant.isSeed) return (side: 0, strength: 0, behind: false);
+    ui.Rect? mine;
+    for (final c in critterSprites) {
+      if (c.egg != null || !c.wander.walking) continue;
+      final d = plant.footY - c.footY;
+      final deep = d >= 0 ? 1 - d / brushBehind : 1 + d / brushFront;
+      if (deep <= 0) continue;
+      mine ??= drawnAt(plant, plant.stage);
+      final body = c.hitBox(zoom: double.infinity);
+      final across =
+          math.min(mine.right, body.right) - math.max(mine.left, body.left);
+      if (across <= 0) continue;
+      final wide = math.min(body.width, mine.width);
+      final strength = deep * math.min(1.0, across / (wide * brushAcross));
+      if (strength <= best) continue;
+      best = strength;
+      side = c.at.dx > plant.foot.dx ? -1 : 1;
+      behind = d >= 0;
+    }
+    return (side: side, strength: best, behind: behind);
+  }
+
+  /// How many rows behind a plant's foot a walking bug starts to brush it,
+  /// and how many in front it still does ([brushOf]).
+  static const brushBehind = 14.0, brushFront = 5.0;
+
+  /// The share of the narrower of a bug's body and a plant across each
+  /// other for the bug to brush it fully ([brushOf]).
+  static const brushAcross = 0.5;
+
   /// The seed being sown ([startSowing]), or null.
   PlantSprite? get sowing => _sowingEffects?.plant;
 
