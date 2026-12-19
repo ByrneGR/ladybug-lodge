@@ -37,11 +37,11 @@ class LevelBadge extends StatefulWidget {
   final bool bar;
 
   /// The medallion's width and height, a little over the bank's height.
-  static const size = 40.0;
+  static const size = 34.0;
 
   /// The exp bar under the medallion: how wide and how tall.
-  static const barLength = 46.0;
-  static const barHeight = 11.0;
+  static const barLength = 40.0;
+  static const barHeight = 9.0;
 
   /// How long new exp takes to sweep the bar on.
   static const fillTime = Duration(milliseconds: 900);
@@ -50,7 +50,7 @@ class LevelBadge extends StatefulWidget {
   static const levelTime = Duration(milliseconds: 2200);
 
   /// How often it glints by itself, idle.
-  static const shimmerEvery = Duration(seconds: 7);
+  static const shimmerEvery = Duration(seconds: 15);
 
   /// Whether it glints by itself (off in tests, which settle).
   static bool shimmers = true;
@@ -171,7 +171,7 @@ class _LevelBadgeState extends State<LevelBadge> with TickerProviderStateMixin {
             // A plain gain: a bounce and a shine running along the bar.
             final gaining = !_levelled && t < 1;
             final pulse = gaining ? math.sin(math.pi * t) : 0.0;
-            final scale = 1 + 0.2 * flare + 0.1 * pulse;
+            final scale = 1 + 0.15 * flare + 0.06 * pulse;
             // Idle: a glint over the medallion, then along the bar, then a
             // twinkle on its rim.
             final s = _shimmer.value;
@@ -180,7 +180,7 @@ class _LevelBadgeState extends State<LevelBadge> with TickerProviderStateMixin {
             final twinkle = math.sin(math.pi * _span(s, 0.14, 0.3));
             final share = _shareNow;
             final shown = _levelNow;
-            final glow = math.max(flare, 0.45 * pulse);
+            final glow = math.max(flare, 0.3 * pulse);
 
             final medallion = Transform.scale(
               scale: scale,
@@ -270,11 +270,11 @@ class _Number extends StatelessWidget {
     // Sized to the face, so two digits shrink to fit and one sits big;
     // even leading keeps the digit's middle on the face's middle.
     return SizedBox(
-      width: 23,
-      height: 23,
+      width: 20,
+      height: 20,
       child: ClipRect(
         child: Transform.translate(
-          offset: Offset(0, 14 * (1 - rise)),
+          offset: Offset(0, 12 * (1 - rise)),
           child: Opacity(
             opacity: roll.clamp(0.0, 1.0),
             child: Center(
@@ -288,7 +288,7 @@ class _Number extends StatelessWidget {
                   ),
                   style: const TextStyle(
                     color: Palette.cream3,
-                    fontSize: 21,
+                    fontSize: 18,
                     height: 1.0,
                     fontWeight: FontWeight.w900,
                     fontFeatures: [FontFeature.tabularFigures()],

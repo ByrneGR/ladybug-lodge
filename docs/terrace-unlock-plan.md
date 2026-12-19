@@ -20,7 +20,7 @@ From `PLOT_ROWS` in `build_planter.py`:
 |---|---|---|---|
 | **Front** | r5 to r8 (two of three, two of four) | 14 | from the start |
 | **Middle** | r3, r4 | 6 | Caretaker level 3 |
-| **Back** | r1, r2 | 5 | Caretaker level 5 |
+| **Back** | r1, r2 | 4 | Caretaker level 4 |
 
 The levels are a first guess, and they're data, so they can be retuned (below).
 

@@ -5,7 +5,7 @@
 /// stays and grows. A plot's terrace is `Plot.terrace`, from the map.
 abstract final class Terraces {
   /// The caretaker level each terrace opens at, front to back.
-  static const opensAt = [1, 3, 5];
+  static const opensAt = [1, 3, 4];
 
   /// What the player calls each, front to back.
   static const names = ['front', 'middle', 'back'];

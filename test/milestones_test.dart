@@ -54,8 +54,8 @@ void main() {
       expect(m.current, isNull);
       expect(dew, Milestone.inPlay.fold(0, (s, x) => s + x.dew));
       expect(m.exp, Milestone.inPlay.fold(0, (s, x) => s + x.exp));
-      // A new player reaches caretaker level 6.
-      expect(m.level, 6);
+      // The first steps reach caretaker level 4 with the last of them.
+      expect(m.level, 4);
     });
 
     test('they save and load; a bad save starts fresh, never throws', () {
@@ -242,11 +242,11 @@ void main() {
   group('caretaker level', () {
     test('each level takes a little more exp than the last', () {
       expect(Caretaker.levelOf(0), 1);
-      expect(Caretaker.levelOf(19), 1);
-      expect(Caretaker.levelOf(20), 2);
-      expect(Caretaker.expFor(3), 50);
-      expect(Caretaker.expFor(4), 90);
-      expect(Caretaker.shareOf(35), closeTo(0.5, 1e-9));
+      expect(Caretaker.levelOf(39), 1);
+      expect(Caretaker.levelOf(40), 2);
+      expect(Caretaker.expFor(3), 105);
+      expect(Caretaker.expFor(4), 195);
+      expect(Caretaker.shareOf(150), closeTo(0.5, 1e-9));
     });
   });
 

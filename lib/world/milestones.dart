@@ -259,11 +259,11 @@ enum Milestone {
 }
 
 /// The caretaker level, filled by exp: level 1 at none, then each level
-/// takes [firstGap] more than the last did, plus [gapStep] (20, 50, 90,
-/// 140, ...).
+/// takes [firstGap] more than the last did, plus [gapStep] (40, 105, 195,
+/// 310, ...).
 abstract final class Caretaker {
-  static const firstGap = 20;
-  static const gapStep = 10;
+  static const firstGap = 40;
+  static const gapStep = 25;
 
   /// The total exp to reach [level].
   static int expFor(int level) {

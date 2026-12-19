@@ -26,19 +26,19 @@ void main() {
           .share;
 
   testWidgets('shows the level and the exp toward the next', (tester) async {
-    await tester.pumpWidget(badge(55));
+    await tester.pumpWidget(badge(120));
     expect(number(tester), '3');
-    expect(bar(tester), closeTo(5 / 40, 0.001));
+    expect(bar(tester), closeTo(15 / 90, 0.001));
     expect(
       tester.getSemantics(find.byType(LevelBadge)).label,
-      contains('Caretaker level 3, 35 exp to the next'),
+      contains('Caretaker level 3, 75 exp to the next'),
     );
   });
 
   testWidgets('a level up rolls the number over, then settles', (tester) async {
     await tester.pumpWidget(badge(10));
     expect(number(tester), '1');
-    await tester.pumpWidget(badge(25));
+    await tester.pumpWidget(badge(50));
     // Still filling the old level's ring.
     await tester.pump(LevelBadge.levelTime * 0.15);
     expect(number(tester), '1');
@@ -46,22 +46,22 @@ void main() {
     expect(number(tester), '2');
     await tester.pumpAndSettle();
     expect(number(tester), '2');
-    expect(bar(tester), closeTo(5 / 30, 0.001));
+    expect(bar(tester), closeTo(10 / 65, 0.001));
   });
 
   testWidgets('new exp sweeps the bar on', (tester) async {
-    await tester.pumpWidget(badge(20));
+    await tester.pumpWidget(badge(40));
     expect(bar(tester), 0);
-    await tester.pumpWidget(badge(35));
+    await tester.pumpWidget(badge(75));
     await tester.pump(LevelBadge.fillTime * 0.1);
     expect(bar(tester), inExclusiveRange(0, 0.5));
     await tester.pumpAndSettle();
-    expect(bar(tester), closeTo(0.5, 0.001));
+    expect(bar(tester), closeTo(35 / 65, 0.001));
   });
 
   testWidgets('with Reduce Motion it just changes', (tester) async {
     await tester.pumpWidget(badge(10, still: true));
-    await tester.pumpWidget(badge(25, still: true));
+    await tester.pumpWidget(badge(50, still: true));
     await tester.pump();
     expect(number(tester), '2');
     expect(tester.hasRunningAnimations, isFalse);
@@ -74,8 +74,8 @@ void main() {
           builder: (context) => Scaffold(
             body: Center(
               child: LevelBadge(
-                exp: 30,
-                onTap: () => LevelCard.show(context, exp: 30),
+                exp: 60,
+                onTap: () => LevelCard.show(context, exp: 60),
               ),
             ),
           ),
@@ -85,8 +85,8 @@ void main() {
     await tester.tap(find.byType(LevelBadge));
     await tester.pumpAndSettle();
     expect(find.text('Level 2'), findsOneWidget);
-    expect(find.text('10 of 30 exp'), findsOneWidget);
-    expect(find.text('20 to level 3'), findsOneWidget);
+    expect(find.text('20 of 65 exp'), findsOneWidget);
+    expect(find.text('45 to level 3'), findsOneWidget);
     await tester.tap(find.text(LevelCard.gotIt));
     await tester.pumpAndSettle();
     expect(find.byType(LevelCard), findsNothing);

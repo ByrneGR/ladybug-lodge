@@ -36,9 +36,9 @@ void main() {
     expect(Terraces.openAt(1), 1);
     expect(Terraces.openAt(2), 1);
     expect(Terraces.openAt(3), 2);
-    expect(Terraces.openAt(5), 3);
+    expect(Terraces.openAt(4), 3);
     expect(Terraces.nextAfter(2), 1);
-    expect(Terraces.nextAfter(5), isNull);
+    expect(Terraces.nextAfter(4), isNull);
   });
 
   test('a closed terrace says when it opens; loading ignores it', () {
@@ -179,9 +179,9 @@ void main() {
       );
     }
 
-    await card(25); // level 2
+    await card(50); // level 2
     expect(find.text(Terraces.comingNote(1)), findsOneWidget);
-    await card(150); // level 5: all open
+    await card(200); // level 4: all open
     expect(find.textContaining('terrace'), findsNothing);
   });
 }
