@@ -7,6 +7,7 @@ import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/intro/intro_art.dart';
 import 'package:little_critters/scene/ladder.dart';
+import 'package:little_critters/scene/window_days.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/moss_bed.dart';
 import 'package:little_critters/world/terrarium_map.dart';
@@ -121,6 +122,12 @@ void main() {
         name: TerrariumArt.size,
       TerrariumArt.roomFile: TerrariumArt.roomSize,
     };
+    // Each other day through the window: its view over the opening, and its
+    // clouds where the midday's are, the art's size.
+    for (final day in WindowDays.all) {
+      if (day.viewFile case final view?) want[view] = TerrariumArt.view.size;
+      if (day.cloudsFile case final clouds?) want[clouds] = TerrariumArt.size;
+    }
     // The opening's view of the town, the window's painting shrunk.
     want['intro/town.png'] = const ui.Size(480, 360);
     // Scout, at her painting's own pixels: her, her basket's front, her

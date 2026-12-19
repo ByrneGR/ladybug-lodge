@@ -9,6 +9,10 @@ abstract final class Depth {
   static const room = 0;
   static const art = 1;
 
+  /// The window's view as the day has it (`WindowView`), over the art's
+  /// own midday.
+  static const view = 2;
+
   /// What moves on the sea through the window (foam, glints, a boat) and
   /// the lighthouse's lamp: over the art's sea, under the clouds.
   static const sea = 3;
@@ -24,6 +28,10 @@ abstract final class Depth {
   /// the birds (drawn only in the window's opening, so its frame stays in
   /// front).
   static const outside = 6;
+
+  /// Snow falling in the window's view on a snowy day (`Snowfall`), in
+  /// front of everything out there.
+  static const snow = 7;
 
   /// The depth-sorted band starts here.
   static const ground = 1000;

@@ -1,0 +1,568 @@
+"""The days through the window: the seaside town's view in other light.
+
+The window's view (`build_planter.py`) is the painting's bright midday. Every
+other day is the same view, pixel for pixel (the same houses, hills, beach,
+island and lighthouse, so it reads as a real window), recolored for its light
+with hand-picked colors. Each part of the view (`parts`) is drawn on its own:
+the sky by its rows (`sky`, a gradient down to the horizon) with the sun's
+disc half set and its glow round it; the sea mirroring it, glowing at the
+horizon and deepening toward us, with the sun's road of glitter on it; the
+hills, trees, roofs, walls, sand, rocks and tower each to its own ramp by its
+midday shading (`ramped`: a pixel's place among its part's lightnesses is
+its place along the ramp, so every highlight and outline stays where it
+was), far land eased into the haze; the clouds lit from below (`under_share`);
+then the day's own touches (at dusk, lit windows). It's locked to its own
+colors, so it's drawn as painted like the midday view.
+
+The midday view is the art's own (`terrarium.png`, with its sky run up into
+`room.png`); each other day is written to `assets/images/days/`:
+`<day>_view.png`, the view's opening (`VIEW`, its rows up into the room
+included) with its sky cleared of clouds, and `<day>_clouds.png`, its clouds
+where the midday's are (the art's size, as `terrarium_clouds.png`), so the
+game drifts them the same way. The sky, sea and lamp masks are the midday's.
+
+Run it after `build_planter.py --write` (it reads what that wrote):
+
+    .venv/bin/python art/pipeline/build_days.py [--write] [--preview <dir>]
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+from scipy.cluster.vq import kmeans2
+
+ROOT = Path(__file__).resolve().parents[2]
+IMAGES = ROOT / "assets/images"
+OUT = IMAGES / "days"
+
+# The view's opening in art pixels (left, top, right, bottom): `VIEW` in
+# `build_planter.py`, run up into the room by its `WINDOW_GROW` less its
+# frame's top rail (`FRAME_TOP`). Keep in step with `TerrariumArt.view`.
+VIEW = (40, -19, 312, 150)
+# Where the art sits in `room.png` (`TerrariumArt.roomOrigin`).
+ROOM_ORIGIN = (-40, -160)
+# The horizon's row in the art (`TerrariumArt.sea.horizon`).
+HORIZON = 64
+# The lighthouse's tower and lantern (left, top, right, bottom), and the
+# island's rocks under it.
+LIGHTHOUSE = (254, 46, 268, 71)
+ISLAND = (236, 64, 296, 82)
+# The far hills: foliage above this row, left of the sea.
+FAR_HILLS = (40, 40, 210, 80)
+# The far village along the beach's back.
+FAR_VILLAGE = (60, 62, 180, 80)
+
+
+def lum(c: np.ndarray) -> np.ndarray:
+    c = np.asarray(c, float)
+    return c[..., 0] * 0.299 + c[..., 1] * 0.587 + c[..., 2] * 0.114
+
+
+# --- reading -------------------------------------------------------------------------
+
+
+def load_view() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """The midday view (its opening, sky cleared of clouds), its clouds and
+    its sky and sea masks, all over the opening."""
+    l, t, r, b = VIEW
+    art = np.asarray(Image.open(IMAGES / "terrarium.png").convert("RGBA")).astype(int)
+    room = np.asarray(Image.open(IMAGES / "room.png").convert("RGBA")).astype(int)
+    ox, oy = -ROOM_ORIGIN[0], -ROOM_ORIGIN[1]
+    view = room[t + oy : b + oy, l + ox : r + ox, :3].copy()
+    view[-t:] = art[0:b, l:r, :3]
+    clouds = np.zeros((b - t, r - l, 4), int)
+    clouds[-t:] = np.asarray(Image.open(IMAGES / "terrarium_clouds.png").convert("RGBA")).astype(int)[0:b, l:r]
+    sky = np.zeros((b - t, r - l), bool)
+    sky[:-t] = True
+    sky[-t:] = np.asarray(Image.open(IMAGES / "terrarium_sky.png").convert("RGBA"))[0:b, l:r, 3] > 0
+    sea = np.zeros((b - t, r - l), bool)
+    sea[-t:] = np.asarray(Image.open(IMAGES / "terrarium_sea.png").convert("RGBA"))[0:b, l:r, 3] > 0
+    return view, clouds, sky, sea
+
+
+def ramp_of(colors: np.ndarray, k: int, seed: int) -> list[tuple[int, int, int]]:
+    """[k] colors for [colors] (n x 3), darkest first."""
+    cent, _ = kmeans2(colors.astype(float), k, minit="++", iter=40, seed=seed)
+    cs = {tuple(int(v) for v in c) for c in cent.clip(0, 255).round()}
+    return sorted(cs, key=lambda c: lum(np.array(c)))
+
+
+def lock(img: np.ndarray, palette: np.ndarray) -> np.ndarray:
+    """Each pixel the nearest of [palette]'s colors."""
+    flat = img.reshape(-1, 3).astype(float)
+    w = np.array([0.30, 0.59, 0.41]) ** 0.5
+    d = (((flat[:, None, :] - palette[None].astype(float)) * w) ** 2).sum(-1)
+    return palette[d.argmin(1)].reshape(img.shape)
+
+
+# --- the parts -----------------------------------------------------------------------
+
+
+def parts(view: np.ndarray, sky: np.ndarray, sea: np.ndarray) -> dict[str, np.ndarray]:
+    """Each pixel of the midday view by what it is (sky and sea from their
+    masks, the rest by its color and place)."""
+    h, w = sky.shape
+    l, t, _, _ = VIEW
+    ys, xs = np.mgrid[t : t + h, l : l + w]
+    r, g, b = (view[..., i] for i in range(3))
+    # The sky round the lighthouse's tower is left out of the sky mask (so
+    # the tower never drifts off with the clouds); it's sky all the same.
+    # A pixel there is sky if it's its row's sky color, near enough.
+    sky = sky.copy()
+    x0, y0, x1, y1 = LIGHTHOUSE
+    for y in range(max(0, y0 - VIEW[1]), HORIZON - VIEW[1]):
+        known = sky[y] & (np.abs(xs[y] - (x0 + x1) / 2) < 30)
+        if not known.any():
+            continue
+        base = np.median(view[y][known], 0)
+        near = (xs[y] >= x0) & (xs[y] < x1)
+        sky[y] |= near & (np.abs(view[y] - base).max(-1) < 10)
+    land = ~sky & ~sea
+
+    def box(bx):
+        x0, y0, x1, y1 = bx
+        return (xs >= x0) & (xs < x1) & (ys >= y0) & (ys < y1)
+
+    out: dict[str, np.ndarray] = {}
+    out["sky"] = sky
+    out["sea"] = sea
+    out["tower"] = land & box(LIGHTHOUSE) & (lum(view) > 150) & (r < b + 30)
+    out["lantern"] = land & box(LIGHTHOUSE) & ~out["tower"]
+    rest = land & ~out["tower"] & ~out["lantern"]
+    out["rocks"] = rest & box(ISLAND) & ~((g > r + 8) & (g >= b))
+    rest &= ~out["rocks"]
+    # Green takes in the hills' teal shade; blue is the roofs' and panes'
+    # blue-grays.
+    bluish = (b > g + 5) & (b > r + 12)
+    green = ~bluish & (g > r + 8)
+    far = box(FAR_HILLS) & (ys < 80)
+    # The far hills' shade is a teal blue, like the roofs': it's hills all
+    # the same (no roof is up there).
+    far_shade = far & bluish & (ys < 74)
+    out["hills"] = rest & (green & far | far_shade)
+    out["trees"] = rest & green & ~far
+    rest &= ~green & ~far_shade
+    # Windows: little blue panes set in the walls (most of the ring round
+    # them is wall or frame); roofs are the big blues.
+    lab, n = ndimage.label(rest & bluish)
+    windows = np.zeros_like(rest)
+    for i, sl in enumerate(ndimage.find_objects(lab), 1):
+        part = lab[sl] == i
+        if part.sum() > 60 or sl[0].stop - sl[0].start > 9:
+            continue
+        pad = tuple(slice(max(0, q.start - 2), q.stop + 2) for q in sl)
+        whole = lab[pad] == i
+        ring = ndimage.binary_dilation(whole, iterations=2) & ~whole
+        walls = rest[pad] & ~bluish[pad]
+        if ring.any() and (walls & ring).sum() >= 0.6 * ring.sum():
+            windows[pad] |= whole
+    out["windows"] = windows & (ys > 72)
+    out["roofs"] = rest & bluish & ~out["windows"]
+    rest &= ~bluish
+    sandy = rest & (r > b + 40) & (ys < 100) & (xs < 200)
+    out["sand"] = sandy
+    out["walls"] = rest & ~sandy
+    return out
+
+
+def stops_at(stops, f: np.ndarray) -> np.ndarray:
+    """The color [f] (0 to 1) of the way along [stops], (place, color)
+    pairs, eased between."""
+    f = np.clip(np.asarray(f, float), 0, 1)
+    xs = np.array([p for p, _ in stops])
+    cs = np.array([c for _, c in stops], float)
+    return np.stack([np.interp(f, xs, cs[:, i]) for i in range(3)], -1)
+
+
+def ramped(px: np.ndarray, ramp) -> np.ndarray:
+    """[px] (n x 3) to [ramp] (darkest first) by their shading: a pixel's
+    place among its part's lightnesses is its place along the ramp, so its
+    highlights and outlines stay where they were."""
+    if len(px) == 0:
+        return px.astype(float)
+    rank = np.argsort(np.argsort(lum(px), kind="stable"), kind="stable")
+    q = (rank + 0.5) / len(px)
+    return stops_at(list(zip(np.linspace(0, 1, len(ramp)), ramp)), q)
+
+
+def under_share(mask: np.ndarray) -> np.ndarray:
+    """For each pixel of [mask], how near the bottom of its run down its
+    column it is (1 at the bottom row, 0 eight or more rows up)."""
+    h, w = mask.shape
+    out = np.zeros((h, w))
+    below = np.zeros(w)
+    for y in range(h - 1, -1, -1):
+        below = np.where(mask[y], below + 1, 0)
+        out[y] = np.clip(1 - (below - 1) / 7, 0, 1)
+    return out * mask
+
+
+# --- the snow day --------------------------------------------------------------------
+#
+# A crisp winter morning just after a snowfall, the sun out: snow on the
+# roofs, the trees' crowns and the hills, a snowy beach with a dark wet line
+# at the water, the sea a cold deep blue, a pale clear sky with white clouds,
+# icicles under the eaves and a few windows lit warm. The room's light stays
+# the midday's sun, which a bright snowy morning fits.
+
+SNOW = dict(
+    name="snow",
+    # The sky from the view's top to the horizon (0 to 1 down it): a clear
+    # winter blue overhead, paling to ice at the horizon.
+    sky=[
+        (0.00, (62, 122, 200)),
+        (0.35, (96, 152, 218)),
+        (0.70, (150, 192, 232)),
+        (1.00, (206, 226, 244)),
+    ],
+    # The sea from the horizon (0) to the nearest water (1): cold, deepening.
+    sea=[
+        (0.00, (110, 156, 196)),
+        (0.15, (70, 120, 172)),
+        (0.55, (44, 92, 150)),
+        (1.00, (30, 70, 124)),
+    ],
+    # Snow, shade to sunlit: blue in the shade, white in the sun.
+    snow=[(132, 158, 196), (172, 194, 224), (208, 222, 242), (234, 242, 252), (252, 253, 255)],
+    # What snow leaves showing: the trees' dark winter greens, the roofs'
+    # tiles at the eaves, the rocks.
+    trees=[(18, 40, 48), (28, 58, 62), (42, 78, 74), (64, 102, 92)],
+    hill_trees=[(52, 82, 96), (74, 104, 116)],
+    tiles=[(40, 50, 78), (62, 74, 106), (92, 106, 138)],
+    walls=[(84, 86, 108), (128, 124, 140), (176, 168, 172), (214, 204, 196), (240, 232, 220)],
+    rocks=[(48, 46, 60), (74, 68, 80), (104, 96, 104)],
+    wet_sand=[(86, 92, 112), (112, 116, 132)],
+    tower=[(150, 170, 200), (200, 214, 236), (240, 246, 254)],
+    dim_windows=[(30, 42, 70), (46, 62, 96), (70, 92, 128)],
+    lit_windows=[(196, 120, 58), (238, 170, 80), (255, 214, 128)],
+    ice=[(150, 196, 236), (206, 232, 250)],
+    clouds=[(176, 192, 220), (206, 218, 238), (232, 238, 250), (250, 252, 255)],
+    # The air between: far land eases toward the haze, by how far it is.
+    haze=(196, 214, 236),
+    haze_most=0.4,
+    lit_share=0.3,
+    icicle_share=0.3,
+    colors=72,
+    seed=5,
+    foam=(236, 244, 252),
+    picks={
+        "foamEdge": (200, 222, 244),
+        "glint": (206, 226, 244),
+        "glintDim": (96, 146, 196),
+        "glintPeak": (252, 253, 255),
+        "sail": (240, 232, 220),
+        "sailShade": (150, 160, 190),
+        "hull": (40, 50, 78),
+        "lamp": (255, 214, 128),
+        "lampRay": (238, 170, 80),
+        "bird": (40, 50, 78),
+        "flake": (252, 253, 255),
+        "flakeShade": (208, 222, 242),
+        "flakeFar": (234, 242, 252),
+        "sparkle": (252, 253, 255),
+        "sparkleDim": (234, 242, 252),
+    },
+)
+
+
+def shifted(mask: np.ndarray, dy: int) -> np.ndarray:
+    """[mask] moved [dy] rows down (up if negative), clear where it came from."""
+    out = np.zeros_like(mask)
+    if dy > 0:
+        out[dy:] = mask[:-dy]
+    elif dy < 0:
+        out[:dy] = mask[-dy:]
+    else:
+        out[:] = mask
+    return out
+
+
+def tops(mask: np.ndarray, depth: int) -> np.ndarray:
+    """The pixels of [mask] within [depth] rows of its top edge: where snow
+    settles."""
+    out = np.zeros_like(mask)
+    for k in range(1, depth + 1):
+        out |= mask & ~shifted(mask, k)
+    return out
+
+
+def rank_of(px: np.ndarray) -> np.ndarray:
+    """Each pixel's place among [px]'s lightnesses, 0 to 1."""
+    if len(px) == 0:
+        return np.zeros(0)
+    return (np.argsort(np.argsort(lum(px), kind="stable"), kind="stable") + 0.5) / len(px)
+
+
+def build_snow(day, view, clouds, sky, sea):
+    rng = np.random.default_rng(day["seed"])
+    h, w = sky.shape
+    l, t, r, b = VIEW
+    ys, xs = np.mgrid[t:b, l:r]
+    out = view.astype(float).copy()
+    where = parts(view, sky, sea)
+
+    def ramp(px, stops):
+        return ramped(px, stops)
+
+    # The sky, by its rows. Each pixel keeps a little of how much lighter it
+    # was than its row's sky (the faint wisps).
+    m = where["sky"]
+    base = np.zeros(h)
+    for y in range(h):
+        if m[y].any():
+            base[y] = np.median(lum(view[y][m[y]]))
+    lift = (lum(view) - base[:, None])[m]
+    f = (ys[m] - t) / (HORIZON - t)
+    out[m] = stops_at(day["sky"], f) + 0.25 * lift[:, None]
+
+    # The sea: cold and deep, each pixel keeping its whitecap or shade.
+    m = where["sea"]
+    bottom = ys[m].max()
+    f = (ys[m] - HORIZON) / max(1, bottom - HORIZON)
+    sea_base = np.zeros(h)
+    for y in range(h):
+        if m[y].any():
+            sea_base[y] = np.median(lum(view[y][m[y]]))
+    lift = (lum(view) - sea_base[:, None])[m]
+    out[m] = stops_at(day["sea"], f ** 0.8) + 0.35 * lift[:, None]
+
+    snow = day["snow"]
+
+    # Trees: snow on their crowns (the top few rows of each and their sunlit
+    # side), dark winter green under it.
+    m = where["trees"]
+    rank = np.zeros(m.shape)
+    rank[m] = rank_of(view[m])
+    capped = m & (tops(m, 2) | (rank > 0.62))
+    green = m & ~capped
+    out[green] = ramp(view[green], day["trees"])
+    out[capped] = ramp(view[capped], snow[1:])
+
+    # The hills: snowed over, their woods showing dark in the shade.
+    m = where["hills"]
+    rank = np.zeros(m.shape)
+    rank[m] = rank_of(view[m])
+    woods = m & (rank < 0.22)
+    out[woods] = ramp(view[woods], day["hill_trees"])
+    out[m & ~woods] = ramp(view[m & ~woods], snow[:4])
+
+    # Roofs: deep snow, its shading kept from the tiles' (darker in the
+    # roof's shade), the tiles showing along the eaves (each roof's bottom
+    # rows) and in its darkest seams.
+    m = where["roofs"]
+    edge = m & ~shifted(m, -1)
+    eaves = edge | (m & ~shifted(m, -2) & (rng.random(m.shape) < 0.5))
+    rank = np.zeros(m.shape)
+    rank[m] = rank_of(view[m])
+    seams = m & ~eaves & (rank < 0.1)
+    snowy = m & ~eaves & ~seams
+    out[eaves] = ramp(view[eaves], day["tiles"][:2])
+    out[seams] = ramp(view[seams], day["tiles"][1:])
+    out[snowy] = ramp(view[snowy], snow)
+    where["roof_snow"] = snowy
+    where["eaves"] = eaves
+
+    # Walls: the same plaster in cool morning light.
+    m = where["walls"]
+    out[m] = ramp(view[m], day["walls"])
+
+    # The beach: snowed over, but wet and dark where the water reaches.
+    m = where["sand"]
+    wet = m & ndimage.binary_dilation(where["sea"], iterations=2)
+    out[wet] = ramp(view[wet], day["wet_sand"])
+    out[m & ~wet] = ramp(view[m & ~wet], snow[1:])
+
+    # The rocks: dark, snow on their tops.
+    m = where["rocks"]
+    cap = tops(m, 1)
+    out[m & ~cap] = ramp(view[m & ~cap], day["rocks"])
+    out[cap] = ramp(view[cap], snow[2:])
+
+    # The lighthouse: white in the cold light, snow on its cap.
+    m = where["tower"]
+    out[m] = ramp(view[m], day["tower"])
+    m = where["lantern"]
+    cap = m & ~shifted(m, 1)
+    out[m & ~cap] = view[m & ~cap] * np.array([0.96, 0.94, 1.0])
+    out[cap] = snow[-1]
+
+    # The windows: a few lit warm, a house at a time, the rest cold.
+    m = where["windows"]
+    lab, n = ndimage.label(ndimage.binary_dilation(m, iterations=3))
+    lit = np.zeros_like(m)
+    for k in range(1, n + 1):
+        if rng.random() < day["lit_share"]:
+            lit |= (lab == k) & m
+    out[lit] = ramp(view[lit], day["lit_windows"])
+    out[m & ~lit] = ramp(view[m & ~lit], day["dim_windows"])
+
+    # Icicles under the eaves: here and there along a roof's lower edge, a
+    # drip of ice one to three pixels down the wall below (a coarse pixel
+    # wide, as the art's grain is).
+    walls = where["walls"] | where["windows"]
+    under = shifted(eaves, 1) & walls
+    ice = np.array(day["ice"], float)
+    for y, x in zip(*np.nonzero(under)):
+        if (xs[y, x] % 2) or rng.random() > day["icicle_share"]:
+            continue
+        n = int(rng.integers(1, 4))
+        for k in range(n):
+            for dx in (0, 1):
+                yy, xx = y + k, x + dx
+                if yy < h and xx < w and walls[yy, xx]:
+                    out[yy, xx] = ice[1] if k < n - 1 else ice[0]
+
+    # The air: far land eases toward the haze the further off it is.
+    land = ~where["sky"] & ~where["sea"]
+    away = np.clip((b - ys) / (b - HORIZON), 0, 1) ** 2.2
+    # The lighthouse stands out of the haze: it's the view's landmark.
+    away = np.where(where["tower"] | where["lantern"], away * 0.3, away)
+    a = (day["haze_most"] * away)[land][:, None]
+    out[land] = out[land] * (1 - a) + np.array(day["haze"], float) * a
+
+    # The clouds: white and soft, their bellies a little blue.
+    cm = clouds[..., 3] > 0
+    cl = clouds[..., :3].astype(float)
+    if cm.any():
+        shading = rank_of(clouds[..., :3][cm])
+        under = under_share(cm)[cm]
+        light = np.clip(0.8 * shading + 0.3 * (1 - under), 0, 1)
+        cl[cm] = stops_at(list(zip(np.linspace(0, 1, len(day["clouds"])), day["clouds"])), light)
+
+    both = np.concatenate([out.reshape(-1, 3), cl[cm]])
+    pal = np.array(ramp_of(both.clip(0, 255), day["colors"], seed=day["seed"]))
+    picks_wanted = dict(day["picks"], foam=day["foam"])
+    # The picks are exact colors of the day's own, so what moves in the
+    # view is in them.
+    extra = np.array([c for c in picks_wanted.values()])
+    pal = np.unique(np.concatenate([pal, extra]), axis=0)
+    pal = np.array(sorted((tuple(int(v) for v in c) for c in pal), key=lambda c: lum(np.array(c))))
+    view_out = np.zeros((h, w, 4), np.uint8)
+    view_out[..., :3] = lock(out.clip(0, 255), pal)
+    view_out[..., 3] = 255
+    clouds_out = np.zeros((h, w, 4), np.uint8)
+    clouds_out[..., :3] = np.where(cm[..., None], lock(cl.clip(0, 255), pal), 0)
+    clouds_out[..., 3] = np.where(cm, 255, 0)
+    picks = {k: tuple(int(v) for v in c) for k, c in picks_wanted.items()}
+
+    # Where the snow sparkles in the sun (whole coarse pixels of the
+    # roofs' sunlit snow, in art pixels) and the eaves it slides off
+    # (runs of a roof's lower edge over a wall: left, right, row).
+    lit_snow = where["roof_snow"] & (lum(view_out[..., :3]) >= lum(np.array(snow[-2])) - 1)
+    sparkles = sorted(
+        {
+            (int(xs[y, x]) // 2 * 2, int(ys[y, x]) // 2 * 2)
+            for y, x in zip(*np.nonzero(lit_snow))
+        }
+    )
+    eave_runs = []
+    edge = edge & shifted(walls, -1)
+    for y in range(h):
+        x = 0
+        while x < w:
+            if edge[y, x]:
+                x0 = x
+                while x < w and edge[y, x]:
+                    x += 1
+                if x - x0 >= 4:
+                    eave_runs.append((int(xs[y, x0]), int(xs[y, x - 1]) + 1, int(ys[y, x0])))
+            x += 1
+    spots = {"sparkles": sparkles, "eaves": eave_runs}
+    return view_out, clouds_out, where, pal, picks, spots
+
+
+DAYS = [SNOW]
+BUILDERS = {"snow": build_snow}
+
+
+DART = ROOT / "lib/art/day_palettes.dart"
+
+
+def write_dart(days: list[tuple[dict, np.ndarray, dict, dict]]) -> None:
+    def hexed(c):
+        return "Color(0xFF%02X%02X%02X)" % tuple(c)
+
+    lines = [
+        "// GENERATED by art/pipeline/build_days.py. Do not edit by hand.",
+        "//",
+        "// Each day's own colors for the window's view (drawn as painted, so",
+        "// outside the light's palette), the colors of what moves in it, and",
+        "// where in the view its effects play (art pixels).",
+        "",
+        "import 'dart:ui';",
+        "",
+    ]
+    for day, pal, picks, spots in days:
+        cls = day["name"][0].upper() + day["name"][1:] + "Palette"
+        lines.append(f"abstract final class {cls} {{")
+        for name, c in picks.items():
+            lines.append(f"  static const {name} = {hexed(c)};")
+        lines.append("")
+        lines.append("  /// Every color in the view and its clouds, darkest first.")
+        lines.append("  static const all = [")
+        for c in pal:
+            lines.append(f"    {hexed(c)},")
+        lines.append("  ];")
+        if "sparkles" in spots:
+            lines.append("")
+            lines.append("  /// Sunlit snow on the roofs: where it may sparkle (whole coarse pixels).")
+            lines.append("  static const sparkles = [")
+            for x, y in spots["sparkles"]:
+                lines.append(f"    Offset({x}, {y}),")
+            lines.append("  ];")
+        if "eaves" in spots:
+            lines.append("")
+            lines.append("  /// The roofs' lower edges over a wall: where snow slides off")
+            lines.append("  /// (left, right, the eave's row).")
+            lines.append("  static const eaves = [")
+            for x0, x1, y in spots["eaves"]:
+                lines.append(f"    (left: {x0}, right: {x1}, row: {y}),")
+            lines.append("  ];")
+        lines.append("}")
+        lines.append("")
+    DART.write_text("\n".join(lines))
+
+
+def main() -> None:
+    write = "--write" in sys.argv
+    view, clouds, sky, sea = load_view()
+    l, t, r, b = VIEW
+    built = []
+    for day in DAYS:
+        name = day["name"]
+        v, c, where, pal, picks, spots = BUILDERS[name](day, view, clouds, sky, sea)
+        built.append((day, pal, picks, spots))
+        if write:
+            OUT.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(v).save(OUT / f"{name}_view.png", optimize=True)
+            art_clouds = np.zeros((734, 352, 4), np.uint8)
+            art_clouds[0:b, l:r] = c[-t:]
+            Image.fromarray(art_clouds).save(OUT / f"{name}_clouds.png", optimize=True)
+        if "--preview" in sys.argv:
+            d = Path(sys.argv[sys.argv.index("--preview") + 1])
+            d.mkdir(parents=True, exist_ok=True)
+            shown = Image.fromarray(v)
+            shown.alpha_composite(Image.fromarray(c))
+            shown.resize((v.shape[1] * 4, v.shape[0] * 4), Image.NEAREST).save(d / f"{name}.png")
+            colors = {
+                "sky": (90, 150, 255), "sea": (0, 60, 200), "hills": (0, 90, 40), "trees": (80, 220, 60),
+                "roofs": (60, 60, 120), "walls": (240, 220, 180), "windows": (255, 200, 0),
+                "sand": (230, 190, 120), "rocks": (140, 90, 50), "tower": (255, 0, 255),
+            }
+            pm = np.zeros(v.shape[:2] + (3,), np.uint8)
+            for k, col in colors.items():
+                pm[where[k]] = col
+            Image.fromarray(pm).resize((v.shape[1] * 4, v.shape[0] * 4), Image.NEAREST).save(d / f"{name}_parts.png")
+        print(f"{name}: {len(np.unique(v[..., :3].reshape(-1, 3), axis=0))} colors, "
+              f"{len(spots.get('sparkles', []))} sparkles, {len(spots.get('eaves', []))} eaves")
+    if write:
+        write_dart(built)
+
+
+if __name__ == "__main__":
+    main()

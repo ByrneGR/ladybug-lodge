@@ -2007,6 +2007,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               left: 10,
               child: _ReplayIntro(onTap: _replayIntro),
             ),
+            // In release builds too, while the days are being made: turns
+            // the window to its next day.
+            Positioned(
+              top: devTop + 46,
+              left: 52,
+              child: _NextDay(onTap: game.nextWindowDay),
+            ),
             // In release builds too, while the rate is being tuned.
             Positioned(
               top: devTop,
@@ -2455,6 +2462,36 @@ class _ReplayIntro extends StatelessWidget {
           dimension: 36,
           child: Icon(
             Icons.movie_outlined,
+            size: 20,
+            color: Colors.white.withValues(alpha: 0.7),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// For tuning (in every build for now): turns the window's view to its
+/// next day (`TerrariumGame.nextWindowDay`), dissolving into it.
+class _NextDay extends StatelessWidget {
+  const _NextDay({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    excludeSemantics: true,
+    label: 'Show the next day through the window',
+    child: Material(
+      color: Colors.black.withValues(alpha: 0.3),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: 36,
+          child: Icon(
+            Icons.wb_sunny_outlined,
             size: 20,
             color: Colors.white.withValues(alpha: 0.7),
           ),
