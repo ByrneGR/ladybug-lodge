@@ -190,6 +190,8 @@ void main() {
           'chitin',
           'fern',
           'nerve',
+          'sage',
+          'lacquer',
         ])
           for (final c in Palette.ramps[f]!) hex(c),
       };

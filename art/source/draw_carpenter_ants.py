@@ -208,9 +208,9 @@ FACE_KEY = {
     "B": "blush1",
     "G": "rock2",
     "g": "rock6",
-    "M": "room25",
+    "M": "room20",
     "m": "room51",
-    "n": "room73",
+    "n": "room65",
 }
 
 # Each mood: its brows-and-mouth map, then each eye (the near one as drawn
@@ -616,7 +616,7 @@ def mallet(f: Figure, hand, way) -> None:
     f.capsule([a, b], 2.2, GOLD, "hammer", soft=0.9)
 
 
-STEEL = ["room52", "room85", "room99", "room115"]
+STEEL = ["room48", "room77", "room90", "room103"]
 GRIP = ["wood4", "wood8", "wood13"]
 
 
@@ -669,7 +669,7 @@ def saw(f: Figure, hand, way, length=17, wobble=0) -> None:
     # A glint near the tip, then the wooden handle: a loop round his hand,
     # its heel sticking out behind it.
     tx, ty = hand[0] + ux * (length - 4) + vx * 0.5, hand[1] + uy * (length - 4) + vy * 0.5
-    f.put(int(tx), int(ty), "room115", "hammer")
+    f.put(int(tx), int(ty), "room103", "hammer")
     gx, gy = hand[0] - ux * 1.5 + vx * 1.5, hand[1] - uy * 1.5 + vy * 1.5
     f.blob(gx, gy, 3.4, 3.4, GRIP, "hammer", p=2.2)
     f.capsule([(gx - ux * 2 + vx * 2.5, gy - uy * 2 + vy * 2.5), (gx - ux * 3.5 + vx * 3.5, gy - uy * 3.5 + vy * 3.5)], 1.0, GRIP, "hammer")

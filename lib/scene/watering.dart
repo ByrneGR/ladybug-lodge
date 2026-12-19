@@ -696,11 +696,11 @@ class WateringGuide extends Component with HasGameReference<TerrariumGame> {
   /// Sky blues from the window's view, so it reads as water at a glance, with
   /// a navy outline.
   static const colors = {
-    'o': Palette.room6,
-    'd': Palette.room50,
-    'w': Palette.room90,
-    'l': Palette.room105,
-    'g': Palette.room115,
+    'o': Palette.room4,
+    'd': Palette.room46,
+    'w': Palette.room80,
+    'l': Palette.room94,
+    'g': Palette.room103,
   };
 
   /// The clear cells touching the drop (its sides, not its corners): its halo.

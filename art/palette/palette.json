@@ -346,6 +346,26 @@
       "hex": "#a3ab80"
     },
     {
+      "name": "lacquer0",
+      "hex": "#123c45"
+    },
+    {
+      "name": "lacquer1",
+      "hex": "#165a5e"
+    },
+    {
+      "name": "lacquer2",
+      "hex": "#1a7a74"
+    },
+    {
+      "name": "lacquer3",
+      "hex": "#2b9a88"
+    },
+    {
+      "name": "lacquer4",
+      "hex": "#6cc4a6"
+    },
+    {
       "name": "turf0",
       "hex": "#516b33"
     },
@@ -555,7 +575,7 @@
     },
     {
       "name": "room1",
-      "hex": "#633b25"
+      "hex": "#633c26"
     },
     {
       "name": "room2",
@@ -563,462 +583,414 @@
     },
     {
       "name": "room3",
-      "hex": "#7d4024"
+      "hex": "#784328"
     },
     {
       "name": "room4",
-      "hex": "#485357"
+      "hex": "#33567a"
     },
     {
       "name": "room5",
-      "hex": "#734a30"
+      "hex": "#4d5558"
     },
     {
       "name": "room6",
-      "hex": "#33577b"
+      "hex": "#695742"
     },
     {
       "name": "room7",
-      "hex": "#695647"
+      "hex": "#5b6024"
     },
     {
       "name": "room8",
-      "hex": "#5b6023"
+      "hex": "#855437"
     },
     {
       "name": "room9",
-      "hex": "#865538"
+      "hex": "#95502a"
     },
     {
       "name": "room10",
-      "hex": "#97512a"
+      "hex": "#4c6c68"
     },
     {
       "name": "room11",
-      "hex": "#4d6968"
-    },
-    {
-      "name": "room12",
-      "hex": "#6a6738"
-    },
-    {
-      "name": "room13",
       "hex": "#44698f"
     },
     {
+      "name": "room12",
+      "hex": "#27755c"
+    },
+    {
+      "name": "room13",
+      "hex": "#77684f"
+    },
+    {
       "name": "room14",
-      "hex": "#29765b"
+      "hex": "#a6582e"
     },
     {
       "name": "room15",
-      "hex": "#786853"
+      "hex": "#6c722d"
     },
     {
       "name": "room16",
-      "hex": "#0d7b5c"
-    },
-    {
-      "name": "room17",
-      "hex": "#a6592e"
-    },
-    {
-      "name": "room18",
       "hex": "#9a613f"
     },
     {
+      "name": "room17",
+      "hex": "#0e7f5b"
+    },
+    {
+      "name": "room18",
+      "hex": "#557973"
+    },
+    {
       "name": "room19",
-      "hex": "#6f772b"
+      "hex": "#50789c"
     },
     {
       "name": "room20",
-      "hex": "#517a70"
+      "hex": "#827564"
     },
     {
       "name": "room21",
-      "hex": "#51789c"
-    },
-    {
-      "name": "room22",
       "hex": "#a66844"
     },
     {
+      "name": "room22",
+      "hex": "#7b7f3a"
+    },
+    {
       "name": "room23",
-      "hex": "#7d7a42"
+      "hex": "#8b7b51"
     },
     {
       "name": "room24",
-      "hex": "#607e7d"
+      "hex": "#b76938"
     },
     {
       "name": "room25",
-      "hex": "#877866"
+      "hex": "#5684a9"
     },
     {
       "name": "room26",
-      "hex": "#1a8c56"
+      "hex": "#608784"
     },
     {
       "name": "room27",
-      "hex": "#8c7a54"
+      "hex": "#229252"
     },
     {
       "name": "room28",
-      "hex": "#b66938"
+      "hex": "#6286a5"
     },
     {
       "name": "room29",
-      "hex": "#5683a9"
+      "hex": "#957f68"
     },
     {
       "name": "room30",
-      "hex": "#179190"
+      "hex": "#19928e"
     },
     {
       "name": "room31",
-      "hex": "#6387a5"
-    },
-    {
-      "name": "room32",
-      "hex": "#2b984f"
-    },
-    {
-      "name": "room33",
-      "hex": "#988269"
-    },
-    {
-      "name": "room34",
       "hex": "#0a90c0"
     },
     {
+      "name": "room32",
+      "hex": "#908780"
+    },
+    {
+      "name": "room33",
+      "hex": "#8b913a"
+    },
+    {
+      "name": "room34",
+      "hex": "#9f8873"
+    },
+    {
       "name": "room35",
-      "hex": "#838c36"
+      "hex": "#ac855e"
     },
     {
       "name": "room36",
-      "hex": "#8e857e"
+      "hex": "#69968e"
     },
     {
       "name": "room37",
-      "hex": "#64918b"
+      "hex": "#37a14b"
     },
     {
       "name": "room38",
-      "hex": "#ac8256"
+      "hex": "#c77c46"
     },
     {
       "name": "room39",
-      "hex": "#958c4c"
+      "hex": "#7092ae"
     },
     {
       "name": "room40",
-      "hex": "#c57a44"
+      "hex": "#9c9152"
     },
     {
       "name": "room41",
-      "hex": "#a18b77"
-    },
-    {
-      "name": "room42",
-      "hex": "#7193ae"
-    },
-    {
-      "name": "room43",
-      "hex": "#ae8c66"
-    },
-    {
-      "name": "room44",
-      "hex": "#3da649"
-    },
-    {
-      "name": "room45",
       "hex": "#1ba1bb"
     },
     {
-      "name": "room46",
-      "hex": "#32a67a"
+      "name": "room42",
+      "hex": "#ba8c53"
     },
     {
-      "name": "room47",
+      "name": "room43",
       "hex": "#029afb"
     },
     {
-      "name": "room48",
-      "hex": "#bb8d53"
+      "name": "room44",
+      "hex": "#a9917c"
     },
     {
-      "name": "room49",
-      "hex": "#749e96"
+      "name": "room45",
+      "hex": "#36a978"
     },
     {
-      "name": "room50",
+      "name": "room46",
       "hex": "#549dd4"
     },
     {
+      "name": "room47",
+      "hex": "#77a29a"
+    },
+    {
+      "name": "room48",
+      "hex": "#7f9eb7"
+    },
+    {
+      "name": "room49",
+      "hex": "#4caf44"
+    },
+    {
+      "name": "room50",
+      "hex": "#b79768"
+    },
+    {
       "name": "room51",
-      "hex": "#a89484"
+      "hex": "#ac9b8a"
     },
     {
       "name": "room52",
-      "hex": "#809eb8"
-    },
-    {
-      "name": "room53",
-      "hex": "#b59777"
-    },
-    {
-      "name": "room54",
-      "hex": "#4fb142"
-    },
-    {
-      "name": "room55",
-      "hex": "#d18e52"
-    },
-    {
-      "name": "room56",
       "hex": "#2ea4fd"
     },
     {
-      "name": "room57",
-      "hex": "#a9a05c"
+      "name": "room53",
+      "hex": "#d19357"
     },
     {
-      "name": "room58",
-      "hex": "#bf9966"
-    },
-    {
-      "name": "room59",
+      "name": "room54",
       "hex": "#34b2ae"
     },
     {
-      "name": "room60",
-      "hex": "#93a791"
+      "name": "room55",
+      "hex": "#91a792"
     },
     {
-      "name": "room61",
-      "hex": "#9fab38"
+      "name": "room56",
+      "hex": "#bc9e7c"
     },
     {
-      "name": "room62",
-      "hex": "#b6a189"
-    },
-    {
-      "name": "room63",
-      "hex": "#53b972"
-    },
-    {
-      "name": "room64",
+      "name": "room57",
       "hex": "#03affd"
     },
     {
-      "name": "room65",
-      "hex": "#81b0a3"
+      "name": "room58",
+      "hex": "#c89f6e"
     },
     {
-      "name": "room66",
-      "hex": "#c9a071"
+      "name": "room59",
+      "hex": "#62bc3b"
     },
     {
-      "name": "room67",
-      "hex": "#62bc38"
+      "name": "room60",
+      "hex": "#5abb72"
     },
     {
-      "name": "room68",
+      "name": "room61",
       "hex": "#3eb0fd"
     },
     {
-      "name": "room69",
-      "hex": "#8faeb4"
+      "name": "room62",
+      "hex": "#90acc2"
     },
     {
-      "name": "room70",
-      "hex": "#90acc6"
+      "name": "room63",
+      "hex": "#a5b03c"
     },
     {
-      "name": "room71",
-      "hex": "#69bf51"
+      "name": "room64",
+      "hex": "#84b3a5"
     },
     {
-      "name": "room72",
-      "hex": "#89b7a7"
+      "name": "room65",
+      "hex": "#baab94"
     },
     {
-      "name": "room73",
-      "hex": "#bbad98"
+      "name": "room66",
+      "hex": "#d0a875"
     },
     {
-      "name": "room74",
-      "hex": "#d0a876"
-    },
-    {
-      "name": "room75",
+      "name": "room67",
       "hex": "#f39872"
     },
     {
-      "name": "room76",
-      "hex": "#4ac4a5"
+      "name": "room68",
+      "hex": "#4bc4a5"
     },
     {
-      "name": "room77",
-      "hex": "#e2a465"
+      "name": "room69",
+      "hex": "#8fbbac"
     },
     {
-      "name": "room78",
-      "hex": "#8fbdac"
-    },
-    {
-      "name": "room79",
+      "name": "room70",
       "hex": "#52bdfd"
     },
     {
-      "name": "room80",
-      "hex": "#7cc931"
+      "name": "room71",
+      "hex": "#7bc932"
     },
     {
-      "name": "room81",
-      "hex": "#d9b079"
+      "name": "room72",
+      "hex": "#78ca66"
     },
     {
-      "name": "room82",
-      "hex": "#79ca70"
-    },
-    {
-      "name": "room83",
+      "name": "room73",
       "hex": "#0fc6fc"
     },
     {
-      "name": "room84",
-      "hex": "#d2b38f"
+      "name": "room74",
+      "hex": "#dab17a"
     },
     {
-      "name": "room85",
-      "hex": "#a6bdd1"
+      "name": "room75",
+      "hex": "#e9ac6a"
     },
     {
-      "name": "room86",
-      "hex": "#a0c3b7"
+      "name": "room76",
+      "hex": "#d3b490"
     },
     {
-      "name": "room87",
-      "hex": "#edb06d"
+      "name": "room77",
+      "hex": "#a5bcd1"
     },
     {
-      "name": "room88",
-      "hex": "#c6bba8"
+      "name": "room78",
+      "hex": "#c5baa7"
     },
     {
-      "name": "room89",
-      "hex": "#e0b784"
+      "name": "room79",
+      "hex": "#a2c5b7"
     },
     {
-      "name": "room90",
+      "name": "room80",
       "hex": "#66cafc"
     },
     {
-      "name": "room91",
-      "hex": "#dcc1a0"
+      "name": "room81",
+      "hex": "#e3be8b"
     },
     {
-      "name": "room92",
-      "hex": "#acceb7"
+      "name": "room82",
+      "hex": "#96d828"
     },
     {
-      "name": "room93",
+      "name": "room83",
       "hex": "#28d8f8"
     },
     {
-      "name": "room94",
-      "hex": "#97d928"
+      "name": "room84",
+      "hex": "#aed27b"
     },
     {
-      "name": "room95",
-      "hex": "#e5c390"
+      "name": "room85",
+      "hex": "#ddc3a1"
     },
     {
-      "name": "room96",
-      "hex": "#b0d0ba"
+      "name": "room86",
+      "hex": "#afd0b9"
     },
     {
-      "name": "room97",
+      "name": "room87",
       "hex": "#7fd4fc"
     },
     {
-      "name": "room98",
-      "hex": "#9ddd56"
+      "name": "room88",
+      "hex": "#9edd50"
     },
     {
-      "name": "room99",
-      "hex": "#bdcedc"
+      "name": "room89",
+      "hex": "#bcd1ba"
     },
     {
-      "name": "room100",
-      "hex": "#bfd77a"
+      "name": "room90",
+      "hex": "#bccedc"
     },
     {
-      "name": "room101",
-      "hex": "#c2d2ba"
+      "name": "room91",
+      "hex": "#eccd9a"
     },
     {
-      "name": "room102",
-      "hex": "#e5cfb0"
+      "name": "room92",
+      "hex": "#d2d7bf"
     },
     {
-      "name": "room103",
-      "hex": "#edce9c"
-    },
-    {
-      "name": "room104",
+      "name": "room93",
       "hex": "#b1e720"
     },
     {
-      "name": "room105",
+      "name": "room94",
       "hex": "#aadcfb"
     },
     {
-      "name": "room106",
-      "hex": "#c4e643"
+      "name": "room95",
+      "hex": "#e9d3b4"
     },
     {
-      "name": "room107",
-      "hex": "#dadcc6"
+      "name": "room96",
+      "hex": "#c6e846"
     },
     {
-      "name": "room108",
-      "hex": "#f3d7aa"
+      "name": "room97",
+      "hex": "#f3d7ab"
     },
     {
-      "name": "room109",
-      "hex": "#f2dbb7"
-    },
-    {
-      "name": "room110",
+      "name": "room98",
       "hex": "#c9e7fb"
     },
     {
-      "name": "room111",
+      "name": "room99",
       "hex": "#caf31b"
     },
     {
-      "name": "room112",
-      "hex": "#f9e4be"
+      "name": "room100",
+      "hex": "#f8e2bc"
     },
     {
-      "name": "room113",
-      "hex": "#fbeacd"
+      "name": "room101",
+      "hex": "#faeacd"
     },
     {
-      "name": "room114",
+      "name": "room102",
       "hex": "#e0fa2e"
     },
     {
-      "name": "room115",
+      "name": "room103",
       "hex": "#e3f0f7"
     },
     {
-      "name": "room116",
+      "name": "room104",
       "hex": "#fdf1db"
     },
     {
-      "name": "room117",
+      "name": "room105",
       "hex": "#fdfaf1"
     }
   ]

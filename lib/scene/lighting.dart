@@ -134,15 +134,15 @@ class SeaColors {
 
   /// The painting's midday: the painted foam's pale blues and whites.
   static const day = SeaColors(
-    foam: Palette.room110,
-    foamEdge: Palette.room115,
-    glint: Palette.room110,
-    glintDim: Palette.room97,
-    glintPeak: Palette.room117,
+    foam: Palette.room98,
+    foamEdge: Palette.room103,
+    glint: Palette.room98,
+    glintDim: Palette.room87,
+    glintPeak: Palette.room105,
     sail: Palette.cream3,
     sailShade: Palette.cream1,
     hull: Palette.wood6,
     lamp: Palette.cream3,
-    lampRay: Palette.room117,
+    lampRay: Palette.room105,
   );
 }
