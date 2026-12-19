@@ -46,6 +46,7 @@ import 'build_show.dart';
 import 'carpenter_ant.dart';
 import 'ladder.dart';
 import 'depth.dart';
+import 'ball_drop_guide.dart';
 import 'ball_sprite.dart';
 import 'egg_letter.dart';
 import 'hunger_bubble.dart';
@@ -2569,31 +2570,61 @@ class TerrariumGame extends FlameGame {
     world.add(_ballSprite!);
   }
 
-  /// Buys the jar its ball from the shop ([Ball.price]) and drops it in
-  /// ([giveBall]); else why not ("In the jar", "Need 5 more dewdrops").
+  /// Buys the jar its ball from the shop ([Ball.price]): the jar shows
+  /// where it can be dropped in ([startDroppingBall]) and it's paid for
+  /// as it's let go ([dropBallOn]); else why not ("In the jar", "Need 5
+  /// more dewdrops").
   String? buyBall() {
     if (!isLoaded) return null;
     if (_ball != null) return 'In the jar';
-    if (!_spend(Ball.price)) {
+    if (!canAfford(Ball.price)) {
       return Wallet.needMore(_wallet!.shortOf(Ball.price));
     }
-    giveBall();
+    startDroppingBall();
     return null;
   }
 
-  /// Gives the jar its ball (bought in the shop, [buyBall]): it drops in
-  /// onto the middle of the moss with a bounce (not with Reduce Motion),
-  /// critters look, and the garden is saved. Nothing if it has one.
+  /// Whether the jar is showing where the bought ball can be dropped in
+  /// ([startDroppingBall]).
+  bool get droppingBall => _guide is BallDropGuide;
+
+  /// Shows every plot nothing stands on ([BallDropGuide]): a tap picks
+  /// one, the ball hanging over it, and a tap there lets it go
+  /// ([plantingTapAt], [dropBallOn]); [stopPlanting] puts it away unbought.
+  void startDroppingBall() {
+    if (!isLoaded || _ball != null || droppingBall) return;
+    _guide?.removeFromParent();
+    world.add(_guide = BallDropGuide());
+  }
+
+  /// Pays for the ball and lets it go over the plot called [plot]: it
+  /// falls onto it and bounces lower and lower to a stop ([Ball.drop];
+  /// with Reduce Motion it's just there). Else why not.
+  String? dropBallOn(String plot) {
+    if (!isLoaded) return null;
+    if (_ball != null) return 'In the jar';
+    if (takenPlots.contains(plot)) return 'Something stands there';
+    if (!_spend(Ball.price)) {
+      return Wallet.needMore(_wallet!.shortOf(Ball.price));
+    }
+    stopPlanting();
+    _dropBall(map.bed.footOf(plot));
+    return null;
+  }
+
+  /// Gives the jar its ball (tests): dropped onto the middle of the moss.
   void giveBall() {
     if (_ball != null || !isLoaded) return;
     final y = (MossEdges.back + MossEdges.front) / 2 + 20;
     final x = (MossEdges.leftAt(y) + MossEdges.rightAt(y)) / 2 - 30;
-    final b = Ball(ui.Offset(x, y));
-    if (!reduceMotion) {
-      b
-        ..height = 60
-        ..rise = 0;
-    }
+    _dropBall(ui.Offset(x, y));
+  }
+
+  /// The ball let go over [at] (not with Reduce Motion: it's just there),
+  /// critters look, and the garden is saved.
+  void _dropBall(ui.Offset at) {
+    final b = Ball(at);
+    if (!reduceMotion) b.drop();
     _addBall(b);
     for (final c in critterSprites) {
       c.wander.notice(b.at);
@@ -4018,6 +4049,17 @@ class TerrariumGame extends FlameGame {
         ? picked
         : map.bed.plotNear(at, reach: plantReach);
     if (plot == null) return const PlantingTap.missed();
+    if (type is BallSpot) {
+      if (plot == picked) {
+        final why = dropBallOn(plot);
+        return why == null ? const PlantingTap.planted() : PlantingTap.no(why);
+      }
+      if (takenPlots.contains(plot)) {
+        return const PlantingTap.no('Something stands there');
+      }
+      guide.picked = plot;
+      return const PlantingTap.picked();
+    }
     if (plot == picked && type is ThingKind) {
       final why = await placeOn(type, plot);
       if (why == null) return const PlantingTap.planted();

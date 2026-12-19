@@ -219,6 +219,33 @@ void main() {
       expect(ball.mode, BallMode.lying);
     });
 
+    test('dropped in, it falls straight down and bounces lower and lower '
+        'to a stop', () {
+      final at = Offset(mid, y);
+      final ball = Ball(at)..drop();
+      expect(ball.height, Ball.dropHeight);
+      // The top of each hop after a touchdown.
+      final tops = <double>[];
+      var top = 0.0, bounced = false;
+      for (var t = 0.0; t < 6 && ball.moving; t += dt) {
+        final e = ball.update(dt);
+        expect(ball.at, at, reason: 'straight down');
+        if (e == BallEvent.bounced) {
+          if (bounced) tops.add(top);
+          bounced = true;
+          top = 0;
+        }
+        top = math.max(top, ball.height);
+      }
+      tops.add(top);
+      expect(ball.mode, BallMode.lying);
+      expect(tops.length, greaterThanOrEqualTo(3));
+      expect(tops.first, lessThan(Ball.dropHeight / 2));
+      for (var i = 1; i < tops.length; i++) {
+        expect(tops[i], lessThan(tops[i - 1] * 0.6), reason: 'each lower');
+      }
+    });
+
     test('a harder throw bounces more and carries further', () {
       (int, double) bounces(double power) {
         final ball = Ball(Offset(mid - 100, y))

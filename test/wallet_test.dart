@@ -1,5 +1,6 @@
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/planting_guide.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/ball.dart';
 import 'package:little_critters/world/garden.dart';
@@ -173,20 +174,56 @@ void main() {
         await game.ready();
         expect(game.buyBall(), Wallet.needMore(1));
         expect(game.ball, isNull);
+        expect(game.droppingBall, isFalse);
         game.giveBall();
         expect(game.buyBall(), 'In the jar', reason: 'one to a jar');
       },
     );
 
-    testWithGame<TerrariumGame>('buying the ball takes its price', jar, (
-      game,
-    ) async {
-      await game.ready();
-      expect(game.buyBall(), isNull);
-      expect(game.ball, isNotNull);
-      expect(game.wallet!.dew, 30 - Ball.price);
-      expect(saved.last.dew, 30 - Ball.price);
-    });
+    testWithGame<TerrariumGame>(
+      'buying the ball picks a plot, then a tap there drops it in and takes '
+      'its price',
+      jar,
+      (game) async {
+        await game.ready();
+        expect(game.buyBall(), isNull);
+        expect(game.droppingBall, isTrue);
+        expect(game.ball, isNull, reason: 'not till a spot is picked');
+        expect(game.wallet!.dew, 30, reason: 'not paid for yet');
+        final bed = game.map.bed;
+        // A plot a plant stands on won't do.
+        final taken = await game.plantingTapAt(bed.footOf(Garden.startingPlot));
+        expect(taken.kind, PlantingTapKind.refused);
+        final open = bed.plots.firstWhere(
+          (p) => !game.takenPlots.contains(p.id),
+        );
+        final pick = await game.plantingTapAt(open.foot);
+        expect(pick.kind, PlantingTapKind.picked);
+        expect(game.plantingPick, open.id);
+        expect(game.ball, isNull);
+        final drop = await game.plantingTapAt(open.foot);
+        expect(drop.kind, PlantingTapKind.planted);
+        expect(game.droppingBall, isFalse);
+        final ball = game.ball!;
+        expect(ball.at, open.foot);
+        expect(ball.height, Ball.dropHeight, reason: 'let go from up high');
+        expect(game.wallet!.dew, 30 - Ball.price);
+        expect(saved.last.dew, 30 - Ball.price);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'putting the ball away before it drops costs nothing',
+      jar,
+      (game) async {
+        await game.ready();
+        game.buyBall();
+        game.stopPlanting();
+        expect(game.droppingBall, isFalse);
+        expect(game.ball, isNull);
+        expect(game.wallet!.dew, 30);
+      },
+    );
 
     testWithGame<TerrariumGame>('watering pays a dewdrop, and is saved', jar, (
       game,

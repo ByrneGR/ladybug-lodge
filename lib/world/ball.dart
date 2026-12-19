@@ -60,6 +60,28 @@ class Ball {
   /// and under what speed it stops bouncing.
   static const bounciness = 0.5, stopBounce = 25.0;
 
+  /// Dropped in where the player picked ([drop]): let go [dropHeight] up,
+  /// it falls under [dropGravity] and bounces like a lively ball, each
+  /// bounce keeping [dropKeep] of its speed, so each is lower and quicker
+  /// than the last, till it comes down slower than [dropStop].
+  static const dropHeight = 110.0, dropGravity = 400.0;
+  static const dropKeep = 0.62, dropStop = 60.0;
+
+  // Dropping: its fall, the share of its speed a bounce keeps and under
+  // what speed it stops bouncing.
+  double _gravity = gravity, _keep = bounciness, _stop = stopBounce;
+
+  /// Let go [from] up over where it is: it falls and bounces lower and
+  /// lower till it lies still ([dropKeep]).
+  void drop({double from = dropHeight}) {
+    height = from;
+    rise = 0;
+    _gravity = dropGravity;
+    _keep = dropKeep;
+    _stop = dropStop;
+    _mode = BallMode.dropping;
+  }
+
   /// A shot's landing, like a real ball's: it comes down short of where
   /// it's going and bounces on toward it, each bounce lower and shorter,
   /// then rolls to a stop there. [firstBounce] of its speed coming down it
@@ -335,6 +357,9 @@ class Ball {
     _to = at;
     rise = 0;
     pace = 1;
+    _gravity = gravity;
+    _keep = bounciness;
+    _stop = stopBounce;
     _mode = height > 0 ? BallMode.dropping : BallMode.lying;
   }
 
@@ -425,12 +450,12 @@ class Ball {
         }
         return meets ? BallEvent.contact : event;
       case BallMode.dropping:
-        rise -= gravity * dt;
+        rise -= _gravity * dt;
         height += rise * dt;
         if (height > 0) return null;
         height = 0;
-        if (!still && -rise > stopBounce) {
-          rise = -rise * bounciness;
+        if (!still && -rise > _stop) {
+          rise = -rise * _keep;
           _touchdowns++;
           return BallEvent.bounced;
         }

@@ -88,6 +88,7 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
 
   @override
   Future<void> onLoad() async {
+    if (_ghostSprite.isEmpty) return;
     _ghost = await game.images.load(_ghostSprite);
   }
 
@@ -214,8 +215,12 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
           dots(at, rim, Palette.cream3);
       }
     }
-    final pick = picked, ghost = _ghost;
-    if (pick != null && ghost != null) _renderGhost(canvas, ghost, pick);
+    if (picked case final pick?) renderPick(canvas, pick);
+  }
+
+  /// Draws what goes on the [picked] plot: the plant's ghost.
+  void renderPick(ui.Canvas canvas, String plot) {
+    if (_ghost case final ghost?) _renderGhost(canvas, ghost, plot);
   }
 
   void _renderGhost(ui.Canvas canvas, ui.Image sprite, String plot) {

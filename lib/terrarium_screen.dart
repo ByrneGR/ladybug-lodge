@@ -293,17 +293,25 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   static const ballNote = 'A ball to play with! Hold it to power up';
 
   /// Buys the ball from the shop ([TerrariumGame.buyBall]): the shop
-  /// closes and it drops in, or the shop says why not.
+  /// closes and the jar shows where it can be dropped in, or the shop
+  /// says why not.
   void _buyBall() {
     final why = game.buyBall();
     if (why != null) {
       _showNote(why);
       return;
     }
-    HapticFeedback.mediumImpact();
-    setState(() => _trayOpen = false);
-    _showNote(ballNote, forHow: const Duration(seconds: 4));
+    _hintReset?.cancel();
+    setState(() {
+      _trayOpen = false;
+      _hint = ballSpotHint;
+    });
   }
+
+  /// What it says while picking where to drop the ball, and once a spot
+  /// is picked.
+  static const ballSpotHint = 'Pick a spot to drop the ball';
+  static const ballPickedHint = 'Tap again to let it go';
 
   /// Whether playing ball is the milestone on show and the jar has no
   /// ball yet: the shop opens on Items and tags it.
@@ -444,7 +452,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   String? _hint;
   Timer? _hintReset;
 
-  bool get _planting => game.planting != null || game.placing != null;
+  bool get _planting =>
+      game.planting != null || game.placing != null || game.droppingBall;
 
   /// Whether the jar is feeding: the bugs that can eat glow.
   bool get _feeding => game.feeding;
@@ -530,7 +539,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   static const pickedHint = 'Tap again to plant here';
 
   /// What the hint says when nothing's gone wrong.
-  String get _steadyHint => game.plantingPick == null
+  String get _steadyHint => game.droppingBall
+      ? (game.plantingPick == null ? ballSpotHint : ballPickedHint)
+      : game.plantingPick == null
       ? (game.placing != null ? placeHint : plantHint)
       : (game.placing != null ? placedHint : pickedHint);
 
@@ -1678,10 +1689,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       _openCard(plant);
       return;
     }
+    final ball = game.droppingBall;
     final tap = await game.plantTap(at);
     if (!mounted) return;
     _hintReset?.cancel();
     switch (tap.kind) {
+      case PlantingTapKind.planted when ball:
+        HapticFeedback.mediumImpact();
+        setState(() => _hint = null);
+        _showNote(ballNote, forHow: const Duration(seconds: 4));
       case PlantingTapKind.planted:
         setState(() => _hint = _sowing ? _sowHint : null);
         if (!_sowing && game.beingBuilt != null) {
