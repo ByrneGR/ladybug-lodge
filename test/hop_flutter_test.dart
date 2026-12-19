@@ -9,8 +9,8 @@ import 'package:little_critters/world/idle.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/world/wander.dart';
 
-/// A young critter trying its soft wings: a hop and a buzz on its
-/// spot, never a flight.
+/// A young critter trying its soft wings: a buzz on its spot, or a short
+/// wobbly hop along, never a flight.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const map = TerrariumMap.planter;
@@ -88,8 +88,9 @@ void main() {
     }
   }
 
-  test('resting, it tries its wings now and then, on its spot', () {
-    var tries = 0;
+  test('resting, it tries its wings now and then: on its spot, or a short '
+      'wobbly hop to the next node along the way it faces', () {
+    var tries = 0, hops = 0;
     for (var seed = 0; seed < 6; seed++) {
       final w = Wander(
         map: map,
@@ -100,6 +101,7 @@ void main() {
       );
       HopFlutter? was;
       var at = w.at;
+      var from = w.node;
       run(w, 240, () {
         expect(w.flying, isFalse);
         final f = w.fluttering;
@@ -107,16 +109,60 @@ void main() {
           if (was == null) {
             tries++;
             at = w.at;
+            from = w.node;
             expect(w.travelling, isFalse, reason: 'only from a rest');
           }
-          expect(w.at, at, reason: 'it stays on its spot');
+          if (!f.hops) expect(w.at, at, reason: 'it stays on its spot');
           expect(w.lift, f.lift);
           expect(w.pose, f.pose);
+        } else if (was case final f? when f.hops) {
+          hops++;
+          // Down on the next node along a straight path, ahead of it.
+          expect(w.node, isNot(from));
+          expect(map.edgeBetween(from, w.node)?.via, isEmpty);
+          expect(w.at, map.node(w.node).at);
+          final d = (w.at - at).distance;
+          expect(d, inInclusiveRange(Wander.hopLeast, Wander.hopMost));
+          final way = w.facing == Facing.right ? 1 : -1;
+          expect((w.at.dx - at.dx) * way, greaterThan(0));
         }
         was = f;
       });
     }
-    expect(tries, greaterThan(12));
+    expect(tries, greaterThan(8));
+    expect(hops, greaterThan(3));
+    expect(hops, lessThan(tries), reason: 'some still flop on the spot');
+  });
+
+  test('a hop lurches along from its spot to where it lands, higher and '
+      'longer the further it goes', () {
+    const from = Offset(100, 200), to = Offset(130, 196);
+    final f = HopFlutter(from: from, to: to);
+    final spot = HopFlutter();
+    expect(f.duration, greaterThan(spot.duration));
+    var top = 0.0, along = 0.0;
+    final line = to - from;
+    while (!f.done) {
+      final at = f.at!;
+      if (f.time < HopFlutter.opening.length * 0.08) expect(at, from);
+      final share =
+          ((at - from).dx * line.dx + (at - from).dy * line.dy) /
+          line.distanceSquared;
+      expect(
+        share,
+        greaterThanOrEqualTo(along - 1e-9),
+        reason: 'no going back',
+      );
+      along = share;
+      top = math.max(top, f.lift);
+      f.update(dt);
+    }
+    expect(f.at, to);
+    expect(top, greaterThan(HopFlutter.height));
+    expect(
+      top,
+      lessThanOrEqualTo(HopFlutter.hopHeightMost + HopFlutter.wobble),
+    );
   });
 
   test('not when it can fly, nor with Reduce Motion', () {

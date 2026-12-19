@@ -84,7 +84,8 @@ class Wander {
   bool canFly;
 
   /// Whether it tries its soft wings now and then while resting, a hop and
-  /// a buzz on its spot ([HopFlutter], `CritterStage.flutters`).
+  /// a buzz on its spot or a short wobbly hop along ([HopFlutter],
+  /// `CritterStage.flutters`).
   bool canFlutter;
 
   /// Whether it's holding still, hoping for nectar (the jar is feeding and
@@ -326,6 +327,57 @@ class Wander {
   HopFlutter? get fluttering => _flutter;
   HopFlutter? _flutter;
   late double _untilFlutter;
+
+  /// The node its try at its wings carries it to, while it does.
+  String? _hopTo;
+
+  /// Of its tries at its wings, the share that get it somewhere: a short
+  /// hop to the next node along a straight path the way it faces, between
+  /// [hopLeast] and [hopMost] away and free. The rest buzz on its spot.
+  static const hopChance = 0.65;
+  static const hopLeast = 8.0;
+  static const hopMost = 44.0;
+
+  /// Whether it's turning round to hop the other way ([_tryWings]).
+  bool _hopAfterTurn = false;
+
+  /// A try at its wings: a hop to a node near by if one will do
+  /// ([hopChance]), else a buzz on its spot. With none the way it faces
+  /// but one the other way, it turns round first (null) and hops once it
+  /// has.
+  HopFlutter? _tryWings() {
+    final forced = _hopAfterTurn;
+    _hopAfterTurn = false;
+    final here = map.node(_node).at;
+    if ((!forced && _random.nextDouble() >= hopChance) ||
+        (_at - here).distance > 0.5) {
+      return HopFlutter();
+    }
+    final taken = claimed;
+    final near = [
+      for (final id in map.links[_node] ?? const <String>[])
+        if (map.edgeBetween(_node, id)!.via.isEmpty && !taken.contains(id))
+          if (map.node(id).at case final at
+              when (at.dx - here.dx).abs() >= 2 &&
+                  (at - here).distance >= hopLeast &&
+                  (at - here).distance <= hopMost)
+            (id, at),
+    ];
+    final way = _facing == Facing.right ? 1 : -1;
+    final ahead = [
+      for (final (id, at) in near)
+        if ((at.dx - here.dx) * way > 0) (id, at),
+    ];
+    if (ahead.isEmpty) {
+      if (near.isEmpty || forced) return HopFlutter();
+      _hopAfterTurn = true;
+      _turn(_other(_facing));
+      return null;
+    }
+    final (id, at) = ahead[_random.nextInt(ahead.length)];
+    _hopTo = id;
+    return HopFlutter(from: _at, to: at);
+  }
 
   /// Its happy reaction to a tap, while it lasts ([cheer]).
   Cheer? get cheering => _cheer;
@@ -685,7 +737,12 @@ class Wander {
     }
     if (_flutter case final flutter?) {
       flutter.update(dt);
-      if (flutter.done) _flutter = null;
+      if (flutter.at case final at?) _at = at;
+      if (flutter.done) {
+        _flutter = null;
+        if (_hopTo case final to?) _node = to;
+        _hopTo = null;
+      }
       return;
     }
     if (_flight != null) {
@@ -783,9 +840,11 @@ class Wander {
         to: windowX! < _at.dx ? Facing.left : Facing.right,
         seconds: _between(windowGlanceFor),
       );
-    } else if (canFlutter && !travelling && _untilFlutter <= 0) {
+    } else if (canFlutter &&
+        !travelling &&
+        (_untilFlutter <= 0 || _hopAfterTurn)) {
       _untilFlutter = _between(flutterEvery);
-      _flutter = HopFlutter();
+      _flutter = _tryWings();
     } else if (_untilGlance <= 0) {
       _untilGlance = _between(glanceEvery);
       _glance(up: false, to: _other(_facing), seconds: _between(glanceFor));
@@ -946,7 +1005,9 @@ class Wander {
   /// one, it would stop short of whoever rests on the other, closer than
   /// [restGap]): it never sets off for one of them.
   Set<String> get claimed {
-    final held = [for (final o in _others) map.node(o.goal ?? o.node).at];
+    final held = [
+      for (final o in _others) map.node(o._hopTo ?? o.goal ?? o.node).at,
+    ];
     return {
       for (final n in map.nodes)
         if (held.any((p) => (p - n.at).distance < keepGap)) n.id,
@@ -1231,6 +1292,7 @@ class Wander {
   }
 
   void _setOff() {
+    _hopAfterTurn = false;
     if (_untilVisit <= 0 && plants.isNotEmpty) {
       if (visit(plants[_random.nextInt(plants.length)])) return;
     }
