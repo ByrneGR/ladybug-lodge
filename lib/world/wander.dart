@@ -899,14 +899,20 @@ class Wander {
     return true;
   }
 
+  /// Whether it's in a rally with the ball (`TerrariumGame.rallier`, set
+  /// by the game): chasing it or waiting for the next throw, it keeps its
+  /// mind on the game and doesn't [notice] the jar changing.
+  bool playing = false;
+
   /// Something changed in the jar at [plant] (planted or grown there): if
   /// it's within [noticeRange], on the ground and not busy (in the air,
-  /// mid-cheer or already looking at a plant), it stops and turns
+  /// mid-cheer, [playing] ball or already looking at a plant), it stops and turns
   /// to look with its curious face for [noticeFor]; resting, it may then
   /// walk over to see it ([noticeVisitChance], a [visit]); walking, it
   /// carries on. Not with Reduce Motion. Returns whether it noticed.
   bool notice(Offset plant) {
     if (reduceMotion ||
+        playing ||
         flying ||
         _flutter != null ||
         _cheer != null ||

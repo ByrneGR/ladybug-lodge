@@ -397,6 +397,11 @@ void main() {
         }
         expect(game.throwBall(), isTrue);
         expect(game.rallier, bug);
+        // Chasing it, a plant watered beside it doesn't stop it to look.
+        game.update(dt);
+        expect(bug.wander.playing, isTrue);
+        expect(bug.wander.notice(bug.wander.at + const Offset(8, 0)), isFalse);
+        expect(bug.wander.noticing, isNull);
         var t = 0.0;
         for (; t < 120 && games < 2; t += dt) {
           game.update(dt);
@@ -422,6 +427,7 @@ void main() {
         }
         expect(rests, 1);
         expect(game.rallier, isNull);
+        expect(bug.wander.playing, isFalse);
         expect(ball.mode, BallMode.lying);
         expect(gardens.last.ball, ball.at, reason: 'saved where it lies');
       },

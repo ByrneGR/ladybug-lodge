@@ -2747,6 +2747,7 @@ class TerrariumGame extends FlameGame {
   }
 
   void _endRally() {
+    _rallier?.wander.playing = false;
     _rallier = null;
     _rallyNode = null;
     _rallySent = false;
@@ -3116,7 +3117,8 @@ class TerrariumGame extends FlameGame {
     _rallyLook = node.at + ui.Offset(facing == Facing.right ? 8 : -8, 0);
     if (c != null) {
       c.wander.endCheer();
-      _rallier = c;
+      _rallier?.wander.playing = false;
+      _rallier = c..wander.playing = true;
       _rallyNode = node.id;
       _rallyHurry = plan?.hurry ?? BallGame.scamper;
       // Time enough to scamper there, however far.
