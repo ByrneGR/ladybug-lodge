@@ -369,6 +369,7 @@ void main() {
       expect(route.last, 'back');
       var last = bug.at;
       var moves = 0, bobs = 0;
+      final bounces = <double>[];
       for (var t = 0.0; t < 40 && bug.wander.walking; t += 1 / 30) {
         bug.update(1 / 30);
         shadow.update(1 / 30);
@@ -389,7 +390,9 @@ void main() {
         // On the walk's passing frames its body bounces up (and sinks a
         // touch on its planted ones); the row it sorts by stays where its
         // feet are.
-        final bob = CritterSprite.riseOf(bug.pose, scale);
+        final bounce = bug.wander.stepBounce;
+        if (bounces.isEmpty || bounces.last != bounce) bounces.add(bounce);
+        final bob = CritterSprite.riseOf(bug.pose, scale, bounce: bounce);
         if (bob > 0) bobs++;
         expect(
           bug.position.y + grown.foot.dy,
@@ -407,6 +410,12 @@ void main() {
       expect(bug.wander.node, 'back');
       expect(moves, greaterThan(100), reason: 'many small moves, not hops');
       expect(bobs, greaterThan(moves / 4), reason: 'it bobs as it steps');
+      // Each step bounces its own height, softly as it sets off.
+      expect(bounces.toSet().length, greaterThan(10));
+      expect(bounces[1], lessThan(bounces.reduce(math.max)));
+      for (final b in bounces) {
+        expect(b, inInclusiveRange(0, 1.3));
+      }
       // Up at the back it's further off, so more of it is hazed, and it's
       // behind the mushroom.
       expect(bug.hazeDepth, greaterThan(SceneLight.depthOfRow(362)));

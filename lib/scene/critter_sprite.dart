@@ -160,13 +160,15 @@ class CritterSprite extends PositionComponent
   /// How far [pose] is drawn above where its feet are, in art pixels, at
   /// [scale] physical pixels per art pixel (whole physical pixels): up on
   /// the walk's passing frames (half as far either side of them), down a
-  /// touch on its planted ones, heaving
+  /// touch on its planted ones, each times [bounce] (this step's,
+  /// [Wander.stepBounce]), heaving
   /// with its wings in the air ([wingLift], [wingDip]), 0 on any other. It
   /// still sorts by its feet.
   static double riseOf(
     CritterPose pose,
     int scale, {
     bool reduceMotion = false,
+    double bounce = 1,
   }) {
     if (reduceMotion) {
       return bobPoses.contains(pose) ? gentleRisePixels / scale : 0;
@@ -177,7 +179,7 @@ class CritterSprite extends PositionComponent
     if (pose.wings == CritterPose.wingsUp) {
       return -math.max(1, (wingDip * scale).round()) / scale;
     }
-    const step = stepRise, drop = plantDrop;
+    final step = stepRise * bounce, drop = plantDrop * bounce;
     if (bobPoses.contains(pose)) return (step * scale).round() / scale;
     if (risingPoses.contains(pose)) {
       return (halfRise * step * scale).round() / scale;
@@ -189,7 +191,12 @@ class CritterSprite extends PositionComponent
   }
 
   /// How far it's drawn above its feet now ([riseOf] its pose).
-  double get rise => riseOf(pose, _scale, reduceMotion: reduceMotion);
+  double get rise => riseOf(
+    pose,
+    _scale,
+    reduceMotion: reduceMotion,
+    bounce: wander.stepBounce,
+  );
 
   /// Whether it's on a walk frame that bounces up ([bobPoses]), with its
   /// full bounce (not with Reduce Motion): its shadow shrinks a little.

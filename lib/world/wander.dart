@@ -225,6 +225,19 @@ class Wander {
   /// one a step), so it pushes off each foot rather than sliding.
   static const stepSurge = 0.18;
 
+  /// Each step bounces its own height ([stepBounce]), a share of the drawn
+  /// bounce: picked as its foot comes down, somewhere in [bounceRange] but
+  /// eased toward the last step's ([bounceKeep] of it kept), so steps
+  /// differ without jolting; one foot of each walk pushes off a little
+  /// harder than the other (up to [footFavor] either way); and slow steps
+  /// bounce less (by its speed over a mid pace, from [bounceSlowest]), so
+  /// it sets off and comes to a stop softly. Chance from a hash, not the
+  /// critter's random, so what it does is unchanged.
+  static const bounceRange = (0.7, 1.15);
+  static const bounceKeep = 0.5;
+  static const footFavor = 0.08;
+  static const bounceSlowest = 0.4;
+
   /// The fastest it ever moves on foot, in art pixels a second.
   static double get fastest => speed * paceRange.$2 * (1 + stepSurge);
 
@@ -684,6 +697,9 @@ class Wander {
   double _v = 0;
   double _sinceStep = 0;
   int _frame = 0;
+  int _steps = 0;
+  double _feel = 1;
+  double _stepHeight = 1;
 
   /// This walk's pace, a share of [speed] ([paceRange]).
   double _pace = 1;
@@ -1407,6 +1423,29 @@ class Wander {
     _hurry = hurry;
     _pace = _between(paceRange) * hurry;
     _startLeg(0);
+    _feel = 1;
+    _stepHeight = bounceSlowest;
+  }
+
+  /// How high this step bounces, a share of the drawn bounce (1 off foot).
+  double get stepBounce => walking ? _stepHeight : 1;
+
+  /// A steady pseudo-random number in 0 to 1 for [n], seeded by this walk.
+  double _noise(int n) {
+    final x = math.sin(n * 12.9898 + _pace * 7823.3) * 43758.5453;
+    return x - x.floorToDouble();
+  }
+
+  /// A foot's just come down: pick the next step's bounce ([stepBounce]).
+  void _nextStep() {
+    _steps++;
+    final r =
+        bounceRange.$1 + (bounceRange.$2 - bounceRange.$1) * _noise(_steps);
+    _feel = bounceKeep * _feel + (1 - bounceKeep) * r;
+    final favor = (_noise(-1) * 2 - 1) * footFavor;
+    final foot = _frame == 0 ? favor : -favor;
+    final slow = (_v / (speed * paceMid)).clamp(bounceSlowest, 1.0);
+    _stepHeight = (_feel + foot) * slow;
   }
 
   void _startLeg(int i) {
@@ -1532,6 +1571,7 @@ class Wander {
     while (_sinceStep >= stride) {
       _sinceStep -= stride;
       _frame = (_frame + 1) % CritterPose.walk.length;
+      if (_frame % (CritterPose.walk.length ~/ 2) == 0) _nextStep();
     }
     // Stepping aside (or back), across its way, as far as there's room.
     final want = _passing == null
