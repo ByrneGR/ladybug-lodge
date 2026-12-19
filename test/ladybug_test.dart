@@ -129,13 +129,16 @@ void main() {
     });
 
     test(
-      'is the same bug as grown, with no spots and a slimmer shell',
+      'is the grown bug, younger: shorter, apricot, its spots coming in',
       () async {
         final w = stage.size.width.toInt(), h = stage.size.height.toInt();
-        Future<int Function(int, int)> rest(CritterStage s) async {
+        Future<int Function(int, int)> rest(
+          CritterStage s, [
+          CritterPose pose = CritterPose.rest,
+        ]) async {
           final px = await bytesOf(await decode(s.look.sprite));
           final sheet = w * s.poses.length;
-          final left = s.frameLeft(CritterPose.rest).toInt();
+          final left = s.frameLeft(pose).toInt();
           return (x, y) {
             final i = (y * sheet + left + x) * 4;
             return (px[i] << 24) |
@@ -145,52 +148,77 @@ void main() {
           };
         }
 
+        int rgba(ui.Color c) => (c.toARGB32() & 0xFFFFFF) << 8 | 0xFF;
         final a = await rest(young), g = await rest(stage);
-        // Its head, face and antennae, pixel for pixel.
-        for (var y = 0; y < 38; y++) {
+        int top(int Function(int, int) at) {
+          for (var y = 0; y < h; y++) {
+            for (var x = 0; x < w; x++) {
+              if (at(x, y) & 0xFF != 0) return y;
+            }
+          }
+          return h;
+        }
+
+        int width(int Function(int, int) at, int y) {
+          final xs = [
+            for (var x = 0; x < w; x++)
+              if (at(x, y) & 0xFF != 0) x,
+          ];
+          return xs.isEmpty ? 0 : xs.last - xs.first + 1;
+        }
+
+        // Shorter on the same feet: its head six rows lower (its antennae
+        // a row shorter still), its feet pixel for pixel the grown one's.
+        expect(top(a), greaterThanOrEqualTo(top(g) + 6));
+        expect(
+          young.headFrom(Facing.right).dy,
+          stage.headFrom(Facing.right).dy - 6,
+        );
+        for (var y = h - 4; y < h; y++) {
           for (var x = 0; x < w; x++) {
             expect(a(x, y), g(x, y), reason: '($x, $y)');
           }
         }
-        // Across its shell, inside the outline, nothing but reds and the
-        // seam (the grown one's spots break it up); a column in each side.
+        // A slimmer shell: a column narrower each side at its widest.
+        int widest(int Function(int, int) at) =>
+            [for (var y = 44; y < h - 6; y++) width(at, y)].reduce(math.max);
+        expect(widest(a), widest(g) - 2);
+        // Apricot, not the grown one's reds (but its darkest, the shell's
+        // brightest red), with small dark spots coming in.
         final reds = {
           for (final c in [
             Palette.shell0,
             Palette.shell1,
             Palette.shell2,
             Palette.shell3,
-            Palette.shell4,
           ])
-            (c.toARGB32() & 0xFFFFFF) << 8 | 0xFF,
+            rgba(c),
         };
-        int width(int Function(int, int) at, int y) {
-          final xs = [
-            for (var x = 0; x < w; x++)
-              if (at(x, y) & 0xFF != 0) x,
-          ];
-          return xs.last - xs.first + 1;
+        final apricot = {
+          for (final c in [Palette.glow1, Palette.glow2, Palette.glow3])
+            rgba(c),
+        };
+        var red = 0, orange = 0, spots = 0;
+        for (var y = 48; y < h - 6; y++) {
+          for (var x = 0; x < w; x++) {
+            final c = a(x, y);
+            if (reds.contains(c)) red++;
+            if (apricot.contains(c)) orange++;
+            if (c == rgba(Palette.chitin1)) spots++;
+          }
         }
-
-        int notRed(int Function(int, int) at, int y) {
-          final xs = [
-            for (var x = 0; x < w; x++)
-              if (at(x, y) & 0xFF != 0) x,
-          ];
-          return [
-            for (var x = xs.first + 2; x < xs.last - 1; x++)
-              if (!reds.contains(at(x, y))) x,
-          ].length;
-        }
-
-        var spotted = 0;
-        for (var y = 48; y < 60; y++) {
-          expect(notRed(a, y), lessThanOrEqualTo(2), reason: 'row $y');
-          spotted += notRed(g, y);
-          expect(width(a, y), width(g, y) - 2, reason: 'row $y');
-        }
-        expect(spotted, greaterThan(30), reason: 'the grown one has spots');
-        expect(h, 68);
+        expect(red, 0);
+        expect(orange, greaterThan(150));
+        expect(spots, inInclusiveRange(15, 80));
+        // Smaller wings: spread out, they span well short of the grown
+        // one's.
+        final spread = CritterPose.fly[2];
+        int span(int Function(int, int) at) =>
+            [for (var y = 0; y < h; y++) width(at, y)].reduce(math.max);
+        expect(
+          span(await rest(young, spread)),
+          lessThan(span(await rest(stage, spread)) - 8),
+        );
       },
     );
   });

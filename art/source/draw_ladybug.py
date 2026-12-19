@@ -113,6 +113,16 @@ SHELL_COLORS = "rsSRL"
 ANTENNA_ROWS = 10
 # The rows of an antenna that bend: the stalk's root, at this row, stays.
 BEND_ROOT = 9
+# An antenna's tip: its rows down to this one.
+TIP_ROWS = 4
+# The shell's top: below this row the body is shell (its top half, round
+# the chin, from [SHOULDERS] down).
+SHELL_TOP = 38
+SHOULDERS = 30
+# The shell's seam runs from the first point to the second ([seam_x]).
+SEAM = ((19, 41), (15, 59))
+# Where a leaning head can leave a gap over the shell ([neck]): body rows.
+NECK = (32, 46)
 
 # The face's features, each (rows, top-left). Big eyes: dark on top with a
 # big sparkle, warming to a rosy glow below with a small sparkle.
@@ -233,8 +243,8 @@ def part_of(x, y, ch):
     if ch == "K":
         return "outline", False
     if y <= ANTENNA_ROWS and (x <= 12 or x >= 24):
-        return ("small_dome" if y <= 4 else "flat"), False
-    if ch in SHELL_COLORS or y > 38:
+        return ("small_dome" if y <= TIP_ROWS else "flat"), False
+    if ch in SHELL_COLORS or y > SHELL_TOP:
         # the spots and the seam stay dark in the light
         return "dome", ch in "khH"
     return "round_dome", False
@@ -316,9 +326,10 @@ GROUND = CH - 1
 
 
 def seam_x(y):
-    """The shell's seam on body row [y]: the dark pixel nearest a line
-    from (19, 41) to (15, 59)."""
-    want = 19 - (y - 41) * 4 / 18
+    """The shell's seam on body row [y]: the dark pixel nearest the line
+    [SEAM]."""
+    (x0, y0), (x1, y1) = SEAM
+    want = x0 + (y - y0) * (x1 - x0) / (y1 - y0)
     best = None
     for x in range(13, 22):
         if BODY[y][x] in "Kk" and (best is None or abs(x - want) < abs(best - want)):
@@ -371,6 +382,10 @@ def open_shell(cells, spread):
 # a wing comes out from under its half of the shell, never stuck on its
 # side, and that half's edge covers where it bends out.
 JOINTS = [(10.5, 42.5, -1), (25.5, 42.5, 1)]
+# Every wing's length times this, and its own letters (not its outline)
+# swapped by this, so a younger bug's wings can be smaller and softer.
+WING_SCALE = 1.0
+WING_TINT = {}
 
 
 def wing_shape(joint, side, length, angle, bend):
@@ -421,6 +436,13 @@ def wing(g, joint, side, length, angle, bend=0.0, ghost=None):
     root (`h`). [ghost], the wing a frame before as (length, angle, bend),
     leaves a faint smear of membrane where it swept from, so a fast stroke
     reads as a blur. Drawn first, so the body covers its root."""
+    length *= WING_SCALE
+    if ghost:
+        ghost = (ghost[0] * WING_SCALE, *ghost[1:])
+
+    def wput(x, y, ch, part, mark=False):
+        put(g, x, y, ch if part == "outline" else WING_TINT.get(ch, ch), part, mark)
+
     jx, jy = joint
     jx += OX
     jy += OY
@@ -429,24 +451,24 @@ def wing(g, joint, side, length, angle, bend=0.0, ghost=None):
         now = wing_shape((jx, jy), side, length, angle, bend)
         for (x, y), (t, s, w) in was.items():
             if (x, y) not in now and 0.35 < t < 0.95 and abs(s) < 0.75 and (x + y) % 2 == 0:
-                put(g, x, y, "F", "wing")
+                wput(x, y, "F", "wing")
     shape = wing_shape((jx, jy), side, length, angle, bend)
     for (x, y), (t, s, w) in shape.items():
         edge = any((x + ox, y + oy) not in shape for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
         if t < 0.2:
-            put(g, x, y, "K" if edge else "h", "outline" if edge else "flat")
+            wput(x, y, "K" if edge else "h", "outline" if edge else "flat")
         elif s > 0.55 or (edge and s > 0 and t < 0.85):
-            put(g, x, y, "K" if edge else "k", "outline" if edge else "wing", not edge)  # the leading vein
+            wput(x, y, "K" if edge else "k", "outline" if edge else "wing", not edge)  # the leading vein
         elif edge:
-            put(g, x, y, "c", "wing")  # the soft trailing rim
+            wput(x, y, "c", "wing")  # the soft trailing rim
         elif t > 0.3 and any(abs(s - (vs + 0.25 * (t - 0.3))) * w < 0.5 for vs in (-0.05, -0.55)):
-            put(g, x, y, "C", "wing", True)  # veins from the root
+            wput(x, y, "C", "wing", True)  # veins from the root
         elif t > 0.78:
-            put(g, x, y, "C" if s < 0.1 else "f", "wing")  # smoky tip
+            wput(x, y, "C" if s < 0.1 else "f", "wing")  # smoky tip
         elif s > 0.2:
-            put(g, x, y, "F", "wing")
+            wput(x, y, "F", "wing")
         else:
-            put(g, x, y, "f", "wing")
+            wput(x, y, "f", "wing")
 
 
 def foot(g, side, left, bottom, extra=0):
@@ -551,11 +573,11 @@ def frame(*, face_name="rest", sway=(0, 0), step=None, sag=0, settle=0, stretch=
     cells = open_shell(face(antennae(belly(body()), sway), face_name), open_)
     layers = [cells]
     if sag or stretch or lean != (0, 0):
-        shell = {p: v for p, v in cells.items() if p[1] > 38}
+        shell = {p: v for p, v in cells.items() if p[1] > SHELL_TOP}
         if lean != (0, 0):
             # the shell's corners rise beside the chin: leaning, they stay
             # with the shell, outline and all
-            reds = {p for p, v in cells.items() if v[0] in "rsSRL" and p[1] > 30}
+            reds = {p for p, v in cells.items() if v[0] in "rsSRL" and p[1] > SHOULDERS}
             shell.update({p: cells[p] for p in reds})
             shell.update({(x + dx, y): cells[(x + dx, y)] for x, y in reds for dx in (1, 2)
                           if cells.get((x + dx, y), ("",))[0] == "K"
@@ -619,7 +641,7 @@ def neck(g, settle=0):
     """Where a leaning head moved off the shell's top it leaves a gap, under
     the chin: filled with the shell's shade (its outline at the row's ends),
     as if the shell's top had been there under the hood."""
-    for y in range(OY + 32 + settle, min(CH, OY + 46 + settle)):
+    for y in range(OY + NECK[0] + settle, min(CH, OY + NECK[1] + settle)):
         row = [x for x in range(CW) if g[y][x]]
         if not row:
             continue

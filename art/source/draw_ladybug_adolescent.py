@@ -2,16 +2,28 @@
 
     ../ladybug-lodge/.venv/bin/python art/source/draw_ladybug_adolescent.py [--big preview.png]
 
-The adolescent is the grown ladybug (`draw_ladybug.py`) before its spots
-come in: the same hood, antennae, face, feet and every pose, so it reads
-as the same bug, with its shell changed ([shell]):
+The adolescent is the grown ladybug (`draw_ladybug.py`) not yet finished:
+the same hood, face, feet and every pose, so it reads as the same bug, but
+younger (the look study, `art/studies/ladybug_adolescent_look/`, look G):
 
-- no spots: each spot's pixels take the shell's shading on either side of
-  it, so the shell's light runs on smoothly across it ([unspotted]);
-- a shell a column narrower each side ([narrower]): still growing into it
-  (the stage study, `art/studies/ladybug_stages/`);
-- a glossy shine on each half ([GLOSS]), as v1's young ladybug had: new
-  and smooth, where the grown one's spots break up its light.
+- a shorter shell ([shorter]: every other row of its middle, [DROP], gone,
+  its head [LIFT] rows lower on the same feet, so its head is big for its
+  body) and a column narrower each side ([narrower]): still growing into
+  it;
+- repainted as two smooth domes with a glossy shine ([unspotted]), in a
+  soft apricot ([APRICOT]) rather than the grown one's reds, as a fresh
+  ladybug is before its shell darkens, with the grown one's spots coming
+  in, smaller and dark ([coming_in]);
+- smaller wings, soft and pale ([WING_SCALE], [WING_TINT]): too young to
+  fly on;
+- a younger head ([younger], [faces]): the baby's rounder open eye,
+  antennae a row shorter and a little curl of hair, so from baby to grown
+  the curl shrinks and goes, the antennae grow, the shell reddens and the
+  spots fill in.
+
+Everything the grown one's drawing places by its body's rows comes down
+with the head ([lowered]: the face, the antennae's bend, the shell's top,
+seam and hinge, the wings' roots).
 
 Its wings are still too soft to fly on, so its sheet has no flight but
 the liftoff and the beat it buzzes with (`CritterFlight.flutter`), and
@@ -111,11 +123,154 @@ def narrower(rows):
     return out
 
 
+# Its shell is shorter than the grown one's: these rows of its middle go,
+# every other one, so it squashes evenly and its seam stays a clean
+# slant; everything above them comes down as many rows, so its head sits
+# lower on the same feet ([lowered]).
+DROP = [44, 46, 48, 50, 52, 54]
+LIFT = len(DROP)
+# Its shell's soft apricot, before it reddens (by the shell's letters,
+# darkest first, then its shine), and the grown one's spots coming in on
+# it, dark, at this share of their size ([coming_in]).
+APRICOT = {"r": "shell4", "s": "glow1", "S": "glow2", "R": "glow3", "L": "dirt5"}
+SPOT_SHARE = 0.6
+SPOT_COLOR = "k"
+# A younger head: each antenna's stalk a row shorter (this row of it
+# goes, the tip above coming down and in to meet it), and a little curl
+# of hair on top (the baby's, smaller), its top-left at [CURL_AT].
+STALK_ROW = 6
+CURL = ["..KK.",
+        ".KoOK",
+        "KoKK.",
+        "KoK..",
+        ".K..."]
+CURL_AT = (16, 5)
+
+
 def shell(rows):
     return unspotted(narrower(rows))
 
 
-dl.BODY = shell(GROWN)
+def lowered(y):
+    """Where the grown one's body row [y] is on the adolescent's (one of
+    [DROP] is where the row under it went)."""
+    return y + LIFT - sum(1 for d in DROP if d < y)
+
+
+def shorter(rows):
+    """[rows] with [DROP] taken out and as many blank rows put on top."""
+    blank = "." * len(rows[0])
+    return [blank] * LIFT + [r for y, r in enumerate(rows) if y not in DROP]
+
+
+def younger(rows):
+    """[rows] with the antennae a row shorter and the curl on top."""
+    out = [list(r) for r in rows]
+    stalk = lambda x: x <= 12 or x >= 24
+    for y in range(STALK_ROW + 1):
+        for x in range(len(out[y])):
+            if stalk(x):
+                out[y][x] = "."
+    for y in range(STALK_ROW):
+        for x, ch in enumerate(rows[y]):
+            if stalk(x) and ch != ".":
+                out[y + 1][x + (1 if x <= 12 else -1)] = ch
+    for dy, row in enumerate(CURL):
+        for dx, ch in enumerate(row):
+            if ch != ".":
+                out[CURL_AT[1] + dy][CURL_AT[0] + dx] = ch
+    return ["".join(r) for r in out]
+
+
+def grown_spots():
+    """The grown one's spots, each (middle x, middle y, radius), body
+    pixels: the dark blobs on its shell that don't touch its outline."""
+    seen, spots = set(), []
+    for y in range(SPOTS_FROM, len(GROWN)):
+        for x, ch in enumerate(GROWN[y]):
+            if ch not in SPOT or (x, y) in seen:
+                continue
+            blob, todo = [], [(x, y)]
+            while todo:
+                px, py = todo.pop()
+                if (px, py) in seen or not (0 <= py < len(GROWN) and 0 <= px < len(GROWN[py])):
+                    continue
+                if GROWN[py][px] not in SPOT:
+                    continue
+                seen.add((px, py))
+                blob.append((px, py))
+                todo += [(px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)]
+            rim = any(GROWN[py + dy][px + dx] == "K" for px, py in blob
+                      for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if 0 <= py + dy < len(GROWN))
+            if 4 <= len(blob) <= 40 and not rim:
+                spots.append((sum(p[0] for p in blob) / len(blob) + 0.5,
+                              sum(p[1] for p in blob) / len(blob) + 0.5,
+                              math.sqrt(len(blob) / math.pi)))
+    return spots
+
+
+def coming_in(rows):
+    """[rows] (already [shorter]) with the grown one's spots, smaller, where
+    they'd be, dark on the shell."""
+    out = [list(r) for r in rows]
+    for mx, my, r in grown_spots():
+        below = [d for d in DROP if d < my]
+        cy, rr = my + LIFT - len(below), r * SPOT_SHARE
+        for y in range(int(cy - rr) - 1, int(cy + rr) + 2):
+            for x in range(int(mx - rr) - 1, int(mx + rr) + 2):
+                if (x + 0.5 - mx) ** 2 + (y + 0.5 - cy) ** 2 <= rr * rr and out[y][x] in dl.SHELL_COLORS:
+                    out[y][x] = SPOT_COLOR
+    return ["".join(r) for r in out]
+
+
+def shifted(at):
+    """A (rows, (x, y)) feature moved down to the adolescent's head."""
+    rows, (x, y) = at
+    return rows, (x, lowered(y))
+
+
+def faces():
+    """The grown faces on its lower head, with the baby's rounder open eye
+    (`draw_ladybug_baby.py`'s [BABY_EYE])."""
+    out = {}
+    for name, f in dl.FACES.items():
+        f = dict(f)
+        for k in ("eyes", "right"):
+            if f.get(k) is dl.EYE:
+                f[k] = BABY_EYE
+        f["mouth"] = shifted(f["mouth"])
+        f["blush"] = [shifted(b) for b in f["blush"]]
+        out[name] = f
+    return out
+
+
+# The baby's rounder open eye.
+spec = importlib.util.spec_from_file_location("draw_ladybug_baby", ROOT / "art/source/draw_ladybug_baby.py")
+baby = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(baby)
+BABY_EYE = baby.BABY_EYE
+
+dl.BODY = coming_in(shorter(younger(shell(GROWN))))
+dl.KEY = {**dl.KEY, **APRICOT}
+dl.FACES = faces()
+dl.EYES = [(x, lowered(y)) for x, y in dl.EYES]
+# Its antennae's tips are a row lower for being shorter.
+dl.TIP_ROWS = lowered(dl.TIP_ROWS) + 1
+dl.ANTENNA_ROWS = lowered(dl.ANTENNA_ROWS)
+dl.BEND_ROOT = lowered(dl.BEND_ROOT)
+dl.SHELL_TOP = lowered(dl.SHELL_TOP)
+dl.SHOULDERS = lowered(dl.SHOULDERS)
+dl.NECK = tuple(lowered(y) for y in dl.NECK)
+dl.SEAM = tuple((x, lowered(y)) for x, y in dl.SEAM)
+dl.HINGE = lowered(dl.HINGE)
+dl.JOINTS = [(x, lowered(y), side) for x, y, side in dl.JOINTS]
+dl.MID = lowered(dl.MID + 1)
+# Its wings: smaller, and soft and pale, not yet dried: the leading vein a
+# soft tan, the smoky tips and the veins from the root pale cream.
+WING_SCALE = 0.75
+WING_TINT = {"k": "C", "C": "f"}
+dl.WING_SCALE = WING_SCALE
+dl.WING_TINT = WING_TINT
 
 # Landing badly: pitched forward over its front foot, its back foot off
 # the ground, eyes wide, wings drooping askew; then caught, leaning back,
