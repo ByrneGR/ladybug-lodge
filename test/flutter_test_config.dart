@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:little_critters/intro/intro_screen.dart';
+import 'package:little_critters/level_badge.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/window_days.dart';
 import 'package:little_critters/sounds.dart';
@@ -13,6 +14,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   Sounds.enabled = false;
   IntroScreen.enabled = false;
   WindowDays.enabled = false;
+  LevelBadge.shimmers = false;
   await testMain();
 }
 

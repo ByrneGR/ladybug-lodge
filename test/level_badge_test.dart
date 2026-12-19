@@ -18,9 +18,17 @@ void main() {
   String number(WidgetTester tester) =>
       tester.widget<Text>(find.byKey(const ValueKey('levelNumber'))).data!;
 
-  testWidgets('shows the level', (tester) async {
+  double bar(WidgetTester tester) =>
+      (tester
+                  .widget<CustomPaint>(find.byKey(const ValueKey('levelBar')))
+                  .painter!
+              as LevelBarPainter)
+          .share;
+
+  testWidgets('shows the level and the exp toward the next', (tester) async {
     await tester.pumpWidget(badge(55));
     expect(number(tester), '3');
+    expect(bar(tester), closeTo(5 / 40, 0.001));
     expect(
       tester.getSemantics(find.byType(LevelBadge)).label,
       contains('Caretaker level 3, 35 exp to the next'),
@@ -38,6 +46,17 @@ void main() {
     expect(number(tester), '2');
     await tester.pumpAndSettle();
     expect(number(tester), '2');
+    expect(bar(tester), closeTo(5 / 30, 0.001));
+  });
+
+  testWidgets('new exp sweeps the bar on', (tester) async {
+    await tester.pumpWidget(badge(20));
+    expect(bar(tester), 0);
+    await tester.pumpWidget(badge(35));
+    await tester.pump(LevelBadge.fillTime * 0.1);
+    expect(bar(tester), inExclusiveRange(0, 0.5));
+    await tester.pumpAndSettle();
+    expect(bar(tester), closeTo(0.5, 0.001));
   });
 
   testWidgets('with Reduce Motion it just changes', (tester) async {
