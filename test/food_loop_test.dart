@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/ball_sprite.dart';
+import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/scene/watering.dart';
 import 'package:little_critters/world/ball.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/debris.dart';
@@ -79,16 +81,51 @@ void main() {
       bitesAt: arrived,
     );
 
-    test('a watering grows back one bite, then it wants water again', () {
+    test('a watering grows back one bite at once, then it wants water '
+        'again once dry', () {
       final regrow = fittonia.bites!.regrowTime;
       var p = nibbled(const Bitten(2, 1)).watered(fittonia, arrived);
+      expect(p.bittenAt(fittonia, arrived).total, 2, reason: 'one back now');
       expect(p.dryIn(fittonia, arrived), regrow);
+      expect(p.canWater(fittonia, arrived), isFalse, reason: 'still wet');
       final later = arrived.add(const Duration(hours: 3));
-      expect(p.bittenAt(fittonia, later).total, 2, reason: 'one back');
+      expect(p.bittenAt(fittonia, later).total, 2, reason: 'no more');
       expect(p.canWater(fittonia, later), isTrue);
       p = p.watered(fittonia, later);
-      expect(p.bittenAt(fittonia, later.add(regrow)).total, 1);
+      expect(p.bittenAt(fittonia, later).total, 1);
     });
+
+    late FakeClock clock;
+    testWithGame<TerrariumGame>(
+      'watered in the jar, a nibbled one shows a bite back as it soaks in',
+      () {
+        clock = FakeClock(arrived);
+        return TerrariumGame(
+          content: testContent,
+          plants: [nibbled(const Bitten(1, 1))],
+          now: clock.call,
+          random: math.Random(3),
+        );
+      },
+      (game) async {
+        await game.ready();
+        final sprite = game.plantSprites.single;
+        expect(sprite.bitten, const Bitten(1, 1));
+        game.startWatering();
+        final tap = game.wateringTapAt(sprite.foot.translate(0, -2));
+        expect(tap.kind, WateringTapKind.watered);
+        expect(tap.note, 'Fittonia · Grew a bite back');
+        expect(
+          soilNote(fittonia, sprite.plant, arrived),
+          startsWith('Nibbled · Water again in'),
+        );
+        for (var t = 0.0; t < PlantSprite.soakDelay + 0.1; t += dt) {
+          game.update(dt);
+        }
+        expect(sprite.bitten.total, 1);
+        expect(sprite.popping, isTrue);
+      },
+    );
 
     test('a bite eaten while it soaks doesn\'t make the watering grow back '
         'more', () {

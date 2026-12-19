@@ -176,11 +176,35 @@ class PlantSprite extends PositionComponent
   /// Shows [now] (the bites out of it, as `Plant.bittenAt` says), popping
   /// if [animate] and it changed. Returns whether it changed.
   bool showBites(Bitten now, {bool animate = true}) {
+    _pendingBites = null;
     if (now == _bitten) return false;
     _bitten = now;
     _show();
     _pop(animate);
     return true;
+  }
+
+  /// Shows [now] as [showBites] does, but after [delay] seconds (a
+  /// watering's bite growing back once the water has soaked in).
+  void showBitesAfter(Bitten now, double delay, {bool animate = true}) {
+    if (delay <= 0) {
+      showBites(now, animate: animate);
+      return;
+    }
+    _pendingBites = now;
+    _bitesWait = delay;
+    _bitesAnimate = animate;
+  }
+
+  Bitten? _pendingBites;
+  double _bitesWait = 0;
+  bool _bitesAnimate = true;
+
+  void _updateBites(double dt) {
+    final pending = _pendingBites;
+    if (pending == null) return;
+    _bitesWait -= dt;
+    if (_bitesWait <= 0) showBites(pending, animate: _bitesAnimate);
   }
 
   /// It's eaten: it shows [eaten] (the same plant with a bite out of it,
@@ -875,6 +899,7 @@ class PlantSprite extends PositionComponent
     mist?.update(dt);
     _makeWay(dt);
     _updatePieces(dt);
+    _updateBites(dt);
     if (_finaleTime != null) {
       _playFinale(dt);
     } else if (gliding && !_plant.isSeed && !sprouting) {

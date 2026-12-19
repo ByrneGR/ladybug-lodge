@@ -1892,8 +1892,8 @@ class TerrariumGame extends FlameGame {
   /// only ever grows). One that grows shows its new stage and pops (not
   /// with Reduce Motion), critters near it turn to look
   /// (`Wander.notice`), its shadow on the ground and its soil patch
-  /// follow, and the garden is saved ([onGardenChanged]). One whose wet
-  /// soil has grown a bite back shows it, with a pop (`Plant.bittenAt`).
+  /// follow, and the garden is saved ([onGardenChanged]). One that has
+  /// grown a bite back shows it, with a pop (`Plant.bittenAt`).
   /// Done when the shadows are redrawn.
   Future<void> grow() async {
     if (!isLoaded) return;
@@ -5068,7 +5068,8 @@ class TerrariumGame extends FlameGame {
 
   /// Waters [sprite]'s plant just now (it must be dry): its soil is wet
   /// and it grows a step over the next while, which it's drawn growing at
-  /// once (`Plant.wateredPosition`). Water splashes on its soil
+  /// once (`Plant.wateredPosition`); nibbled, a bite grows back as the
+  /// water soaks in. Water splashes on its soil
   /// (bigger each watering of a run), critters near it turn to look, a run
   /// [WateringRun.cheerAt] long has the nearest cheer, and the garden is
   /// saved.
@@ -5085,6 +5086,14 @@ class TerrariumGame extends FlameGame {
         !sprite.plant.needsRegrowing(type, now) &&
         sprite.plant.wantsNectar(type, now);
     sprite.water(sprite.plant.watered(type, now));
+    // Nibbled, a bite grows back as the water soaks in.
+    if (nibbled) {
+      sprite.showBitesAfter(
+        sprite.plant.bittenAt(type, now),
+        reduceMotion ? 0 : PlantSprite.soakDelay,
+        animate: !reduceMotion,
+      );
+    }
     // It's drawn growing at once to where this watering will grow it, once
     // the water has soaked in (and a seed has sprouted).
     sprite.growToward(
@@ -5141,6 +5150,7 @@ class TerrariumGame extends FlameGame {
       of: of,
       step: step,
       sprouted: sprouts,
+      regrew: nibbled && type.nectar == null,
       nectar: forNectar,
     );
   }

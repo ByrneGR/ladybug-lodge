@@ -33,6 +33,7 @@ class WateringTap {
       of = 0,
       step = 0,
       sprouted = false,
+      regrew = false,
       nectar = false,
       mist = false,
       dryIn = null;
@@ -42,6 +43,7 @@ class WateringTap {
       of = 0,
       step = 0,
       sprouted = false,
+      regrew = false,
       dryIn = null;
   const WateringTap.stillWet(this.name, Duration this.dryIn)
     : kind = WateringTapKind.stillWet,
@@ -49,6 +51,7 @@ class WateringTap {
       of = 0,
       step = 0,
       sprouted = false,
+      regrew = false,
       nectar = false,
       mist = false;
   const WateringTap.watered(
@@ -57,6 +60,7 @@ class WateringTap {
     required this.of,
     this.step = 0,
     this.sprouted = false,
+    this.regrew = false,
     this.nectar = false,
   }) : kind = WateringTapKind.watered,
        mist = false,
@@ -78,6 +82,10 @@ class WateringTap {
   /// Watered: whether it was a seed, and sprouted.
   final bool sprouted;
 
+  /// Watered: whether it was nibbled and grew a bite back at once
+  /// (`Plant.watered`).
+  final bool regrew;
+
   /// Watered: whether it was grown and whole, watered to make nectar.
   /// Grown: whether it has a drop of nectar ready (so it needs none).
   final bool nectar;
@@ -96,7 +104,9 @@ class WateringTap {
           : nectar
           ? '$name · Making nectar'
           : of == 0
-          ? '$name · Growing its bites back'
+          ? (regrew
+                ? '$name · Grew a bite back'
+                : '$name · Growing its bites back')
           : of == 1
           ? '$name · Growing'
           : '$name · Watering $number of $of to grow',
@@ -127,8 +137,9 @@ class WateringTap {
 /// What a plant's card says about its soil at [now], after v1's: "All
 /// grown", "Wet · Water again in 40m", "Needs water", or on the last
 /// watering of a stage, "Needs water · Last one!". Grown with bites out of
-/// it: "Nibbled · Needs water", or while they grow back, "Wet · Growing
-/// back 2 bites"; with nectar ready, "Nectar ready · Tap to pick";
+/// it: "Nibbled · Needs water", or once watered, "Nibbled · Water again
+/// in 1m" (with nectar, while they grow back, "Wet · Growing back 2
+/// bites"); with nectar ready, "Nectar ready · Tap to pick";
 /// overgrown (`Overgrowing.overgrown`), "Overgrown · Needs a trim";
 /// unmisted (`Plant.wantsMisting`), "Needs misting for nectar"; dry
 /// and making nectar, "Needs water for nectar"; wet and making
@@ -141,6 +152,10 @@ String soilNote(PlantType type, Plant plant, DateTime now) {
     final dryIn = plant.dryIn(type, now);
     if (plant.needsRegrowing(type, now)) {
       if (dryIn == null) return 'Nibbled · Needs water';
+      // A watering grew one back at once: the next waits for dry soil.
+      if (type.nectar == null) {
+        return 'Nibbled · Water again in ${WateringTap.waitLabel(dryIn)}';
+      }
       // As many as this watering's wet soil grows back, no more.
       final per = type.bites!.regrowTime.inMicroseconds;
       final n = math.min(

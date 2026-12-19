@@ -294,7 +294,8 @@ class Bitten {
 }
 
 /// How a kind of plant is eaten, grown (the manifest's `bites`): [perSide]
-/// bites a side, growing back one per [regrowTime] of wet soil. Each way
+/// bites a side, growing back one a watering while its kind makes no
+/// nectar ([Plant.watered]), else one per [regrowTime] of wet soil. Each way
 /// it can look bitten ([looks]) is its own sprite and maps, drawn by its
 /// draw script (`draw_mushroom.py`) from the manifest's `sites`.
 class PlantBites {
@@ -630,9 +631,10 @@ class PlantType implements Placeable {
   final Duration wetTime;
 
   /// How long a watering keeps it wet once grown: one bite's
-  /// [PlantBites.regrowTime] for a kind eaten and making no nectar, so a
-  /// watering grows back one bite and food comes from plants and
-  /// waterings, not wet hours; else [wetTime].
+  /// [PlantBites.regrowTime] for a kind eaten and making no nectar (a
+  /// watering grows back one bite at once, then the soil has to dry before
+  /// the next, so food comes from plants and waterings, not wet hours);
+  /// else [wetTime].
   Duration get grownWetTime {
     final b = bites;
     return b != null && nectar == null ? b.regrowTime : wetTime;
@@ -721,10 +723,12 @@ class PlantType implements Placeable {
 /// ever undone.
 ///
 /// Grown, a kind with [PlantType.bites] can be eaten ([eaten]): a bite out
-/// of one side of its cap. Bites grow back only while its soil is wet, one
-/// per [PlantBites.regrowTime] ([bittenAt]); watering a grown plant keeps
-/// its soil wet for [PlantType.grownWetTime] (one bite's regrowth while it
-/// makes no nectar). Being eaten never touches its growth.
+/// of one side of its cap. While its kind makes no nectar, a watering grows
+/// one bite back at once and keeps its soil wet for
+/// [PlantType.grownWetTime] (one bite's [PlantBites.regrowTime]) before it
+/// can be watered again; else bites grow back while its soil is wet, one
+/// per [PlantBites.regrowTime] ([bittenAt]). Being eaten never touches its
+/// growth.
 class Plant {
   const Plant(
     this.type, {
@@ -967,13 +971,16 @@ class Plant {
 
   /// The bites out of it at [now]: [bites], less those its wet soil has
   /// grown back since [bitesAt] (one per [PlantBites.regrowTime], with
-  /// [regrowth] toward the next).
+  /// [regrowth] toward the next) if its kind makes nectar; a kind making
+  /// none grows them back only as it's watered ([watered]).
   Bitten bittenAt(PlantType type, DateTime now) => _regrown(type, now).bitten;
 
   ({Bitten bitten, Duration toward}) _regrown(PlantType type, DateTime now) {
     final b = type.bites;
     final at = bitesAt;
-    if (b == null || bites.total == 0 || at == null) {
+    // A kind making no nectar grows a bite back as it's watered
+    // ([watered]), not over its wet soil.
+    if (b == null || bites.total == 0 || at == null || type.nectar == null) {
       return (bitten: b == null ? Bitten.none : bites, toward: Duration.zero);
     }
     final wet = regrowth + wetBetween(type, at, now);
@@ -1110,10 +1117,20 @@ class Plant {
       type.edibleAt(stageAt(type, now)) && bittenAt(type, now).total > 0;
 
   /// It, watered at [now]: what it grew from its last watering is kept and
-  /// a new step starts; so are the bites it had grown back. A seed patted
+  /// a new step starts; so are the bites it had grown back. Grown and
+  /// nibbled, a kind making no nectar grows one back at once. A seed patted
   /// down sprouts, and this is its first watering.
   Plant watered(PlantType type, DateTime now) {
     final r = _regrown(type, now);
+    // Grown and nibbled, a watering of a kind making no nectar grows one
+    // bite back at once.
+    final regrowsNow =
+        type.bites != null &&
+        type.nectar == null &&
+        type.edibleAt(stageAt(type, now));
+    final bitten = regrowsNow && r.bitten.total > 0
+        ? r.bitten.regrown(1)
+        : r.bitten;
     // The nectar its last watering's wet soil made, kept: wet time counts
     // only from the last watering on.
     final nectar = nectarWetAt(type, now);
@@ -1126,16 +1143,9 @@ class Plant {
       sowing: null,
       growth: growthAt(type, now),
       wateredAt: now,
-      bites: r.bitten,
-      bitesAt: r.bitten.total == 0 ? null : now,
-      // Grown, a watering of a kind making no nectar grows back one bite,
-      // from scratch, however far the last had got.
-      regrowth:
-          type.bites != null &&
-              type.nectar == null &&
-              stageAt(type, now) >= type.stages.length - 1
-          ? Duration.zero
-          : r.toward,
+      bites: bitten,
+      bitesAt: bitten.total == 0 ? null : now,
+      regrowth: regrowsNow ? Duration.zero : r.toward,
     );
   }
 
