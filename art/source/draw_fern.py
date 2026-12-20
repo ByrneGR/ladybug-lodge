@@ -57,7 +57,6 @@ fern.
 
 from __future__ import annotations
 
-import heapq
 import json
 import sys
 from pathlib import Path
@@ -67,8 +66,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "art/pipeline"))
-from content import bitten_looks, grow_frames  # noqa: E402
-from overgrowth import creeping, dried, safe  # noqa: E402
+from content import grow_frames  # noqa: E402
+from plant_shapes import PlantShapes, ease_in, inside, lerp  # noqa: E402
 from regrowth import regrowing  # noqa: E402
 
 SOURCE = ROOT / "art/source"
@@ -151,14 +150,6 @@ FRONDS: dict[str, list[tuple[float, float]]] = {
 }
 
 
-def inside(poly, x: float, y: float) -> bool:
-    hit = False
-    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
-        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
-            hit = not hit
-    return hit
-
-
 def owners(img: np.ndarray) -> np.ndarray:
     """Each opaque pixel's frond, or "base"; "" where clear."""
     h, w = img.shape[:2]
@@ -169,40 +160,6 @@ def owners(img: np.ndarray) -> np.ndarray:
             if inside(poly, x + 0.5, y + 0.5):
                 out[y, x] = name
     return out
-
-
-def without(img: np.ndarray, names: set[str]) -> np.ndarray:
-    """[img] with the fronds [names] gone ([cut])."""
-    return cut(img, np.isin(owners(img), list(names)))
-
-
-def cut(img: np.ndarray, gone: np.ndarray) -> np.ndarray:
-    """[img] with the pixels [gone] cleared, the new edges outlined, and any
-    outline left by the cut touching nothing green cleared (only near the
-    cut: the base's own shade is dark too)."""
-    img = img.copy()
-    img[gone] = 0
-    h, w = img.shape[:2]
-    edge = [
-        (x, y)
-        for y, x in zip(*np.nonzero(img[..., 3]))
-        if any(0 <= nx < w and 0 <= ny < h and gone[ny, nx] for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
-    ]
-    for x, y in edge:
-        img[y, x] = rgba(FERN[0])
-    near_cut = np.zeros_like(gone)
-    for dy in range(-2, 3):
-        for dx in range(-2, 3):
-            near_cut |= np.roll(np.roll(gone, dy, 0), dx, 1)
-    dark = (img[..., :3] == rgb(FERN[0])).all(-1) & (img[..., 3] > 0) & near_cut
-    for _ in range(2):
-        for y, x in zip(*np.nonzero(dark)):
-            near = img[max(0, y - 1) : y + 2, max(0, x - 1) : x + 2]
-            green = (near[..., 3] > 0) & ~(near[..., :3] == rgb(FERN[0])).all(-1)
-            if not green.any():
-                img[y, x] = 0
-                dark[y, x] = False
-    return img
 
 
 def place(img: np.ndarray) -> np.ndarray:
@@ -284,22 +241,6 @@ def line(a: tuple[float, float], b: tuple[float, float]) -> list[tuple[int, int]
     """Whole pixels from [a] up to [b], one a row."""
     rows = int(round(a[1] - b[1]))
     return [(int(round(a[0] + (b[0] - a[0]) * i / max(1, rows))), int(round(a[1] - i))) for i in range(rows + 1)]
-
-
-def ease(t: float) -> float:
-    t = min(1.0, max(0.0, t))
-    return t * t * (3 - 2 * t)
-
-
-def ease_in(t: float) -> float:
-    """Starts gently and keeps its pace to the end, so nothing finishes
-    early and holds."""
-    t = min(1.0, max(0.0, t))
-    return t * t * (2 - t)
-
-
-def lerp(a: float, b: float, t: float) -> float:
-    return a + (b - a) * t
 
 
 def emerging(s: Sprite, rows: list[str], x0: int, share: float) -> None:
@@ -394,50 +335,6 @@ def crook(t: float = 1.0) -> np.ndarray:
     return s.px
 
 
-def along(img: np.ndarray) -> np.ndarray:
-    """How far each opaque pixel of [img] is from the foot through the
-    plant's own pixels (a stem's, then a frond's, length), inf where clear
-    or cut off from it."""
-    solid = img[..., 3] > 0
-    dist = np.full((H, W), np.inf)
-    queue: list[tuple[float, int, int]] = []
-    for y in range(FOOT[1] - 3, H):
-        for x in range(FOOT[0] - 4, FOOT[0] + 5):
-            if solid[y, x]:
-                dist[y, x] = 0
-                queue.append((0.0, x, y))
-    heapq.heapify(queue)
-    while queue:
-        d, x, y = heapq.heappop(queue)
-        if d > dist[y, x]:
-            continue
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
-            nx, ny = x + dx, y + dy
-            step = 1.414 if dx and dy else 1.0
-            if 0 <= nx < W and 0 <= ny < H and solid[ny, nx] and dist[ny, nx] > d + step:
-                dist[ny, nx] = d + step
-                heapq.heappush(queue, (d + step, nx, ny))
-    return dist
-
-
-def spreading(img: np.ndarray, new: np.ndarray, share: dict[str, float]) -> np.ndarray:
-    """[img] with only part of its pixels [new] grown, out from the foot
-    along the plant ([along]): each owner's (frond's, or the base's) up to
-    [share] of the way from the nearest of them to the furthest (by owner,
-    0 for none), so
-    an owner whose share is never under the one it grows from stays joined
-    to it; its growing tip outlined."""
-    own = owners(img)
-    dist = along(img)
-    reached = dist[new & np.isfinite(dist)]
-    near, far = reached.min(), reached.max()
-    gone = np.zeros((H, W), bool)
-    for name in set(own[new]):
-        reach = near - 1 + (far - near + 1) * ease(share.get(name, 0.0))
-        gone |= new & (own == name) & (dist > reach)
-    return cut(img, gone)
-
-
 def unfurling(crooked: np.ndarray, fronds: np.ndarray, t: float) -> np.ndarray:
     """Between the crook and its first fronds, [t] of the way: the clump
     grows out from the soil round the crook, its fronds reaching out with
@@ -445,7 +342,7 @@ def unfurling(crooked: np.ndarray, fronds: np.ndarray, t: float) -> np.ndarray:
     mostly covered it."""
     clump = (t - 0.05) / 0.8
     reach = (t - 0.2) / 0.8
-    grown = spreading(
+    grown = SHAPES.spreading(
         fronds,
         fronds[..., 3] > 0,
         {"base": clump, "curl": (t - 0.45) / 0.55} | {f: reach for f in ("front_left", "front_right", "mid_left")},
@@ -467,7 +364,7 @@ def filling(grown: np.ndarray, t: float) -> np.ndarray:
     new = np.isin(own, list(NEW_FRONDS))
     order = {"low_left": -0.15, "low_right": -0.1, "mid_right": 0.0, "back_left": 0.1, "back_right": 0.15}
     share = {f: (t - start) / (1 - start) for f, start in order.items()}
-    return spreading(grown, new, share)
+    return SHAPES.spreading(grown, new, share)
 
 
 # --- overgrown -----------------------------------------------------------------
@@ -500,7 +397,7 @@ def overgrown(grown: np.ndarray) -> np.ndarray:
         for dx, dy, k in ((0, 0, 3), (1, 0, 5), (2, 0, 4), (1, 1, 2), (2, 1, 1), (3, 1, 0)):
             if 0 <= x + dx < W and 0 <= y + dy < H:
                 sag[y + dy, x + dx] = rgba(DRY[k])
-    rest = place(without(grown, set(dry)))
+    rest = place(SHAPES.without(grown, set(dry)))
     out = sag.copy()
     out[rest[..., 3] > 0] = rest[rest[..., 3] > 0]
     return out
@@ -517,96 +414,16 @@ FRAMES = grow_frames(MANIFEST)
 # ladybug's mouth height, the low one first, so its middle stays whole.
 SITES = [[tuple(c) for c in site] for site in MANIFEST.get("bites", {}).get("sites", [])]
 CRUMB = 20
-
-
-def pieces(solid: np.ndarray) -> list[list[tuple[int, int]]]:
-    """The pixels of [solid] in pieces, each joined side to side or corner
-    to corner."""
-    seen = np.zeros_like(solid)
-    out = []
-    for y0, x0 in zip(*np.nonzero(solid)):
-        if seen[y0, x0]:
-            continue
-        seen[y0, x0] = True
-        stack, piece = [(y0, x0)], []
-        while stack:
-            y, x = stack.pop()
-            piece.append((y, x))
-            for dy in (-1, 0, 1):
-                for dx in (-1, 0, 1):
-                    ny, nx = y + dy, x + dx
-                    if 0 <= ny < H and 0 <= nx < W and solid[ny, nx] and not seen[ny, nx]:
-                        seen[ny, nx] = True
-                        stack.append((ny, nx))
-        out.append(piece)
-    return out
-
-
-def carve(img: np.ndarray, circles: list[tuple[float, float, float]]) -> np.ndarray:
-    """[img] with [circles] bitten out of its fronds: every pixel whose
-    middle is in one goes, then any left hanging by fewer than two sides
-    and any crumb cut off from the plant, and the cut's edge is outlined
-    (`FERN[0]`), so it reads as a notch."""
-    out = img.copy()
-    solid = out[..., 3] > 0
-    ys, xs = np.mgrid[0:H, 0:W]
-    gone = np.zeros_like(solid)
-    for cx, cy, r in circles:
-        gone |= (xs + 0.5 - cx) ** 2 + (ys + 0.5 - cy) ** 2 <= r * r
-    gone &= solid
-    solid &= ~gone
-    while True:
-        n = sum(np.roll(solid, s, a) for s, a in ((1, 0), (-1, 0), (1, 1), (-1, 1)))
-        lone = solid & (n < 2)
-        if not lone.any():
-            break
-        solid &= ~lone
-        gone |= lone
-    whole = pieces(img[..., 3] > 0)
-    for piece in pieces(solid):
-        if len(piece) < CRUMB and not any(len(p) == len(piece) and set(p) == set(piece) for p in whole):
-            for y, x in piece:
-                solid[y, x] = False
-                gone[y, x] = True
-    out[~solid] = 0
-    near = np.zeros_like(gone)
-    for s, a in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
-        near |= np.roll(gone, s, a)
-    out[solid & near, :3] = rgb(FERN[0])
-    return out
-
-
-def bitten(grown: np.ndarray, left: int, right: int) -> np.ndarray:
-    """The grown fern with its first [left] bites taken from its left
-    side and [right] from its right ([SITES])."""
-    circles = [c for site in SITES[:left] for c in site]
-    circles += [(W - x, y, r) for site in SITES[:right] for x, y, r in site]
-    return carve(grown, circles)
-
-
-def overgrowth(grown: np.ndarray) -> dict[str, np.ndarray]:
-    """Its overgrowth (the manifest's `overgrowth`, `art/pipeline/
-    overgrowth.py`): each piece, a frond of the grown fern, browned and
-    drying in from its tip, `grown_over_<piece>_<k>`, k of its `frames`."""
-    over = MANIFEST.get("overgrowth")
-    if not over:
-        return {}
-    own, dist = owners(grown), along(grown)
-    keep = safe(grown, [bitten(grown, l, r) for l, r in bitten_looks(MANIFEST)])
-    out = {}
-    for piece in over["pieces"]:
-        name = piece["name"]
-        looks = creeping(dried(grown, (own == name) & keep, FERN[0]), dist, over["frames"])
-        for k, look in enumerate(looks, 1):
-            out[f"grown_over_{name}_{k}"] = look
-    return out
+SHAPES = PlantShapes(
+    size=(W, H), foot=FOOT, outline=FERN[0], owners=owners, sites=SITES, crumb=CRUMB, manifest=MANIFEST
+)
 
 
 def main() -> None:
     big = Path(sys.argv[sys.argv.index("--big") + 1]) if "--big" in sys.argv else None
     grown = snap()
     crooked = crook()
-    fronds = place(without(grown, NEW_FRONDS))
+    fronds = place(SHAPES.without(grown, NEW_FRONDS))
     stages = {
         "curl": curl(),
         "fiddlehead": fiddlehead(),
@@ -615,11 +432,10 @@ def main() -> None:
         "grown": place(grown),
         "overgrown": overgrown(grown),
     }
-    for l, r in bitten_looks(MANIFEST):
-        stages[f"grown_bitten_{l}_{r}"] = bitten(place(grown), l, r)
-    stages |= overgrowth(place(grown))
+    stages |= SHAPES.bitten_looks(place(grown))
+    stages |= SHAPES.overgrowth(place(grown))
     frames = MANIFEST.get("bites", {}).get("regrowFrames", 0)
-    for name, px in regrowing(place(grown), carve, SITES, frames, rgb(FERN[0])).items():
+    for name, px in regrowing(place(grown), SHAPES.carve, SITES, frames, rgb(FERN[0])).items():
         stages[f"grown_regrow_{name}"] = px
     between = {
         "curl": rising,
