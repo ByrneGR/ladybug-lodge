@@ -1784,7 +1784,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     }
   }
 
-  /// The hint zoomed in on the bed, its covers up.
+  /// The hint while a sleepy bug waits by its bed, its covers up.
   static const tuckBackHint = 'Swipe down to pull the covers back';
 
   /// Rebuilds now and then, so a tool dims or wakes as the jar changes (a
