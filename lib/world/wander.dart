@@ -8,6 +8,7 @@ import 'dance.dart';
 import 'critters.dart';
 import 'flight.dart';
 import 'graze.dart';
+import 'greeting.dart';
 import 'hide_and_seek.dart';
 import 'hop_flutter.dart';
 import 'idle.dart';
@@ -330,6 +331,7 @@ class Wander {
       _flight?.lift ??
       _flutter?.lift ??
       _cheer?.lift ??
+      _greetJoy?.lift ??
       0;
 
   /// Its nap in a bed, while it lasts ([tuckIn]).
@@ -393,7 +395,7 @@ class Wander {
 
   /// Whether it's on its way to a thing or using one: the trampoline, a
   /// bed or the boombox.
-  bool get _onAThing => jumping || tucking || dancer || _inGame;
+  bool get _onAThing => jumping || tucking || dancer || _inGame || greeting;
 
   /// Whether it's playing hide and seek (`TerrariumGame.hideAndSeek`):
   /// till the game's over it stays where the game puts it, sets off for
@@ -419,6 +421,7 @@ class Wander {
       !tucking &&
       !dancer &&
       !grazing &&
+      !greeting &&
       !holding;
 
   /// Starts a game of hide and seek: it stops where it is ([canJoinGame]
@@ -805,6 +808,97 @@ class Wander {
     return true;
   }
 
+  /// Says hello to the player, back at the jar ([Greeting]): it looks up
+  /// at you, surprised then curious ([Greeting.lookFor]), then, given
+  /// [to], hurries there ([Greeting.hurry]; flying, circling in, if
+  /// [fly]), turns to face [faceX] and hops for joy ([GreetJoy], as big as
+  /// [size]); with no [to] it hops where it is. Walking, it heads there at
+  /// once. Only on the ground and not busy (eating, bouncing, in bed, in a
+  /// game, trying its wings, being fed or asking to play). Returns
+  /// whether it did.
+  bool greet(GreetSize size, {String? to, double? faceX, bool fly = false}) {
+    if (flying ||
+        greeting ||
+        _flutter != null ||
+        _cheer != null ||
+        _gatherLeft > 0 ||
+        _onAThing ||
+        grazing ||
+        hold ||
+        _invite) {
+      return false;
+    }
+    _endGlance(swivel: false);
+    _noticeLeft = 0;
+    _noticeVisit = false;
+    _visitLeft = 0;
+    _visit = null;
+    idle.putOffSmile();
+    _greetSize = size;
+    _greetGoal = to == _node && !travelling ? null : to;
+    _greetFaceX = faceX;
+    _greetFly = fly && canFly && !reduceMotion;
+    if (travelling && _greetGoal != null) {
+      _greetSetOff();
+    } else {
+      _greetLook = Greeting.lookFor;
+    }
+    return true;
+  }
+
+  /// Whether it's saying hello ([greet]): looking up, hurrying over or
+  /// hopping for joy.
+  bool get greeting => _greetLook > 0 || _greetTo || _greetJoy != null;
+
+  /// Its hello's hops, once it's there.
+  GreetJoy? get greetJoy => _greetJoy;
+
+  double _greetLook = 0;
+  bool _greetTo = false;
+  bool _greetFly = false;
+  GreetSize _greetSize = GreetSize.small;
+  String? _greetGoal;
+  double? _greetFaceX;
+  GreetJoy? _greetJoy;
+  final _greetBeats = <GreetBeat>[];
+
+  /// What its hello did since this was last asked ([GreetBeat]), each
+  /// once.
+  List<GreetBeat> takeGreetBeats() {
+    final out = [..._greetBeats];
+    _greetBeats.clear();
+    return out;
+  }
+
+  /// Done looking up: off to where it says hello, or hopping where it is.
+  void _greetSetOff() {
+    _greetLook = 0;
+    final goal = _greetGoal;
+    if (goal == null) return _startJoy();
+    _greetTo = true;
+    if (_greetFly) {
+      flyTo(goal, happy: true, circles: _greetSize == GreetSize.huge);
+    } else {
+      walkTo(goal, pauses: false, hurry: Greeting.hurry);
+    }
+    // No way there (or already there): it says hello where it is.
+    if (!travelling) {
+      _greetTo = false;
+      _startJoy();
+    }
+  }
+
+  /// There: turns to face the player's middle ([_greetFaceX]) and hops
+  /// for joy.
+  void _startJoy() {
+    _greetJoy = GreetJoy(_greetSize, hop: !reduceMotion);
+    final x = _greetFaceX;
+    if (x != null && (x - _at.dx).abs() >= facePast) {
+      final want = x < _at.dx ? Facing.left : Facing.right;
+      if (want != _facing) _turn(want);
+    }
+  }
+
   /// Gathering itself, side to side, quicker and quicker: how far aside.
   double get _tremble {
     if (firstFlightGather - _gatherLeft < firstFlightLook) return 0;
@@ -888,6 +982,12 @@ class Wander {
           : CritterPose.crouch;
     }
     if (_graze case final g?) return g.pose;
+    if (_greetLook > 0) {
+      return Greeting.lookFor - _greetLook < Greeting.surprisedFor
+          ? CritterPose.surprised
+          : _blinkOr(CritterPose.curious);
+    }
+    if (_greetJoy case final g?) return g.pose;
     if (_cheer case final c?) return c.pose;
     if (_flutter case final f?) return f.pose;
     if (_flight case final f?) return f.pose;
@@ -1111,6 +1211,27 @@ class Wander {
       }
       return;
     }
+    if (_greetLook > 0) {
+      _v = 0;
+      if (!reduceMotion) idle.update(dt, smiles: false);
+      _greetLook -= dt;
+      if (_greetLook <= 0) _greetSetOff();
+      return;
+    }
+    if (_greetJoy case final g?) {
+      _v = 0;
+      g.update(dt);
+      if (g.takeSpins().isOdd) {
+        _facing = _facing == Facing.left ? Facing.right : Facing.left;
+      }
+      _greetBeats.addAll(g.takeBeats());
+      if (g.done) {
+        _greetJoy = null;
+        _restLeft = _between(restFor);
+        _sinceCheer = 0;
+      }
+      return;
+    }
     if (_cheer case final cheer?) {
       cheer.update(dt);
       if (cheer.done) {
@@ -1294,7 +1415,8 @@ class Wander {
   bool strike(Facing facing, BallMove move) => _startCheer(facing, move);
 
   bool _startCheer(Facing toward, BallMove? move) {
-    if (flying ||
+    if (greeting ||
+        flying ||
         _flutter != null ||
         _cheer != null ||
         _bounce != null ||
@@ -1762,6 +1884,10 @@ class Wander {
     _node = _goal!;
     _goal = null;
     _restLeft = _between(restFor);
+    if (_greetTo) {
+      _greetTo = false;
+      _startJoy();
+    }
   }
 
   /// Starts walking to node [goal] along the paths (from where it rests),
@@ -2011,6 +2137,11 @@ class Wander {
     _waited = 0;
     _waitLeft = 0;
     _restLeft = _between(restFor);
+    if (_greetTo) {
+      _greetTo = false;
+      _startJoy();
+      return;
+    }
     if (_jumpTo case final j?) {
       _startBounce(j.onto, j.surface);
       return;

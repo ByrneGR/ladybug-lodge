@@ -51,6 +51,7 @@ import 'world/milestones.dart';
 import 'world/shelf.dart';
 import 'world/garden.dart';
 import 'world/garden_clock.dart';
+import 'world/greeting.dart';
 import 'world/hide_and_seek.dart';
 import 'world/litter.dart';
 import 'world/moss_bed.dart';
@@ -834,6 +835,31 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     if (!mounted) return;
     HapticFeedback.mediumImpact();
     _showNote(firstFlightNote(game.nameOf(bug)));
+  }
+
+  /// Whether a hello waits: while the milestone's help, a card or sheet,
+  /// the book or a grow-up's screens are over the jar.
+  bool _greetingWaits() => _grewUpScreensUp() || _cardOpen || _trayOpen;
+
+  /// The bugs are saying hello, the player back: a note for a big one.
+  void _greeting(List<CritterSprite> bugs, GreetSize size) {
+    if (!mounted || bugs.isEmpty) return;
+    HapticFeedback.lightImpact();
+    final note = Greeting.noteFor([for (final b in bugs) game.nameOf(b)], size);
+    if (note != null) _showNote(note);
+  }
+
+  /// A hello's hops you can feel: a tick as it springs, a tap as it
+  /// lands, the last one firmer.
+  void _greetBeat(CritterSprite bug, GreetBeat beat) {
+    switch (beat) {
+      case GreetBeat.sprang:
+        HapticFeedback.selectionClick();
+      case GreetBeat.landed:
+        HapticFeedback.lightImpact();
+      case GreetBeat.landedLast:
+        HapticFeedback.mediumImpact();
+    }
   }
 
   /// What the note says as a bug takes its first flight.
@@ -2307,12 +2333,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   /// shows a new day (`TerrariumGame.freshWindowDay`).
   bool _wasAway = false;
 
+  /// When it went into the background, so the bugs' hello back from it
+  /// is as big as the time away (`TerrariumGame.greetAfter`).
+  DateTime? _awaySince;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) _wasAway = true;
+    if (state == AppLifecycleState.paused) {
+      _wasAway = true;
+      _awaySince ??= game.now();
+    }
     if (state == AppLifecycleState.resumed && _wasAway) {
       _wasAway = false;
       game.freshWindowDay();
+      if (_awaySince case final since?) {
+        game.greetAfter(game.now().difference(since));
+      }
+      _awaySince = null;
     }
   }
 
@@ -2428,6 +2465,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       ..onTuck = _tuck
       ..onGrewUp = _grewUp
       ..firstFlightWaits = _grewUpScreensUp
+      ..greetingWaits = _greetingWaits
+      ..onGreeting = _greeting
+      ..onGreetBeat = _greetBeat
       ..onFirstFlight = _firstFlight
       ..onThingBuilt = _thingBuilt
       ..onCrossedOff = _crossedOff

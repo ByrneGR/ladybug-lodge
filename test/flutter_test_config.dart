@@ -6,6 +6,7 @@ import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/window_days.dart';
 import 'package:little_critters/sounds.dart';
 import 'package:little_critters/welcome_back_card.dart';
+import 'package:little_critters/world/greeting.dart';
 
 /// Runs before every test file. Most tests step the scene for what it does,
 /// not how it's lit, so they skip the per-frame relight; a file that checks
@@ -17,6 +18,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   WindowDays.enabled = false;
   LevelBadge.shimmers = false;
   WelcomeBackCard.enabled = false;
+  Greeting.enabled = false;
   await testMain();
 }
 

@@ -34,6 +34,7 @@ import '../world/moss_bed.dart';
 import '../world/mist_zones.dart';
 import '../world/terraces.dart';
 import '../world/grazing.dart';
+import '../world/greeting.dart';
 import '../world/hide_and_seek.dart';
 import '../world/hiding_spots.dart';
 import '../world/nursery.dart';
@@ -1778,6 +1779,7 @@ class TerrariumGame extends FlameGame {
     _welcomeBack = _report(lastOpen, opened);
     _revealHeld = holdsWelcome && _welcomeBack != null;
     if (!_revealHeld) _reveal(opened);
+    if (lastOpen case final last?) greetAfter(now().toUtc().difference(last));
     onOpen?.call(now().toUtc());
 
     world.add(WateringGuide());
@@ -2604,6 +2606,131 @@ class TerrariumGame extends FlameGame {
       world.add(FirstFlightSparks(critter: c));
       onFirstFlight?.call(c);
     }
+  }
+
+  /// Bugs about to say hello to the player ([greetAfter]), each with
+  /// how long till it notices (seconds; below zero, how long it's waited
+  /// to be free), and how big a hello it is.
+  final _greetsDue = <CritterSprite, double>{};
+  GreetSize _greetSize = GreetSize.small;
+
+  /// The bugs saying hello this time, for the screen's note: told once
+  /// the first has started.
+  final _greeters = <CritterSprite>[];
+  bool _greetTold = false;
+
+  /// Whether a hello waits (the screen: while a card or sheet is up over
+  /// the jar). The welcome-back card holds it too ([welcomeBack]).
+  bool Function() greetingWaits = () => false;
+
+  /// Called as the bugs start saying hello ([greetAfter]), with them and
+  /// how big it is: the screen's note and haptic.
+  void Function(List<CritterSprite> bugs, GreetSize size)? onGreeting;
+
+  /// Called as a bug's hello springs and lands ([GreetBeat]): haptics.
+  void Function(CritterSprite bug, GreetBeat beat)? onGreetBeat;
+
+  /// The player's back after [away] (the jar opening, or the app back from
+  /// the background): each bug out of its egg says hello in turn
+  /// ([Wander.greet], [Greeting.stagger] apart), as big as [away] is worth
+  /// ([Greeting.sizeFor]), coming to the front of the moss; an egg
+  /// rocks. Nothing for a short time away.
+  void greetAfter(Duration away) {
+    if (!Greeting.enabled) return;
+    final size = Greeting.sizeFor(away);
+    if (size == null) return;
+    _greetSize = size;
+    _greetsDue.clear();
+    _greeters.clear();
+    _greetTold = false;
+    var i = 0;
+    for (final c in critterSprites) {
+      _greetsDue[c] = Greeting.startAfter + Greeting.stagger * i++;
+    }
+  }
+
+  void _updateGreetings(double dt) {
+    for (final c in critterSprites) {
+      for (final beat in c.wander.takeGreetBeats()) {
+        if (beat == GreetBeat.landedLast &&
+            _greetSize != GreetSize.small &&
+            !reduceMotion) {
+          world.add(
+            FoundBurst(
+              c.at - ui.Offset(0, c.stage.size.height * 0.3),
+              c,
+              random: _puffRandom,
+            ),
+          );
+        }
+        onGreetBeat?.call(c, beat);
+      }
+    }
+    if (_greetsDue.isEmpty) return;
+    if ((holdsWelcome && _welcomeBack != null) || greetingWaits()) return;
+    for (final c in [..._greetsDue.keys]) {
+      if (!critterSprites.contains(c)) {
+        _greetsDue.remove(c);
+        continue;
+      }
+      final left = _greetsDue[c]! - dt;
+      _greetsDue[c] = left;
+      if (left > 0) continue;
+      if (left < -Greeting.waitMost) {
+        _greetsDue.remove(c);
+        continue;
+      }
+      if (c.egg case final egg?) {
+        if (!reduceMotion) egg.nudge();
+        _greetsDue.remove(c);
+        continue;
+      }
+      if (_greet(c)) {
+        _greetsDue.remove(c);
+        _greeters.add(c);
+      }
+    }
+    if (!_greetTold && _greeters.isNotEmpty) {
+      _greetTold = true;
+      // The rest coming after are counted in as they start.
+      onGreeting?.call([
+        ..._greeters,
+        for (final c in _greetsDue.keys)
+          if (c.egg == null) c,
+      ], _greetSize);
+    }
+  }
+
+  /// Starts [c]'s hello: a small one where it stands; else at the first
+  /// free spot of [Greeting.spots] that's on screen, flying there for a
+  /// huge one if it can. Returns whether it started.
+  bool _greet(CritterSprite c) {
+    final w = c.wander;
+    final faceX = fit?.visible.center.dx ?? TerrariumArt.core.center.dx;
+    if (_greetSize == GreetSize.small) {
+      return w.greet(_greetSize, faceX: faceX);
+    }
+    final taken = w.claimed..remove(w.node);
+    final f = fit;
+    String? spot;
+    for (final id in Greeting.spots) {
+      if (taken.contains(id) || !map.nodes.any((n) => n.id == id)) continue;
+      final at = map.node(id).at;
+      if (f != null &&
+          (at.dy > f.visible.bottom - Greeting.bottomKeep / f.zoom ||
+              at.dx < f.visible.left ||
+              at.dx > f.visible.right)) {
+        continue;
+      }
+      spot = id;
+      break;
+    }
+    return w.greet(
+      _greetSize,
+      to: spot,
+      faceX: faceX,
+      fly: _greetSize == GreetSize.huge,
+    );
   }
 
   Future<void> _grewUp(
@@ -7603,6 +7730,7 @@ class TerrariumGame extends FlameGame {
       _updateSeek(dt);
       _updateInvite(dt);
       _updateFirstFlights();
+      _updateGreetings(dt);
     }
     // After the plants' own update, so a pop starts on this frame.
     _sinceGrowCheck += dt;
