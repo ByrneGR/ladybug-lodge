@@ -377,6 +377,27 @@ class Dissolve {
   /// [level], 0 to 1.
   double coverAt(int x, int y, int level) => shareOf(stepAt(x, y), level);
 
+  /// The step at the middle of the art pixel at [x], [y], smoothed between
+  /// the cells' middles as [keep] draws it.
+  double smoothStepAt(int x, int y) {
+    final c = TerrariumArt.coarse;
+    final u = (x + 0.5 - origin.dx) / c - 0.5;
+    final v = (y + 0.5 - origin.dy) / c - 0.5;
+    final u0 = u.floor(), v0 = v.floor();
+    final fu = u - u0, fv = v - v0;
+    double at(int cx, int cy) =>
+        steps[cy.clamp(0, rows - 1) * columns + cx.clamp(0, columns - 1)]
+            .toDouble();
+    final top = at(u0, v0) * (1 - fu) + at(u0 + 1, v0) * fu;
+    final bottom = at(u0, v0 + 1) * (1 - fu) + at(u0 + 1, v0 + 1) * fu;
+    return top * (1 - fv) + bottom * fv;
+  }
+
+  /// How much the art pixel at [x], [y] has turned at [level], 0 to 1, as
+  /// it's drawn: smoothed between the cells.
+  double shownAt(int x, int y, int level) =>
+      ((level - smoothStepAt(x, y)) / blend + 0.5).clamp(0.0, 1.0);
+
   /// Keeps (dstIn) each pixel by [part]'s share of it: [shareOf] its cell
   /// for the day coming in (covered), the rest for the day going.
   ui.Paint keep(({int level, bool covered}) part) {
@@ -400,7 +421,10 @@ class Dissolve {
           0, 0, 1, 0,
           origin.dx, origin.dy, 0, 1,
         ]),
-        filterQuality: ui.FilterQuality.none,
+        // Smoothed between cells, so the front between the days is a soft
+        // gradient over the crisp pixels of both rather than a stepping
+        // edge of coarse squares, each a moment apart.
+        filterQuality: ui.FilterQuality.low,
       )
       ..colorFilter = ui.ColorFilter.matrix([
         0, 0, 0, 0, 255, //

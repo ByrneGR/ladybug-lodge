@@ -9,6 +9,7 @@ import 'package:little_critters/art/day_palettes.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/layers/after_rain.dart';
+import 'package:little_critters/scene/layers/sea.dart';
 import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/window_days.dart';
@@ -487,8 +488,8 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'changes into the next day a coarse pixel at a time, in its order, '
-      'each fading',
+      'changes into the next day in its order, the front between them a '
+      'soft fade',
       () => _on(0, into: WindowDays.every.inSeconds + WindowDays.fade * 0.4),
       (game) async {
         await game.ready();
@@ -509,8 +510,7 @@ void main() {
         for (var i = 0; i < drawn.length; i += 4) {
           final x = (i ~/ 4) % w + view0.dx.toInt();
           final y = (i ~/ 4) ~/ w + view0.dy.toInt();
-          final c = TerrariumArt.coarse;
-          final on = order.coverAt((x / c).floor(), (y / c).floor(), level);
+          final on = order.shownAt(x, y, level);
           if (on > 0 && on < 1) fading++;
           // The day going faded out under the day coming in.
           final alpha = before == null ? 255 * on : 255.0;
@@ -560,6 +560,47 @@ void main() {
         expect(game.birds.flight, isNull, reason: 'no birds at night');
         game.reduceMotion = true;
         expect(stars.twinkling, isFalse);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'the night\'s beam stays inside the window, even swung past the art',
+      () => _on(_night),
+      (game) async {
+        await game.ready();
+        final lamp = game.lamp;
+        final art = TerrariumArt.size.width;
+        // A moment its beam reaches past the art's right side.
+        lamp.time = [for (var t = 0.0; t < TerrariumArt.beam.turn; t += 0.05) t]
+            .firstWhere(
+              (t) => LighthouseLamp.beamCells(t).any((c) => c.at.dx >= art),
+            );
+        final view = TerrariumArt.view;
+        final wide = ui.Rect.fromLTRB(0, view.top, art + 64, view.bottom);
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(recorder)..translate(-wide.left, -wide.top);
+        lamp.render(canvas);
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(
+          wide.width.toInt(),
+          wide.height.toInt(),
+        );
+        final px = (await image.toByteData())!.buffer.asUint8List();
+        final w = image.width;
+        var inside = 0, outside = 0;
+        for (var i = 0; i < px.length; i += 4) {
+          if (px[i + 3] == 0) continue;
+          final x = (i ~/ 4) % w + wide.left;
+          if (x >= view.right) {
+            outside++;
+          } else {
+            inside++;
+          }
+        }
+        image.dispose();
+        picture.dispose();
+        expect(inside, greaterThan(0), reason: 'it shows in the window');
+        expect(outside, 0, reason: 'none of it on the wall');
       },
     );
 

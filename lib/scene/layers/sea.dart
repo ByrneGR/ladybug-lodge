@@ -616,8 +616,13 @@ class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
     final hole = TerrariumArt.beam.hole, tower = TerrariumArt.beam.tower;
     final open = {for (final l in BeamLevel.values) l: ui.Path()};
     var bounds = ui.Rect.zero;
+    // Past the art's side the masks have no pixels to keep it off the
+    // wall, so it's held to the window's opening too.
+    canvas.save();
+    canvas.clipRect(TerrariumArt.view);
     for (final cell in cells) {
       final r = cell.at & const ui.Size(px, px);
+      if (!r.overlaps(TerrariumArt.view)) continue;
       paths[cell.level]!.addRect(r);
       bounds = bounds.isEmpty ? r : bounds.expandToInclude(r);
       // The sky round the lighthouse's top is out of the sky mask: drawn
@@ -644,12 +649,14 @@ class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
 
     for (final mask in [sky, sea]) {
       if (mask == null) continue;
+      if (bounds.isEmpty) break;
       canvas.saveLayer(bounds, ui.Paint());
       fill(paths);
-      canvas.drawImageRect(mask, bounds, bounds, _mask);
+      canvas.drawImage(mask, ui.Offset.zero, _mask);
       canvas.restore();
     }
     fill(open);
+    canvas.restore();
     // As a beam faces us, a soft bloom of its light round the lantern
     // (soft light, so smooth), over the view.
     final flare = game.reduceMotion ? 0.0 : flareAt(time);
