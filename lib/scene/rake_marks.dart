@@ -83,7 +83,10 @@ class DebrisShadows implements GroundMark {
 /// The furrows the rake's tines combed in the moss ([Rake.furrows]): a
 /// pixel under each tine ([Rake.tines]) where it combs ([Rake.combs]),
 /// [Rake.furrowSteps] darker, fluffing back up ([Rake.furrowDepth]) in
-/// [shades] steps, so the art is relit only that often for it.
+/// [shades] steps, so the art is relit only that often for it. On sand
+/// ([Rake.sandAt]) each is a zen garden's groove: [Rake.sandSteps] deep
+/// with its sunward wall [Rake.sandWallSteps] beside it ([Rake.wallOf]),
+/// keeping its lines far longer.
 class RakeFurrows implements GroundMark {
   RakeFurrows(this.rake, this.clock);
 
@@ -94,19 +97,24 @@ class RakeFurrows implements GroundMark {
 
   static const shades = 8;
 
-  static int shadeOf(double age) => (Rake.furrowDepth(age) * shades).round();
+  static int shadeOf(double age, {bool sand = false}) =>
+      (Rake.furrowDepth(age, sand: sand) * shades).round();
 
   @override
   Object get look {
     final f = rake.furrows;
     if (f.isEmpty) return 0;
     final now = clock();
-    return (
-      f.length,
-      f.last.head,
-      shadeOf(now - f.first.at),
-      shadeOf(now - f.last.at),
-    );
+    // Every furrow's shade, run-length counted, so any one easing out
+    // relights (cheap: a few runs, as furrows are combed in time order).
+    final runs = <int>[];
+    var last = -1;
+    for (final p in f) {
+      final s = shadeOf(now - p.at, sand: p.sand) * 2 + (p.sand ? 1 : 0);
+      if (s != last) runs.add(s);
+      last = s;
+    }
+    return (f.length, f.last.head, f.first.at, Object.hashAll(runs));
   }
 
   @override
@@ -118,17 +126,33 @@ class RakeFurrows implements GroundMark {
   @override
   void paint(ui.Canvas canvas) {
     final now = clock();
-    final paints = <int, ui.Paint>{};
-    for (final f in rake.furrows) {
-      final shade = shadeOf(now - f.at);
-      if (shade == 0) continue;
-      final paint = paints[shade] ??= shadePaint(
-        Rake.furrowSteps * shade / shades,
-      );
-      for (final t in Rake.tines) {
-        final p = Rake.tineAt(f.head, t, direction: f.direction);
-        if (!rake.combs(p)) continue;
-        canvas.drawRect(ui.Rect.fromLTWH(p.dx, p.dy, 1, 1), paint);
+    final paints = <double, ui.Paint>{};
+    ui.Paint paintOf(double steps) => paints[steps] ??= shadePaint(steps);
+    // Walls first, so a groove crossing another's wall stays its depth.
+    for (final wall in [true, false]) {
+      for (final f in rake.furrows) {
+        final age = now - f.at;
+        final mossShade = shadeOf(age);
+        final sandShade = f.sand ? shadeOf(age, sand: true) : 0;
+        final side = Rake.wallOf(f.direction);
+        for (final m in f.marks) {
+          final shade = m.sand ? sandShade : mossShade;
+          if (shade == 0) continue;
+          final share = shade / shades;
+          if (!m.sand) {
+            if (wall) continue;
+            canvas.drawRect(
+              ui.Rect.fromLTWH(m.at.dx, m.at.dy, 1, 1),
+              paintOf(Rake.furrowSteps * share),
+            );
+            continue;
+          }
+          final p = wall ? m.at + side : m.at;
+          canvas.drawRect(
+            ui.Rect.fromLTWH(p.dx, p.dy, 1, 1),
+            paintOf((wall ? Rake.sandWallSteps : Rake.sandSteps) * share),
+          );
+        }
       }
     }
   }

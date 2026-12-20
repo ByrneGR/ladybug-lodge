@@ -328,6 +328,20 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
+      'the rake combs grooves into sand',
+      () => jar(terrain: const {'t0r3c5': 'sand'}),
+      (game) async {
+        game.onGameResize(Vector2(402, 874));
+        await game.ready();
+        final at = inPatch('t0r3c5');
+        expect(game.terrainKindAt(at)?.id, 'sand');
+        expect(game.terrainKindAt(inPatch('t0r3c7')), isNull);
+        expect(game.rake.sandAt(at), isTrue);
+        expect(game.rake.sandAt(inPatch('t0r3c7')), isFalse);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
       'a jar opens with its ground as saved',
       () => jar(terrain: const {'t0r3c5': 'sand', 'gone': 'sand'}),
       (game) async {

@@ -253,6 +253,31 @@ void main() {
     expect(rake.furrows, isEmpty);
   });
 
+  test('on sand its furrows are grooves that keep far longer', () {
+    rake = Rake(litter, sandAt: (p) => p.dx < 230);
+    rake.start(const Offset(260, 356), now);
+    pull(const Offset(260, 356), const Offset(200, 356));
+    final f = rake.furrows;
+    expect(f.where((p) => p.sand), isNotEmpty);
+    expect(f.where((p) => !p.sand), isNotEmpty);
+    for (final p in f) {
+      expect(p.marks, hasLength(Rake.tines.length));
+      expect(p.sand, p.marks.any((m) => m.sand));
+    }
+    expect(Rake.sandHold, greaterThan(Rake.furrowLife));
+    expect(Rake.furrowDepth(Rake.furrowLife, sand: true), 1);
+    expect(Rake.furrowDepth(Rake.sandLife, sand: true), 0);
+    // Pulling sideways, a groove's shaded wall is the row above it.
+    expect(Rake.wallOf(Rake.left), const Offset(0, -1));
+    expect(Rake.wallOf(Rake.right), const Offset(0, -1));
+    expect(Rake.wallOf(Rake.down), const Offset(-1, 0));
+    rake.fluff(now + Rake.furrowLife);
+    expect(rake.furrows, isNotEmpty);
+    expect(rake.furrows.every((p) => p.sand), isTrue);
+    rake.fluff(now + Rake.sandLife);
+    expect(rake.furrows, isEmpty);
+  });
+
   test('it combs only where it may', () {
     rake = Rake(litter, combs: (p) => p.dx > 230);
     rake.start(const Offset(260, 356), now);

@@ -1577,6 +1577,7 @@ class TerrariumGame extends FlameGame {
       litter,
       combs: (p) =>
           MossEdges.contains(p) && !map.occluders.any((o) => o.contains(p)),
+      sandAt: (p) => terrainKindAt(p)?.id == 'sand',
     );
     debrisShadows = DebrisShadows(
       litter,
@@ -7618,6 +7619,19 @@ class TerrariumGame extends FlameGame {
     _layTile(terrainTiles.indexOf(tile), brush, at);
     _terrainDragged = true;
     return TerrainTap(kind: brush, tile: tile.id);
+  }
+
+  /// The terrain the pixel at [at] (art pixels) shows, across a border's
+  /// dither too, or null where it's the moss or off it.
+  TerrainKind? terrainKindAt(ui.Offset at) {
+    final t = _terrainGround;
+    if (t == null) return null;
+    final p = t.patches, x = at.dx.floor(), y = at.dy.floor();
+    if (x < 0 || y < 0 || x >= p.width || y >= p.height) return null;
+    final tile = p.groundAt(y * p.width + x);
+    if (tile == null || tile >= terrainTiles.length) return null;
+    if (tile >= _tileTerrain.length || _tileTerrain[tile] == null) return null;
+    return terrainOn(terrainTiles[tile].id);
   }
 
   /// The specks the ground at [at] kicks up (a rake's flecks, a missed

@@ -32,8 +32,16 @@ class RakeStep {
 
 /// Where the rake's tines combed the moss, when, and which way it was
 /// pulling ([Rake.furrows], a [Rake.direction]): its tines lie across that
-/// way.
-typedef FurrowPoint = ({Offset head, double at, int direction});
+/// way. [marks] are the pixels its tines combed there (whole art pixels,
+/// [Rake.combs] already asked), each with whether it's sand ([Rake.sandAt]),
+/// so drawing them asks nothing; [sand] if any is, so it lasts as sand does.
+typedef FurrowPoint = ({
+  Offset head,
+  double at,
+  int direction,
+  List<({Offset at, bool sand})> marks,
+  bool sand,
+});
 
 /// A pull rake on the moss, after v1's: it lies flat, the finger holding
 /// its handle and its head trailing [lift] behind, tines toward the finger.
@@ -55,8 +63,14 @@ typedef FurrowPoint = ({Offset head, double at, int direction});
 /// ([sweep]). A heap drags its head behind the finger ([dragMost]). All in
 /// art pixels and seconds.
 class Rake {
-  Rake(this.litter, {bool Function(Offset)? combs})
-    : combs = combs ?? MossEdges.contains;
+  Rake(
+    this.litter, {
+    bool Function(Offset)? combs,
+    bool Function(Offset)? sandAt,
+  }) : combs = combs ?? MossEdges.contains,
+       sandAt = sandAt ?? _never;
+
+  static bool _never(Offset _) => false;
 
   final Litter litter;
 
@@ -64,27 +78,56 @@ class Rake {
   /// a prop (a rock or the log isn't combed).
   final bool Function(Offset) combs;
 
+  /// Whether sand is laid at a point: its furrows are a zen garden's,
+  /// deeper grooves that keep their lines far longer ([sandHold],
+  /// [sandLife]).
+  final bool Function(Offset) sandAt;
+
   /// Where its tines' tips lie across its way, from its head's: they comb
   /// a furrow each. [RakeSprite] draws its tines from them.
   static const tines = [-13, -9, -4, 0, 4, 9, 13];
 
   /// How long a furrow stays at its deepest before the moss fluffs back
-  /// up, and how long until it's gone, in seconds.
-  static const furrowHold = 1.5, furrowLife = 4.5;
+  /// up, and how long until it's gone, in seconds: long enough to step
+  /// back and look at the lines.
+  static const furrowHold = 5.0, furrowLife = 16.0;
+
+  /// The same on sand, which doesn't spring back: the lines keep well
+  /// after the rake's put away, then the sand settles them out slowly.
+  static const sandHold = 45.0, sandLife = 120.0;
 
   /// How many light-ramp steps darker a fresh furrow is: a line, never a
   /// gash.
   static const furrowSteps = 1.6;
 
+  /// On sand: the groove under each tine, and its shaded wall beside it
+  /// (toward the sun, whose side of a groove is in shadow), so each line
+  /// reads as a channel pressed into it.
+  static const sandSteps = 2.0, sandWallSteps = 1.0;
+
   /// The most points it keeps across its furrows; past it, the oldest go.
-  static const maxFurrowPoints = 900;
+  static const maxFurrowPoints = 2400;
 
   /// How deep a furrow combed [age] seconds ago still is, from 1 (fresh) to
   /// 0 (fluffed back up): it holds, then eases out, slowly at first.
-  static double furrowDepth(double age) {
-    if (age <= furrowHold) return 1;
-    final t = ((age - furrowHold) / (furrowLife - furrowHold)).clamp(0.0, 1.0);
+  static double furrowDepth(double age, {bool sand = false}) {
+    final hold = sand ? sandHold : furrowHold;
+    final life = sand ? sandLife : furrowLife;
+    if (age <= hold) return 1;
+    final t = ((age - hold) / (life - hold)).clamp(0.0, 1.0);
     return 1 - t * t;
+  }
+
+  /// How long a furrow lasts, on sand or not.
+  static double lifeOf({required bool sand}) => sand ? sandLife : furrowLife;
+
+  /// Which side across [direction] a groove's shaded wall is: the unit
+  /// step across it nearer the sun (up and left), on whole pixels.
+  static Offset wallOf(int direction) {
+    final a = acrossOf(direction);
+    final toSun = -a.dx - a.dy;
+    final s = toSun >= 0 ? a : -a;
+    return Offset(s.dx.sign, s.dy.sign);
   }
 
   /// Where its head combed the moss, a point per art pixel it went its
@@ -155,7 +198,7 @@ class Rake {
 
   /// Forgets furrows that have fluffed back up by [now].
   void fluff(double now) {
-    _furrows.removeWhere((f) => now - f.at >= furrowLife);
+    _furrows.removeWhere((f) => now - f.at >= lifeOf(sand: f.sand));
   }
 
   /// When it last turned round or swung to a new way (the scene's
@@ -440,10 +483,19 @@ class Rake {
       final p = Offset.lerp(h0, h1, i / steps)!;
       final head = Offset(p.dx.roundToDouble(), p.dy.roundToDouble());
       if (_furrows.isNotEmpty && _furrows.last.head == head) continue;
-      if (!tines.any((t) => combs(tineAt(head, t, direction: _direction)))) {
-        continue;
-      }
-      _furrows.add((head: head, at: now, direction: _direction));
+      final marks = [
+        for (final t in tines)
+          if (tineAt(head, t, direction: _direction) case final p when combs(p))
+            (at: p, sand: sandAt(p)),
+      ];
+      if (marks.isEmpty) continue;
+      _furrows.add((
+        head: head,
+        at: now,
+        direction: _direction,
+        marks: marks,
+        sand: marks.any((m) => m.sand),
+      ));
     }
     if (_furrows.length > maxFurrowPoints) {
       _furrows.removeRange(0, _furrows.length - maxFurrowPoints);
