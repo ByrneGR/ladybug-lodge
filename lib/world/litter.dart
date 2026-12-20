@@ -122,8 +122,10 @@ class Litter {
   /// How many pieces a drift brings: between these, at random.
   static const perDrift = (fewest: 3, most: 5);
 
-  /// The fewest pieces that make a pile ([pile]): a drift always brings
-  /// at least this many.
+  /// The fewest pieces a drift brings, so gathering them is a job.
+  /// A pile ([pile]) is whatever lies on the moss, however few: one or
+  /// two clippings off the shears, or what's left of a drift once
+  /// planting swept some, must still be sweepable.
   static const pileOf = 3;
 
   /// How close to the pile's middle every piece must lie for it to be a
@@ -218,12 +220,12 @@ class Litter {
     return Offset(x, y);
   }
 
-  /// The pieces on the moss, if they're gathered into one pile: at least
-  /// [pileOf] of them, every one within [pileReach] of their middle. Null
-  /// otherwise.
+  /// The pieces on the moss, if they're gathered into one pile: every
+  /// one within [pileReach] of their middle (a single piece is a pile of
+  /// its own). Null otherwise, or with none.
   List<Debris>? get pile {
     final all = pieces.toList();
-    if (all.length < pileOf) return null;
+    if (all.isEmpty) return null;
     final mid = pileMiddle(all);
     if (all.any((d) => (d.at - mid).distance > pileReach)) return null;
     return all;

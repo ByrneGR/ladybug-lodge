@@ -381,8 +381,15 @@ void main() {
 
     test('it catches what\'s on its line and pulls it into a corner', () {
       // From the middle of the jar to past its front left corner, through
-      // a plot's litter: what it meets on its way goes with it.
-      litter = littered([plot]);
+      // a plot's litter: what it meets on its way goes with it. Litter on
+      // a far plot too, so this plot's isn't the whole pile (which a
+      // stroke would sweep off rather than pull).
+      final far = bed.plots.reduce(
+        (a, b) => (b.foot - plot.foot).distance > (a.foot - plot.foot).distance
+            ? b
+            : a,
+      );
+      litter = littered([plot, far]);
       rake = Rake(litter);
       final p = on(plot).first.at;
       final to = Offset(
@@ -528,14 +535,30 @@ void main() {
       expect(swept.way!.dy, closeTo(way.dy, 0.01));
     });
 
-    test('a few pieces apart are no pile, nor fewer than three', () {
+    test('a few pieces apart are no pile', () {
       litter = scattered();
       expect(litter.pile, isNull);
       expect(litter.sweep(), isEmpty, reason: 'only a pile goes');
+      expect(Litter(random: math.Random(1)).pile, isNull, reason: 'none');
+    });
+
+    test('one or two clippings are a pile, and sweep off', () {
+      final one = Litter(random: math.Random(1))
+        ..add((kind: 'leaf', at: const Offset(150, 450), look: 0, flip: false));
+      expect(one.pile, hasLength(1));
+      expect(one.sweep(), hasLength(1));
+      expect(one.pieces, isEmpty);
+
+      final apart = Litter(random: math.Random(1))
+        ..add((kind: 'leaf', at: const Offset(120, 450), look: 0, flip: false))
+        ..add((kind: 'twig', at: const Offset(180, 450), look: 0, flip: false));
+      expect(apart.pile, isNull, reason: 'two apart: bring them together');
       final two = Litter(random: math.Random(1))
         ..add((kind: 'leaf', at: const Offset(150, 450), look: 0, flip: false))
         ..add((kind: 'twig', at: const Offset(152, 450), look: 0, flip: false));
-      expect(two.pile, isNull);
+      expect(two.pile, hasLength(2));
+      expect(two.sweep(), hasLength(2));
+      expect(two.pieces, isEmpty);
     });
   });
 }
