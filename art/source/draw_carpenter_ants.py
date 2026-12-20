@@ -1273,7 +1273,10 @@ def draw_chip(f: Figure, frame: str) -> None:
 # from us, they run with their backs to us in these too, swapping grips.
 # Running out with it, toward us, they face us (`carry1` and `carry2`):
 # beaming, a hand on each rail beside their heads (`carry_pose`: `CARRY`
-# rows up from their feet, level), their feet running.
+# rows up from their feet, level), their feet running. Running off with
+# nothing to carry (the movers, done), the same but their arms pumping
+# (`dash1` and `dash2`: the hand opposite the raised foot forward, up by
+# the chest and in, the other back, low and out by the hip).
 
 RAILS = 12
 RUNG = 9
@@ -1479,22 +1482,34 @@ def draw_chip_over(f: Figure, frame: str) -> None:
 CARRY = {"ant_randy": 42, "ant_chip": 62}
 
 
-def carry_pose(frame: str, middle: float, ground: int, lift: int):
+def carry_pose(frame: str, middle: float, ground: int, lift: int, shoulders=None):
     """Its hands (left, right), level on the rails either side of
     [middle], [lift] up from its feet, and how far up each foot is,
-    running: `carry1` the left up, `carry2` the right."""
+    running: `carry1` the left up, `carry2` the right. A dash (`dash1`,
+    `dash2`, the same feet) pumps its arms from its [shoulders] instead."""
+    feet = (4, 0) if frame in ("carry1", "dash1") else (0, 4)
+    if frame.startswith("dash"):
+        (lx, ly), (rx, ry) = shoulders
+        forward_right = feet[0] > 0
+        fore = lambda sx, sy, out: (sx - out * 1.5, sy + 6)
+        back = lambda sx, sy, out: (sx + out * 3, sy + 13)
+        left = back(lx, ly, -1) if forward_right else fore(lx, ly, -1)
+        right = fore(rx, ry, 1) if forward_right else back(rx, ry, 1)
+        return (left, right), feet
     y = ground - lift
     hands = ((middle - RAILS, y), (middle + RAILS, y))
-    return hands, ((4, 0) if frame == "carry1" else (0, 4))
+    return hands, feet
 
 
 def draw_randy_carrying(f: Figure, frame: str) -> None:
     """Randy running toward us, the ladder overhead: his face, his bib and
     buckles, his belt and pouches."""
-    (lh, rh), (lf, rf) = carry_pose(frame, 17.5, 64, CARRY["ant_randy"])
+    (lh, rh), (lf, rf) = carry_pose(frame, 17.5, 64, CARRY["ant_randy"], RANDY_SHOULDERS)
     b = -1 if max(lf, rf) else 0
+    if frame.startswith("dash"):
+        lh, rh = (lh[0], lh[1] + b), (rh[0], rh[1] + b)
     for (sx, sy), hand, out in ((RANDY_SHOULDERS[0], lh, -1), (RANDY_SHOULDERS[1], rh, 1)):
-        elbow = ((sx + hand[0]) / 2 + out * 3, (sy + hand[1]) / 2 + 2)
+        elbow = ((sx + hand[0]) / 2 + out * 3, (sy + hand[1]) / 2 + (0 if frame.startswith("dash") else 2))
         arm(f, (sx, sy + b), elbow, hand)
     # His stubby legs running, his boots' toes toward us.
     for x, up in ((11.5, lf), (23.5, rf)):
@@ -1547,10 +1562,12 @@ def draw_randy_carrying(f: Figure, frame: str) -> None:
 def draw_chip_carrying(f: Figure, frame: str) -> None:
     """Chip running toward us, the ladder overhead: his face, his collar,
     buttons and pocket, his belt, his patched knee."""
-    (lh, rh), (lf, rf) = carry_pose(frame, 14.0, 86, CARRY["ant_chip"])
+    (lh, rh), (lf, rf) = carry_pose(frame, 14.0, 86, CARRY["ant_chip"], CHIP_SHOULDERS)
     b = -1 if max(lf, rf) else 0
+    if frame.startswith("dash"):
+        lh, rh = (lh[0], lh[1] + b), (rh[0], rh[1] + b)
     for (sx, sy), hand, out in ((CHIP_SHOULDERS[0], lh, -1), (CHIP_SHOULDERS[1], rh, 1)):
-        elbow = ((sx + hand[0]) / 2 + out * 3, (sy + hand[1]) / 2 + 2)
+        elbow = ((sx + hand[0]) / 2 + out * 3, (sy + hand[1]) / 2 + (0 if frame.startswith("dash") else 2))
         arm(f, (sx, sy + b), elbow, hand)
     # His long legs running, the near knee patched, cuffs and boots.
     for x, up, patch in ((10.5, lf, False), (17.5, rf, True)):
@@ -1593,16 +1610,17 @@ def draw_chip_carrying(f: Figure, frame: str) -> None:
         return abs(u) ** 2.1 + abs(v) ** 2.1 <= 1
 
     f.blob(14.0, 29 + b, 8.6, 7.0, CREAM, "head", keep=in_head, outline=False, soft=0.6)
-    face(f, CHIP_FACE, 6, 21 + b, "sheepish")
+    face(f, CHIP_FACE, 6, 21 + b, "happy" if frame.startswith("dash") else "sheepish")
     hat(f, 14, 17 + b, 11.5, 9, (2.5, 25.5), panel=True)
     antennae(f, ((9, 10), (19, 10)), b, 1 if lf else -1)
     for hand in (lh, rh):
         f.blob(hand[0], hand[1], 1.8, 1.8, MAROON, "leg")
     # Puffing a little at the back end: a bead of sweat flying off.
-    f.stamp(EXTRAS["sweat"][0], 26 if lf else 27, 17 + b if lf else 15 + b, EXTRA_KEY)
+    if not frame.startswith("dash"):
+        f.stamp(EXTRAS["sweat"][0], 26 if lf else 27, 17 + b if lf else 15 + b, EXTRA_KEY)
 
 
-CLIMBS = ("climb1", "climb2", "over1", "over2", "carry1", "carry2")
+CLIMBS = ("climb1", "climb2", "over1", "over2", "carry1", "carry2", "dash1", "dash2")
 
 
 # Each ant: its drawing, its climbing and carrying drawings, its poses, and its feet's middle and row in its
@@ -1628,7 +1646,7 @@ def write(who: str) -> None:
         for i, frame in enumerate(frames):
             fig = Figure((W, H), at, left)
             if frame in CLIMBS:
-                climbing[frame[:-1]](fig, frame)
+                climbing["carry" if frame.startswith("dash") else frame[:-1]](fig, frame)
             else:
                 draw(fig, frame)
             for y in range(H):

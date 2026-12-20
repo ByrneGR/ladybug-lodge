@@ -74,7 +74,9 @@
     "over1",
     "over2",
     "carry1",
-    "carry2"
+    "carry2",
+    "dash1",
+    "dash2"
   ],
   "speed": 66,
   "stride": 5.5,

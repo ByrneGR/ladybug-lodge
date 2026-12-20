@@ -95,4 +95,35 @@ void main() {
       expect(changes / time, lessThan(28));
     }
   });
+
+  test('scampering off, Chip goes first, they get going and never jump', () {
+    final m = move();
+    while (m.phase != MovePhase.scamper) {
+      m.update(1 / 120);
+    }
+    final setOff = [m.pose(0).at, m.pose(1).at];
+    m.update(MoveIn.followAfter * 0.8);
+    // Chip's off; Randy's still waiting his turn.
+    expect(m.pose(1).at, isNot(setOff[1]));
+    expect(m.pose(0).at, setOff[0]);
+    // Slow at first, getting going.
+    final early = (m.pose(1).at - setOff[1]).distance;
+    expect(early, lessThan(m.scamperPace * MoveIn.followAfter * 0.5));
+    final last = [m.pose(0), m.pose(1)];
+    var dashed = false;
+    while (m.phase == MovePhase.scamper) {
+      m.update(1 / 120);
+      for (final i in [0, 1]) {
+        final p = m.pose(i);
+        // Never further than a sprint's step (and a hop's fall) a frame.
+        final drawn = p.at.translate(0, -p.lift);
+        final was = last[i].at.translate(0, -last[i].lift);
+        expect((drawn - was).distance, lessThan(5), reason: p.frame);
+        if (p.frame.startsWith('dash')) dashed = true;
+        last[i] = p;
+      }
+    }
+    // Off down the floor toward us, arms pumping.
+    expect(dashed, isTrue);
+  });
 }

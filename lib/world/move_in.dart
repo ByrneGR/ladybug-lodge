@@ -22,7 +22,9 @@ enum MovePhase {
   /// A quick cheer beside it.
   cheer,
 
-  /// Scampering back off: along the moss, down off the rim, off-screen.
+  /// Scampering back off: Chip first, Randy on his heels, getting going
+  /// along the moss, a running hop down off the rim, then dashing off down
+  /// the screen toward us, off-screen.
   scamper,
 
   /// Gone.
@@ -58,9 +60,15 @@ typedef LoadPose = ({Offset at, double lift, double sortY});
 /// walking backward, facing it, Chip behind pushing on (`lug1` to `lug4`),
 /// to its plot ([way]'s end, where its foot goes). There they set it down
 /// ([setDownTime], `lugdown`), cheer a moment ([cheerTime], `happy`, a
-/// hop) and scamper back off the way they came at [scamperPace], down off
-/// the rim and off-screen. In art pixels and seconds; the points are
-/// given beside the side they come in by ([fromLeft]).
+/// hop) and scamper back off the way they came, after v1's movers: Chip,
+/// nearer the way out, turns and goes first and Randy (already facing it)
+/// a beat after ([followAfter]), each getting going over [getGoing] up to
+/// [scamperPace], bouncing a little each step ([scurryHop]), out of step
+/// with each other; at the rim a running hop down to the floor
+/// ([hopDownTime], falling as it goes: [hopDownRise] up first), keeping
+/// their pace, then dashing off down the screen toward us, arms pumping
+/// (`dash1`, `dash2`), off-screen. In art pixels and seconds; the points
+/// are given beside the side they come in by ([fromLeft]).
 class MoveIn {
   MoveIn({
     required List<Offset> way,
@@ -72,6 +80,7 @@ class MoveIn {
     this.runPace = 120,
     this.carryPace = 56,
     this.scamperPace = 150,
+    this.dashPace = 200,
     this.strides = const [4.5, 5.5],
   }) : _way = _extend(way.isEmpty ? [rim] : way, gap / 2);
 
@@ -99,6 +108,10 @@ class MoveIn {
   final double runPace;
   final double carryPace;
   final double scamperPace;
+
+  /// How fast they dash off down the floor, out in the open, picking up
+  /// from [scamperPace] as they land, art pixels a second.
+  final double dashPace;
 
   /// How far each goes a walk frame, art pixels (its manifest's
   /// `stride`).
@@ -131,8 +144,16 @@ class MoveIn {
   static const cheerTime = 0.6;
   static const cheerHop = 5.0;
 
-  /// The hop down off the rim, going.
-  static const hopDownTime = 0.35;
+  /// Scampering off: how long Randy waits after Chip sets off, how long
+  /// each takes to get up to [scamperPace], and how high each step bounces.
+  static const followAfter = 0.15;
+  static const getGoing = 0.3;
+  static const scurryHop = 3.0;
+
+  /// The running hop down off the rim, going: how long it takes and how
+  /// far up it springs before it falls.
+  static const hopDownTime = 0.42;
+  static const hopDownRise = 4.0;
 
   /// How far out from the floor's corner they run off, art pixels.
   static const offOut = 40.0;
@@ -168,11 +189,57 @@ class MoveIn {
   /// there from then.
   double get deliveredIn => _cheerAt;
 
-  /// How long ant [i] takes to scamper off from where it set it down.
+  /// When ant [i] sets off, after the cheer: Chip first.
+  double _setOffOf(int i) => i == 0 ? followAfter : 0;
+
+  /// How long ant [i] takes to get back along the moss to the rim.
+  double _backTime(int i) => _timeFor(_alongOf(i, _end));
+
+  /// How long ant [i] takes to scamper off from the cheer's end.
   double _scamperTime(int i) =>
-      _alongOf(i, _end) / scamperPace +
+      _setOffOf(i) +
+      _backTime(i) +
       hopDownTime +
-      (_offOf(i) - _downOf(i)).distance / scamperPace;
+      _dashTimeFor((_offOf(i) - _downOf(i)).distance);
+
+  /// How far a dasher gets [t] seconds after landing on the floor, picking
+  /// up from [scamperPace] to [dashPace] over [getGoing].
+  double _dashOf(double t) {
+    final a = still ? 0.0 : getGoing;
+    final (v0, v1) = (scamperPace, dashPace);
+    if (t <= 0) return 0;
+    if (t < a) return v0 * t + (v1 - v0) * t * t / (2 * a);
+    return v0 * a + (v1 - v0) * a / 2 + v1 * (t - a);
+  }
+
+  /// How long a dasher takes to go [d] from landing: [_dashOf]'s inverse.
+  double _dashTimeFor(double d) {
+    final a = still ? 0.0 : getGoing;
+    final (v0, v1) = (scamperPace, dashPace);
+    final ramp = v0 * a + (v1 - v0) * a / 2;
+    if (d <= 0) return 0;
+    if (d >= ramp) return a + (d - ramp) / v1;
+    final k = (v1 - v0) / (2 * a);
+    return (-v0 + math.sqrt(v0 * v0 + 4 * k * d)) / (2 * k);
+  }
+
+  /// How far a scamperer gets [t] seconds after setting off, getting going
+  /// over [getGoing] then at [scamperPace].
+  double _runOf(double t) {
+    final a = still ? 0.0 : getGoing;
+    if (t <= 0) return 0;
+    if (t < a) return scamperPace * t * t / (2 * a);
+    return scamperPace * (t - a / 2);
+  }
+
+  /// How long a scamperer takes to go [d] from setting off: [_runOf]'s
+  /// inverse.
+  double _timeFor(double d) {
+    final a = still ? 0.0 : getGoing;
+    if (d <= 0) return 0;
+    if (d < scamperPace * a / 2) return math.sqrt(2 * a * d / scamperPace);
+    return d / scamperPace + a / 2;
+  }
 
   /// Where ant [i] lands on the floor hopping down, and where it runs off
   /// to from there.
@@ -373,14 +440,27 @@ class MoveIn {
     }
   }
 
-  /// Ant [i] scampering off: back along the moss to the rim, a hop down
-  /// to the floor, then off down the screen and out.
+  /// Ant [i] scampering off: waiting its turn (Randy), getting going
+  /// back along the moss to the rim, a running hop down to the floor,
+  /// then dashing off down the screen and out.
   MoverPose _scamper(int i, double stride) {
-    var t = _clock - _scamperAt;
+    var t = _clock - _scamperAt - _setOffOf(i);
     final from = _alongOf(i, _end);
-    final back = from / scamperPace;
+    if (t < 0) {
+      // Randy, waiting for Chip to get out of his way, faces the way out.
+      final at = _pointAt(from);
+      return (
+        at: at,
+        lift: 0,
+        frame: 'happy',
+        left: i == 0 ? !_goingLeft(_end) : _goingLeft(_end),
+        sortY: at.dy,
+      );
+    }
+    final back = _backTime(i);
     if (t < back) {
-      final along = from - t * scamperPace;
+      final run = _runOf(t);
+      final along = from - run;
       final at = _pointAt(along);
       final ahead = _pointAt(math.max(0, along - 4));
       final left = (ahead.dx - at.dx).abs() > 0.01
@@ -388,8 +468,8 @@ class MoveIn {
           : fromLeft;
       return (
         at: at,
-        lift: still ? 0 : 2 * math.sin(math.pi * along / (stride * 2)).abs(),
-        frame: 'walk${(along / stride).floor() % 4 + 1}',
+        lift: _bounce(run, stride),
+        frame: 'walk${(run / stride).floor() % 4 + 1}',
         left: left,
         sortY: at.dy,
       );
@@ -398,11 +478,14 @@ class MoveIn {
     final start = _pointAt(0);
     final down = _downOf(i);
     if (t < hopDownTime) {
+      // Its feet go on at an even pace; it springs up a little and falls
+      // to the floor, quicker and quicker, as off a step.
       final h = t / hopDownTime;
+      final drop = down.dy - start.dy;
       return (
-        at: Offset.lerp(start, down, h * h)!,
-        lift: still ? 0 : hopHeight * 0.6 * math.sin(math.pi * h),
-        frame: 'walk2',
+        at: Offset.lerp(start, down, h)!,
+        lift: still ? 0 : (drop + 4 * hopDownRise) * h * (1 - h),
+        frame: h < 0.5 ? 'walk2' : 'walk4',
         left: fromLeft,
         sortY: down.dy,
       );
@@ -410,16 +493,22 @@ class MoveIn {
     t -= hopDownTime;
     final off = _offOf(i);
     final run = (off - down).distance;
-    final k = (t * scamperPace / run).clamp(0.0, 1.0);
-    final at = Offset.lerp(down, off, k)!;
+    final d = math.min(run, _dashOf(t));
+    final at = Offset.lerp(down, off, run > 0 ? d / run : 1)!;
     return (
       at: at,
-      lift: 0,
-      frame: 'walk${(k * run / stride).floor() % 4 + 1}',
+      lift: d < run ? _bounce(d, stride) : 0,
+      // Toward us, a step a frame, arms pumping.
+      frame: 'dash${(d / (2 * stride)).floor() % 2 + 1}',
       left: fromLeft,
       sortY: at.dy,
     );
   }
+
+  /// How high a scamperer bounces [run] along: up each step, down as its
+  /// foot lands (a step is two walk frames).
+  double _bounce(double run, double stride) =>
+      still ? 0 : scurryHop * math.sin(math.pi * run / (2 * stride)).abs();
 
   static double _ease(double t) {
     final c = t.clamp(0.0, 1.0);
