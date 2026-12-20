@@ -234,30 +234,60 @@ def feed() -> Icon:
     return icon
 
 
-def rake() -> Icon:
-    """A bamboo fan rake, for leaves: a wooden handle up to a neck, and
-    its tines fanning out from there to a broad top, a binding across
-    them."""
-    icon = Icon()
-    neck, end = (9.5, 12.5), (8.5, 19.5)
-    tips = [(2.0, 6.0), (4.8, 2.8), (9.5, 1.5), (14.2, 2.8), (17.0, 6.0)]
+def line(a: tuple[int, int], b: tuple[int, int]) -> list[tuple[int, int]]:
+    """Every pixel from a to b, a step at a time (Bresenham's)."""
+    (x, y), (x1, y1) = a, b
+    dx, dy = abs(x1 - x), -abs(y1 - y)
+    sx, sy = (1 if x1 > x else -1), (1 if y1 > y else -1)
+    err, out = dx + dy, []
+    while True:
+        out.append((x, y))
+        if (x, y) == (x1, y1):
+            return out
+        e2 = 2 * err
+        if e2 >= dy:
+            err, x = err + dy, x + sx
+        if e2 <= dx:
+            err, y = err + dx, y + sy
 
-    # The tines, fanning out from the neck.
-    for tip in tips:
-        icon.fill(
-            lambda x, y, q=tip: y < neck[1] and seg_dist(x, y, neck, q) <= 0.5,
-            lambda x, y: "dirt5" if x < 10 else "dirt3",
-        )
-    # The binding across them, a little below their tips.
-    icon.fill(
-        lambda x, y: 6.0 <= y < 7.0 and 4.5 <= x < 14.5,
-        lambda x, y: "dirt2" if x < 10 else "dirt1",
-    )
-    # The handle, from the neck down.
-    icon.fill(
-        lambda x, y: y >= neck[1] - 1 and seg_dist(x, y, neck, end) <= 1.05,
-        lambda x, y: "wood9" if x < 9 else "wood6",
-    )
+
+def rake() -> Icon:
+    """A bamboo fan rake, as the jar's (`RakeSprite`), standing up: five
+    teeth fanning out from a woven plate lashed across by a brace, a twine
+    ferrule and a bamboo cane with a node, lit from the upper left. Drawn
+    on its left, a pixel at a time (at this size shapes from math come out
+    ragged), and mirrored about its middle column (`MID`), in shade."""
+    icon = Icon()
+    MID = 9
+
+    def put(x: int, y: int, lit: str, shade: str | None = None, mid: str | None = None) -> None:
+        icon.px[(x, y)] = mid if x == MID and mid else lit
+        if x != MID:
+            icon.px[(2 * MID - x, y)] = shade or lit
+
+    # The teeth, lighter at the tip.
+    for a, b in [((MID, 1), (MID, 6)), ((5, 2), (7, 6)), ((2, 5), (5, 7))]:
+        path = line(a, b)
+        for x, y in path:
+            put(x, y, "dirt4")
+        put(*path[0], "dirt6")
+    # The plate, a wedge in to the ferrule, its ribs a step darker, under
+    # the brace lashed across it.
+    for y, (x0, rib) in enumerate([(5, None), (6, 7), (7, 8)], start=8):
+        for x in range(x0, MID + 1):
+            if y == 8:
+                put(x, y, "bark7", "bark4", "bark5")
+            else:
+                put(x, y, "dirt3" if x == rib else "dirt5", "dirt1" if x == rib else "dirt3", "dirt4")
+    # The ferrule, twine wound twice.
+    for x in range(MID - 2, MID + 1):
+        put(x, 11, "bark7", "bark4", "bark5")
+        put(x, 12, "bark4", "bark3", "bark3")
+    # The cane, three pixels across, a node partway down, its end cut.
+    for y in range(13, 19):
+        node = y == 15
+        put(MID - 1, y, "dirt3" if node else "dirt6", "dirt0" if node else "dirt2")
+        put(MID, y, "dirt2" if node else "dirt4", mid="dirt2" if node else "dirt4")
     icon.outline()
     return icon
 

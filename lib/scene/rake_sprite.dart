@@ -12,9 +12,10 @@ import 'terrarium_game.dart';
 /// bamboo fan rake lying flat on the moss, after
 /// `art/source/rake_reference.webp` (`art/studies/rake/study.py` drew it
 /// first). Its tines' tips are its head ([Rake.head]), [Rake.reach] either
-/// side, the outer ones curving [setback] back; they fan in toward the
-/// finger to its [neck], bound by a wrapped [ferrule], and its handle runs
-/// from there under the finger and [past] it, held. Drawn from data on
+/// side, the outer ones curving [setback] back; its teeth fan in toward
+/// the finger to a brace lashed across them ([braceAt]), then a woven
+/// plate tapers in to its [neck], bound by a wrapped [ferrule], and its
+/// bamboo cane runs from there under the finger and [past] it, held. Drawn from data on
 /// whole art pixels, over the ground and under the light ([Depth.guide]),
 /// so it's always plain where it is; nothing when the finger is off the
 /// moss.
@@ -35,6 +36,12 @@ class RakeSprite extends Component with HasGameReference<TerrariumGame> {
   /// How far past the finger its handle runs.
   static const past = 22;
 
+  /// How far apart its cane's nodes are, in pixels along it.
+  static const node = 7;
+
+  /// How far in from its tips its cross brace is lashed across the tines.
+  static const braceAt = 7.0;
+
   /// How much shorter it looks pulling straight up or down: the floor is
   /// seen a little from the front. Corner to corner it isn't, so its
   /// handle stays a clean stair of pixels.
@@ -47,10 +54,9 @@ class RakeSprite extends Component with HasGameReference<TerrariumGame> {
   /// Its pixels pulling [direction] ([Rake.direction]), relative to its
   /// head on whole art pixels: each a palette color. Drawn afresh for each
   /// way rather than turned, so corner to corner its lines are clean
-  /// stairs of pixels; its handle is lit along its top (its left side
-  /// pulling up or down) whichever way it pulls, and its tines are
-  /// outlined only on the side away from the light, so the moss shows
-  /// between them.
+  /// stairs of pixels; its cane is lit along its top (its left side
+  /// pulling up or down) whichever way it pulls, and it's outlined all
+  /// round, so its teeth stay apart with the moss between them.
   static Map<(int, int), ui.Color> drawing(int direction) =>
       _drawings[direction % 8] ??= _draw(direction % 8);
   static final _drawings = <int, Map<(int, int), ui.Color>>{};
@@ -92,45 +98,66 @@ class RakeSprite extends Component with HasGameReference<TerrariumGame> {
   static Map<(int, int), ui.Color> _draw(int direction) {
     (int, int) p(double along, double side) => at(direction, along, side);
     final px = <(int, int), ui.Color>{};
-    final tines = <(int, int)>{};
-
-    // The handle, two pixels thick, lit along its top: its second row is
-    // a pixel down (a pixel right pulling up or down), and its end is
-    // rounded off.
-    final spine = _line(
-      p((neck + ferrule).toDouble(), 0),
-      p(Rake.lift + past, 0),
-    );
     final vertical = Rake.wayOf(direction).dx == 0;
     (int, int) under((int, int) q) =>
         vertical ? (q.$1 + 1, q.$2) : (q.$1, q.$2 + 1);
-    for (final q in spine) {
-      px[q] = Palette.wood14;
-    }
-    for (final q in spine) {
-      px.putIfAbsent(under(q), () => Palette.wood10);
-    }
-    px.remove(under(spine.last));
-    px[spine.last] = Palette.wood10;
 
-    // The tines, from each tip in to the neck, where they close up three
-    // pixels wide.
-    final reach = Rake.reach;
-    for (final s in Rake.tines) {
-      final tip = p(setback * (s / reach) * (s / reach), s.toDouble());
-      for (final q in _line(tip, p(neck.toDouble(), s.clamp(-1, 1) * 1.0))) {
-        tines.add(q);
-        px.putIfAbsent(q, () => Palette.dirt5);
-      }
-      px[tip] = Palette.dirt3;
+    // The handle, a bamboo cane two pixels thick, lit along its top (its
+    // left side pulling up or down), a darker node every [node] pixels,
+    // its end cut square.
+    final from = (neck + ferrule).toDouble();
+    final spine = _line(p(from, 0), p(Rake.lift + past, 0));
+    for (final (i, q) in spine.indexed) {
+      final knot = i > 1 && i % node == 0 && i < spine.length - 2;
+      px[q] = knot ? Palette.dirt2 : Palette.dirt5;
+      px.putIfAbsent(under(q), () => knot ? Palette.dirt0 : Palette.dirt2);
     }
-    // Where they crowd in, each is in shade under the one beside it.
-    for (final (x, y) in tines) {
-      if (px[(x, y)] == Palette.dirt5 &&
-          tines.contains((x - 1, y - 1)) &&
-          tines.contains((x + 1, y + 1))) {
-        px[(x, y)] = Palette.dirt2;
+    px[spine.last] = Palette.dirt3;
+    px[under(spine.last)] = Palette.dirt1;
+
+    // The fan: its teeth, one from each tip in to the [braceAt] row, then
+    // a woven plate from there in to the neck, where they're bound.
+    final reach = Rake.reach;
+    double backOf(double s) => setback * (s / reach) * (s / reach);
+    // How far across a tooth lying [s] across at its tip is at [along]:
+    // straight in toward the neck's middle.
+    double sideAt(double s, double along) {
+      final back = backOf(s);
+      return s * (neck - along) / (neck - back);
+    }
+
+    final braceSide = sideAt(reach, braceAt);
+    // The plate, a wedge from the brace's width in to the ferrule's.
+    for (var a = braceAt; a < neck; a += 0.5) {
+      final t = (a - braceAt) / (neck - braceAt);
+      final w = braceSide + (1.5 - braceSide) * t;
+      for (var side = -w; side <= w; side += 0.5) {
+        final q = p(a, side);
+        px[q] = side > 0 ? Palette.dirt3 : Palette.dirt5;
       }
+    }
+    // Its ribs, the teeth running on in to the neck, a step darker.
+    for (final t in Rake.tines) {
+      final s = t.toDouble();
+      for (final q in _line(p(braceAt, sideAt(s, braceAt)), p(neck - 1.0, 0))) {
+        if (px[q] == Palette.dirt5) px[q] = Palette.dirt3;
+        if (px[q] == Palette.dirt3 && t > 0) px[q] = Palette.dirt1;
+      }
+    }
+    // The brace lashed along the plate's outer edge.
+    for (final q in _line(p(braceAt, -braceSide), p(braceAt, braceSide))) {
+      px[q] = Palette.bark4;
+    }
+    // The teeth, lighter at the tip.
+    for (final s in Rake.tines) {
+      final tip = p(backOf(s.toDouble()), s.toDouble());
+      for (final q in _line(
+        tip,
+        p(braceAt - 1, sideAt(s.toDouble(), braceAt - 1)),
+      )) {
+        px.putIfAbsent(q, () => Palette.dirt4);
+      }
+      px[tip] = Palette.dirt6;
     }
 
     // The ferrule: a short wrapped band binding the tines to the handle, a
@@ -140,24 +167,21 @@ class RakeSprite extends Component with HasGameReference<TerrariumGame> {
         : const [-1.0, 0.0, 1.0, 2.0];
     for (var k = 0; k < ferrule; k++) {
       for (final side in sides) {
-        tines.remove(p((neck + k).toDouble(), side));
         px[p((neck + k).toDouble(), side)] = k.isEven
             ? Palette.bark7
             : Palette.bark4;
       }
     }
 
-    // Outlined all round, except the tines' lit sides (up and left), so
-    // the moss shows between them.
+    // Outlined all round, so it reads clean on any moss.
     final ring = <(int, int)>{};
     for (final (x, y) in px.keys) {
       for (final (dx, dy) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
-        if (tines.contains((x, y)) && (dx < 0 || dy < 0)) continue;
         final q = (x + dx, y + dy);
         if (!px.containsKey(q)) ring.add(q);
       }
     }
-    return {...px, for (final q in ring) q: Palette.wood0};
+    return {...px, for (final q in ring) q: Palette.bark2};
   }
 
   static final _paints = <ui.Color, ui.Paint>{};

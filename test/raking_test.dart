@@ -424,17 +424,18 @@ void main() {
     final px = RakeSprite.right;
     final xs = [for (final (x, _) in px.keys) x];
     final ys = [for (final (_, y) in px.keys) y];
-    // Its tines are outlined only on their shaded side, so its middle tip
-    // is its left edge and its top tip its top.
-    expect(xs.reduce(math.min), 0);
-    expect(px[(0, 0)], Palette.dirt3, reason: 'the middle tip');
+    // Outlined all round: its middle tip is just inside its left edge and
+    // its top tip just inside its top.
+    expect(xs.reduce(math.min), -1);
+    expect(px[(0, 0)], Palette.dirt6, reason: 'the middle tip');
+    expect(px[(-1, 0)], Palette.bark2, reason: 'outlined');
     expect(xs.reduce(math.max), Rake.lift.toInt() + RakeSprite.past + 1);
-    expect(ys.reduce(math.min), -Rake.reach.toInt());
+    expect(ys.reduce(math.min), -Rake.reach.toInt() - 1);
     expect(ys.reduce(math.max), Rake.reach.toInt() + 1);
     // A tip for each furrow it combs, the outer ones curving back.
     for (final s in Rake.tines) {
       final back = RakeSprite.setback * (s / Rake.reach) * (s / Rake.reach);
-      expect(px[(back.round(), s)], Palette.dirt3, reason: 'tip $s');
+      expect(px[(back.round(), s)], Palette.dirt6, reason: 'tip $s');
     }
     // Half a plot wide: two strokes clear one.
     expect(Rake.reach * 2 + 1, greaterThanOrEqualTo(MossBed.plotWidth / 2));
@@ -445,24 +446,32 @@ void main() {
       'tines', () {
     for (var d = 0; d < 8; d++) {
       final px = RakeSprite.drawing(d);
-      expect(px[(0, 0)], Palette.dirt3, reason: 'its middle tip, $d');
-      // Its handle, short of its rounded end: lit on top, its shaded row
-      // below (right of it, up or down).
+      expect(px[(0, 0)], Palette.dirt6, reason: 'its middle tip, $d');
+      // Its cane, short of its end: lit on top, its shaded row below
+      // (right of it, up or down), a node or the plain cane.
       final at = RakeSprite.at(d, Rake.lift + RakeSprite.past - 3.0, 0);
-      expect(px[at], Palette.wood14, reason: 'its handle, $d');
+      expect(
+        [Palette.dirt5, Palette.dirt2],
+        contains(px[at]),
+        reason: 'its cane, $d',
+      );
       final below = d == Rake.down || d == Rake.up
           ? (at.$1 + 1, at.$2)
           : (at.$1, at.$2 + 1);
-      expect(px[below], Palette.wood10, reason: 'shaded below, $d');
-      // Under the finger it's handle (or the ferrule's end), not tines.
+      expect(
+        px[below],
+        px[at] == Palette.dirt5 ? Palette.dirt2 : Palette.dirt0,
+        reason: 'shaded below, $d',
+      );
+      // Under the finger it's cane (or the ferrule's end), not tines.
       final finger = RakeSprite.at(d, Rake.lift, 0);
       expect(
-        [Palette.wood14, Palette.bark7, Palette.bark4],
+        [Palette.dirt5, Palette.dirt2, Palette.bark7, Palette.bark4],
         contains(px[finger]),
         reason: 'held, $d',
       );
-      // Halfway out to the outer tines, the moss shows between them.
-      final gap = RakeSprite.at(d, RakeSprite.neck / 3, -5.0);
+      // Halfway out to the brace, the moss shows between the teeth.
+      final gap = RakeSprite.at(d, RakeSprite.braceAt / 2, -5.0);
       expect(px.containsKey(gap), isFalse, reason: 'between its tines, $d');
       expect(px.values.every(Palette.all.contains), isTrue);
     }
