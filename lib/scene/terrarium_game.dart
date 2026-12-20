@@ -379,7 +379,7 @@ class TerrariumGame extends FlameGame {
   ui.Offset? _mistAt, _mistWas;
 
   /// Seconds of mist each plant's had this press, by plot, and those
-  /// misted this press (each only once).
+  /// misted this press (each once while its dew glow lasts).
   final _soaked = <String, double>{};
   final mistedThisPress = <String>{};
 
@@ -459,13 +459,18 @@ class TerrariumGame extends FlameGame {
   /// [dt] seconds of mist settling at [at] going [way]: each plant
   /// it reaches glistens and sways ([PlantSprite.mistOver]; droplets only
   /// on a grown one), and one grown that's had [Mister.mistAfter] of it
-  /// this press is misted ([mist]).
+  /// this press is misted ([mist]), again once its glow has worn off.
   void sprayOn(ui.Offset at, double dt, {double way = 0}) {
     final now = gardenTime;
     for (final s in mistReaches(at)) {
       final grown = s.plant.canMist(s.type, now);
       s.mistOver(dt, way: way, spots: grown ? mistSpots(s.type) : const []);
-      if (!grown || mistedThisPress.contains(s.plant.plot)) continue;
+      if (!grown) continue;
+      // Misted this press and its glow worn off: it can be misted again.
+      if (!s.dewy && mistedThisPress.remove(s.plant.plot)) {
+        _soaked.remove(s.plant.plot);
+      }
+      if (mistedThisPress.contains(s.plant.plot)) continue;
       final soaked = (_soaked[s.plant.plot] ?? 0) + dt;
       _soaked[s.plant.plot] = soaked;
       if (soaked >= Mister.mistAfter) mist(s);

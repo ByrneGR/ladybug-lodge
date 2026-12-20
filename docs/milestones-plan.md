@@ -63,7 +63,7 @@ As the order below, with one quest added: **terrain** ("Change the ground", 3 de
 
 The extra 10 exp moves level 5 from header to fly (310 exp); levels 3 and 4 still land with grow and growUp. The whole list gives 410 exp, level 5.
 
-Rewritten for features since: **mist**'s steps say to sweep all the way round the plant (each side glows as the mist reaches it); **bullseye**'s say to pull the pile past the dashed shooting line on the front terrace before the balloon comes.
+Rewritten for features since: **mist**'s steps say to spray a grown plant (growing ones don't take it); **bullseye**'s say to pull the pile past the dashed shooting line on the front terrace before the balloon comes.
 
 Not given a quest, since: a second CD (a purchase, and nearly the dance again), Chip's drill and the bug lying in bed (nothing to do), the window's days turning every 10 minutes (as before).
 

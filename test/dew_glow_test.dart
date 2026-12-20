@@ -118,6 +118,40 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
+      'held over a plant, it glows again once its glow wears off, paying '
+      'once',
+      () => jar([grown(fern)]),
+      (game) async {
+        await game.ready();
+        final s = game.plantSprites.single;
+        var misted = 0;
+        game.onMisted = (_, {required refreshed, link = 1}) => misted++;
+        expect(game.startMisting(), isTrue);
+        final at = ui.Offset.lerp(s.foot, game.topOf(s), 0.5)! - Mister.target;
+        game.mistStart(game.fit!.artOrigin + at * game.fit!.zoom);
+        for (var i = 0; i < 30; i++) {
+          game.update(1 / 60);
+        }
+        expect(misted, 1);
+        // Still held while it glows: no second misting.
+        game.update(1);
+        expect(misted, 1);
+        // Held on till the glow wears off: it's misted and glows again.
+        for (
+          var t = 0.0;
+          t < PlantSprite.dewHold + PlantSprite.dewFade + 1;
+          t += 0.25
+        ) {
+          game.update(0.25);
+        }
+        expect(misted, 2);
+        expect(s.dewy, isTrue);
+        expect(game.wallet!.dew, Earning.misted.dew);
+        game.mistEnd();
+      },
+    );
+
+    testWithGame<TerrariumGame>(
       'misting plants while others still glow chains them, and the chain '
       'keeps them all glowing',
       () => jar([
