@@ -13,7 +13,10 @@ import 'critters.dart';
 /// rising and falling and beaming at the top. A tap ([tap]) while it's
 /// coming down or on the leaf ([goodTap]) sends the next bounce higher
 /// ([boostHeight]); [streakForFlip] good taps in a row send it higher still
-/// with a spin in the air ([flipHeight], [spinning]). A tap a moment late,
+/// with a spin in the air ([flipHeight], [spinning]): the flip is its
+/// finale, a backflip off the leaf that carries it over to [from], where it
+/// sticks the landing in a hero's crouch ([landing], [stickTime]) and the
+/// go's over. A tap a moment late,
 /// just after it's left the leaf ([lateGrace]), still counts: the bounce
 /// it's already on eases up into the higher one. Each good tap and each
 /// streak lost is a [BounceEvent] ([takeEvents]), for the scene's combo
@@ -56,10 +59,10 @@ class Bounce {
       gentleHeight = 3.0,
       boostHeight = 18.0,
       superHeight = 23.0,
-      flipHeight = 28.0;
+      flipHeight = 32.0;
 
   /// How much longer a boosted bounce stays up, for its height.
-  static const boostAir = 1.3, superAir = 1.45, flipAir = 1.6;
+  static const boostAir = 1.3, superAir = 1.45, flipAir = 1.8;
 
   /// Good taps in a row for a flip.
   static const streakForFlip = 3;
@@ -76,6 +79,11 @@ class Bounce {
 
   /// How many half turns a flip spins.
   static const spinHalves = 4;
+
+  /// Sticking a flip's landing on the moss: how long in all, squashed flat
+  /// for [stickSquash], then held low in a hero's crouch till
+  /// [stickRise], then a wink to finish.
+  static const stickTime = 1.0, stickSquash = 0.14, stickRise = 0.6;
 
   /// Where it sorts: just in front of the trampoline, so it's drawn over
   /// its leaf.
@@ -100,9 +108,6 @@ class Bounce {
   /// it again), whether that tap was a late one for the landing before,
   /// and whether the landing it just left was tapped in time.
   bool _tappedThis = false, _tappedLate = false, _landingTapped = false;
-
-  /// Whether the next bounce after a flip winks at its top.
-  bool _winks = false;
 
   final List<BounceEvent> _events = [];
 
@@ -130,6 +135,12 @@ class Bounce {
 
   /// Whether it's done and back beside the trampoline.
   bool get done => _phase == _Phase.done;
+
+  /// Whether it's flipped off and is sticking the landing beside it.
+  bool get landing => _phase == _Phase.stick;
+
+  /// Whether this bounce in the air is the flip off the leaf.
+  bool get _flipping => _phase == _Phase.air && _now == streakForFlip;
 
   /// Whether it's on the trampoline (not hopping on or off).
   bool get onIt => _phase == _Phase.contact || _phase == _Phase.air;
@@ -172,6 +183,7 @@ class Bounce {
   /// How far through the phase it's in, 0 to 1.
   double get _share => switch (_phase) {
     _Phase.hopOn || _Phase.hopOff => _time / hopTime,
+    _Phase.stick => _time / stickTime,
     _Phase.contact => _time / contactTime,
     _Phase.air => _time / _airTime,
     _Phase.done => 1.0,
@@ -186,7 +198,8 @@ class Bounce {
     return switch (_phase) {
       _Phase.hopOn => Offset.lerp(from, on, _share)!,
       _Phase.hopOff => Offset.lerp(on, from, _share)!,
-      _Phase.done => from,
+      _Phase.done || _Phase.stick => from,
+      _Phase.air when _flipping => Offset.lerp(on, from, _spinShare)!,
       _ => on,
     };
   }
@@ -198,13 +211,17 @@ class Bounce {
       _Phase.hopOn => surface * k + hopArc * math.sin(math.pi * k),
       _Phase.hopOff => surface * (1 - k) + hopArc * math.sin(math.pi * k),
       _Phase.contact => surface - inFront.dy - (sag ? 1 : 0),
+      // The flip comes down onto the moss beside it, not the leaf.
+      _Phase.air when _flipping =>
+        (surface - inFront.dy) * (1 - _spinShare) +
+            _height * math.sin(math.pi * k),
       _Phase.air => surface - inFront.dy + _height * math.sin(math.pi * k),
-      _Phase.done => 0,
+      _Phase.done || _Phase.stick => 0,
     };
   }
 
   /// Whether it's mid-flip, and how many half turns it has spun.
-  bool get spinning => _phase == _Phase.air && _now == streakForFlip && !gentle;
+  bool get spinning => _flipping && !gentle;
   int get spun => spinning ? (_spinShare * spinHalves).floor() : 0;
 
   /// How far through its spin a flip is: a flip raised late spins in the
@@ -233,8 +250,12 @@ class Bounce {
               : CritterPose.happy;
         }
         if (k < 0.3 || k > 0.75) return CritterPose.stretch;
-        if (_winks) return CritterPose.wink;
         return _now == 0 ? CritterPose.happy : CritterPose.surprised;
+      case _Phase.stick:
+        final t = _time;
+        if (t < stickSquash) return CritterPose.squash;
+        if (t < stickRise) return CritterPose.crouch;
+        return CritterPose.wink;
       case _Phase.done:
         return CritterPose.rest;
     }
@@ -296,7 +317,7 @@ class Bounce {
           _phase = _Phase.contact;
         case _Phase.contact when _time >= contactTime:
           _time -= contactTime;
-          if (_bounce >= bounces) {
+          if (_bounce >= bounces && _next != streakForFlip) {
             _phase = _Phase.hopOff;
             _streak = 0;
           } else {
@@ -322,13 +343,21 @@ class Bounce {
         case _Phase.air when _time >= _airTime:
           _time -= _airTime;
           _bounce++;
-          _phase = _Phase.contact;
-          _winks = false;
-          if (_now == streakForFlip) {
-            _events.add(const BounceEvent(BounceEventKind.landed, 3));
-            _winks = true;
-          }
           _raisedAt = null;
+          if (_now == streakForFlip) {
+            // Flipped off onto the moss: it sticks the landing.
+            _events.add(const BounceEvent(BounceEventKind.landed, 3));
+            _phase = _Phase.stick;
+            _streak = 0;
+            _now = 0;
+            _next = 0;
+          } else {
+            _phase = _Phase.contact;
+          }
+        case _Phase.stick when _time >= stickTime:
+          _time = 0;
+          _phase = _Phase.done;
+          return;
         case _Phase.hopOff when _time >= hopTime:
           _time = 0;
           _phase = _Phase.done;
@@ -359,4 +388,4 @@ class BounceEvent {
 
 enum BounceEventKind { good, lost, landed }
 
-enum _Phase { hopOn, contact, air, hopOff, done }
+enum _Phase { hopOn, contact, air, hopOff, stick, done }

@@ -268,6 +268,53 @@ void main() {
       expect(jump, lessThan(2.5));
     });
 
+    test('the flip carries it off the leaf to stick the landing beside it', () {
+      final b = go();
+      var wasSag = false, flipped = false, stuck = false;
+      var top = 0.0;
+      Offset? was;
+      var step = 0.0;
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        if (b.sag && !wasSag) b.tap();
+        wasSag = b.sag;
+        if (b.spinning) {
+          flipped = true;
+          top = math.max(top, b.lift);
+        }
+        if (was != null) step = math.max(step, (b.at - was).distance);
+        was = b.at;
+        if (b.landing) {
+          stuck = true;
+          expect(b.lift, 0, reason: 'on the moss');
+          expect(b.at, const Offset(0, 100), reason: 'beside the trampoline');
+          expect(b.onIt, isFalse, reason: 'taps do nothing now');
+        }
+      }
+      expect(flipped && stuck, isTrue);
+      expect(b.done, isTrue);
+      expect(b.landed, lessThan(Bounce.defaultBounces), reason: 'its finale');
+      expect(top, greaterThan(10 + Bounce.superHeight));
+      expect(step, lessThan(2), reason: 'it flies over, never jumps');
+    });
+
+    test('a flip tapped on its last landing still flips off', () {
+      final b = Bounce(
+        from: const Offset(0, 100),
+        onto: const Offset(20, 100),
+        surface: 10,
+        bounces: 3,
+      );
+      var wasSag = false, stuck = false;
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        if (b.sag && !wasSag) b.tap();
+        wasSag = b.sag;
+        stuck |= b.landing;
+      }
+      expect(stuck, isTrue);
+    });
+
     test('too late is too early: going up ends the streak', () {
       final events = tapEach(go(), late: Bounce.lateGrace + 0.1);
       expect(events.where((e) => e.kind == BounceEventKind.good), isEmpty);

@@ -3011,13 +3011,16 @@ class TerrariumGame extends FlameGame {
       final bounce = c.wander.bouncing;
       if (bounce == null) continue;
       for (final e in bounce.takeEvents()) {
-        if (!reduceMotion) bounceCombo.play(e);
+        if (!reduceMotion) {
+          bounceCombo.play(e, at: ui.Offset(c.at.dx, c.physicalAt.dy));
+        }
         onBounceCombo?.call(c, e);
         if (e.kind == BounceEventKind.good && e.level >= Bounce.streakForFlip) {
           thump(pixels: 3);
         }
         if (e.kind == BounceEventKind.landed) {
-          thump();
+          // Flipped off and stuck the landing on the moss: the big thump.
+          thump(pixels: 4);
           final near =
               critterSprites
                   .where((o) => !identical(o, c) && o.egg == null)

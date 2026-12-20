@@ -75,6 +75,9 @@ class BounceCombo extends Component {
   int _lit = 0;
   double? _poppedAt;
   double? _flashAt;
+
+  /// Where a landing's flash is (null: under the bug).
+  ui.Offset? _flashWhere;
   double _trailClock = 0;
 
   final List<_Ring> _rings = [];
@@ -110,15 +113,16 @@ class BounceCombo extends Component {
     ];
   }
 
-  /// What a bounce reported ([Bounce.takeEvents]).
-  void play(BounceEvent e) {
+  /// What a bounce reported ([Bounce.takeEvents]); a flip landed lands
+  /// [at] the bug's feet, on the moss beside the trampoline.
+  void play(BounceEvent e, {ui.Offset? at}) {
     switch (e.kind) {
       case BounceEventKind.good:
         good(e.level);
       case BounceEventKind.lost:
         lose();
       case BounceEventKind.landed:
-        landed();
+        landed(at: at);
     }
   }
 
@@ -131,6 +135,7 @@ class BounceCombo extends Component {
     if (level >= Bounce.streakForFlip) {
       _rings.add(_Ring(at, _time + 0.08, level - 1));
       _flashAt = _time;
+      _flashWhere = null;
     }
     final count = sparksOf[level.clamp(0, sparksOf.length - 1)];
     for (var i = 0; i < count; i++) {
@@ -173,10 +178,42 @@ class BounceCombo extends Component {
     _poppedAt = null;
   }
 
-  /// The flip landed: confetti flies, and the pips go out (spent).
-  void landed() {
+  /// Dust kicked out to both sides as a flip sticks its landing: how
+  /// many specks, how fast and how long they last.
+  static const dustCount = 16, dustSpeed = (30.0, 70.0), dustLife = 0.55;
+  static const dustColors = [
+    Palette.turf6,
+    Palette.dirt4,
+    Palette.turf8,
+    Palette.cream2,
+  ];
+
+  /// The flip landed [at] its feet on the moss: it hits with rings rushing
+  /// out over the ground and dust kicked out both ways, confetti flies,
+  /// and the pips go out (spent).
+  void landed({ui.Offset? at}) {
+    final feet = at ?? _feet;
+    _rings
+      ..add(_Ring(feet, _time, Bounce.streakForFlip))
+      ..add(_Ring(feet, _time + 0.1, Bounce.streakForFlip - 1));
+    _flashAt = _time;
+    _flashWhere = feet;
+    for (var i = 0; i < dustCount; i++) {
+      final side = i.isEven ? 1.0 : -1.0;
+      final speed =
+          dustSpeed.$1 + _random.nextDouble() * (dustSpeed.$2 - dustSpeed.$1);
+      _sparks.add(
+        _Spark(
+          feet,
+          ui.Offset(side * speed, -(10 + 30 * _random.nextDouble())),
+          _time,
+          dustColors[i % dustColors.length],
+          dustLife * (0.7 + 0.3 * _random.nextDouble()),
+        ),
+      );
+    }
     _confetti.add((
-      _feet,
+      feet,
       _time,
       [
         for (var i = 0; i < confettiCount; i++)
@@ -275,7 +312,7 @@ class BounceCombo extends Component {
       final k = (_time - f) / flashFor;
       paint.color = Palette.cream3.withValues(alpha: 0.55 * (1 - k));
       for (var r = 3; r >= 1; r--) {
-        _ring(canvas, _feet, 4.0 * r + 10 * k, paint);
+        _ring(canvas, _flashWhere ?? _feet, 4.0 * r + 10 * k, paint);
       }
     }
     // The sunburst behind it, mid-flip.
