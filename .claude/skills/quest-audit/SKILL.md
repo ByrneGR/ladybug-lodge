@@ -23,7 +23,7 @@ Editing files, so per CLAUDE.md work in your own worktree cut from `main`: `git 
 
 ## 2. Find features with no quest
 
-List the player-facing features (CLAUDE.md's **Where things live**, and `git log --oneline` since the date of the last **The order** section) and check each against the enum. For each one with no quest, decide:
+List the player-facing features (the feature docs in `docs/features/`, indexed in CLAUDE.md's **Where things live**, and `git log --oneline` since the date of the last **The order** section) and check each against the enum. For each one with no quest, decide:
 
 **Worth a quest**: something the player *does* or *aims for*, which a nudge would help them find or try: a new toy, tool, game or skill shot (a flip, a header, a bullseye), a thing to buy and use, a new place unlocked, a growing-up payoff, a long goal (a stat full).
 
@@ -46,7 +46,7 @@ For each new one:
 
 ## 4. Rework the order
 
-Simulate a new player minute by minute, using the real timings in CLAUDE.md and the manifests (`assets/content/`): plant `growHours` and waterings, the baby's 6 min fed plus Happy 3, the adolescent's 4½ min, litter every 3–6 min, overgrowth 12–15 min after grown, thing prices and build times, `BallGame.rest`, trampoline and bed `restMinutes`, hide and seek's `allTended` and invite timer. Then order by these rules:
+Simulate a new player minute by minute, using the real timings in `docs/features/` and the manifests (`assets/content/`): plant `growHours` and waterings, the baby's 6 min fed plus Happy 3, the adolescent's 4½ min, litter every 3–6 min, overgrowth 12–15 min after grown, thing prices and build times, `BallGame.rest`, trampoline and bed `restMinutes`, hide and seek's `allTended` and invite timer. Then order by these rules:
 
 - **Fill every wait.** While the player waits on something slow (a plant growing, a bug's fed time, a build), the quest on show is something to do meanwhile. The slow thing crosses itself off in the background and shows up done.
 - **A skill right after its toy.** A toy's first skill quest follows its first use while it's fresh (play → power, trampoline → flip). Save the hardest skill (a header) for later, and spread same-toy quests apart so no toy runs three in a row.
@@ -63,7 +63,7 @@ Total the exp in the new order and note where each level lands.
 
 - `test/milestones_test.dart`: update the full-order test (one list, commented by act), the final level, `inPlay.last`, and any order-specific `indexOf` checks. Add a `trueIn` test for each new `trueIn` quest (done and not done), a test for any level gate or budget it relies on, and a `spotToNudge` or `toolWanted` check if you extended one.
 - `docs/milestones-plan.md`: add a dated italic note at the top, and a new dated **The order** section (act table with the why, how each new quest is crossed off, and the list of features given no quest).
-- `CLAUDE.md`: the **Milestones** bullet's quest list and the "level N with X" line.
+- `docs/features/progression.md`: the **Milestones** section's quest list and the "level N with X" line.
 - `dart format lib test`, `flutter analyze` and `flutter test` must pass with no issues.
 
 ## 6. Report
