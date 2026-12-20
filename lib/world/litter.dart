@@ -234,13 +234,13 @@ class Litter {
   /// The shooting line: the row just in front of the front pebble wall's
   /// foot (the front terrace's back), which a pile must be pulled past to
   /// be flung ([ready]). Flung from behind it, the window's too near for
-  /// the basket to be a challenge. Keep it in front of every wall's
+  /// the balloon to be a challenge. Keep it in front of every wall's
   /// `baseY` and behind every front-terrace plot (a test checks).
   static const frontLine = 436.0;
 
   /// The line a pile must be past to fling ([ready]), or null for none:
   /// the game sets it ([frontLine], none with Reduce Motion, where no
-  /// basket comes).
+  /// balloon comes).
   double? shootLine;
 
   /// Whether a pile with its middle at [mid] is past the shooting line.

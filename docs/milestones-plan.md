@@ -4,7 +4,7 @@
 
 *Since (2026-12-20, later): a terrain quest after paint, and the mist and bullseye steps rewritten for misting all the way round and the shooting line. See **The order (2026-12-20, later)** below; it replaces the order after it.*
 
-*Since (2026-12-20): six new quests (the middle terrace, first flight, a header, a bullseye into the rope basket, a dance party, Happy filled all the way) and a new order, in acts. See **The order** below; it replaces the order in the notes after this one.*
+*Since (2026-12-20): six new quests (the middle terrace, first flight, a header, a bullseye into the balloon, a dance party, Happy filled all the way) and a new order, in acts. See **The order** below; it replaces the order in the notes after this one.*
 
 *Since (2026-12-15): the first six are now getting a home ready for the egg (`docs/onboarding-plan.md`): warm (its first warming), sow, water (which the sprout crosses off too), rake, hatch, feed; then trampoline (moved after feeding; now "See what Dotty wants": open the bug's card to see what it wants, then get it the trampoline), grow, mist, nectar, growUp, paint, trim. The table below is the first pass.*
 
@@ -63,7 +63,7 @@ As the order below, with one quest added: **terrain** ("Change the ground", 3 de
 
 The extra 10 exp moves level 5 from header to fly (310 exp); levels 3 and 4 still land with grow and growUp. The whole list gives 410 exp, level 5.
 
-Rewritten for features since: **mist**'s steps say to spray every drop on a grown plant (growing ones don't take it); **bullseye**'s say to pull the pile past the dashed shooting line on the front terrace before the basket comes.
+Rewritten for features since: **mist**'s steps say to spray every drop on a grown plant (growing ones don't take it); **bullseye**'s say to pull the pile past the dashed shooting line on the front terrace before the balloon comes.
 
 Not given a quest, since: a second CD (a purchase, and nearly the dance again), Chip's drill and the bug lying in bed (nothing to do), the window's days turning every 10 minutes (as before).
 
@@ -77,8 +77,8 @@ The rule: whatever the player is waiting on (a plant growing, a bug fed long eno
 | The baby's first days | play, power, grow, eat, regrow | The fittonia's still growing when the egg hatches (about 7 minutes of wet soil). The ball fills that wait, and a full-power throw follows while the ball's new. By the time "grow" shows it's often done. The hungry baby eats it at once, then a nibbled plant wants water. The caretaker level 3 that opens the middle terrace lands with grow (a test checks). |
 | Room to grow | terrace, variety, move | Right after the level up says the middle terrace is open, plant up there. A new kind planted there crosses off both. Then rearrange. |
 | Growing up | catchBall, growUp, trampoline, flip, nap, paint | The baby needs Happy 3 and 6 minutes fed. A second game of ball (catching it in the air) is a block of Happy while it eats. Grown up, the adolescent's 4½ minutes fed fill with the trampoline, a flip, a bed and paint. Level 4 lands with growUp. |
-| Grown | fly, header, trim, mist, bullseye, dance, seek, happy | Its first flight is the big payoff. A header, the hardest ball skill, now the player throws hard. By now a grown plant has dried out a piece to trim and wants misting. Then the longer games: a bullseye into the rope basket (leaves drift in every few minutes, so there's a retry), a dance party (the boombox, 30, saved up for), hide and seek (wants a tended garden and plants to hide behind). Last, Happy filled all five blocks, the long goal that ties the toys together. Level 5 lands with header. |
+| Grown | fly, header, trim, mist, bullseye, dance, seek, happy | Its first flight is the big payoff. A header, the hardest ball skill, now the player throws hard. By now a grown plant has dried out a piece to trim and wants misting. Then the longer games: a bullseye into the balloon (leaves drift in every few minutes, so there's a retry), a dance party (the boombox, 30, saved up for), hide and seek (wants a tended garden and plants to hide behind). Last, Happy filled all five blocks, the long goal that ties the toys together. Level 5 lands with header. |
 
-New quests and how they're crossed off: **terrace** (a plant sown on a plot past the front terrace, `trueIn`'s `upperPlots`), **fly** (a bug grown all the way up), **header** (`onBallTouched` with `BallTouch.header`), **bullseye** (`onBasketHit`; with Reduce Motion, where no basket comes, any sweep), **dance** (a bug dances a song through, `TerrariumGame.onDanced`), **happy** (a bug's Happy full). The idle nudge's finger taps the ball for each ball quest.
+New quests and how they're crossed off: **terrace** (a plant sown on a plot past the front terrace, `trueIn`'s `upperPlots`), **fly** (a bug grown all the way up), **header** (`onBallTouched` with `BallTouch.header`), **bullseye** (`onBasketHit`; with Reduce Motion, where no balloon comes, any sweep), **dance** (a bug dances a song through, `TerrariumGame.onDanced`), **happy** (a bug's Happy full). The idle nudge's finger taps the ball for each ball quest.
 
 Not given a quest: the field book (it opens by itself on its first page), Scout's eggs (not in the jar yet), the back terrace (one terrace quest is enough), the window's days and welcome back (nothing to do).

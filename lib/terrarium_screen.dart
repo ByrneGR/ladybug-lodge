@@ -25,7 +25,7 @@ import 'frame_stats.dart';
 import 'name_sheet.dart';
 import 'pixel_sprite.dart';
 import 'save/save_store.dart';
-import 'scene/layers/rope_basket.dart';
+import 'scene/layers/balloon_basket.dart';
 import 'scene/offscreen.dart';
 import 'scene/ball_sprite.dart';
 import 'scene/bug_note.dart';
@@ -1107,12 +1107,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     HapticFeedback.heavyImpact();
     if (!mounted) return;
     if (_raking) _stopRaking();
-    // With Reduce Motion no basket comes, so a sweep is a bullseye.
+    // With Reduce Motion no balloon comes, so a sweep is a bullseye.
     if (game.reduceMotion) _did(const [Milestone.bullseye]);
     _showNote(allRaked);
   }
 
-  /// The flung pile dropped into the basket: a heavy thump
+  /// The flung pile dropped into the balloon's basket: a heavy thump
   /// rolling into a drumroll of lighter ones, its exp toward the level (a
   /// level up says so) and a cheer.
   void _basketHit() {
@@ -1130,7 +1130,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     _did(const [Milestone.bullseye]);
     if (!_keepsMilestones) return;
     final level = _milestones.level;
-    final got = _milestones.gained(RopeBasket.exp);
+    final got = _milestones.gained(BalloonBasket.exp);
     setState(() => _milestones = got);
     _saveMilestones();
     if (got.level > level) _milestoneLanded(true, 0);
@@ -1139,9 +1139,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   /// "Bullseye!" bursts up over the window's sill with the bonus it pays
   /// ([BullseyeBanner]), or, if it can't say where, the note.
   void _showBullseye() {
-    final o = RopeBasket.opening;
+    final o = BalloonBasket.opening;
     final at = _screenOfArt(Offset(o.center.dx, o.bottom + 34));
-    if (at == null) return _showNote(RopeBasket.hitNote);
+    if (at == null) return _showNote(BalloonBasket.hitNote);
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => BullseyeBanner(
@@ -1561,14 +1561,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   void _earned(Earning earning, int dew, Offset at) {
     if (!mounted) return;
     // A milestone's shows as its drops land (_collectMilestone), and the
-    // basket's bonus flies in from it.
+    // balloon's bonus flies in from it.
     if (earning == Earning.basket) {
       final from = _screenOfArt(at), to = _centerOf(_bankDewKey);
       if (from != null && to != null) {
-        // Off the bank's count now; it flies in once the basket's
+        // Off the bank's count now; it flies in once the balloon's
         // burst of joy has had a moment.
         setState(() => _dewInFlight += dew);
-        Future.delayed(RopeBasket.bonusAfter, () {
+        Future.delayed(BalloonBasket.bonusAfter, () {
           if (!mounted) return;
           _dewInFlight -= dew;
           _flyDew(from, to, dew);

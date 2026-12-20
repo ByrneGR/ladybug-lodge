@@ -8,7 +8,7 @@ import '../art/terrarium_art.dart';
 import 'depth.dart';
 
 /// Confetti raining down over the whole planter, for the raked pile
-/// dropped into the basket (`docs/rope-basket-plan.md`):
+/// dropped into the balloon's basket (`docs/balloon-basket-plan.md`):
 /// [count] pieces let go from above the top of the view one after
 /// another over [spread] seconds, each falling at its own pace, fluttering
 /// side to side and turning (wide, then edge on), fading out over its last

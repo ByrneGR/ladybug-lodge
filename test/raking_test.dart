@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/debris_sprite.dart';
-import 'package:little_critters/scene/layers/rope_basket.dart';
+import 'package:little_critters/scene/layers/balloon_basket.dart';
 import 'package:little_critters/scene/pile_bundle.dart';
 import 'package:little_critters/world/wallet.dart';
 import 'package:little_critters/scene/depth.dart';
@@ -288,29 +288,22 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a pile ready lowers the basket into the window',
+    'a pile ready brings the balloon up into the window',
     jar,
     (game) async {
       await game.ready();
-      expect(game.basket.showing, isFalse);
+      expect(game.balloon.showing, isFalse);
       pileUp(game);
-      expect(game.basket.phase, BasketPhase.lowering);
-      final from = game.basket.mouth.dy;
-      game.update(1 / 10);
-      expect(
-        game.basket.mouth.dy,
-        greaterThan(from),
-        reason: 'it is lowered in from above the window, on its rope',
-      );
+      expect(game.balloon.phase, BalloonPhase.rising);
       for (var i = 0; i < 120; i++) {
         game.update(1 / 60);
       }
-      expect(game.basket.catching, isTrue);
-      final opening = RopeBasket.opening;
+      expect(game.balloon.catching, isTrue);
+      final opening = BalloonBasket.opening;
       for (var i = 0; i < 600; i++) {
         game.update(1 / 60);
         expect(
-          opening.deflate(20).contains(game.basket.mouth),
+          opening.deflate(20).contains(game.balloon.mouth),
           isTrue,
           reason: 'its basket stays well in the view, where leaves can reach',
         );
@@ -319,7 +312,7 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a pile flung into the basket pays and hauls the basket up',
+    'a pile flung into the basket pays and lifts the balloon off',
     () => jar(wallet: const Wallet(0)),
     (game) async {
       await game.ready();
@@ -330,11 +323,11 @@ void main() {
       for (var i = 0; i < 120; i++) {
         game.update(1 / 60);
       }
-      // Flung straight up as the basket swings over to the pile's side
+      // Flung straight up as the balloon swings over to the pile's side
       // of the window, where it's slowest.
       final mid = game.pileGlow.at!;
       for (var i = 0; i < 1200; i++) {
-        if (game.basket.mouth.dx < RopeBasket.opening.center.dx - 70) {
+        if (game.balloon.mouth.dx < BalloonBasket.opening.center.dx - 70) {
           break;
         }
         game.update(1 / 60);
@@ -350,15 +343,15 @@ void main() {
         game.update(1 / 60);
       }
       expect(hits, 1, reason: 'one hit for the pile');
-      expect(game.basket.caught, 3, reason: 'the whole bundle dropped in');
-      expect(game.basket.full, isTrue, reason: 'heaped with leaves');
-      expect(game.basket.jiggling, isTrue, reason: "it bounces on its rope");
-      expect(game.basket.fireworks, isTrue, reason: 'fireworks go up');
+      expect(game.balloon.caught, 3, reason: 'the whole bundle dropped in');
+      expect(game.balloon.full, isTrue, reason: 'heaped with leaves');
+      expect(game.balloon.bigFlame, isTrue, reason: 'its burner roars');
+      expect(game.balloon.fireworks, isTrue, reason: 'fireworks go up');
       expect(game.wallet!.dew, Earning.raked.dew + Earning.basket.dew);
       for (var i = 0; i < 240; i++) {
         game.update(1 / 60);
       }
-      expect(game.basket.showing, isFalse, reason: 'it was hauled up');
+      expect(game.balloon.showing, isFalse, reason: 'it lifted off');
       expect(pops, greaterThanOrEqualTo(5), reason: 'each firework pops');
       expect(
         Earning.basket.dew,
@@ -369,7 +362,7 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
-    'a fling that misses the basket hauls the basket away',
+    'a fling that misses the basket sends the balloon away',
     jar,
     (game) async {
       await game.ready();
@@ -391,7 +384,7 @@ void main() {
         game.update(1 / 60);
       }
       expect(hits, 0);
-      expect(game.basket.showing, isFalse);
+      expect(game.balloon.showing, isFalse);
     },
   );
 
@@ -558,7 +551,7 @@ void main() {
   );
   for (var wait = 0; wait < 600; wait += 50) {
     testWithGame<TerrariumGame>(
-      'a fling from the shooting line $wait frames after the basket comes',
+      'a fling from the shooting line $wait frames after the balloon comes',
       frontJar,
       (game) async {
         await game.ready();
@@ -615,7 +608,7 @@ void main() {
       expect(game.litter.pile, isNotNull);
       expect(game.litter.ready, isNull, reason: 'behind the line');
       expect(game.shootingLine.showing, isTrue);
-      expect(game.basket.showing, isFalse);
+      expect(game.balloon.showing, isFalse);
       expect(game.pileGlow.whole, isFalse);
       // Pulled down over the line: still on the moss, now ready.
       final steps = drag(
@@ -627,7 +620,7 @@ void main() {
       expect(game.litter.pieces, hasLength(2));
       expect(game.litter.ready, isNotNull, reason: 'pulled past the line');
       expect(game.shootingLine.showing, isFalse);
-      expect(game.basket.phase, BasketPhase.lowering);
+      expect(game.balloon.phase, BalloonPhase.rising);
       expect(game.pileGlow.whole, isTrue);
       // The next stroke flings it.
       final mid = Litter.pileMiddle(game.litter.pieces);

@@ -10,14 +10,14 @@ import '../world/litter.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
 
-/// The shooting line for the basket (`Litter.shootLine`), like a darts
+/// The shooting line for the balloon (`Litter.shootLine`), like a darts
 /// throw line: the litter piled behind the front wall can't be flung, so
 /// while it lies there ([showing]) a dashed cream and gold line glows
 /// across the moss just in front of the wall, and a trail of chevrons
 /// lights up in a wave from the pile toward it, pointing the way to pull.
 /// Pulled over it, the line flashes and is gone ([crossed]), and the pile
 /// turns gold. On whole coarse pixels, over the ground band, under the
-/// light. With Reduce Motion there's no line (no basket comes), and if
+/// light. With Reduce Motion there's no line (no balloon comes), and if
 /// shown it holds still.
 class ShootingLine extends Component with HasGameReference<TerrariumGame> {
   ShootingLine() : super(priority: Depth.guide - 3);
