@@ -57,6 +57,7 @@ import 'world/stats.dart';
 import 'world/terraces.dart';
 import 'world/things.dart';
 import 'world/tuck_in.dart';
+import 'welcome_back_card.dart';
 import 'world/wallet.dart';
 
 /// The terrarium, full screen.
@@ -1241,7 +1242,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (!mounted) return;
     // A milestone's shows as its drops land (_collectMilestone).
     if (earning != Earning.milestone) setState(() => _gains[_gainKey++] = dew);
-    if (earning == Earning.away) _showNote(awayNote(dew));
+    // The welcome-back summary says it, when there's one.
+    if (earning == Earning.away && game.welcomeBack == null) {
+      _showNote(awayNote(dew));
+    }
     if (Milestone.forEarning(earning) case final m?) _did([m]);
   }
 
@@ -1846,6 +1850,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     } else {
       game = _jarGame();
       game.openTerraces = Terraces.openAt(_milestones.level);
+      game.holdsWelcome = WelcomeBackCard.enabled;
     }
     _readTools();
     _logLoad();
@@ -1862,6 +1867,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       if (mounted && _firstJar && _stress == null) {
         _showNote(welcomeNote, forHow: const Duration(seconds: 5));
       }
+      _welcomeBack();
     });
     _readyTick = Timer.periodic(
       const Duration(seconds: 1),
@@ -1982,6 +1988,26 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       onBookChanged: (book) => store.write(FieldBook.section, book.toJson()),
     );
   }
+
+  /// Back after a while: the summary of what happened while away
+  /// ([TerrariumGame.welcomeBack]), and once it's closed what the plants
+  /// grew plays ([TerrariumGame.endWelcomeBack]).
+  Future<void> _welcomeBack() async {
+    final report = game.welcomeBack;
+    if (_welcomeOpen) return;
+    if (!mounted || report == null || _stress != null) {
+      game.endWelcomeBack();
+      return;
+    }
+    _welcomeOpen = true;
+    HapticFeedback.lightImpact();
+    await WelcomeBackCard.show(context, report: report, content: game.content);
+    _welcomeOpen = false;
+    game.endWelcomeBack();
+  }
+
+  /// Whether the welcome-back summary is up, so it's never shown twice.
+  bool _welcomeOpen = false;
 
   /// Debug: moves the jar's clock an hour on, so the plants grow.
   void _skipHour() {

@@ -39,6 +39,7 @@ import '../world/sowing.dart';
 import '../world/stats.dart';
 import '../world/terrarium_map.dart';
 import '../world/things.dart';
+import '../world/away_report.dart';
 import '../world/tuck_in.dart';
 import '../world/wander.dart';
 import 'critter_sprite.dart';
@@ -207,14 +208,43 @@ class TerrariumGame extends FlameGame {
 
   /// Pays what trickled in while the jar was closed ([Wallet.awayUntil]),
   /// as it opens.
-  void _payAway() {
+  /// How much trickled in: the screen hears of it ([onEarned]) only once
+  /// the welcome-back summary is made ([welcomeBack]), so it can leave its
+  /// own note out.
+  int _payAway() {
     final w = _wallet;
-    if (w == null) return;
+    if (w == null) return 0;
     final (:wallet, :dew) = w.awayUntil(now().toUtc());
     _wallet = wallet;
     onWalletChanged?.call(wallet);
-    if (dew > 0) onEarned?.call(Earning.away, dew, ui.Offset.zero);
+    return dew;
   }
+
+  /// Whether the screen will show the welcome-back summary
+  /// ([welcomeBack]): if so, what the plants grew while away waits for it
+  /// to close ([endWelcomeBack]) to play. Set before the jar loads.
+  bool holdsWelcome = false;
+
+  /// What happened while the jar was closed and what's waiting
+  /// ([AwayReport]), made as it opens, if it's worth showing: none for a
+  /// jar with no bank (which can't tell when it was last open), a first
+  /// jar or a short absence.
+  AwayReport? get welcomeBack => _welcomeBack;
+  AwayReport? _welcomeBack;
+
+  /// Whether the plants' reveal is waiting on the summary.
+  bool _revealHeld = false;
+
+  /// The welcome-back summary has closed: what grew while away plays.
+  void endWelcomeBack() {
+    _welcomeBack = null;
+    if (!_revealHeld) return;
+    _revealHeld = false;
+    _reveal(gardenTime);
+  }
+
+  /// What's on its way into the summary while the jar loads.
+  final _away = <AwayLine>[];
 
   /// A dewdrop every [Wallet.openEvery] of real time while the jar is
   /// open (not sped up by the play rate; a long frame, as after the app
@@ -1088,6 +1118,8 @@ class TerrariumGame extends FlameGame {
   Future<void> onLoad() async {
     content = _givenContent ?? await ContentRegistry.load(rootBundle);
     final opened = gardenTime;
+    // When the jar was last open: the bank's trickle is paid up to then.
+    final lastOpen = _wallet?.paidUntil;
     final garden = _settle(opened);
     // Each at the stage the player last saw: what it grew since plays once
     // the jar is open ([_reveal]).
@@ -1265,7 +1297,9 @@ class TerrariumGame extends FlameGame {
       }
     }
     _syncDebris();
+    final lying = litter.pieces.length;
     _drift(animate: false);
+    if (litter.pieces.length > lying) _away.add(AwayReport.litter);
     // What's already lying together at load is the pile, without a pop.
     gathering.update(litter.pieces);
     _litterSaved = litter.changes;
@@ -1279,7 +1313,7 @@ class TerrariumGame extends FlameGame {
     }
     dampen(opened);
     _showOvergrowth(opened);
-    _reveal(opened);
+    _away.addAll(_grewAway(opened));
     onGardenChanged?.call(gardenNow);
 
     if (_givenNursery case final given?) {
@@ -1318,16 +1352,23 @@ class TerrariumGame extends FlameGame {
             : n.checkedAt;
       }
 
+      final played = <String>[], napped = <String>[];
       Nursling away(Nursling n) {
-        if (n.isEggIn(content.critter(n.kind))) return n;
+        final type = content.critter(n.kind);
+        if (n.isEggIn(type)) return n;
+        final name = n.name ?? type.name;
         if (thing != null) {
           if (since(n, ready) case final from?) {
+            final before = n.stats.of(thing.fills);
             n = n.playedAway(from, opened, thing.fills, thing.rest);
+            if (n.stats.of(thing.fills) > before) played.add(name);
           }
         }
         if (bedPlaced case (final t, final k?)) {
           if (since(n, t.readyAt(k)) case final from?) {
+            final before = n.stats.of(k.fills);
             n = n.nappedAway(from, opened, k.fills, k.rest);
+            if (n.stats.of(k.fills) > before) napped.add(name);
           }
         }
         return n;
@@ -1337,6 +1378,10 @@ class TerrariumGame extends FlameGame {
       final raised = [
         for (final n in settled.critters) away(n).checked(opened),
       ];
+      if (played.isNotEmpty && thing != null) {
+        _away.add(AwayReport.played(played, thing.name));
+      }
+      if (napped.isNotEmpty) _away.add(AwayReport.napped(napped));
       // A stage already reached (a save from before the book, or from
       // before its pages a stage) is crossed off quietly.
       for (final n in raised) {
@@ -1414,7 +1459,11 @@ class TerrariumGame extends FlameGame {
     _grazeAway(opened);
     if (nursery case final n?) onNurseryChanged?.call(n);
     _readyCritters(opened);
-    _payAway();
+    final dew = _payAway();
+    _welcomeBack = _report(lastOpen, opened, dew);
+    _revealHeld = holdsWelcome && _welcomeBack != null;
+    if (!_revealHeld) _reveal(opened);
+    if (dew > 0) onEarned?.call(Earning.away, dew, ui.Offset.zero);
 
     world.add(WateringGuide());
     world.add(_nectarGuide = NectarGuide());
@@ -1926,7 +1975,10 @@ class TerrariumGame extends FlameGame {
     dampen(at);
     for (final sprite in plantSprites) {
       if (sprite.plant.isSeed) continue;
-      sprite.growToward(sprite.plant.positionAt(sprite.type, at));
+      // What grew while away waits for the welcome-back summary.
+      if (!_revealHeld) {
+        sprite.growToward(sprite.plant.positionAt(sprite.type, at));
+      }
       sprite.showBites(
         sprite.plant.bittenAt(sprite.type, at),
         animate: !reduceMotion,
@@ -1937,6 +1989,81 @@ class TerrariumGame extends FlameGame {
     _sendJumpers(at);
     _sendSleepers(at);
     _sendGrazers(at);
+  }
+
+  /// What each kind of plant grew while the jar was closed, from where the
+  /// player last saw it to [at], for the welcome-back summary.
+  List<AwayLine> _grewAway(DateTime at) {
+    final grew = <String, List<int>>{}, grownUp = <String, int>{};
+    for (final s in plantSprites) {
+      if (s.plant.isSeed) continue;
+      final from = s.shown.floor(), to = s.plant.positionAt(s.type, at).floor();
+      if (to <= from) continue;
+      if (to >= s.type.stages.length - 1) {
+        grownUp.update(s.type.id, (n) => n + 1, ifAbsent: () => 1);
+      } else {
+        (grew[s.type.id] ??= []).add(to);
+      }
+    }
+    String name(String id) => content.plant(id).name;
+    return [
+      for (final MapEntry(:key, :value) in grownUp.entries)
+        AwayReport.grownUp(key, name(key), value),
+      for (final MapEntry(:key, :value) in grew.entries)
+        AwayReport.grew(
+          key,
+          name(key),
+          value.length,
+          stage: value.length == 1
+              ? 'stage ${value.first + 1} of ${content.plant(key).stages.length}'
+              : null,
+        ),
+    ];
+  }
+
+  /// The welcome-back summary, from what [_away] gathered as the jar
+  /// loaded, what's waiting now and the [dew] that trickled in since
+  /// [lastOpen]; null if it isn't worth showing ([AwayReport.worthShowing]).
+  AwayReport? _report(DateTime? lastOpen, DateTime opened, int dew) {
+    final happened = [..._away];
+    _away.clear();
+    if (lastOpen == null) return null;
+    final away = now().toUtc().difference(lastOpen);
+    if (away < AwayReport.least) return null;
+    for (final t in thingSprites) {
+      final ready = t.thing.readyAt(t.kind);
+      if (ready != null && ready.isAfter(lastOpen) && !ready.isAfter(opened)) {
+        happened.add(AwayReport.built(t.kind.name));
+      }
+    }
+    if (dew > 0) happened.add(AwayReport.dew(dew));
+    final waiting = <AwayLine>[];
+    var eggs = 0;
+    for (final (i, c) in critterSprites.indexed) {
+      if (_nurslings[i] == null) continue;
+      if (c.ready) waiting.add(AwayReport.readyToGrow(nameOf(c)));
+      if (c.egg?.ready ?? false) eggs++;
+    }
+    if (eggs > 0) waiting.add(AwayReport.readyToHatch(eggs));
+    ({String id, String name}) of(PlantSprite s) =>
+        (id: s.type.id, name: s.type.name);
+    final thirsty = [
+      for (final s in plantSprites)
+        if (s.plant.canWater(s.type, opened)) of(s),
+    ];
+    if (thirsty.isNotEmpty) waiting.add(AwayReport.water(thirsty));
+    final shaggy = [
+      for (final s in plantSprites)
+        if (s.toTrim.isNotEmpty) of(s),
+    ];
+    if (shaggy.isNotEmpty) waiting.add(AwayReport.trim(shaggy));
+    final report = AwayReport(
+      away: away,
+      happened: happened,
+      waiting: waiting,
+      quote: AwayReport.quoteFor(ambientRandom(53)),
+    );
+    return report.worthShowing ? report : null;
   }
 
   /// Plays the growth each plant did while the jar was closed, from where
@@ -4041,6 +4168,13 @@ class TerrariumGame extends FlameGame {
       now: now,
     );
     if (result.bites == 0) return;
+    _away.add(
+      AwayReport.ate([
+        for (final (i, n) in result.nurslings.indexed)
+          if (n != null && !identical(n, _nurslings[i]))
+            n.name ?? content.critter(n.kind).name,
+      ], result.bites),
+    );
     for (final (i, s) in plantSprites.indexed) {
       if (!identical(result.plants[i], s.plant)) {
         s.eat(result.plants[i], now, animate: false);
