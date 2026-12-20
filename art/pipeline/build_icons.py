@@ -46,7 +46,7 @@ ICONS = {
     # The tool bar's icons, drawn on their grid by `art/source/draw_icons.py`.
     **{
         f"tool_{name}": (f"icon_{name}.png", (0, 0, 20, 20), (20, 20), FAMILIES)
-        for name in ("plant", "water", "paint", "feed", "rake", "shears", "mist", "move")
+        for name in ("shop", "water", "paint", "feed", "rake", "shears", "mist", "move")
     },
     # The Terrain tool's swatch: moss, sand and pebbles, in the ground's own
     # colors.

@@ -88,12 +88,12 @@ void main() {
     expect(find.byType(PixelIcon), findsNWidgets(onBar.length));
   });
 
-  testWidgets('a first jar\'s bar has Plant alone; the rest come later', (
+  testWidgets('a first jar\'s bar has Shop alone; the rest come later', (
     tester,
   ) async {
     await _openJar(tester, allTools: false);
     await tester.pump(const Duration(seconds: 1));
-    expect(find.byTooltip('Plant'), findsOneWidget);
+    expect(find.byTooltip('Shop'), findsOneWidget);
     for (final tool in JarTool.values.skip(1)) {
       expect(find.byTooltip(tool.label), findsNothing, reason: tool.label);
     }
@@ -106,7 +106,7 @@ void main() {
     for (final row in JarTool.rows) {
       expect(row.length, lessThanOrEqualTo(JarTool.rowMost));
     }
-    expect(JarTool.rows.first.first, JarTool.plant);
+    expect(JarTool.rows.first.first, JarTool.shop);
   });
 
   testWidgets('a tool keeps its place on the bar as others come up', (
@@ -122,14 +122,14 @@ void main() {
       };
     }
 
-    final alone = await placesWith([JarTool.plant]);
-    final some = await placesWith([JarTool.plant, JarTool.rake]);
+    final alone = await placesWith([JarTool.shop]);
+    final some = await placesWith([JarTool.shop, JarTool.rake]);
     final all = await placesWith(JarTool.values);
-    expect(alone[JarTool.plant], some[JarTool.plant]);
-    expect(alone[JarTool.plant], all[JarTool.plant]);
+    expect(alone[JarTool.shop], some[JarTool.shop]);
+    expect(alone[JarTool.shop], all[JarTool.shop]);
     expect(some[JarTool.rake], all[JarTool.rake]);
     // The top row comes up over the bottom one, never beside it.
-    expect(all[JarTool.mist]!.dy, lessThan(all[JarTool.plant]!.dy));
+    expect(all[JarTool.mist]!.dy, lessThan(all[JarTool.shop]!.dy));
   });
 
   testWidgets('the bank shows the saved dewdrops, a first jar its starting '
@@ -164,27 +164,27 @@ void main() {
     expect(find.bySemanticsLabel('42 dewdrops. Open the shop'), findsOneWidget);
   });
 
-  testWidgets('the Plant button opens the seed tray, and it closes', (
+  testWidgets('the Shop button opens the seed tray, and it closes', (
     tester,
   ) async {
     await _openJar(tester);
     expect(find.text('Shop'), findsNothing);
-    await tester.tap(find.byTooltip('Plant'));
+    await tester.tap(find.byTooltip('Shop'));
     await tester.pump();
     expect(find.text('Shop'), findsOneWidget);
     expect(find.byTooltip('Water'), findsNothing, reason: 'under the tray');
     await tester.tap(find.byTooltip('Close'));
     await tester.pump();
     expect(find.text('Shop'), findsNothing);
-    expect(find.byTooltip('Plant'), findsOneWidget);
-    expect(find.byTooltip('Water'), findsOneWidget, reason: 'beside Plant');
+    expect(find.byTooltip('Shop'), findsOneWidget);
+    expect(find.byTooltip('Water'), findsOneWidget, reason: 'beside Shop');
   });
 
   testWidgets('the shop opens on Plants, and Items is a tap away', (
     tester,
   ) async {
     await _openJar(tester);
-    await tester.tap(find.byTooltip('Plant'));
+    await tester.tap(find.byTooltip('Shop'));
     await tester.pump();
     expect(find.text('Plants'), findsOneWidget);
     expect(find.text('Items'), findsOneWidget);
@@ -212,7 +212,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Tap a plant to change its color'), findsOneWidget);
     _expectLit(tester, JarTool.paint, true);
-    expect(find.byTooltip('Plant'), findsOneWidget, reason: 'the bar stays');
+    expect(find.byTooltip('Shop'), findsOneWidget, reason: 'the bar stays');
     await tester.tap(find.byTooltip('Paint'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Tap a plant to change its color'), findsNothing);
@@ -246,7 +246,7 @@ void main() {
     await _openJar(tester);
     await tester.tap(find.byTooltip('Paint'));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byTooltip('Plant'));
+    await tester.tap(find.byTooltip('Shop'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Tap a plant to change its color'), findsNothing);
     expect(find.text('Shop'), findsOneWidget);
@@ -267,7 +267,7 @@ void main() {
 }
 
 /// Opens the app; [allTools] as a save from before the tool bar's tools
-/// came up one by one (a first jar has Plant alone), or with just [tools]
+/// came up one by one (a first jar has Shop alone), or with just [tools]
 /// come up.
 Future<void> _openJar(
   WidgetTester tester, {

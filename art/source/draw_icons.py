@@ -2,7 +2,7 @@
 
     python art/source/draw_icons.py [--preview <dir>]
 
-Each tool on the jar's button bar (plant, water, paint, feed, rake, shears, mist, move, terrain) is an icon
+Each tool on the jar's button bar (shop, water, paint, feed, rake, shears, mist, move, terrain) is an icon
 of `SIZE` art pixels, built from simple shapes (`Icon.fill`), shaded with
 the light from the upper left like the jar, and outlined in `OUTLINE` all
 round (`Icon.outline`). All four share one canvas, so the bar scales them
@@ -73,40 +73,74 @@ def seg_dist(px: float, py: float, a: tuple[float, float], b: tuple[float, float
     return math.hypot(px - ax - t * dx, py - ay - t * dy)
 
 
-def plant() -> Icon:
-    """A sprout: two leaves on a stem, in a mound of turned soil."""
+def shop() -> Icon:
+    """A little market stall, for the shop's plants and items alike: a
+    striped rose and cream awning, scalloped, over a wooden counter with a
+    potted sprout and a red ball on it."""
     icon = Icon()
+    px = icon.px
+
+    def rect(x0: int, y0: int, x1: int, y1: int, color) -> None:
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                px[(x, y)] = color(x, y) if callable(color) else color
+
+    # The posts, lit on the left.
+    rect(3, 6, 4, 13, lambda x, y: "wood8" if x == 3 else "wood6")
+    rect(15, 6, 16, 13, lambda x, y: "wood6" if x == 15 else "wood4")
+    # The back wall, in the awning's shade.
+    rect(5, 6, 14, 12, lambda x, y: "wood2" if y <= 7 else "wood3")
+    # The counter: a lit top, its edge, and its planked front.
+    rect(2, 13, 17, 13, lambda x, y: "wood9" if x < 12 else "wood8")
+    rect(2, 14, 17, 14, "wood5")
+    rect(3, 15, 16, 17, lambda x, y: "wood7" if x < 9 else "wood5")
+    rect(3, 16, 16, 16, lambda x, y: "wood4")
+    # The awning: stripes 3, 3, 4, 3 and 3 wide, rose and cream, lighter on
+    # top and toward the left, its scallops hanging off its bottom edge.
+    stripes = [(2, 4), (5, 7), (8, 11), (12, 14), (15, 17)]
+
+    def stripe(x: int) -> int:
+        return next(i for i, (a, b) in enumerate(stripes) if a <= x <= b)
+
+    def awning(x: int, y: int) -> str:
+        rose = stripe(x) % 2 == 0
+        shade = (y - 1) + (1 if x >= 13 else 0)
+        if rose:
+            return ("shell4", "shell4", "shell3", "shell3", "shell2", "shell1", "shell1")[shade]
+        return ("cream3", "cream3", "cream2", "cream2", "cream1", "cream0", "cream0")[shade]
+
+    rect(2, 1, 17, 5, awning)
+    rect(2, 6, 17, 6, OUTLINE)
+    for a, b in stripes:
+        mid = range((a + b) // 2, (a + b + 1) // 2 + 1)
+        for x in mid:
+            px[(x, 6)] = awning(x, 5)
+            px[(x, 7)] = OUTLINE
+    # A sprout in a little pot on the counter.
     icon.grid(
         [
-            ".OOOO.......OOOO.",
-            "OllllOO...OOllllO",
-            "OlllLLLO.OLLLlllO",
-            "OLllLLLLOLLLLllLO",
-            ".OLLLLLdsdLLLLLO.",
-            "..OOddddsddddOO..",
-            "....OOOOsOOOO....",
-            ".......OsO.......",
-            ".......OsO.......",
-            ".......OsO.......",
-            "...OOOOOsOOOOO...",
-            "..OcccbbbbbbbbO..",
-            ".ObcbbbbbbbbBbbO.",
-            "ObbbbbbbBbbbbbbBO",
-            "OBBBBBBBBBBBBBBBO",
-            ".OOOOOOOOOOOOOOO.",
+            ".OO.OO.",
+            "OllsLLO",
+            ".OOsOO.",
+            ".OcccO.",
+            ".OccoO.",
         ],
-        {
-            "O": OUTLINE,
-            "l": "moss9",
-            "L": "moss6",
-            "d": "moss3",
-            "s": "moss5",
-            "b": "wood8",
-            "B": "wood4",
-            "c": "stone0",
-        },
-        at=(1, 2),
+        {"O": OUTLINE, "l": "moss9", "L": "moss6", "s": "moss5", "c": "coral1", "o": "coral0"},
+        at=(4, 8),
     )
+    # A ball beside it, gold, with a glint.
+    icon.grid(
+        [
+            ".OOO.",
+            "OhGgO",
+            "OGggO",
+            "OgggO",
+            ".OOO.",
+        ],
+        {"O": OUTLINE, "h": "cream3", "G": "glow3", "g": "glow1"},
+        at=(10, 8),
+    )
+    icon.outline()
     return icon
 
 
@@ -421,7 +455,7 @@ def terrain() -> Icon:
     return icon
 
 
-ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed, "rake": rake, "shears": shears, "mist": mist, "move": move, "terrain": terrain}
+ICONS = {"shop": shop, "water": water, "paint": paint, "feed": feed, "rake": rake, "shears": shears, "mist": mist, "move": move, "terrain": terrain}
 
 
 def main() -> None:

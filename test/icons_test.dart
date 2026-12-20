@@ -35,7 +35,7 @@ void main() {
 
   testWidgets('the Water button is dimmed and says so when nothing needs '
       'water', (tester) async {
-    // A save whose bar has every tool up (a first jar's has Plant alone).
+    // A save whose bar has every tool up (a first jar's has Shop alone).
     SharedPreferences.setMockInitialValues({
       'critters_v2': jsonEncode({
         'settings': {

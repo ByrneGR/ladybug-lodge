@@ -246,13 +246,9 @@ void main() {
       return Milestones(done: before, claimed: before, exp: 0);
     }
 
-    test('a new jar shows Plant alone', () {
+    test('a new jar shows Shop alone', () {
       for (final t in JarTool.values) {
-        expect(
-          wanted(t, Milestones.fresh),
-          t == JarTool.plant,
-          reason: t.label,
-        );
+        expect(wanted(t, Milestones.fresh), t == JarTool.shop, reason: t.label);
       }
     });
 
@@ -658,7 +654,7 @@ void main() {
       expect(
         spot(quest: Milestone.trampoline, wantsThing: true, cardSeen: true),
         isNull,
-        reason: 'then the Plant button takes over',
+        reason: 'then the Shop button takes over',
       );
       expect(spot(quest: Milestone.grow, wantsThing: true), isNull);
     });

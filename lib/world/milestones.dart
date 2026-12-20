@@ -186,7 +186,7 @@ enum Milestone {
   /// How to do it, in a few words.
   String hintFor(String? bug, {String food = 'food'}) => switch (this) {
     letter => 'Tap the letter on your egg',
-    sow => 'Tap Plant and pick ${food.toLowerCase()}',
+    sow => 'Tap Shop and pick ${food.toLowerCase()}',
     water => 'Tap Water, then the seed',
     rake => 'Rake the leaves into a pile, then fling it',
     trampoline => 'Open the shop, then pick it under Items',
@@ -196,7 +196,7 @@ enum Milestone {
     grow => "Water it each time it's dry",
     eat => 'Grown plants feed hungry bugs',
     regrow => 'Water a plant with bites out of it',
-    variety => "Tap Plant and pick one you haven't planted",
+    variety => "Tap Shop and pick one you haven't planted",
     move => 'Tap Move, then drag a plant',
     power => 'Hold the ball till its ring is full',
     catchBall => 'Hold the ball as it flies back',
@@ -210,7 +210,7 @@ enum Milestone {
     paint => 'Tap Paint, then a plant',
     terrain => 'Tap Terrain, then the moss',
     trim => 'Saw across its dotted line',
-    terrace => 'Tap Plant and pick a spot up the steps',
+    terrace => 'Tap Shop and pick a spot up the steps',
     fly => 'Keep it fed till it glows again',
     header => 'Throw hard and high',
     bullseye => 'Pile the leaves past the line, then fling',
@@ -230,7 +230,7 @@ enum Milestone {
       ],
       sow => [
         'Your egg will hatch hungry, and it loves $plant.',
-        'Tap Plant, the seedling on the tool bar, and pick $plant.',
+        'Tap Shop, the market stall on the tool bar, and pick $plant.',
         'Tap a glowing spot on the moss, then tap it again to plant there.',
         'Tap the spot to dig the hole, then tap the seed bag to drop '
             'the seed in. It pats itself down.',
@@ -248,7 +248,7 @@ enum Milestone {
             'it sails out the window.',
       ],
       trampoline => [
-        'Tap Plant (or the dewdrops up top) to open the shop.',
+        'Tap Shop (or the dewdrops up top) to open the shop.',
         'Pick the trampoline under Items.',
         'Tap a spot, then tap it again to set it there.',
         'The carpenter ants come up the ladder and build it.',
@@ -264,7 +264,7 @@ enum Milestone {
         'Three warmings and it hatches. Then give your baby a name.',
       ],
       play => [
-        'Tap Plant (or the dewdrops up top) to open the shop, and buy '
+        'Tap Shop (or the dewdrops up top) to open the shop, and buy '
             'the ball under Items.',
         'Hold a finger on the ball: the longer you hold, the hotter it '
             'glows and the farther it flies. Let go to throw it.',
@@ -291,7 +291,7 @@ enum Milestone {
       variety => [
         'Bugs like more than one plant, and a jar holds only two of a '
             'kind.',
-        "Tap Plant and pick a kind you haven't planted yet.",
+        "Tap Shop and pick a kind you haven't planted yet.",
         'Plant it, then water it to wake the seed.',
       ],
       move => [
@@ -314,7 +314,7 @@ enum Milestone {
             'a row, and it flips.',
       ],
       nap => [
-        'Tap Plant (or the dewdrops up top) to open the shop, and get '
+        'Tap Shop (or the dewdrops up top) to open the shop, and get '
             'a bed under Items.',
         'Set it on a spot. The carpenter ants build it.',
         'When $who is sleepy by the bed, swipe down on the bed to pull '
@@ -366,7 +366,7 @@ enum Milestone {
       ],
       terrace => [
         'Each new caretaker level opens more of the planter.',
-        'Tap Plant and pick a plant.',
+        'Tap Shop and pick a plant.',
         'Tap a glowing spot on the middle terrace, up the steps, then tap '
             'it again to plant there.',
       ],
@@ -389,7 +389,7 @@ enum Milestone {
         "Missed? More leaves blow in soon. Try again.",
       ],
       dance => [
-        'Tap Plant (or the dewdrops up top) to open the shop, and get the '
+        'Tap Shop (or the dewdrops up top) to open the shop, and get the '
             'boombox under Items.',
         'Pick a spot. The carpenter ants carry it in.',
         'Tap the boombox and pick a CD. $who comes over to dance.',

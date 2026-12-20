@@ -428,7 +428,7 @@ void main() {
         painted: true,
         wantsThing: true,
       ),
-      JarTool.plant,
+      JarTool.shop,
     );
     expect(
       toolToNudge(

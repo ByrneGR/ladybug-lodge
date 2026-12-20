@@ -111,7 +111,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   bool _firstJar = false;
 
   /// The tools on the bar ([Settings.toolsShown]): a jar starts with
-  /// Plant alone and each tool joins as its milestone comes up or it
+  /// Shop alone and each tool joins as its milestone comes up or it
   /// first has something to do ([_toolWanted]), so nothing's introduced
   /// before it matters.
   Set<JarTool> _shownTools = {...JarTool.values};
@@ -124,14 +124,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     final saved = ref.read(settingsProvider).toolsShown;
     if (_stress != null) return;
     if (saved == null) {
-      // The bar starts with Plant alone (saved once it's loaded: not
+      // The bar starts with Shop alone (saved once it's loaded: not
       // while building); a save from before the tools came up one by one
       // brings up what it has to do as it opens.
-      _shownTools = {JarTool.plant};
+      _shownTools = {JarTool.shop};
       return;
     }
     _shownTools = {
-      JarTool.plant,
+      JarTool.shop,
       for (final t in JarTool.values)
         if (saved.contains(t.name)) t,
     };
@@ -897,7 +897,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
 
   /// Opens the seed tray, where [food] is tagged as a bug's food.
   void _openSeedsFor(PlantType food) {
-    if (_activeTool != JarTool.plant) _toolTap(JarTool.plant);
+    if (_activeTool != JarTool.shop) _toolTap(JarTool.shop);
   }
 
   /// Grows up the bug whose card is open, from its card's [_GrowUpCall].
@@ -1455,7 +1455,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     });
   }
 
-  /// Opens the shop from the Plant button: on Items when a bug wants a
+  /// Opens the shop from the Shop button: on Items when a bug wants a
   /// thing or it's time for the ball ([_wantsBall]), else on Plants.
   void _openTray() => setState(() {
     _trayOpen = true;
@@ -1873,7 +1873,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
 
   /// The tool that's out (its button lit), or null.
   JarTool? get _activeTool {
-    if (_trayOpen || _planting || _sowing) return JarTool.plant;
+    if (_trayOpen || _planting || _sowing) return JarTool.shop;
     if (_watering) return JarTool.water;
     if (_misting) return JarTool.mist;
     if (_painting) return JarTool.paint;
@@ -1888,7 +1888,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   /// Whether [tool] has anything to do just now; one that hasn't is
   /// dimmed on the bar.
   bool _ready(JarTool tool) => switch (tool) {
-    JarTool.plant || JarTool.paint => true,
+    JarTool.shop || JarTool.paint => true,
     JarTool.terrain => game.hasTerrain,
     JarTool.water => game.isLoaded && game.anyToWater,
     JarTool.mist => game.anyToMist,
@@ -1922,7 +1922,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     if (_moving) _stopMoving();
     if (was == tool) return;
     switch (tool) {
-      case JarTool.plant:
+      case JarTool.shop:
         _openTray();
       case JarTool.water:
         _water();
@@ -3470,8 +3470,8 @@ class PixelIcon extends StatelessWidget {
 
   /// The tool bar's icons ([JarTool]), drawn by `art/source/draw_icons.py`
   /// on one 20 × 20 canvas, so they scale alike and their pixels match.
-  static const plantTool = (
-    asset: 'assets/images/icons/tool_plant.png',
+  static const shopTool = (
+    asset: 'assets/images/icons/tool_shop.png',
     width: 20,
     height: 20,
   );
@@ -4945,10 +4945,10 @@ JarTool? toolToNudge({
   if (toMist) return JarTool.mist;
   if (toRake) return JarTool.rake;
   if (toTrim) return JarTool.shears;
-  if (wantsThing) return JarTool.plant;
-  if (plants < 2 && canBuy) return JarTool.plant;
+  if (wantsThing) return JarTool.shop;
+  if (plants < 2 && canBuy) return JarTool.shop;
   if (!painted) return JarTool.paint;
-  if (plants < 3 && canBuy) return JarTool.plant;
+  if (plants < 3 && canBuy) return JarTool.shop;
   return null;
 }
 
@@ -4956,7 +4956,7 @@ JarTool? toolToNudge({
 /// paired with the milestones it teaches, or null: a bug glowing ready to
 /// grow up ([readyBug]) first (after an egg's unread [letter]); on "See what your bug wants" ([quest]
 /// [Milestone.trampoline]), a bug that wants a thing ([wantsThing]) until
-/// a bug's card has been opened ([cardSeen]), then the Plant button takes
+/// a bug's card has been opened ([cardSeen]), then the Shop button takes
 /// over; a drop of nectar ([nectar]) on "Pick nectar", or later whenever
 /// no tool has work waiting ([toolNudged]).
 JarSpot? spotToNudge({
@@ -5015,7 +5015,7 @@ bool toolWanted(
 }) {
   bool at(Milestone m) => reached?.call(m) ?? false;
   return switch (tool) {
-    JarTool.plant => true,
+    JarTool.shop => true,
     JarTool.water => at(Milestone.water) || toWater || sprouted > 0,
     JarTool.rake => at(Milestone.rake) || toRake,
     JarTool.feed => !Shelf.nectar && (at(Milestone.feed) || hatched),
@@ -5029,7 +5029,7 @@ bool toolWanted(
 }
 
 enum JarTool {
-  plant('Plant', PixelIcon.plantTool),
+  shop('Shop', PixelIcon.shopTool),
   water('Water', PixelIcon.waterTool),
   mist('Mist', PixelIcon.mistTool),
   paint('Paint', PixelIcon.paintTool),
@@ -5063,7 +5063,7 @@ enum JarTool {
   ];
 
   static const _rows = [
-    [plant, water, rake, paint, move],
+    [shop, water, rake, paint, move],
     [terrain, shears, mist, feed],
   ];
 

@@ -133,9 +133,9 @@ void main() {
     expect(pick(hungry: true, toWater: true, toRake: true), JarTool.feed);
     expect(pick(toWater: true, toRake: true), JarTool.water);
     expect(pick(toRake: true, plants: 1), JarTool.rake);
-    expect(pick(plants: 1, painted: false), JarTool.plant);
+    expect(pick(plants: 1, painted: false), JarTool.shop);
     expect(pick(plants: 2, painted: false), JarTool.paint);
-    expect(pick(plants: 2), JarTool.plant);
+    expect(pick(plants: 2), JarTool.shop);
     expect(pick(), isNull);
   });
 
