@@ -69,6 +69,7 @@ import 'glow_and_grade.dart';
 import 'grown_finale.dart';
 import 'first_flight_sparks.dart';
 import 'misting.dart';
+import 'layers/balloon_basket.dart';
 import 'layers/birds.dart';
 import 'layers/after_rain.dart';
 import 'layers/snowfall.dart';
@@ -758,13 +759,20 @@ class TerrariumGame extends FlameGame {
       if (reduceMotion) {
         sprite.removeFromParent();
       } else {
-        sprite.sweepOff(way, n: i, of: pieces.length, delay: i * sweepStagger);
+        sprite.sweepOff(
+          way,
+          n: i,
+          of: pieces.length,
+          delay: i * sweepStagger,
+          basket: balloon,
+        );
       }
     }
     pileGlow
       ..at = null
       ..burst(mid);
     _piled = false;
+    if (!reduceMotion) balloon.flung();
     thump(pixels: 3);
     for (final c in critterSprites) {
       if ((c.at - mid).distance <= Wander.noticeRange) c.tap(mid);
@@ -774,6 +782,23 @@ class TerrariumGame extends FlameGame {
     _litterSaved = litter.changes;
     onGardenChanged?.call(gardenNow);
     onPileSwept?.call();
+  }
+
+  /// Called when the flung pile drops into the balloon's basket
+  /// ([basketHit]): the screen's haptic, note and exp.
+  void Function()? onBasketHit;
+
+  /// The flung pile's first piece dropped into the balloon's basket at
+  /// [at]: the view thumps, critters cheer toward it, it pays
+  /// ([Earning.basket], on top of the rake's) and the screen gives its exp
+  /// ([onBasketHit]).
+  void basketHit(ui.Offset at) {
+    thump();
+    for (final c in critterSprites) {
+      c.tap(at);
+    }
+    _earn(Earning.basket, at);
+    onBasketHit?.call();
   }
 
   /// How far apart a swept pile's pieces set off, in seconds.
@@ -821,6 +846,7 @@ class TerrariumGame extends FlameGame {
       for (final sprite in debrisSprites.values) {
         sprite.readyDown();
       }
+      balloon.leave();
     }
     _piled = pile != null;
   }
@@ -843,6 +869,7 @@ class TerrariumGame extends FlameGame {
     for (final c in critterSprites) {
       c.wander.notice(mid);
     }
+    if (!reduceMotion) balloon.arrive();
     onPiled?.call();
   }
 
@@ -1074,6 +1101,10 @@ class TerrariumGame extends FlameGame {
   /// Far birds now and then crossing the window.
   late final BirdLayer birds;
 
+  /// The balloon whose basket the raked pile is flung at
+  /// (`docs/balloon-basket-plan.md`).
+  late final BalloonBasket balloon;
+
   /// What moves on the sea through the window: foam lapping the shore,
   /// sun glints and now and then a sailboat.
   late final SeaLayer sea;
@@ -1213,6 +1244,7 @@ class TerrariumGame extends FlameGame {
         dissolve: dissolve,
       ),
       birds = BirdLayer(sky: sky, random: random),
+      balloon = BalloonBasket(random: ambientRandom(29)),
       snowfall = Snowfall(random: ambientRandom(17)),
       afterRain = AfterRain(random: ambientRandom(19)),
     ]);

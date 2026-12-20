@@ -7,6 +7,7 @@ import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/debris.dart';
 import 'depth.dart';
+import 'layers/balloon_basket.dart';
 import 'scene_light.dart';
 import 'pixel_glow.dart';
 import 'sprite_batch.dart';
@@ -556,6 +557,14 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   ui.Offset? _flying;
   final _trail = <ui.Offset>[];
 
+  /// The balloon whose basket it may drop into, out the window
+  /// ([BalloonBasket.pullOf]).
+  BalloonBasket? _basket;
+
+  /// Whether it dropped into the balloon's basket.
+  bool get caught => _caught;
+  bool _caught = false;
+
   /// Whether it's been swept off the moss ([sweepOff]).
   bool get launched => _sweep != null;
 
@@ -652,7 +661,14 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   /// step: it flies off ([windup], then whooshing off its way). [n] and
   /// [of] say which piece of the pile it is, to fan them out; [delay]
   /// staggers them.
-  void sweepOff(ui.Offset way, {int n = 0, int of = 1, double delay = 0}) {
+  void sweepOff(
+    ui.Offset way, {
+    int n = 0,
+    int of = 1,
+    double delay = 0,
+    BalloonBasket? basket,
+  }) {
+    _basket = basket;
     final r = math.Random(debris.id * 7919 + 31);
     final fan = of <= 1 ? 0.0 : (n / (of - 1) * 2 - 1) * sweepFan;
     final gate = windowGate(at, way, fan: fan);
@@ -760,7 +776,18 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     while (_trail.length > keep) {
       _trail.removeAt(0);
     }
-    _flying = now.at;
+    // Near the balloon's basket, it's drawn in, and drops in.
+    if (_basket case final b?) {
+      final near = b.pullOf(now.at + out.pull, dt);
+      if (near.inside) {
+        _caught = true;
+        b.take();
+        removeFromParent();
+        return;
+      }
+      out.pull += near.pull;
+    }
+    _flying = now.at + out.pull;
     out
       ..scale = now.scale
       ..alpha = now.alpha;
@@ -931,4 +958,7 @@ class _Out {
   /// How many half turns it's tumbled, counting from its flight in.
   double spin;
   double t = 0, scale = 1, alpha = 1;
+
+  /// How far the balloon's basket has drawn it aside.
+  ui.Offset pull = ui.Offset.zero;
 }

@@ -400,6 +400,11 @@ class Milestones {
       ? this
       : Milestones(done: {...done, m}, claimed: claimed, exp: exp);
 
+  /// With [n] more exp, from play rather than a milestone (a bullseye
+  /// into the balloon's basket).
+  Milestones gained(int n) =>
+      Milestones(done: done, claimed: claimed, exp: exp + n);
+
   /// With every one of [ms] crossed off.
   Milestones didAll(Iterable<Milestone> ms) =>
       ms.fold(this, (s, m) => s.did(m));

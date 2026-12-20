@@ -23,6 +23,7 @@ import 'frame_stats.dart';
 import 'name_sheet.dart';
 import 'pixel_sprite.dart';
 import 'save/save_store.dart';
+import 'scene/layers/balloon_basket.dart';
 import 'scene/offscreen.dart';
 import 'scene/ball_sprite.dart';
 import 'scene/bug_note.dart';
@@ -982,6 +983,20 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (!mounted) return;
     if (_raking) _stopRaking();
     _showNote(allRaked);
+  }
+
+  /// The flung pile dropped into the balloon's basket: a heavy thump,
+  /// its exp toward the level (a level up says so) and a cheer.
+  void _basketHit() {
+    HapticFeedback.heavyImpact();
+    if (!mounted) return;
+    _showNote(BalloonBasket.hitNote);
+    if (!_keepsMilestones) return;
+    final level = _milestones.level;
+    final got = _milestones.gained(BalloonBasket.exp);
+    setState(() => _milestones = got);
+    _saveMilestones();
+    if (got.level > level) _milestoneLanded(true, 0);
   }
 
   /// The finger lifts off the rake.
@@ -2100,6 +2115,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onPileGrew = _pileGrew
       ..onPiled = _piled
       ..onPileSwept = _pileSwept
+      ..onBasketHit = _basketHit
       ..onSnipped = _snipped
       ..onMistPuff = _mistPuff
       ..onMisted = _misted

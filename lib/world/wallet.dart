@@ -124,6 +124,10 @@ enum Earning {
   /// The moss raked bare.
   raked(2),
 
+  /// The raked pile flung into the balloon's basket, on top of [raked]
+  /// (`docs/balloon-basket-plan.md`).
+  basket(3),
+
   /// A dried piece of a plant's overgrowth sawn off.
   trimmed(2),
 

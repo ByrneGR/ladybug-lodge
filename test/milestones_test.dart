@@ -596,4 +596,17 @@ void main() {
       expect(TapHint.pressAt(0, calm: true), 1);
     });
   });
+
+  test('exp from play adds to the level and keeps what was done', () {
+    final m = Milestones(
+      done: {Milestone.letter},
+      claimed: {Milestone.letter},
+      exp: 38,
+    );
+    final got = m.gained(2);
+    expect(got.exp, 40);
+    expect(got.level, greaterThan(m.level), reason: 'level 2 at 40');
+    expect(got.done, m.done);
+    expect(got.claimed, m.claimed);
+  });
 }

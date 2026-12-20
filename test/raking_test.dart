@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/debris_sprite.dart';
+import 'package:little_critters/scene/layers/balloon_basket.dart';
+import 'package:little_critters/world/wallet.dart';
 import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/pile_glow.dart';
 import 'package:little_critters/scene/rake_sprite.dart';
@@ -23,9 +25,10 @@ void main() {
   // Two pieces on r4c2's patch, and one further along its row.
   final plot = TerrariumMap.planter.bed.plot('r4c2');
   final row = plot.foot.dy;
-  TerrariumGame jar() => TerrariumGame(
+  TerrariumGame jar({Wallet? wallet}) => TerrariumGame(
     content: testContent,
     now: FakeClock(planted).call,
+    wallet: wallet,
     litter: LitterState(
       pieces: [
         (
@@ -271,6 +274,97 @@ void main() {
         isEmpty,
         reason: 'gone into the distance',
       );
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'a pile ready brings the balloon up into the window',
+    jar,
+    (game) async {
+      await game.ready();
+      expect(game.balloon.showing, isFalse);
+      pileUp(game);
+      expect(game.balloon.phase, BalloonPhase.rising);
+      for (var i = 0; i < 120; i++) {
+        game.update(1 / 60);
+      }
+      expect(game.balloon.catching, isTrue);
+      final opening = BalloonBasket.opening;
+      for (var i = 0; i < 600; i++) {
+        game.update(1 / 60);
+        expect(
+          opening.deflate(20).contains(game.balloon.mouth),
+          isTrue,
+          reason: 'its basket stays well in the view, where leaves can reach',
+        );
+      }
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'a pile flung into the basket pays and lifts the balloon off',
+    () => jar(wallet: const Wallet(0)),
+    (game) async {
+      await game.ready();
+      var hits = 0;
+      game.onBasketHit = () => hits++;
+      pileUp(game);
+      for (var i = 0; i < 120; i++) {
+        game.update(1 / 60);
+      }
+      // Flung straight up as the balloon swings over to the pile's side
+      // of the window, where it's slowest.
+      final mid = game.pileGlow.at!;
+      for (var i = 0; i < 1200; i++) {
+        if (game.balloon.mouth.dx < BalloonBasket.opening.center.dx - 70) {
+          break;
+        }
+        game.update(1 / 60);
+      }
+      drag(
+        game,
+        mid + const ui.Offset(8, 30 + Rake.lift),
+        mid - const ui.Offset(-8, 20),
+        frames: 30,
+      );
+      expect(game.litter.pieces, isEmpty, reason: 'flung');
+      for (var i = 0; i < 120; i++) {
+        game.update(1 / 60);
+      }
+      expect(hits, 1, reason: 'one hit for the pile, however many drop in');
+      expect(game.balloon.caught, greaterThan(0));
+      expect(game.wallet!.dew, Earning.raked.dew + Earning.basket.dew);
+      for (var i = 0; i < 240; i++) {
+        game.update(1 / 60);
+      }
+      expect(game.balloon.showing, isFalse, reason: 'it lifted off');
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'a fling that misses the basket sends the balloon away',
+    jar,
+    (game) async {
+      await game.ready();
+      var hits = 0;
+      game.onBasketHit = () => hits++;
+      pileUp(game);
+      for (var i = 0; i < 120; i++) {
+        game.update(1 / 60);
+      }
+      final mid = game.pileGlow.at!;
+      drag(
+        game,
+        mid - const ui.Offset(30, 0),
+        mid + const ui.Offset(60, 0),
+        frames: 20,
+      );
+      expect(game.litter.pieces, isEmpty, reason: 'flung off sideways');
+      for (var i = 0; i < 300; i++) {
+        game.update(1 / 60);
+      }
+      expect(hits, 0);
+      expect(game.balloon.showing, isFalse);
     },
   );
 
