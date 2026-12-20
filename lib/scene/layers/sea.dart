@@ -360,13 +360,35 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
   }
 }
 
-/// The lighthouse's lamp flashing as its light turns
+/// A coarse pixel of the lighthouse's beam at night: its top-left and how
+/// bright it is ([BeamLevel]).
+typedef BeamCell = ({ui.Offset at, BeamLevel level});
+
+/// How bright a coarse pixel of the beam is, each its own palette color
+/// ([SeaColors.beamFaint], [SeaColors.beamDim], [SeaColors.beam],
+/// [SeaColors.lamp], [SeaColors.beamSea]).
+enum BeamLevel { faint, dim, core, lamp, sea }
+
+/// The lighthouse's lamp. By day it flashes as its light turns
 /// ([TerrariumArt.lamp]): every so often its lantern lights up and throws
-/// a ray out either side ([rays]: short by day, long at night), then dims. On whole
-/// coarse pixels, in [SeaColors.lamp] and [SeaColors.lampRay]. With
-/// Reduce Motion it doesn't flash.
+/// a ray out either side ([rays]), then dims. At night ([WindowDay.beam])
+/// its lens turns ([TerrariumArt.beam], [beamCells]): two beams opposite
+/// each other sweep round over the bay, each a long cone of light out over
+/// the sky, foreshortened as it turns toward or away from us, dipping to
+/// the horizon turned away; as one faces us the lantern flares, a glare
+/// spikes out from it and its light glitters on the sea in a warm road
+/// toward us; the lantern glows softly all the while. On whole coarse
+/// pixels in the day's palette colors, its edges an ordered dither, a
+/// pixel artist's, drawn only on the sky and the sea (behind the hills,
+/// the island and the clouds). With Reduce Motion it doesn't flash or
+/// sweep: at night the lantern just glows.
 class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
-  LighthouseLamp() : super(priority: Depth.sea);
+  LighthouseLamp({this.sea, this.sky}) : super(priority: Depth.sea);
+
+  /// The sea's and the sky's pixels, as masks for the beam (none in tests
+  /// of the flash alone).
+  final ui.Image? sea;
+  final ui.Image? sky;
 
   /// Seconds into the light's turn.
   double time = 0;
@@ -374,7 +396,10 @@ class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
   @override
   void update(double dt) {
     if (game.reduceMotion) return;
-    time = (time + dt) % TerrariumArt.lamp.every;
+    // Long enough to hold a whole number of both the day's flash and the
+    // night's turn, so neither jumps as it wraps.
+    final round = TerrariumArt.lamp.every * TerrariumArt.beam.turn * 2;
+    time = (time + dt) % round;
   }
 
   /// How bright the flash is now: 0 dark, 1 the lantern lit, and above
@@ -384,7 +409,7 @@ class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
     final l = TerrariumArt.lamp;
     final rays = this.rays;
     final top = rays + 1;
-    final t = time;
+    final t = time % l.every;
     if (t < l.rise) return 1 + (rays * t / l.rise).floor();
     if (t < l.rise + l.hold) return top;
     if (t < l.rise + l.hold + l.fade) {
@@ -394,11 +419,13 @@ class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
     return 0;
   }
 
-  /// How far its ray reaches either side today ([WindowDay.lampRays]):
-  /// far at night.
+  /// How far its ray reaches either side today ([WindowDay.lampRays]).
   int get rays => isMounted
       ? WindowDays.all[game.windowDay.shown].lampRays
       : TerrariumArt.lamp.rays;
+
+  /// Whether its beam sweeps today ([WindowDay.beam]).
+  bool get sweeping => isMounted && WindowDays.all[game.windowDay.shown].beam;
 
   /// Every pixel of the flash now (top-lefts of coarse pixels) and whether
   /// it's the lamp itself (else a ray).
@@ -416,8 +443,156 @@ class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
     ];
   }
 
+  /// The lantern's middle.
+  static ui.Offset get middle =>
+      TerrariumArt.lamp.at +
+      const ui.Offset(TerrariumArt.coarse / 2, TerrariumArt.coarse / 2);
+
+  /// The beams' angles now (radians, 0 facing us), the lens's two sides.
+  static List<double> anglesAt(double time) {
+    final a = 2 * math.pi * time / TerrariumArt.beam.turn;
+    return [a, a + math.pi];
+  }
+
+  /// How much a beam turned [angle] from us faces us: 0 until
+  /// [LampSweep.facingFrom], 1 dead on.
+  static double facingOf(double angle) {
+    final from = TerrariumArt.beam.facingFrom;
+    final f = ((math.cos(angle) - from) / (1 - from)).clamp(0.0, 1.0);
+    return f * f;
+  }
+
+  /// How much the lamp faces us at [time]: its nearer beam's [facingOf].
+  static double flareAt(double time) =>
+      anglesAt(time).map(facingOf).reduce(math.max);
+
+  static const _bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+  /// The beam's light at the middle of the coarse pixel at [p], 0 to 1.
+  static double lightAt(ui.Offset p, List<double> angles, double flare) {
+    final b = TerrariumArt.beam;
+    final m = middle;
+    var light = 0.0;
+    for (final angle in angles) {
+      final side = math.sin(angle), toward = math.cos(angle);
+      final length = b.reach * side.abs();
+      if (length < TerrariumArt.coarse) continue;
+      final u = (p.dx - m.dx) * side.sign;
+      if (u <= 0 || u >= length) continue;
+      final middleY = m.dy - u * toward * b.dip / b.reach;
+      final half =
+          b.near +
+          (b.far - b.near) *
+              (u / b.reach) *
+              (1 + b.facingWiden * math.max(0.0, toward));
+      final v = (p.dy - middleY).abs();
+      if (v >= half) continue;
+      final bright = toward >= 0
+          ? 0.75 + 0.35 * toward
+          : 0.75 * (1 - (1 - b.dimAway) * -toward);
+      final along = math.pow(1 - u / length, 0.6);
+      final across = math.pow(1 - (v / half) * (v / half), 0.5);
+      light = math.max(light, bright * along * across);
+    }
+    // The lantern's glow, wider and brighter as a beam faces us.
+    final r = (p - m).distance;
+    final reach = 3 + b.halo * flare;
+    if (r < reach) {
+      light = math.max(
+        light,
+        (0.45 + 0.75 * flare) * math.pow(1 - r / reach, 1.1),
+      );
+    }
+    // The glare: spikes out from the lantern as it faces us, long across
+    // and short up and down.
+    if (flare > 0) {
+      final dx = (p.dx - m.dx).abs(), dy = (p.dy - m.dy).abs();
+      final across = b.glare * flare, up = b.glare * 0.4 * flare;
+      // Each spike tapers from three rows thick at the lantern to one.
+      if (dx < across && dy < 1 + 2.5 * (1 - dx / across)) {
+        light = math.max(light, flare * 1.15 * math.pow(1 - dx / across, 0.7));
+      }
+      if (dy < up && dx < 1 + 1.5 * (1 - dy / up)) {
+        light = math.max(light, flare * 1.05 * (1 - dy / up));
+      }
+    }
+    return light;
+  }
+
+  /// Every coarse pixel of the beam at [time], and of its light on the
+  /// sea. [still] (Reduce Motion): only the lantern's steady glow.
+  static List<BeamCell> beamCells(double time, {bool still = false}) {
+    const c = TerrariumArt.coarse;
+    final b = TerrariumArt.beam;
+    final angles = still ? const <double>[] : anglesAt(time);
+    final flare = still ? 0.0 : flareAt(time);
+    final at = TerrariumArt.lamp.at;
+    final cells = <BeamCell>[];
+    BeamLevel? levelOf(double light, int x, int y) {
+      final i = ((y ~/ c) % 4) * 4 + (x ~/ c) % 4;
+      final step = light * 3.6 + (_bayer[i] + 0.5) / 16 - 0.5;
+      if (light > 0.92) return BeamLevel.lamp;
+      if (step < 1) return null;
+      if (step < 2) return BeamLevel.faint;
+      if (step < 3) return BeamLevel.dim;
+      return BeamLevel.core;
+    }
+
+    final left = (at.dx - b.reach).toInt(), right = (at.dx + b.reach).toInt();
+    final top = (at.dy - 16).toInt(), bottom = (at.dy + 12).toInt();
+    for (var y = top; y < bottom; y += c) {
+      for (var x = left; x < right; x += c) {
+        final p = ui.Offset(x + c / 2, y + c / 2);
+        final light = lightAt(p, angles, flare);
+        if (light <= 0) continue;
+        final level = levelOf(light, x, y);
+        if (level == null) continue;
+        cells.add((at: ui.Offset(x.toDouble(), y.toDouble()), level: level));
+      }
+    }
+    if (flare <= 0) return cells;
+    // Its light on the sea: a road of warm glitter toward us under the
+    // lantern, along every other row (the wave crests), shimmering.
+    final sea = TerrariumArt.sea;
+    final m = middle;
+    final shimmer = (time * 8).floor();
+    final first = sea.horizon.toInt() + (sea.horizon.toInt() % c);
+    for (var y = first; y < sea.area.bottom; y += c) {
+      final near = (y - sea.horizon) / (sea.area.bottom - sea.horizon);
+      final wide = b.road.$1 + (b.road.$2 - b.road.$1) * near;
+      final crest = (y ~/ c).isEven;
+      for (var x = (m.dx - wide).floor() ~/ c * c; x < m.dx + wide; x += c) {
+        final off = ((x + c / 2) - m.dx).abs() / wide;
+        if (off >= 1) continue;
+        final chance =
+            flare *
+            math.pow(1 - off, 1.5) *
+            (crest ? 0.75 : 0.2) *
+            (1 - near * 0.5);
+        final h =
+            ((x * 73856093) ^ (y * 19349663) ^ (shimmer * 83492791)) & 0xffff;
+        final roll = h / 0xffff;
+        if (roll >= chance) continue;
+        cells.add((
+          at: ui.Offset(x.toDouble(), y.toDouble()),
+          level: roll < chance * 0.25 ? BeamLevel.core : BeamLevel.sea,
+        ));
+      }
+    }
+    return cells;
+  }
+
+  static final _mask = ui.Paint()
+    ..blendMode = ui.BlendMode.dstIn
+    ..filterQuality = ui.FilterQuality.none
+    ..isAntiAlias = false;
+
   @override
   void render(ui.Canvas canvas) {
+    if (sweeping) {
+      _renderBeam(canvas);
+      return;
+    }
     if (game.reduceMotion) return;
     final colors = game.lighting.sea;
     const px = TerrariumArt.coarse * 1.0;
@@ -430,5 +605,82 @@ class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
     for (final (p, isLamp) in pixels) {
       canvas.drawRect(p & const ui.Size(px, px), isLamp ? lamp : ray);
     }
+  }
+
+  void _renderBeam(ui.Canvas canvas) {
+    final colors = game.lighting.sea;
+    final cells = beamCells(time, still: game.reduceMotion);
+    if (cells.isEmpty) return;
+    const px = TerrariumArt.coarse * 1.0;
+    final paths = {for (final l in BeamLevel.values) l: ui.Path()};
+    final hole = TerrariumArt.beam.hole, tower = TerrariumArt.beam.tower;
+    final open = {for (final l in BeamLevel.values) l: ui.Path()};
+    var bounds = ui.Rect.zero;
+    for (final cell in cells) {
+      final r = cell.at & const ui.Size(px, px);
+      paths[cell.level]!.addRect(r);
+      bounds = bounds.isEmpty ? r : bounds.expandToInclude(r);
+      // The sky round the lighthouse's top is out of the sky mask: drawn
+      // there as it is, off the tower.
+      if (hole.overlaps(r) && !tower.overlaps(r)) open[cell.level]!.addRect(r);
+    }
+    final paints = {
+      BeamLevel.faint: colors.beamFaint,
+      BeamLevel.dim: colors.beamDim,
+      BeamLevel.core: colors.beam,
+      BeamLevel.lamp: colors.lamp,
+      BeamLevel.sea: colors.beamSea,
+    };
+    void fill(Map<BeamLevel, ui.Path> of) {
+      for (final MapEntry(:key, :value) in of.entries) {
+        canvas.drawPath(
+          value,
+          ui.Paint()
+            ..color = paints[key]!
+            ..isAntiAlias = false,
+        );
+      }
+    }
+
+    for (final mask in [sky, sea]) {
+      if (mask == null) continue;
+      canvas.saveLayer(bounds, ui.Paint());
+      fill(paths);
+      canvas.drawImageRect(mask, bounds, bounds, _mask);
+      canvas.restore();
+    }
+    fill(open);
+    // As a beam faces us, a soft bloom of its light round the lantern
+    // (soft light, so smooth), over the view.
+    final flare = game.reduceMotion ? 0.0 : flareAt(time);
+    if (flare > 0) {
+      final reach = TerrariumArt.beam.bloom;
+      canvas.save();
+      canvas.clipRect(TerrariumArt.view);
+      canvas.drawCircle(
+        middle,
+        reach,
+        ui.Paint()
+          ..blendMode = ui.BlendMode.screen
+          ..shader = ui.Gradient.radial(
+            middle,
+            reach,
+            [
+              colors.lampRay.withValues(alpha: 0.45 * flare),
+              colors.lampRay.withValues(alpha: 0.12 * flare),
+              colors.lampRay.withValues(alpha: 0),
+            ],
+            const [0, 0.35, 1],
+          ),
+      );
+      canvas.restore();
+    }
+    // The lantern itself, lit through its glass, never masked.
+    canvas.drawRect(
+      TerrariumArt.lamp.at & const ui.Size(px, px),
+      ui.Paint()
+        ..color = colors.lamp
+        ..isAntiAlias = false,
+    );
   }
 }

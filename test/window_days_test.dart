@@ -139,6 +139,10 @@ void main() {
         sea.hull,
         sea.lamp,
         sea.lampRay,
+        sea.beam,
+        sea.beamDim,
+        sea.beamFaint,
+        sea.beamSea,
         NightPalette.star,
         NightPalette.starDim,
       ]) {
@@ -548,8 +552,8 @@ void main() {
         for (var i = 0; i < 60; i++) {
           stars.update(1 / 30);
         }
-        expect(game.lamp.rays, WindowDays.night.lampRays);
-        expect(game.lamp.rays, greaterThan(WindowDays.midday.lampRays));
+        expect(game.lamp.sweeping, isTrue, reason: 'its beam sweeps');
+        expect(WindowDays.midday.beam, isFalse, reason: 'by day it flashes');
         for (var i = 0; i < 40; i++) {
           game.birds.update(1);
         }

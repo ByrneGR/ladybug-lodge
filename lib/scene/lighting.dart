@@ -111,6 +111,10 @@ class SeaColors {
     required this.hull,
     required this.lamp,
     required this.lampRay,
+    this.beam = Palette.cream3,
+    this.beamDim = Palette.cream1,
+    this.beamFaint = Palette.room98,
+    this.beamSea = Palette.cream1,
   });
 
   /// A wave's foam lapping up the shore, and its leading edge.
@@ -131,6 +135,14 @@ class SeaColors {
   /// The lighthouse's lamp at its brightest, and the rays out from it.
   final Color lamp;
   final Color lampRay;
+
+  /// The lighthouse's beam sweeping the night (`LighthouseLamp`): its
+  /// bright core, its body and its faint edge over the sky, and its light
+  /// glittering on the sea.
+  final Color beam;
+  final Color beamDim;
+  final Color beamFaint;
+  final Color beamSea;
 
   /// The painting's midday: the painted foam's pale blues and whites.
   static const day = SeaColors(

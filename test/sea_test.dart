@@ -162,6 +162,68 @@ void main() {
     });
   });
 
+  group('the lighthouse beam at night', () {
+    test('sweeps out one side, then the other, as its lens turns', () {
+      final m = LighthouseLamp.middle;
+      final turn = TerrariumArt.beam.turn;
+      var left = 0, right = 0;
+      for (var t = 0.0; t < turn; t += turn / 40) {
+        final cells = LighthouseLamp.beamCells(t);
+        final far = cells.where(
+          (c) =>
+              c.level != BeamLevel.sea &&
+              (c.at.dx - m.dx).abs() > TerrariumArt.beam.reach / 3,
+        );
+        if (far.any((c) => c.at.dx < m.dx)) left++;
+        if (far.any((c) => c.at.dx > m.dx)) right++;
+      }
+      expect(left, greaterThan(10), reason: 'out over the bay');
+      expect(right, greaterThan(10), reason: 'out past the island');
+    });
+
+    test('flashes as a beam faces us, twice a turn, with its road on the '
+        'sea', () {
+      final turn = TerrariumArt.beam.turn;
+      var flashes = 0, wasLit = false, lit = 0;
+      const steps = 400;
+      for (var k = 0; k < steps; k++) {
+        final t = turn * k / steps;
+        final on = LighthouseLamp.flareAt(t) > 0.5;
+        if (on) lit++;
+        if (on && !wasLit) flashes++;
+        wasLit = on;
+      }
+      expect(flashes, inInclusiveRange(2, 3), reason: 'wrapping at the end');
+      expect(lit, lessThan(steps / 4), reason: 'a flash, not a glow');
+      final facing = LighthouseLamp.beamCells(0);
+      expect(
+        facing.where((c) => c.level == BeamLevel.sea),
+        isNotEmpty,
+        reason: 'its light glitters on the sea',
+      );
+      expect(
+        facing.where((c) => c.level == BeamLevel.sea),
+        everyElement(
+          predicate<BeamCell>((c) => c.at.dy >= TerrariumArt.sea.horizon),
+        ),
+      );
+    });
+
+    test('is on whole coarse pixels, and only glows held still', () {
+      for (final t in [0.0, 1.3, 2.9, 5.1]) {
+        for (final c in LighthouseLamp.beamCells(t)) {
+          expect(c.at.dx % TerrariumArt.coarse, 0);
+          expect(c.at.dy % TerrariumArt.coarse, 0);
+        }
+      }
+      final still = LighthouseLamp.beamCells(2.9, still: true);
+      expect(still, isNotEmpty, reason: 'the lantern glows');
+      for (final c in still) {
+        expect((c.at - LighthouseLamp.middle).distance, lessThan(6));
+      }
+    });
+  });
+
   group('the sea layer', () {
     testWithGame<TerrariumGame>(
       'draws over the art and under the clouds',

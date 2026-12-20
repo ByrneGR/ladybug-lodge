@@ -92,6 +92,24 @@ abstract final class TerrariumArt {
     rays: 1,
   );
 
+  /// The lighthouse's beam sweeping the night ([LampSweep]).
+  static const beam = LampSweep(
+    turn: 14,
+    reach: 128,
+    near: 2,
+    far: 13,
+    facingWiden: 1.2,
+    dip: 6,
+    dimAway: 0.6,
+    facingFrom: 0.8,
+    glare: 22,
+    halo: 12,
+    bloom: 44,
+    road: (6, 26),
+    hole: Rect.fromLTRB(250, 52, 270, 64),
+    tower: Rect.fromLTRB(256, 52, 265, 64),
+  );
+
   /// The far birds crossing the view, over the sea.
   static const birds = BirdSky(
     area: Rect.fromLTRB(40, 14, 312, 58),
@@ -334,4 +352,51 @@ class LampFlash {
   /// How many coarse pixels its ray reaches out either side at its
   /// brightest: little, by day.
   final int rays;
+}
+
+/// The lighthouse's beam at night, in art pixels and seconds: its lens
+/// turns once every [turn], throwing two beams opposite each other, so one
+/// faces us every half turn. A beam reaches up to [reach] out sideways
+/// (foreshortened as it turns toward or away from us), [near] either side
+/// of its middle at the lantern widening to [far] at its end (and
+/// [facingWiden] times that turned toward us, seen down its length). Turned
+/// away it dips up to [dip] toward the horizon and dims to [dimAway]. From
+/// [facingFrom] (the cosine of its angle to us) it flashes: a glare
+/// [glare] out either side, a halo [halo] round the lantern, a soft
+/// bloom [bloom] round it, and a warm
+/// road of glitter on the sea under it, [road] wide at the island and
+/// nearest us. [hole] is the sky round the lighthouse's top that the sky
+/// mask leaves out; the beam is drawn there, but not on its [tower].
+class LampSweep {
+  const LampSweep({
+    required this.turn,
+    required this.reach,
+    required this.near,
+    required this.far,
+    required this.facingWiden,
+    required this.dip,
+    required this.dimAway,
+    required this.facingFrom,
+    required this.glare,
+    required this.halo,
+    required this.bloom,
+    required this.road,
+    required this.hole,
+    required this.tower,
+  });
+
+  final double turn;
+  final double reach;
+  final double near;
+  final double far;
+  final double facingWiden;
+  final double dip;
+  final double dimAway;
+  final double facingFrom;
+  final double glare;
+  final double halo;
+  final double bloom;
+  final (double, double) road;
+  final Rect hole;
+  final Rect tower;
 }

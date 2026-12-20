@@ -24,6 +24,7 @@ class WindowDay {
     this.starry = false,
     this.birds = true,
     this.lampRays = 1,
+    this.beam = false,
   });
 
   final String name;
@@ -55,8 +56,13 @@ class WindowDay {
   final bool birds;
 
   /// How many coarse pixels the lighthouse's ray reaches out either side
-  /// at its brightest (`LighthouseLamp`): little by day, far at night.
+  /// at its brightest as it flashes (`LighthouseLamp`), on a day its beam
+  /// doesn't sweep ([beam]).
   final int lampRays;
+
+  /// Whether the lighthouse's beam sweeps it (`LighthouseLamp`,
+  /// [TerrariumArt.beam]), rather than its lamp flashing: at night.
+  final bool beam;
 }
 
 /// The days through the window: a new one every [every], never the same
@@ -121,14 +127,15 @@ abstract final class WindowDays {
 
   /// A clear, calm night under a full moon: stars twinkling over the bay,
   /// the moon's road glittering on the dark sea, most of the town's
-  /// windows lit warm and the lighthouse's beam sweeping wide. No birds.
+  /// windows lit warm and the lighthouse's beam sweeping round over the
+  /// bay, flashing as it faces us. No birds.
   static final night = WindowDay(
     name: 'night',
     viewFile: 'days/night_view.png',
     cloudsFile: 'days/night_clouds.png',
     starry: true,
     birds: false,
-    lampRays: 4,
+    beam: true,
     lighting: Lighting.day.withView(
       bird: NightPalette.bird,
       sea: const SeaColors(
@@ -142,6 +149,10 @@ abstract final class WindowDays {
         hull: NightPalette.hull,
         lamp: NightPalette.lamp,
         lampRay: NightPalette.lampRay,
+        beam: NightPalette.beam,
+        beamDim: NightPalette.beamDim,
+        beamFaint: NightPalette.beamFaint,
+        beamSea: NightPalette.beamSea,
       ),
     ),
   );

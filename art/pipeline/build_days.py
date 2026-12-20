@@ -52,6 +52,24 @@ HORIZON = 64
 # The lighthouse's tower and lantern (left, top, right, bottom), and the
 # island's rocks under it.
 LIGHTHOUSE = (254, 46, 268, 71)
+# The lantern's middle (`TerrariumArt.lamp.at` plus half a coarse pixel).
+LANTERN = (261, 59)
+# The lighthouse's top at night, by hand from its top-left (art pixels):
+# K the cap, k its moonlit edge, G the gallery, g its lit edge, F the
+# lantern's frames, l and L its glass glowing, . the sky.
+LANTERN_TOP_AT = (255, 52)
+LANTERN_TOP = [
+    ".....k.....",
+    "....kK.....",
+    "...kKKK....",
+    "..kKKKKK...",
+    "..gGGGGGG..",
+    "..FlLLLlF..",
+    "..FLLLLLF..",
+    "..FlLLLlF..",
+    ".gGGGGGGGG.",
+    ".gGGGGGGGG.",
+]
 ISLAND = (236, 64, 296, 82)
 # The far hills: foliage above this row, left of the sea.
 FAR_HILLS = (40, 40, 210, 80)
@@ -180,14 +198,15 @@ def stops_at(stops, f: np.ndarray) -> np.ndarray:
     return np.stack([np.interp(f, xs, cs[:, i]) for i in range(3)], -1)
 
 
-def ramped(px: np.ndarray, ramp) -> np.ndarray:
+def ramped(px: np.ndarray, ramp, bias: float = 1.0) -> np.ndarray:
     """[px] (n x 3) to [ramp] (darkest first) by their shading: a pixel's
     place among its part's lightnesses is its place along the ramp, so its
-    highlights and outlines stay where they were."""
+    highlights and outlines stay where they were. A [bias] over 1 keeps
+    most of it dark, only its highlights reaching the ramp's top."""
     if len(px) == 0:
         return px.astype(float)
     rank = np.argsort(np.argsort(lum(px), kind="stable"), kind="stable")
-    q = (rank + 0.5) / len(px)
+    q = ((rank + 0.5) / len(px)) ** bias
     return stops_at(list(zip(np.linspace(0, 1, len(ramp)), ramp)), q)
 
 
@@ -758,10 +777,10 @@ NIGHT = dict(
     sea_waves=0.10,
     # The moon: its middle (art pixels), radius, face and halo.
     moon=(206, -6),
-    moon_r=7,
-    moon_face=[(176, 176, 170), (214, 212, 196), (242, 238, 220)],
+    moon_r=8,
+    moon_face=[(170, 170, 168), (204, 202, 190), (226, 224, 210), (248, 246, 232)],
     halo=(30, 40, 80),
-    halo_r=18,
+    halo_r=20,
     # Stars: how many, how far apart, and their colors, faintest first.
     stars=55,
     star_apart=10,
@@ -774,23 +793,59 @@ NIGHT = dict(
     road_width=(3, 16),
     road_odds=(0.4, 0.05, 0.06),
     road=[(50, 64, 112), (100, 112, 160), (200, 204, 210)],
-    hills=[(14, 20, 42), (20, 28, 54), (26, 36, 64)],
-    trees=[(6, 10, 22), (10, 16, 30), (14, 22, 38), (20, 30, 48)],
-    roofs=[(18, 22, 42), (26, 32, 58), (36, 44, 74), (50, 58, 92)],
-    walls=[(30, 34, 58), (42, 46, 74), (56, 60, 88), (70, 74, 104)],
-    sand=[(40, 44, 68), (52, 56, 82)],
-    rocks=[(8, 10, 22), (14, 16, 30), (22, 24, 40)],
-    tower=[(64, 72, 108), (104, 110, 146), (132, 138, 170)],
+    # The land, each part on its own narrow ramp but the parts kept apart:
+    # the walls the moonlit cream-blues the eye finds first, the roofs a
+    # step under them, the trees near-black shapes with moonlit tops.
+    hills=[(10, 16, 36), (16, 24, 50), (24, 34, 64)],
+    # The far hills' ridge, caught by the moon against the sky.
+    ridge=(44, 56, 94),
+    trees=[(4, 8, 18), (8, 14, 28), (14, 22, 40), (26, 38, 60)],
+    tree_bias=1.5,
+    # The trees' crowns where they meet the open air, silvered.
+    crowns=(36, 50, 80),
+    roofs=[(14, 18, 38), (24, 30, 56), (38, 46, 80), (60, 70, 110)],
+    # The roofs' ridges and the tops of their tiles, catching the moon.
+    roof_ridge=(78, 88, 128),
+    walls=[(36, 40, 68), (56, 60, 92), (80, 84, 118), (108, 112, 146)],
+    sand=[(42, 46, 72), (58, 62, 90)],
+    rocks=[(6, 8, 18), (12, 14, 28), (24, 26, 44)],
+    tower=[(60, 68, 104), (106, 112, 150), (150, 154, 186)],
     lantern=(255, 226, 150),
     lantern_rows=(58, 62),
+    # The lantern's glow on the sky round it: rings a coarse pixel apart,
+    # warmer and brighter nearest it.
+    lantern_top={
+        "K": (14, 16, 32),
+        "k": (66, 72, 108),
+        "G": (22, 24, 42),
+        "g": (84, 90, 126),
+        "F": (60, 40, 40),
+        "l": (232, 162, 76),
+        "L": (255, 226, 150),
+    },
     dim_windows=[(12, 16, 32), (18, 24, 44)],
     lit_windows=[(176, 104, 50), (232, 162, 76), (255, 210, 120)],
+    # The lit windows' warmth on the wall round them.
+    window_glow=(150, 104, 80),
+    # The far village along the bay: its lights, a coarse pixel each, and
+    # how many of its houses have one on.
+    village_lights=[(190, 120, 64), (250, 196, 110)],
+    village_share=0.7,
+    # The Milky Way: a faint band of dust and little stars across the sky,
+    # from the far hills up past the moon's left (its ends, art pixels),
+    # how wide, how much it lifts the sky and its little stars.
+    milky=((30, 40), (176, -24)),
+    milky_width=16,
+    milky_lift=(16, 18, 30),
+    milky_dust=[(44, 54, 96), (64, 74, 118)],
+    milky_odds=0.035,
     # The clouds: thin and dim, a little lighter than the sky round them,
-    # only their tops caught by the moon.
-    clouds=[(20, 28, 60), (26, 36, 72), (34, 46, 86), (48, 60, 104)],
+    # only their tops caught by the moon, silver round it.
+    clouds=[(20, 28, 60), (26, 36, 72), (34, 46, 86), (48, 60, 104), (82, 92, 134)],
+    silver_reach=34,
     haze=(34, 46, 86),
-    haze_most=0.3,
-    lit_share=0.55,
+    haze_most=0.16,
+    lit_share=0.7,
     colors=48,
     seed=11,
     foam=(60, 74, 118),
@@ -804,6 +859,12 @@ NIGHT = dict(
         "hull": (8, 10, 22),
         "lamp": (255, 236, 176),
         "lampRay": (240, 190, 100),
+        # The lighthouse's beam sweeping the night: its bright core, its
+        # body and its faint edge, each over the navy sky.
+        "beam": (196, 168, 120),
+        "beamDim": (124, 112, 108),
+        "beamFaint": (74, 76, 102),
+        "beamSea": (150, 130, 104),
         "bird": (8, 10, 22),
         "star": (220, 222, 214),
         "starDim": (64, 76, 124),
@@ -828,6 +889,28 @@ def build_night(day, view, clouds, sky, sea):
             base[y] = np.median(lum(view[y][m[y]]))
     lift = (lum(view) - base[:, None])[m]
     out[m] = stops_at(day["sky"], (ys[m] - t) / (HORIZON - t)) + day["sky_wisps"] * lift[:, None]
+
+    # The Milky Way: a faint band across the sky, brightest along its
+    # middle, stepped in thirds on the coarse grid, sprinkled with dust.
+    (ax, ay), (bx, by) = day["milky"]
+    ux, uy = bx - ax, by - ay
+    span = np.hypot(ux, uy)
+    gx, gy = (xs // C) * C + C / 2, (ys // C) * C + C / 2
+    along = ((gx - ax) * ux + (gy - ay) * uy) / span**2
+    across = np.abs((gx - ax) * uy - (gy - ay) * ux) / span
+    # It wavers a little in width, as the real one does.
+    wide = day["milky_width"] * (0.75 + 0.25 * np.sin(along * 9.0 + 1.3))
+    band = np.clip(1 - across / wide, 0, 1) * np.clip(np.minimum(along, 1 - along) * 5, 0, 1)
+    # Thinner toward the horizon, where the air's thick.
+    band *= np.clip((HORIZON - day["star_floor"] / 2 - gy) / 30, 0, 1)
+    band = np.floor(band * 3) / 3
+    milky = m & (band > 0)
+    out[milky] = out[milky] + np.array(day["milky_lift"], float) * band[milky][:, None]
+    dust_rng = np.random.default_rng(day["seed"] + 7)
+    speck = dust_rng.random((h // C + 2, w // C + 2))[ys // C - t // C, (xs - l) // C]
+    dusty = milky & (speck < day["milky_odds"] * band * 2)
+    out[dusty] = day["milky_dust"][0]
+    out[dusty & (speck < day["milky_odds"] * band * 0.6)] = day["milky_dust"][1]
 
     # The moon's halo: the sky a step or two lighter round it, in rings on
     # the coarse grid (so its edge is a pixel artist's, not a blur).
@@ -872,10 +955,13 @@ def build_night(day, view, clouds, sky, sea):
     disc = d <= day["moon_r"]
     face = np.array(day["moon_face"], float)
     rim = disc & (d > day["moon_r"] - C)
-    out[disc] = face[2]
-    out[rim] = face[1]
-    for sx, sy, sr in ((-2, -2, 2.5), (2, 1, 2.2), (-1, 3, 1.6)):
-        out[disc & ~rim & (np.hypot(cx - (mx + sx), cy - (my + sy)) <= sr)] = face[0]
+    out[disc] = face[3]
+    out[rim] = face[2]
+    # A shade along its lower right limb, so it reads round.
+    out[rim & ((cx - mx) + (cy - my) > 2)] = face[1]
+    # Its seas: a big dark one up left, smaller ones about it.
+    for sx, sy, sr, k in ((-2, -2, 2.8, 0), (3, -1, 1.8, 1), (1, 3, 2.0, 1), (-3, 3, 1.4, 1)):
+        out[disc & ~rim & (np.hypot(cx - (mx + sx), cy - (my + sy)) <= sr)] = face[k]
     where["moon"] = disc
 
     # The sea: dark, keeping its waves' shading, with the moon's road of
@@ -917,7 +1003,21 @@ def build_night(day, view, clouds, sky, sea):
     # The land: each part to its moonlit ramp by its midday shading.
     for k in ("hills", "trees", "roofs", "walls", "sand", "rocks", "tower"):
         mm = where[k]
-        out[mm] = ramped(view[mm], day[k])
+        out[mm] = ramped(view[mm], day[k], day.get(k[:-1] + "_bias", 1.0))
+    # Moonlit edges, so each shape reads clean against the one behind:
+    # the far hills' ridge against the sky, the trees' crowns against the
+    # sky, sea and walls, the roofs' ridges against what's behind them.
+    open_air = where["sky"] | where["sea"]
+    ridge = where["hills"] & shifted(open_air, 1)
+    out[ridge] = day["ridge"]
+    behind = open_air | where["walls"] | where["roofs"] | where["sand"]
+    crown = where["trees"] & shifted(behind, 1)
+    # Only where the crown's painted light was (its sunny tops), not its
+    # shaded underside.
+    crown &= lum(view) > np.median(lum(view[where["trees"]]))
+    out[crown] = day["crowns"]
+    roof_top = where["roofs"] & shifted(~where["roofs"] & ~where["windows"], 1)
+    out[roof_top] = day["roof_ridge"]
     # The lighthouse's cap dark against the sky, its lantern room lit
     # (round the lamp's flash, `TerrariumArt.lamp`), its other dark
     # pixels (doors, windows) the tower's shade.
@@ -927,6 +1027,17 @@ def build_night(day, view, clouds, sky, sea):
     out[cap] = ramped(view[cap], day["rocks"])
     out[glass] = day["lantern"]
     out[m & ~cap & ~glass] = day["tower"][0]
+    # The lighthouse's top drawn by hand (the midday's is too fine to
+    # recolor cleanly): its cap dark against the sky, its rim and spire
+    # caught by the moon on the left, the lantern room glowing between its
+    # frames, and the gallery under it. The sky shows round it.
+    x0, y0 = LANTERN_TOP_AT
+    for dy, line in enumerate(LANTERN_TOP):
+        y = y0 + dy - t
+        sky_here = out[y, 250 - l].copy()
+        for dx, ch in enumerate(line):
+            x = x0 + dx - l
+            out[y, x] = sky_here if ch == "." else day["lantern_top"][ch]
 
     # The windows: most lit warm, a house at a time; the rest dark.
     m = where["windows"]
@@ -937,9 +1048,36 @@ def build_night(day, view, clouds, sky, sea):
             lit |= (lab == k) & m
     out[lit] = ramped(view[lit], day["lit_windows"])
     out[m & ~lit] = ramped(view[m & ~lit], day["dim_windows"])
-    # Their light spills a little onto the wall under them.
+    # Their light spills onto the wall round them, most under them.
+    glow = ndimage.binary_dilation(lit, iterations=1) & where["walls"] & ~lit
+    out[glow] = out[glow] * 0.6 + np.array(day["window_glow"], float) * 0.4
     spill = shifted(lit, 1) & where["walls"]
-    out[spill] = out[spill] * 0.6 + np.array(day["lit_windows"][0], float) * 0.4
+    out[spill] = out[spill] * 0.5 + np.array(day["lit_windows"][0], float) * 0.5
+
+    # The far village along the bay: a light on in most of its houses,
+    # a coarse pixel each, so the far shore twinkles warm.
+    x0, y0, x1, y1 = FAR_VILLAGE
+    far_walls = where["walls"] & (xs >= x0) & (xs < x1) & (ys >= y0) & (ys < y1)
+    lab, n = ndimage.label(ndimage.binary_dilation(far_walls, iterations=1))
+    village = np.zeros_like(far_walls)
+    for k, sl in enumerate(ndimage.find_objects(lab), 1):
+        if rng.random() > day["village_share"]:
+            continue
+        yy, xx = np.nonzero((lab[sl] == k) & far_walls[sl])
+        if len(yy) == 0:
+            continue
+        # Its lowest pixel, snapped to the coarse grid.
+        i = int(np.argmax(yy))
+        y = (sl[0].start + yy[i]) // C * C + (t % C)
+        x = (sl[1].start + xx[i]) // C * C
+        if y >= h - C or x >= w - C:
+            continue
+        cell = np.zeros_like(far_walls)
+        cell[y : y + C, x : x + C] = True
+        cell &= ~where["sky"] & ~where["sea"]
+        village |= cell
+        out[cell] = day["village_lights"][int(rng.random() < 0.4)]
+    lit = lit | village
 
     # The air: far land sinks into the night's haze.
     land = ~where["sky"] & ~where["sea"]
@@ -955,6 +1093,10 @@ def build_night(day, view, clouds, sky, sea):
         shading = rank_of(clouds[..., :3][cm])
         under = under_share(cm)[cm]
         light = np.clip(0.75 * shading + 0.2 * (1 - under) - 0.1, 0, 1)
+        # Nearer the moon their tops catch more of it: a silver lining.
+        near_moon = np.clip(1 - (d[cm] - day["moon_r"]) / day["silver_reach"], 0, 1)
+        top = tops(cm, 2)[cm]
+        light = np.clip(light * 0.8 + near_moon * (0.35 + 0.9 * top), 0, 1)
         cl[cm] = stops_at(list(zip(np.linspace(0, 1, len(day["clouds"])), day["clouds"])), light)
 
     both = np.concatenate([out.reshape(-1, 3), cl[cm]])
@@ -962,7 +1104,11 @@ def build_night(day, view, clouds, sky, sea):
     picks_wanted = dict(day["picks"], foam=day["foam"])
     # Exact colors the art must keep (the moon, stars, lantern, windows'
     # brightest), so the lock never muddies them.
-    keep = [*day["moon_face"], *day["star_colors"], *day["road"], day["lantern"], *day["lit_windows"]]
+    keep = [
+        *day["moon_face"], *day["star_colors"], *day["road"], day["lantern"], *day["lit_windows"],
+        *day["village_lights"], *day["lantern_top"].values(), day["ridge"], day["crowns"], day["roof_ridge"],
+        *day["milky_dust"],
+    ]
     extra = np.array([*picks_wanted.values(), *keep])
     pal = np.unique(np.concatenate([pal, extra]), axis=0)
     pal = np.array(sorted((tuple(int(v) for v in c) for c in pal), key=lambda c: lum(np.array(c))))
