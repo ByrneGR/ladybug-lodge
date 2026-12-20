@@ -13,6 +13,15 @@ Writes `assets/sounds/`:
 - `mist_shimmer.wav`: a soft glassy sparkle as a plant is misted: three
   high bell notes (C, E, G, two octaves up) a moment apart, quickly fading.
 
+- `cd_<id>.wav`, one a CD (`assets/content/cds/<id>.json`): its song,
+  synthesized from its `song` (`style`, `bpm`, `beatsPerBar`, `loopBeats`)
+  by the style's composer (`STYLES`: `shuffle`, `disco`, `waltz`, `funk`),
+  a little chiptune band (`Band`: a square-wave lead, `pulse`; a soft
+  triangle bass; sine bells; a warm detuned pad; a kick, a clap and hats
+  from shaped noise), `loopBeats` long and seamless: whatever rings past
+  its end is folded back onto its start, so it loops. At `SONG_RATE`, to
+  keep them small.
+
 Quiet on purpose (peaks well under full scale): the game plays them under
 whatever else is going on. Mono, 16-bit, 44.1 kHz. Rerun after changing
 one.
@@ -20,6 +29,7 @@ one.
 
 from __future__ import annotations
 
+import json
 import wave
 from pathlib import Path
 
@@ -29,6 +39,8 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets/sounds"
 RATE = 44100
 MIST_VARIANTS = 4
+SONG_RATE = 22050
+CDS = ROOT / "assets/content/cds"
 
 
 def band(noise: np.ndarray, low: float, high: float, soft: float) -> np.ndarray:
@@ -73,14 +85,232 @@ def shimmer() -> np.ndarray:
     return out
 
 
-def write(name: str, samples: np.ndarray) -> None:
+def write(name: str, samples: np.ndarray, rate: int = RATE) -> None:
     data = (np.clip(samples, -1, 1) * 32767).astype("<i2")
     with wave.open(str(OUT / name), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(RATE)
+        w.setframerate(rate)
         w.writeframes(data.tobytes())
-    print(f"{name}: {len(samples) / RATE:.2f}s, peak {np.abs(samples).max():.2f}")
+    print(f"{name}: {len(samples) / rate:.2f}s, peak {np.abs(samples).max():.2f}")
+
+
+def hz(midi: float) -> float:
+    return 440.0 * 2 ** ((midi - 69) / 12)
+
+
+# Chords as MIDI roots and their tones above the root.
+MAJOR, MINOR, SEVENTH, MINOR7 = (0, 4, 7), (0, 3, 7), (0, 4, 7, 10), (0, 3, 7, 10)
+
+
+class Band:
+    """A little chiptune band writing into one loop of [beats] beats at
+    [bpm]: each instrument adds a note at a beat for some beats. Whatever
+    rings past the loop's end is folded back onto its start ([mix])."""
+
+    def __init__(self, bpm: float, beats: int, seed: int) -> None:
+        self.beat = 60.0 / bpm
+        self.n = int(round(beats * self.beat * SONG_RATE))
+        self.out = np.zeros(self.n + SONG_RATE * 3)
+        self.rng = np.random.default_rng(seed)
+
+    def _add(self, at: float, wave: np.ndarray) -> None:
+        i = int(round(at * self.beat * SONG_RATE))
+        self.out[i : i + len(wave)] += wave[: len(self.out) - i]
+
+    def _t(self, seconds: float) -> np.ndarray:
+        return np.arange(int(seconds * SONG_RATE)) / SONG_RATE
+
+    def pulse(self, at: float, beats: float, midi: float, vol: float = 0.1, duty: float = 0.25, wah: bool = False) -> None:
+        """A square-wave lead note, a soft attack and release, a touch of
+        vibrato; with [wah] a sweeping filter over it."""
+        length = beats * self.beat
+        t = self._t(length + 0.08)
+        f = hz(midi) * (1 + 0.004 * np.sin(2 * np.pi * 5.5 * t) * np.clip(t / 0.25, 0, 1))
+        phase = np.cumsum(f) / SONG_RATE % 1
+        w = np.where(phase < duty, 1.0, -1.0)
+        # Soften the edges: a one-pole lowpass.
+        cut = 0.25 if not wah else None
+        out = np.empty_like(w)
+        y = 0.0
+        for k in range(len(w)):
+            a = cut if cut is not None else 0.04 + 0.3 * (0.5 + 0.5 * np.sin(2 * np.pi * t[k] / max(length, 0.2)))
+            y += a * (w[k] - y)
+            out[k] = y
+        env = np.clip(t / 0.01, 0, 1) * np.clip((length + 0.08 - t) / 0.08, 0, 1) * (0.8 + 0.2 * np.exp(-t / 0.15))
+        self._add(at, vol * out * env)
+
+    def bass(self, at: float, beats: float, midi: float, vol: float = 0.22, slap: bool = False) -> None:
+        """A triangle bass, plucky: it decays as it rings; [slap] pops."""
+        length = beats * self.beat
+        t = self._t(length + 0.05)
+        phase = hz(midi) * t % 1
+        tri = 4 * np.abs(phase - 0.5) - 1
+        env = np.clip(t / 0.005, 0, 1) * np.exp(-t / (0.12 if slap else 0.35)) * np.clip((length + 0.05 - t) / 0.05, 0, 1)
+        w = tri
+        if slap:
+            w = tri + 0.5 * np.sign(np.sin(2 * np.pi * hz(midi + 12) * t)) * np.exp(-t / 0.02)
+        self._add(at, vol * w * env)
+
+    def bell(self, at: float, midi: float, vol: float = 0.08, ring: float = 0.6) -> None:
+        t = self._t(ring * 3)
+        f = hz(midi)
+        w = np.sin(2 * np.pi * f * t) + 0.3 * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t / 0.1)
+        self._add(at, vol * w * np.exp(-t / ring) * np.clip(t / 0.003, 0, 1))
+
+    def pad(self, at: float, beats: float, chord: list[float], vol: float = 0.05) -> None:
+        """A warm pad: two detuned saws a note, swelling in and out."""
+        length = beats * self.beat
+        t = self._t(length + 0.3)
+        w = np.zeros_like(t)
+        for m in chord:
+            for d in (-0.08, 0.08):
+                w += 2 * (hz(m + d) * t % 1) - 1
+        spectrum = np.fft.rfft(w)
+        f = np.fft.rfftfreq(len(w), 1 / SONG_RATE)
+        w = np.fft.irfft(spectrum / (1 + (f / 900) ** 2), len(w))
+        env = np.clip(t / 0.25, 0, 1) * np.clip((length + 0.3 - t) / 0.3, 0, 1)
+        self._add(at, vol * w / max(1, len(chord)) * env)
+
+    def kick(self, at: float, vol: float = 0.45) -> None:
+        t = self._t(0.3)
+        f = 50 + 110 * np.exp(-t / 0.03)
+        w = np.sin(2 * np.pi * np.cumsum(f) / SONG_RATE)
+        self._add(at, vol * w * np.exp(-t / 0.12))
+
+    def _noise(self, seconds: float, low: float, high: float) -> np.ndarray:
+        n = self.rng.standard_normal(int(seconds * SONG_RATE))
+        spectrum = np.fft.rfft(n)
+        f = np.fft.rfftfreq(len(n), 1 / SONG_RATE)
+        n = np.fft.irfft(spectrum * ((f > low) & (f < high)), len(n))
+        return n / (np.abs(n).max() + 1e-9)
+
+    def clap(self, at: float, vol: float = 0.16) -> None:
+        t = self._t(0.25)
+        n = self._noise(0.25, 800, 5000)
+        env = sum(np.exp(-np.clip(t - d, 0, None) / 0.008) * (t >= d) for d in (0, 0.01, 0.02)) / 3
+        env = env + 0.5 * np.exp(-np.clip(t - 0.02, 0, None) / 0.07) * (t >= 0.02)
+        self._add(at, vol * n * env)
+
+    def hat(self, at: float, vol: float = 0.05, open_: bool = False) -> None:
+        t = self._t(0.3 if open_ else 0.06)
+        n = self._noise(len(t) / SONG_RATE, 6000, 10500)
+        self._add(at, vol * n * np.exp(-t / (0.09 if open_ else 0.015)))
+
+    def mix(self, peak: float = 0.42) -> np.ndarray:
+        loop = self.out[: self.n].copy()
+        tail = self.out[self.n :]
+        loop[: len(tail)] += tail[: self.n]
+        return loop * (peak / (np.abs(loop).max() + 1e-9))
+
+
+def chord_tones(root: int, kind: tuple[int, ...]) -> list[int]:
+    return [root + k for k in kind]
+
+
+def shuffle(b: Band, bars: int) -> None:
+    """Swing in C: a whistled tune over a plucky bass and brushed hats."""
+    prog = [(48, MAJOR), (45, MINOR), (41, MAJOR), (43, MAJOR), (48, MAJOR), (45, MINOR), (38, MINOR), (43, SEVENTH)]
+    swing = 2 / 3
+    tune = [  # (beat in its bar, beats, note) for each bar, two bars a phrase
+        [(0, 1, 72), (1, swing, 74), (1 + swing, 1 - swing, 76), (2, 1.5, 79), (3.5, 0.5, 76)],
+        [(0, 1, 74), (1, 1, 72), (2, 2, 69)],
+        [(0, 1, 69), (1, swing, 72), (1 + swing, 1 - swing, 74), (2, 1, 77), (3, 1, 76)],
+        [(0, 1.5, 74), (1.5, 0.5, 71), (2, 2, 67)],
+        [(0, 1, 72), (1, swing, 74), (1 + swing, 1 - swing, 76), (2, 1.5, 79), (3.5, 0.5, 81)],
+        [(0, 1, 79), (1, 1, 76), (2, 2, 72)],
+        [(0, 1, 74), (1, swing, 77), (1 + swing, 1 - swing, 76), (2, 1, 74), (3, 1, 71)],
+        [(0, 3, 72)],
+    ]
+    for bar in range(bars):
+        root, kind = prog[bar % len(prog)]
+        at = bar * 4
+        for k, note in enumerate((root, root + 7, root + 12, root + 7)):
+            b.bass(at + k, 0.9, note - 12 if k % 2 == 0 else note - 12)
+        for k in range(4):
+            b.hat(at + k, 0.04)
+            b.hat(at + k + swing, 0.025)
+        b.pad(at, 4, chord_tones(root + 12, kind), 0.035)
+        for beat, length, note in tune[bar % len(tune)]:
+            b.pulse(at + beat, length * 0.92, note, 0.09, 0.25)
+
+
+def disco(b: Band, bars: int) -> None:
+    """Four on the floor in A minor: kick, clap, octave bass, a sparkly
+    arpeggio and a hook."""
+    prog = [(45, MINOR), (45, MINOR), (41, MAJOR), (41, MAJOR), (48, MAJOR), (48, MAJOR), (43, MAJOR), (43, MAJOR)]
+    hook = [(0, 0.5, 76), (0.5, 0.5, 76), (1, 0.5, 79), (1.5, 1, 81), (3, 0.5, 79), (3.5, 0.5, 76)]
+    for bar in range(bars):
+        root, kind = prog[bar % len(prog)]
+        at = bar * 4
+        for k in range(4):
+            b.kick(at + k)
+            b.hat(at + k + 0.5, 0.05, open_=True)
+            if k % 2 == 1:
+                b.clap(at + k)
+        for k in range(8):
+            b.bass(at + k / 2, 0.45, root - 12 + (12 if k % 2 else 0), 0.2)
+        tones = chord_tones(root + 24, kind)
+        for k in range(16):
+            b.bell(at + k / 4, tones[k % len(tones)] + (12 if k % 8 >= 4 else 0), 0.025, 0.12)
+        if bar % 2 == 0:
+            for beat, length, note in hook:
+                b.pulse(at + beat, length * 0.85, note - (0 if bar % 4 == 0 else 2), 0.08, 0.5)
+
+
+def waltz(b: Band, bars: int) -> None:
+    """A gentle waltz in F: plucked bass on one, bell chords on two and
+    three, a slow bell tune over a warm pad."""
+    prog = [(41, MAJOR), (48, MAJOR), (38, MINOR), (46, MAJOR), (41, MAJOR), (48, MAJOR), (46, MAJOR), (41, MAJOR)]
+    tune = [[(0, 72), (1, 77), (2, 76)], [(0, 74), (2, 72)], [(0, 69), (1, 72), (2, 74)], [(0, 77)],
+            [(0, 81), (1, 79), (2, 77)], [(0, 76), (1, 74), (2, 72)], [(0, 74), (1, 77), (2, 79)], [(0, 77)]]
+    for bar in range(bars):
+        root, kind = prog[bar % len(prog)]
+        at = bar * 3
+        b.bass(at, 1.5, root - 12, 0.22)
+        b.pad(at, 3, chord_tones(root + 12, kind), 0.05)
+        for k in (1, 2):
+            for m in chord_tones(root + 12, kind):
+                b.bell(at + k, m, 0.018, 0.25)
+        for beat, note in tune[bar % len(tune)]:
+            b.bell(at + beat, note, 0.09, 0.9)
+            b.bell(at + beat + 0.02, note + 12, 0.02, 0.4)
+
+
+def funk(b: Band, bars: int) -> None:
+    """A strutting groove in E: slap bass, sixteenth hats, a backbeat,
+    stabs on the offbeat and a wah lead."""
+    prog = [(40, MINOR7), (45, SEVENTH)]
+    groove = [(0, 0), (0.75, 0), (1.5, 12), (2, 10), (2.5, 7), (3.25, 0), (3.75, 3)]
+    lick = [[(0.5, 0.5, 71), (1, 0.5, 74), (1.5, 1, 76), (3, 0.5, 74), (3.5, 0.5, 71)],
+            [(0, 1.5, 69), (2, 0.5, 67), (2.5, 1, 64)]]
+    for bar in range(bars):
+        root, kind = prog[bar % len(prog)]
+        at = bar * 4
+        b.kick(at, 0.42)
+        b.kick(at + 2.5, 0.35)
+        b.clap(at + 1, 0.15)
+        b.clap(at + 3, 0.15)
+        for k in range(16):
+            b.hat(at + k / 4, 0.045 if k % 2 == 0 else 0.022)
+        for beat, step in groove:
+            b.bass(at + beat, 0.35, root - 12 + step, 0.22, slap=step == 12)
+        for beat in (0.5, 1.75, 2.75):
+            for m in chord_tones(root + 12, kind):
+                b.pulse(at + beat, 0.18, m, 0.025, 0.5)
+        if bar >= 2:
+            for beat, length, note in lick[bar % 2]:
+                b.pulse(at + beat, length * 0.9, note, 0.08, 0.35, wah=True)
+
+
+STYLES = {"shuffle": shuffle, "disco": disco, "waltz": waltz, "funk": funk}
+
+
+def song(cd: dict) -> np.ndarray:
+    s = cd["song"]
+    band = Band(s["bpm"], s["loopBeats"], seed=sum(map(ord, cd["id"])))
+    STYLES[s["style"]](band, s["loopBeats"] // s["beatsPerBar"])
+    return band.mix()
 
 
 def main() -> None:
@@ -88,6 +318,9 @@ def main() -> None:
     for i in range(MIST_VARIANTS):
         write(f"mist_{i}.wav", mist(100 + i))
     write("mist_shimmer.wav", shimmer())
+    for path in sorted(CDS.glob("*.json")):
+        cd = json.loads(path.read_text())
+        write(f"cd_{cd['id']}.wav", song(cd), SONG_RATE)
 
 
 if __name__ == "__main__":

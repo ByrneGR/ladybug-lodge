@@ -109,8 +109,25 @@ class ThingSprite extends PositionComponent
     _show();
   }
 
+  /// Whether it's on a beat of its music (the boombox's speakers pumped
+  /// out, its `beat` frame).
+  bool get pumping => _pumping;
+  bool _pumping = false;
+  set pumping(bool to) {
+    if (to == _pumping) return;
+    _pumping = to;
+    _show();
+  }
+
   void _show() => slot.cell = kind.cellOf(
-    _building ?? (_covered ? 'sheet' : (_sag ? 'sag' : 'rest')),
+    _building ??
+        (_covered
+            ? 'sheet'
+            : _sag
+            ? 'sag'
+            : _pumping
+            ? 'beat'
+            : 'rest'),
   );
 
   /// How far aside it's drawn, whole art pixels: it wobbles springing

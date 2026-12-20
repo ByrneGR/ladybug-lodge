@@ -30,6 +30,7 @@ class ThingKind implements Placeable {
     this.price,
     this.story,
     this.nap,
+    this.music,
   });
 
   factory ThingKind.fromJson(Map<String, Object?> map) {
@@ -65,8 +66,19 @@ class ThingKind implements Placeable {
         final Map<String, Object?> n => BedNap.fromJson(n),
         _ => null,
       },
+      music: switch (map['music']) {
+        final Map<String, Object?> m => (notes: Json(m).offset('notes')),
+        _ => null,
+      },
     );
   }
+
+  /// How it plays music, if it's a boombox (where its notes float up
+  /// from, on its canvas); null if it doesn't.
+  final ({Offset notes})? music;
+
+  /// Whether it plays CDs ([music]).
+  bool get isBoombox => music != null;
 
   /// How bugs nap in it, if it's a bed ([BedNap]); null if it isn't.
   final BedNap? nap;

@@ -43,6 +43,10 @@ import '../world/terrarium_map.dart';
 import '../world/things.dart';
 import '../world/away_report.dart';
 import '../world/tuck_in.dart';
+import '../world/cds.dart';
+import '../world/dance.dart';
+import '../sounds.dart';
+import 'music_notes.dart';
 import '../world/wander.dart';
 import 'critter_sprite.dart';
 import 'debris_heap.dart';
@@ -137,7 +141,11 @@ class TerrariumGame extends FlameGame {
     this.onBookChanged,
     this.onCrossedOff,
     ui.Offset? ball,
+    List<String> cds = const [],
+    String? cd,
   }) : _givenBall = ball,
+       _cdsBought = [...cds],
+       _cdIn = cd,
        _givenThings = things,
        _ahead = ahead,
        _savedAhead = ahead,
@@ -262,6 +270,8 @@ class TerrariumGame extends FlameGame {
     things: [for (final t in thingSprites) t.thing],
     litter: withLitter ? litter.state : LitterState.none,
     ball: ball?.at,
+    cds: [..._cdsBought],
+    cd: _cdIn,
   );
 
   /// Lays the litter due by now ([Litter.drift], on the calendar): off the
@@ -2351,6 +2361,221 @@ class TerrariumGame extends FlameGame {
   ThingSprite? get trampoline => thingSprites
       .where((t) => t.building == null && t.kind.bounces)
       .firstOrNull;
+
+  /// The jar's boombox, built, or null if it has none built yet.
+  ThingSprite? get boombox => thingSprites
+      .where((t) => t.building == null && t.kind.isBoombox)
+      .firstOrNull;
+
+  /// Whether the jar has a boombox, built or not.
+  bool get hasBoombox => thingSprites.any((t) => t.kind.isBoombox);
+
+  /// The CDs bought for the boombox (ids, in the order bought), and the
+  /// one in it.
+  final List<String> _cdsBought;
+  String? _cdIn;
+
+  /// The jar's CDs: those that come with the boombox (once it has one)
+  /// and those bought, in the content's order.
+  List<CdKind> get ownedCds => [
+    for (final cd in content.cds)
+      if ((cd.bundled && hasBoombox) || _cdsBought.contains(cd.id)) cd,
+  ];
+
+  /// Whether the jar has [cd].
+  bool ownsCd(CdKind cd) => ownedCds.any((c) => c.id == cd.id);
+
+  /// The CD in the boombox: the last played, else the first it has.
+  CdKind? get cdIn =>
+      ownedCds.where((c) => c.id == _cdIn).firstOrNull ?? ownedCds.firstOrNull;
+
+  /// Why [cd] can't be bought now ("Needs the boombox", "Yours", "Need 5
+  /// more"), or null if it can.
+  String? whyNoCd(CdKind cd) {
+    if (!hasBoombox) return 'Needs the boombox';
+    if (ownsCd(cd)) return 'Yours';
+    if (!canAfford(cd.price)) {
+      return Wallet.needMore(_wallet!.shortOf(cd.price!));
+    }
+    return null;
+  }
+
+  /// Buys [cd] for the boombox: it's paid for and the garden is saved;
+  /// else why not ([whyNoCd]).
+  String? buyCd(CdKind cd) {
+    if (!isLoaded) return null;
+    if (whyNoCd(cd) case final why?) return why;
+    if (!_spend(cd.price)) return Wallet.needMore(_wallet!.shortOf(cd.price!));
+    _cdsBought.add(cd.id);
+    onGardenChanged?.call(gardenNow);
+    return null;
+  }
+
+  /// The music playing, or null: its CD and how far into the song it is,
+  /// in seconds (real ones: play speed doesn't hurry the band).
+  ({CdKind cd, double time})? get party => _party;
+  ({CdKind cd, double time})? _party;
+
+  /// How many bugs have joined this song so far, for its canon.
+  int _partyDancers = 0;
+  double _sinceRecruit = 0;
+  MusicNotes? _notes;
+
+  /// How often the boombox calls bugs over to dance while it plays.
+  static const recruitEvery = 0.5;
+
+  /// Called when the music starts (its CD) or stops (null).
+  void Function(CdKind? cd)? onMusic;
+
+  /// Plays [cd] in the boombox, if it has one built and the jar has [cd]:
+  /// its song plays (`Sounds.playSong`), notes float up out of it, and
+  /// every bug that's free comes over to dance its dance ([Dance]). Whatever
+  /// was playing stops first. Returns whether it plays.
+  bool playCd(CdKind cd) {
+    final b = boombox;
+    if (!isLoaded || b == null || !ownsCd(cd)) return false;
+    if (_party != null) stopMusic();
+    _party = (cd: cd, time: 0);
+    _partyDancers = 0;
+    _sinceRecruit = recruitEvery;
+    if (_cdIn != cd.id) {
+      _cdIn = cd.id;
+      onGardenChanged?.call(gardenNow);
+    }
+    final tones = content.cds.toList().indexOf(cd);
+    world.add(
+      _notes = MusicNotes(
+        from: b.topLeft + b.kind.music!.notes,
+        beat: cd.beat,
+        color: _noteColors[tones % _noteColors.length],
+        still: () => reduceMotion,
+        random: ambientRandom(29),
+      ),
+    );
+    async.unawaited(Sounds.instance.playSong(cd.song));
+    for (final c in critterSprites) {
+      c.wander.notice(b.foot);
+    }
+    onMusic?.call(cd);
+    return true;
+  }
+
+  /// The notes' colors, a CD each in turn.
+  static const _noteColors = [
+    Palette.shell3,
+    Palette.dusk4,
+    Palette.lacquer4,
+    Palette.glow3,
+  ];
+
+  /// Stops the music: the song stops, the notes go and every dancer stops
+  /// where it is.
+  void stopMusic() {
+    if (_party == null) return;
+    _party = null;
+    _notes?.removeFromParent();
+    _notes = null;
+    boombox?.pumping = false;
+    for (final c in critterSprites) {
+      c.wander.stopDancing();
+    }
+    async.unawaited(Sounds.instance.stopSong());
+    onMusic?.call(null);
+  }
+
+  /// Whether [i]'s critter can come over to dance: out of its egg, not
+  /// napping or due its first flight; a bug being raised needn't be fed.
+  bool _canDance(int i) {
+    final c = critterSprites[i];
+    if (c.egg != null || identical(c, sleeper)) return false;
+    if (_firstFlightsDue.contains(c)) return false;
+    final n = _nurslings[i];
+    return n == null || !n.isEggIn(c.type);
+  }
+
+  /// Each frame while the music plays: the song moves on, the boombox
+  /// pumps on the beat, bugs that are free come over to dance (now and
+  /// then, [recruitEvery]), and one that's danced a song through fills a
+  /// block of the stat the boombox fills, once it's rested ([_danced]).
+  /// At the song's end the music stops.
+  void _updateParty(double dt) {
+    for (var i = 0; i < critterSprites.length; i++) {
+      if (critterSprites[i].wander.takeDanced()) _danced(i);
+    }
+    final p = _party, b = boombox;
+    if (p == null) return;
+    if (b == null) return stopMusic();
+    final time = p.time + dt;
+    if (time >= p.cd.length) {
+      _notes?.removeFromParent();
+      _notes = null;
+      b.pumping = false;
+      _party = null;
+      for (final c in critterSprites) {
+        // Still on its way: it never got to dance.
+        if (c.wander.dancing == null) c.wander.stopDancing();
+      }
+      async.unawaited(Sounds.instance.stopSong());
+      onMusic?.call(null);
+      return;
+    }
+    _party = (cd: p.cd, time: time);
+    b.pumping = !reduceMotion && Dance.onBeat(time, p.cd.beat);
+    _sinceRecruit += dt;
+    if (_sinceRecruit < recruitEvery || _feeding || sowing != null) return;
+    _sinceRecruit = 0;
+    final spots = [
+      for (final side in PlantSide.values)
+        ?map.spotNode(b.thing.plot, side)?.id,
+    ];
+    for (var i = 0; i < critterSprites.length; i++) {
+      final w = critterSprites[i].wander;
+      if (w.dancer || !_canDance(i)) continue;
+      final cd = p.cd;
+      final order = _partyDancers;
+      if (w.danceBy(
+        b.foot,
+        (from, facing) => Dance(
+          from: from,
+          facing: facing,
+          steps: cd.dance,
+          beat: cd.beat,
+          length: cd.length,
+          start: _party?.time ?? cd.length,
+          lag: cd.canon * cd.beat * order,
+          gentle: reduceMotion,
+        ),
+        prefer: spots,
+      )) {
+        _partyDancers++;
+      }
+    }
+  }
+
+  /// The critter at [i] danced a song through: rested since its last go,
+  /// it fills a block of the boombox's stat ([_jumped]); else it just
+  /// beams.
+  void _danced(int i) {
+    final kind = content.things.where((k) => k.isBoombox).firstOrNull;
+    final n = _nurslings[i];
+    final c = critterSprites[i];
+    if (kind != null &&
+        n != null &&
+        n.rested(gardenTime, kind.rest) &&
+        !n.stats.full(kind.fills)) {
+      _jumped(i, kind);
+      return;
+    }
+    c.wander.cheer(toward: c.wander.facing);
+  }
+
+  /// Whether [screenPoint] is on the built boombox.
+  bool boomboxAtScreen(ui.Offset screenPoint) {
+    final f = fit, b = boombox;
+    if (f == null || b == null) return false;
+    final box = (b.topLeft & b.kind.size).inflate(4);
+    return box.contains(f.toArt(screenPoint));
+  }
 
   /// Whether the jar has a thing of [kind] (built or not).
   bool hasThing(ThingKind kind) =>
@@ -6528,6 +6753,7 @@ class TerrariumGame extends FlameGame {
   void onRemove() {
     _devTicker?.cancel();
     _devTicker = null;
+    if (_party != null) async.unawaited(Sounds.instance.stopSong());
     super.onRemove();
   }
 
@@ -6550,6 +6776,7 @@ class TerrariumGame extends FlameGame {
       _updateHatching();
       _updateBuilding();
       _updateJumping();
+      _updateParty(dt);
       _updateNapping();
       _updateFocus(dt);
       _updateGrazing();

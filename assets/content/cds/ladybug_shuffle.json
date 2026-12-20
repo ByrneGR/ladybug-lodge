@@ -1,0 +1,9 @@
+{
+  "id": "ladybug_shuffle",
+  "name": "Ladybug Shuffle",
+  "about": "Comes with the boombox (no price). A bouncy swing tune on a square-wave whistle over a plucky bass and brushed hats. Its dance: bob along, sway side to side, a hop on every beat, then a spin. song: written by art/pipeline/build_sounds.py (its style) to assets/sounds/cd_<id>.wav, loopBeats long at bpm, played loops times. dance: its moves in order, each [move, beats], round and round for the song. canon: how many beats each next bug dances behind the one before (0: all together). label: its disc's label colors, light then dark (art/source/draw_boombox.py).",
+  "label": ["shell3", "shell1"],
+  "song": {"style": "shuffle", "bpm": 116, "beatsPerBar": 4, "loopBeats": 32, "loops": 2},
+  "dance": [["bob", 4], ["sway", 4], ["hop", 4], ["spin", 2], ["pose", 2]],
+  "canon": 0
+}

@@ -22,7 +22,14 @@ class Garden {
     this.litter = LitterState.none,
     this.things = const [],
     this.ball,
+    this.cds = const [],
+    this.cd,
   });
+
+  /// The CDs bought for the boombox (`CdKind`; not the ones that come with
+  /// it), saved under `cds`; and the one in it, saved under `cd`.
+  final List<String> cds;
+  final String? cd;
 
   /// Where the ball lies on the moss (`Ball`), or null if the jar has none
   /// yet; saved under `ball` as `[x, y]`.
@@ -79,6 +86,17 @@ class Garden {
           x.toDouble(),
           y.toDouble(),
         ),
+        _ => null,
+      },
+      cds: switch (json['cds']) {
+        final List list => [
+          for (final c in list)
+            if (c is String) c,
+        ],
+        _ => const [],
+      },
+      cd: switch (json['cd']) {
+        final String c => c,
         _ => null,
       },
     );
@@ -163,6 +181,8 @@ class Garden {
     if (!litter.isEmpty) 'litter': litter.toJson(),
     if (things.isNotEmpty) 'things': [for (final t in things) t.toJson()],
     if (ball case final b?) 'ball': [b.dx, b.dy],
+    if (cds.isNotEmpty) 'cds': cds,
+    'cd': ?cd,
     'plants': [
       for (final p in plants)
         {
@@ -253,6 +273,13 @@ class Garden {
       if (bed.plotOrNull(t.plot) == null || !taken.add(t.plot)) continue;
       kept.add(t);
     }
-    return Garden(out, litter: litter, things: kept, ball: ball);
+    return Garden(
+      out,
+      litter: litter,
+      things: kept,
+      ball: ball,
+      cds: cds,
+      cd: cd,
+    );
   }
 }

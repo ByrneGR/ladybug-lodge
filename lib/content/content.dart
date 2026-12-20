@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../world/cds.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/plants.dart';
@@ -19,7 +20,9 @@ class ContentRegistry {
     List<DebrisKind> debris = const [],
     List<ThingKind> things = const [],
     List<VisitorKind> visitors = const [],
-  }) : _visitors = {for (final v in visitors) v.id: v},
+    List<CdKind> cds = const [],
+  }) : _cds = {for (final c in cds) c.id: c},
+       _visitors = {for (final v in visitors) v.id: v},
        _debris = {for (final d in debris) d.id: d},
        _things = {for (final t in things) t.id: t},
        _patches = {for (final p in patches) p.id: p},
@@ -31,6 +34,7 @@ class ContentRegistry {
     _unique('debris kind', debris.map((d) => d.id), _debris.length);
     _unique('thing', things.map((t) => t.id), _things.length);
     _unique('visitor', visitors.map((v) => v.id), _visitors.length);
+    _unique('CD', cds.map((c) => c.id), _cds.length);
     for (final t in things) {
       if (_plants.containsKey(t.id)) {
         throw FormatException('a thing and a plant share an id: ${t.id}');
@@ -46,6 +50,7 @@ class ContentRegistry {
   static const debrisDir = '$root/debris/';
   static const thingDir = '$root/things/';
   static const visitorDir = '$root/visitors/';
+  static const cdDir = '$root/cds/';
 
   /// The registry from manifests by path (`assets/content/<kind>/<id>.json`)
   /// and their text. Throws a [FormatException] naming the file if one is
@@ -102,6 +107,10 @@ class ContentRegistry {
         for (final p in paths.where((p) => p.startsWith(visitorDir)))
           parse(p, VisitorKind.fromJson),
       ],
+      cds: [
+        for (final p in paths.where((p) => p.startsWith(cdDir)))
+          parse(p, CdKind.fromJson),
+      ],
     );
   }
 
@@ -126,6 +135,13 @@ class ContentRegistry {
   final Map<String, DebrisKind> _debris;
   final Map<String, ThingKind> _things;
   final Map<String, VisitorKind> _visitors;
+  final Map<String, CdKind> _cds;
+
+  /// Every CD for the boombox, by file name.
+  Iterable<CdKind> get cds => _cds.values;
+
+  /// The CD called [id], or null if there's none.
+  CdKind? cd(String id) => _cds[id];
 
   Iterable<SoilPatch> get patches => _patches.values;
   Iterable<PlantType> get plants => _plants.values;

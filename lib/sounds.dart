@@ -82,6 +82,36 @@ class Sounds {
     _play(s, 0.8);
   }
 
+  AudioPlayer? _song;
+
+  /// The boombox's music: [asset] (under `assets/`), looped, at [volume],
+  /// from the start; whatever was playing stops. Mixed in as the sounds
+  /// are, so the player's own music keeps playing over it.
+  Future<void> playSong(String asset, {double volume = 0.7}) async {
+    if (!enabled) return;
+    await load();
+    try {
+      final player = _song ??= AudioPlayer(playerId: 'boombox');
+      await player.stop();
+      await player.setReleaseMode(ReleaseMode.loop);
+      await player.setVolume(volume);
+      await player.play(AssetSource(asset));
+    } catch (e) {
+      debugPrint('[sounds] song not played: $e');
+    }
+  }
+
+  /// The boombox's music stops.
+  Future<void> stopSong() async {
+    final player = _song;
+    if (!enabled || player == null) return;
+    try {
+      await player.stop();
+    } catch (e) {
+      debugPrint('[sounds] song not stopped: $e');
+    }
+  }
+
   void _play(AudioPool pool, double volume) {
     unawaited(
       pool

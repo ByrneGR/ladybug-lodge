@@ -117,7 +117,14 @@ String statNote(
         : 'Ready for a nap';
   }
   for (final k in have) {
-    if (k.fills == stat) return 'Has a ${k.name.toLowerCase()}';
+    if (k.fills != stat) continue;
+    if (k.isBoombox) {
+      final left = nursling.restLeft(now, k.rest);
+      return left > Duration.zero
+          ? 'Dances again in ${WateringTap.waitLabel(left)}'
+          : 'Ready to dance · Tap the boombox';
+    }
+    return 'Has a ${k.name.toLowerCase()}';
   }
   for (final k in kinds) {
     if (k.fills == stat) return 'Wants a ${k.name.toLowerCase()}';

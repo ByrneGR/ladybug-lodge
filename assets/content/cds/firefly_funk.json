@@ -1,0 +1,10 @@
+{
+  "id": "firefly_funk",
+  "name": "Firefly Funk",
+  "about": "A slow, strutting groove: a bubbly slap bass, a wah-wah square lead and crisp hats, with stabs on the offbeat. Its dance: wiggles and kicks, a shuffle and big hops, each bug half a beat behind the last. See ladybug_shuffle.json for what each key is.",
+  "label": ["glow3", "glow0"],
+  "price": 18,
+  "song": {"style": "funk", "bpm": 100, "beatsPerBar": 4, "loopBeats": 32, "loops": 2},
+  "dance": [["wiggle", 4], ["kick", 4], ["shuffle", 4], ["hop", 2], ["pose", 2]],
+  "canon": 0.5
+}

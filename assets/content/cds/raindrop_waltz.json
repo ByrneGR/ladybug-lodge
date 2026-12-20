@@ -1,0 +1,10 @@
+{
+  "id": "raindrop_waltz",
+  "name": "Raindrop Waltz",
+  "about": "A gentle waltz in three: soft bells over a warm pad and a plucked bass, like rain on a window. Its dance: a slow sway, a bob and a twirl, each bug a beat behind the last, so it rolls through them like a wave. See ladybug_shuffle.json for what each key is.",
+  "label": ["lacquer4", "lacquer2"],
+  "price": 15,
+  "song": {"style": "waltz", "bpm": 96, "beatsPerBar": 3, "loopBeats": 24, "loops": 2},
+  "dance": [["sway", 6], ["bob", 3], ["spin", 3], ["sway", 6], ["pose", 6]],
+  "canon": 1
+}

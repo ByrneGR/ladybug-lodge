@@ -221,6 +221,10 @@ void main() {
         Ladder.size.height * 2,
       );
     }
+    // The boombox's CDs: a disc each, for the screens.
+    for (final cd in testContent.cds) {
+      want[cd.picture] = const ui.Size(20, 20);
+    }
     for (final MapEntry(key: name, value: size) in want.entries) {
       expect(await sizeOf(name), size, reason: name);
     }

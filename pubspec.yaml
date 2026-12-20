@@ -80,6 +80,8 @@ flutter:
     - assets/content/debris/
     - assets/content/things/
     - assets/content/visitors/
+    - assets/content/cds/
+    - assets/images/cds/
 
   shaders:
     - shaders/light.frag

@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'bounce.dart';
 import 'ball_moves.dart';
 import 'cheer.dart';
+import 'dance.dart';
 import 'critters.dart';
 import 'flight.dart';
 import 'graze.dart';
@@ -287,6 +288,7 @@ class Wander {
   double get lift =>
       _tuck?.lift ??
       _bounce?.lift ??
+      _dance?.lift ??
       _flight?.lift ??
       _flutter?.lift ??
       _cheer?.lift ??
@@ -339,9 +341,21 @@ class Wander {
   /// Whether it's on its way to the trampoline, or on it.
   bool get jumping => _jumpTo != null || _bounce != null;
 
-  /// Whether it's on its way to a thing or using one: the trampoline or a
-  /// bed.
-  bool get _onAThing => jumping || tucking || _inGame;
+  /// Its dance to the boombox, while it lasts ([danceBy]).
+  Dance? get dancing => _dance;
+  Dance? _dance;
+
+  /// How it'll dance once it's by the boombox ([danceBy]), and the way
+  /// it'll face.
+  Dance Function(Offset from, Facing facing)? _danceTo;
+  Facing? _danceSide;
+
+  /// Whether it's on its way to dance by the boombox, or dancing.
+  bool get dancer => _danceTo != null || _dance != null;
+
+  /// Whether it's on its way to a thing or using one: the trampoline, a
+  /// bed or the boombox.
+  bool get _onAThing => jumping || tucking || dancer || _inGame;
 
   /// Whether it's playing hide and seek (`TerrariumGame.hideAndSeek`):
   /// till the game's over it stays where the game puts it, sets off for
@@ -365,6 +379,7 @@ class Wander {
       _gatherLeft <= 0 &&
       !jumping &&
       !tucking &&
+      !dancer &&
       !grazing &&
       !holding;
 
@@ -719,7 +734,10 @@ class Wander {
     }
   }
 
-  Facing get facing => (_bounce?.spun ?? 0).isOdd ? _other(_facing) : _facing;
+  Facing get facing => switch (_dance) {
+    final d? when !d.waiting && _turnLeft <= 0 => d.facingNow,
+    _ => (_bounce?.spun ?? 0).isOdd ? _other(_facing) : _facing,
+  };
   Facing _facing = Facing.right;
 
   /// The node it's resting on, or last left.
@@ -754,6 +772,7 @@ class Wander {
     if (_tuck case final t?) return t.pose;
     if (_bounce case final b?) return b.pose;
     if (_hidingAt != null) return CritterPose.crouch;
+    if (_dance case final d? when !d.waiting && _turnLeft <= 0) return d.pose;
     if (turning) {
       // Facing straight out over the middle half of the turn; a cheer's
       // turn ends beaming.
@@ -920,6 +939,24 @@ class Wander {
         _bounce = null;
         _jumped = true;
         _restLeft = _between(restFor);
+      }
+      return;
+    }
+    if (_dance case final d?) {
+      if (_turnLeft > 0) {
+        _turnLeft -= dt;
+        if (_turnLeft <= _turnFor / 2) _facing = _turnTo;
+      }
+      d.update(dt);
+      _at = d.at;
+      if (d.done) {
+        _dance = null;
+        _at = d.from;
+        _danced = !_danceStopped;
+        _danceStopped = false;
+        _restLeft = _between(restFor);
+        if (_danceSide case final side?) _facing = side;
+        _danceSide = null;
       }
       return;
     }
@@ -1146,7 +1183,7 @@ class Wander {
         _flutter != null ||
         _cheer != null ||
         _bounce != null ||
-        _tuck != null ||
+        _dance != null ||
         _tuck != null ||
         _graze != null) {
       return false;
@@ -1185,7 +1222,7 @@ class Wander {
         _flutter != null ||
         _cheer != null ||
         _bounce != null ||
-        _tuck != null ||
+        _dance != null ||
         _tuck != null ||
         _graze != null) {
       return false;
@@ -1299,6 +1336,7 @@ class Wander {
       turning ||
       _cheer != null ||
       _bounce != null ||
+      _dance != null ||
       _tuck != null ||
       _graze != null ||
       _noticeLeft > 0 ||
@@ -1865,6 +1903,10 @@ class Wander {
       _startTuck(start);
       return;
     }
+    if (_danceTo case final start?) {
+      _startDance(start);
+      return;
+    }
     if (_grazeTo case final g?) {
       _startGraze(g.plant);
       return;
@@ -2009,6 +2051,81 @@ class Wander {
     _tuck = start(_at);
     idle.putOffSmile();
   }
+
+  /// Goes to dance by the boombox whose foot is [boombox]: walks to the
+  /// free path node nearest it (of [prefer], if one's free), faces it and
+  /// dances ([Dance], made by [start] from where it stands and the way it
+  /// faces), then rests. Only from rest, on the ground and not busy, like
+  /// [jumpOn]. Returns whether it went.
+  bool danceBy(
+    Offset boombox,
+    Dance Function(Offset from, Facing facing) start, {
+    List<String> prefer = const [],
+  }) {
+    if (travelling ||
+        _onAThing ||
+        grazing ||
+        flying ||
+        _flutter != null ||
+        _cheer != null ||
+        _turnLeft > 0 ||
+        _visitLeft > 0 ||
+        holding) {
+      return false;
+    }
+    final taken = claimed..remove(_node);
+    final node =
+        prefer.where((id) => !taken.contains(id)).firstOrNull ??
+        _nearestFreeNode(boombox);
+    _endGlance();
+    _visit = null;
+    _noticeLeft = 0;
+    _danceTo = start;
+    _danceSide = boombox.dx < map.node(node).at.dx ? Facing.left : Facing.right;
+    if (node == _node) {
+      _startDance(start);
+      return true;
+    }
+    final route = map.route(_node, node);
+    if (route == null || route.length < 2) {
+      _danceTo = null;
+      _danceSide = null;
+      return false;
+    }
+    walkTo(node, pauses: false);
+    return true;
+  }
+
+  void _startDance(Dance Function(Offset from, Facing facing) start) {
+    _danceTo = null;
+    _visit = null;
+    final side = _danceSide ?? _facing;
+    if (side != _facing) _turn(side);
+    _dance = start(_at, side);
+    idle.putOffSmile();
+  }
+
+  /// The music stopped: on its way, it stops going; dancing, it stops
+  /// where it is (and isn't [takeDanced]).
+  void stopDancing() {
+    if (_danceTo != null) {
+      _danceTo = null;
+      _danceSide = null;
+    }
+    if (_dance case final d?) {
+      _danceStopped = true;
+      d.stop();
+    }
+  }
+
+  /// Whether it's just danced a song through ([danceBy]), once.
+  bool takeDanced() {
+    final was = _danced;
+    _danced = false;
+    return was;
+  }
+
+  bool _danced = false, _danceStopped = false;
 
   void _startBounce(Offset onto, double surface) {
     _jumpTo = null;

@@ -37,6 +37,7 @@ import 'scene/terrarium_game.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/ball.dart';
+import 'world/cds.dart';
 import 'world/critters.dart';
 import 'world/egg_warmth.dart';
 import 'world/field_book.dart';
@@ -83,6 +84,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// Whether the shop is open, and on which tab.
   bool _trayOpen = false;
+
+  /// Whether the tray is up as the boombox's CD picker ([_Shop.cdPick]).
+  bool _cdPick = false;
   ShopTab _shopTab = ShopTab.plants;
 
   /// Whether the field book is open.
@@ -304,6 +308,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// How long after the ball's let go a tap is still the throw's.
   static const ballTapGrace = Duration(milliseconds: 400);
+
+  /// What it says as the music's turned off.
+  static const musicOffNote = 'Music off';
 
   /// What it says as the ball drops in.
   static const ballNote = 'A ball to play with! Hold it to power up';
@@ -1234,7 +1241,53 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _trayOpen = false;
     _bedPick = null;
     _bedFor = null;
+    _cdPick = false;
   });
+
+  /// Opens the boombox's CD picker.
+  void _openCdPicker() {
+    _putAway();
+    setState(() {
+      _trayOpen = true;
+      _cdPick = true;
+      _bedPick = null;
+    });
+  }
+
+  /// Plays [cd] in the boombox; the picker closes.
+  void _playCd(CdKind cd) {
+    _closeTray();
+    if (game.playCd(cd)) HapticFeedback.mediumImpact();
+  }
+
+  /// Buys [cd] from the shop: once the boombox is built it plays at once;
+  /// else the shop says why not.
+  void _buyCd(CdKind cd) {
+    final why = game.buyCd(cd);
+    if (why != null) {
+      _showNote(why);
+      return;
+    }
+    _closeTray();
+    if (game.playCd(cd)) {
+      HapticFeedback.mediumImpact();
+    } else {
+      _showNote('${cd.name} is yours! It plays once the boombox is built');
+    }
+  }
+
+  /// The music started ([cd]) or stopped (null).
+  void _music(CdKind? cd) {
+    if (!mounted) return;
+    if (cd != null) {
+      _showNote(musicNote(cd));
+    } else {
+      setState(() {});
+    }
+  }
+
+  /// What it says as a CD starts.
+  static String musicNote(CdKind cd) => 'Now playing ${cd.name} · Dance party!';
 
   /// Opens the shop (from the bank, or the bug card's Get one) on [tab].
   void _openShop({ShopTab tab = ShopTab.plants}) {
@@ -1886,6 +1939,18 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         good ? HapticFeedback.mediumImpact() : HapticFeedback.selectionClick();
         return;
       }
+      // The boombox: playing, it stops; else its CDs come up to pick from.
+      if (game.boomboxAtScreen(at)) {
+        if (game.party != null) {
+          game.stopMusic();
+          HapticFeedback.selectionClick();
+          _showNote(musicOffNote);
+        } else {
+          HapticFeedback.selectionClick();
+          _openCdPicker();
+        }
+        return;
+      }
       // The ball's held and let go (`_pointerUp`).
       if (game.ballAtScreen(at)) return;
       if (_ballLetGo case final t?
@@ -2048,6 +2113,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         if (mounted) setState(() {});
       })
       ..onSeekEnded = _seekEnded
+      ..onMusic = _music
       ..onTuck = _tuck
       ..onFocusChanged = (_) {
         if (mounted) setState(() {});
@@ -2119,6 +2185,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       plants: garden?.plants,
       things: garden?.things ?? const [],
       ball: garden?.ball,
+      cds: garden?.cds ?? const [],
+      cd: garden?.cd,
       // A first jar's first drift waits for its "tidy up" step to call it
       // in (`_breezeForTidying`).
       litter:
@@ -2481,8 +2549,16 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   onTab: (t) => setState(() {
                     _shopTab = t;
                     _bedPick = null;
+                    _cdPick = false;
                   }),
                   onBuyBall: _buyBall,
+                  cdPick: _cdPick,
+                  onPlayCd: _playCd,
+                  onBuyCd: _buyCd,
+                  onMoreCds: () => setState(() {
+                    _cdPick = false;
+                    _shopTab = ShopTab.items;
+                  }),
                   ballFor: _wantsBall ? (_firstBugName ?? 'Your bug') : null,
                   onClose: _closeTray,
                 ),
@@ -3942,7 +4018,17 @@ class _Shop extends StatelessWidget {
     required this.onBedFor,
     this.ballFor,
     this.bedPick,
+    this.cdPick = false,
+    this.onPlayCd,
+    this.onBuyCd,
+    this.onMoreCds,
   });
+
+  /// Whether it's the boombox's CD picker: the jar's CDs to play
+  /// ([onPlayCd]), and more in the shop ([onMoreCds]).
+  final bool cdPick;
+  final ValueChanged<CdKind>? onPlayCd, onBuyCd;
+  final VoidCallback? onMoreCds;
   final TerrariumGame game;
   final ShopTab tab;
   final ValueChanged<ShopTab> onTab;
@@ -4004,7 +4090,35 @@ class _Shop extends StatelessWidget {
         ? 'Bugs love to eat it'
         : 'A plant';
 
+    Widget disc(CdKind cd) => PixelSprite(
+      asset: 'assets/images/${cd.picture}',
+      size: const Size(20, 20),
+      zoom: 3,
+    );
+    final cdIn = loaded ? game.cdIn : null;
     final tiles = switch (tab) {
+      _ when cdPick => [
+        for (final cd in loaded ? game.ownedCds : const <CdKind>[])
+          _ShopTile(
+            name: cd.name,
+            about: 'A song and a dance',
+            price: null,
+            action: 'Play',
+            tag: cd.id == cdIn?.id ? 'In the boombox' : null,
+            why: null,
+            picture: disc(cd),
+            onTap: () => onPlayCd?.call(cd),
+          ),
+        _ShopTile(
+          name: 'More CDs',
+          about: 'New songs and dances',
+          price: null,
+          action: 'Shop',
+          why: null,
+          picture: const Icon(Icons.storefront, color: _Cozy.soft, size: 48),
+          onTap: () => onMoreCds?.call(),
+        ),
+      ],
       _ when bed != null => [
         for (final bug in game.bugsWithoutABed)
           _ShopTile(
@@ -4059,7 +4173,9 @@ class _Shop extends StatelessWidget {
         for (final kind in things)
           _ShopTile(
             name: kind.name,
-            about: 'Makes bugs ${kind.fills.more}',
+            about: kind.isBoombox
+                ? 'Bugs dance to its music'
+                : 'Makes bugs ${kind.fills.more}',
             price: kind.price,
             tag: switch (wantedBy(kind)) {
               final who? => '$who wants one',
@@ -4079,6 +4195,17 @@ class _Shop extends StatelessWidget {
             ),
             onTap: () => onPick(kind),
           ),
+        // The CDs, for the boombox: each a new song and dance.
+        if (loaded)
+          for (final cd in game.content.cds.where((c) => !c.bundled))
+            _ShopTile(
+              name: cd.name,
+              about: 'CD · A new song and dance',
+              price: cd.price,
+              why: game.whyNoCd(cd),
+              picture: disc(cd),
+              onTap: () => onBuyCd?.call(cd),
+            ),
       ],
     };
 
@@ -4102,7 +4229,11 @@ class _Shop extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  bed == null ? 'Shop' : 'Whose bed is it?',
+                  cdPick
+                      ? 'Pick a CD'
+                      : bed == null
+                      ? 'Shop'
+                      : 'Whose bed is it?',
                   style: TextStyle(
                     color: _Cozy.text,
                     fontSize: 17,
@@ -4122,24 +4253,25 @@ class _Shop extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Row(
-              children: [
-                for (final t in ShopTab.values) ...[
-                  if (t != ShopTab.values.first) const SizedBox(width: 8),
-                  Expanded(
-                    child: _ShopTabButton(
-                      label: t.label,
-                      lit: t == tab,
-                      dot: t == ShopTab.items && loaded && game.wantsAThing,
-                      onTap: () => onTab(t),
+          if (!cdPick)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Row(
+                children: [
+                  for (final t in ShopTab.values) ...[
+                    if (t != ShopTab.values.first) const SizedBox(width: 8),
+                    Expanded(
+                      child: _ShopTabButton(
+                        label: t.label,
+                        lit: t == tab,
+                        dot: t == ShopTab.items && loaded && game.wantsAThing,
+                        onTap: () => onTab(t),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
           const SizedBox(height: 12),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -4271,7 +4403,11 @@ class _ShopTile extends StatelessWidget {
     required this.picture,
     required this.onTap,
     this.tag,
+    this.action = 'Buy',
   });
+
+  /// What its button says ("Buy", "Play").
+  final String action;
   final String name, about;
   final int? price;
   final String? why;
@@ -4386,9 +4522,9 @@ class _ShopTile extends StatelessWidget {
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Text(
-                                  'Buy',
-                                  style: TextStyle(
+                                Text(
+                                  action,
+                                  style: const TextStyle(
                                     color: Palette.wood0,
                                     fontSize: 14,
                                     fontWeight: FontWeight.w800,

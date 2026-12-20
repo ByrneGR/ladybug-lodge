@@ -1,0 +1,10 @@
+{
+  "id": "moss_disco",
+  "name": "Moss Disco",
+  "about": "Four on the floor: a thumping kick, a hand clap, an octave-jumping bass and a sparkly arpeggio. Its dance: kicks, a shuffle, hops and spins, all together. See ladybug_shuffle.json for what each key is.",
+  "label": ["dusk4", "dusk1"],
+  "price": 12,
+  "song": {"style": "disco", "bpm": 124, "beatsPerBar": 4, "loopBeats": 32, "loops": 2},
+  "dance": [["kick", 4], ["shuffle", 4], ["hop", 2], ["spin", 2], ["kick", 4], ["wiggle", 2], ["pose", 2]],
+  "canon": 0
+}
