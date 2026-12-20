@@ -75,8 +75,8 @@ Each new pose falls back to an existing one until it's drawn (`CritterPose.fallb
 
 ## Order
 
-1. **Rules and spots with placeholder poses.** Started from a debug button; `crouch` and `curious` stand in. Tests for the state machine, the coverage counts (checked against the study's numbers), reachability and nothing under the buttons. Playable at once.
-2. **The tells and hints.** Rustles, antennae, giggle, peek, the warmth haptic.
+1. *Done.* **Rules and spots with placeholder poses.** Started from a debug button; `crouch` and `curious` stand in. Tests for the state machine, the coverage counts (checked against the study's numbers), reachability and nothing under the buttons. Playable at once.
+2. **The tells and hints.** Rustles, antennae, giggle, peek, the warmth haptic. *Done, but for the grass parting and the giggle's sound (with the sounds, step 4).*
 3. **The art.** The new poses for the three stages, the invite icon and the leaves.
 4. **The feel pass.** The found burst, the scamper, sounds later.
 5. **Progression.** The invitation, the card's Play button, the stat, and maybe a milestone after "play" ("Find Dotty three times").

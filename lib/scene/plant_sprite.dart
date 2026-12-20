@@ -711,6 +711,23 @@ class PlantSprite extends PositionComponent
   static const leanStiffness = 26.0;
   static const leanDamping = 4.5;
 
+  /// Shivers as if something stirred in it (a bug hiding behind it, or a
+  /// finger looking for one): its top shakes side to side for
+  /// [rustleFor], dying away. Not with Reduce Motion.
+  void rustle() {
+    if (!game.reduceMotion) _rustleTime = 0;
+  }
+
+  /// Seconds into its rustle, or null.
+  double? _rustleTime;
+
+  /// Whether it's rustling now.
+  bool get rustling => _rustleTime != null;
+
+  /// How long a rustle lasts, how far it shakes its top at first (art
+  /// pixels) and how quickly (radians a second).
+  static const rustleFor = 0.7, rustleLean = 2.4, rustleRate = 30.0;
+
   // --- misting ---
 
   /// The mist on it: its droplets and glisten ([PlantMist]), or null
@@ -855,8 +872,15 @@ class PlantSprite extends PositionComponent
       return;
     }
     _mistOn = math.max(0, _mistOn - dt * mistEase);
+    var rustle = 0.0;
+    if (_rustleTime case final t?) {
+      final left = 1 - t / rustleFor;
+      rustle = rustleLean * left * math.sin(t * rustleRate);
+      _rustleTime = left <= 0 ? null : t + dt;
+    }
     final breeze = game.breeze;
     final target =
+        rustle +
         leanMax * (breeze.gustAt(_foot) + breeze.breathNow(_foot)) +
         _mistOn *
             (mistLean * _mistWay +

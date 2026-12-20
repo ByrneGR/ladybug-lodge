@@ -98,6 +98,7 @@ import 'plant_sprite.dart';
 import 'rake_marks.dart';
 import 'rake_sprite.dart';
 import 'scene_light.dart';
+import 'seek_puff.dart';
 import 'sowing_sprite.dart';
 import 'soil_surprise.dart';
 import 'sprout_burst.dart';
@@ -3957,6 +3958,9 @@ class TerrariumGame extends FlameGame {
     }
     final count = g.counting;
     g.update(dt);
+    _updateShakes(dt);
+    // One tell at a time, the plainest due.
+    if (g.takeTells().firstOrNull case final tell?) _playTell(c, tell);
     if (g.phase == before) {
       // Counting down, the screen shows each number.
       if (g.eyesCovered && g.counting != count) onSeekChanged?.call();
@@ -3977,6 +3981,10 @@ class TerrariumGame extends FlameGame {
     _seeker = null;
     _spot = null;
     _lastSpot = null;
+    for (final t in _shakes.keys) {
+      t.wobble = 0;
+    }
+    _shakes.clear();
     if (g == null || c == null) return;
     c.wander.leaveGame();
     var filled = false;
@@ -3996,9 +4004,102 @@ class TerrariumGame extends FlameGame {
     onSeekEnded?.call(c, won: g.won, filled: filled);
   }
 
+  /// Called as the hiding bug gives itself away ([SeekTell]), for the
+  /// screen's haptics.
+  void Function(SeekTell tell)? onSeekTell;
+
+  /// Plays [tell] for the hiding [c]: what it's behind rustles (a wall
+  /// has nothing to rustle, so its antennae twitch instead), or it plays
+  /// its tell itself ([Wander.tell]); a giggle or a peek also rustles what
+  /// it's behind, and the other bugs near turn to look.
+  void _playTell(CritterSprite c, SeekTell tell) {
+    final spot = _spot;
+    if (spot == null || !c.wander.hiding) return;
+    final behind = spot.behind;
+    if (tell == SeekTell.rustle) {
+      if (behind == null) {
+        c.wander.tell(SeekTell.antennae);
+      } else {
+        _rustle(behind);
+      }
+      onSeekTell?.call(tell);
+      return;
+    }
+    if (!c.wander.tell(tell, side: _peekSide(spot))) return;
+    if (tell == SeekTell.giggle || tell == SeekTell.peek) {
+      if (behind != null) _rustle(behind);
+      for (final o in critterSprites) {
+        if (!identical(o, c)) o.wander.notice(spot.foot);
+      }
+    }
+    onSeekTell?.call(tell);
+  }
+
+  /// The way a bug at [spot] peeks out: away from the middle of what it's
+  /// behind, or the way it faces behind a wall.
+  static int _peekSide(HidingSpot spot) {
+    final middle = switch (spot.behind) {
+      final PlantSprite p => p.foot.dx,
+      final ThingSprite t => t.foot.dx,
+      _ => null,
+    };
+    if (middle == null || (spot.foot.dx - middle).abs() < 1) {
+      return spot.facing == Facing.left ? -1 : 1;
+    }
+    return spot.foot.dx < middle ? -1 : 1;
+  }
+
+  /// [what] (a plant or a thing) rustles: a plant shivers
+  /// ([PlantSprite.rustle]), a thing shakes a pixel either way
+  /// ([thingShake]). Not with Reduce Motion.
+  void _rustle(Object what) {
+    if (reduceMotion) return;
+    switch (what) {
+      case final PlantSprite p:
+        p.rustle();
+      case final ThingSprite t:
+        _shakes[t] = 0;
+    }
+  }
+
+  /// Things shaking, and how long they've shaken, seconds.
+  final _shakes = <ThingSprite, double>{};
+
+  /// How long a thing shakes, and how often it swaps sides.
+  static const thingShake = 0.5, thingShakeEvery = 0.06;
+
+  void _updateShakes(double dt) {
+    for (final t in [..._shakes.keys]) {
+      final time = _shakes[t]! + dt;
+      if (time >= thingShake || t.building != null) {
+        _shakes.remove(t);
+        t.wobble = 0;
+      } else {
+        _shakes[t] = time;
+        t.wobble = (time / thingShakeEvery).floor().isEven ? 1 : -1;
+      }
+    }
+  }
+
+  /// The puffs' chances.
+  late final _puffRandom = ambientRandom(17);
+
+  /// A missed tap at [at] (art pixels) stirs what it lands on: a plant or
+  /// a thing rustles ([_rustle]), bare moss puffs ([SeekPuff]).
+  void _stirAt(ui.Offset at) {
+    if (reduceMotion) return;
+    if (plantAt(at) case final p?) return _rustle(p);
+    for (final t in thingSprites) {
+      if (((t.foot - t.kind.foot) & t.kind.size).contains(at)) {
+        return _rustle(t);
+      }
+    }
+    if (MossEdges.contains(at)) world.add(SeekPuff(at, random: _puffRandom));
+  }
+
   /// A tap at [screenPoint] while playing: on the bug, or on what it's
   /// hiding behind, finds it (it jumps out and beams); anywhere else says
-  /// how near it was. Null when it isn't being looked for (counting, or
+  /// how near it was, and stirs what it lands on ([_stirAt]). Null when it isn't being looked for (counting, or
   /// just found).
   SeekTap? seekTap(ui.Offset screenPoint) {
     final g = _seek, c = _seeker, f = fit;
@@ -4013,6 +4114,7 @@ class TerrariumGame extends FlameGame {
             ((behind.foot - behind.kind.foot) & behind.kind.size).contains(at));
     final middle = c.at - ui.Offset(0, c.stage.size.height / 2);
     final result = g.tap(onIt: onIt, distance: (at - middle).distance);
+    if (result != SeekTap.found) _stirAt(at);
     if (result == SeekTap.found) {
       c.wander.unhide();
       c.wander.cheer(toward: at.dx < c.at.dx ? Facing.left : Facing.right);

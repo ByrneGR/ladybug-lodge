@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'critters.dart';
 import 'stats.dart';
 
 /// Where a game of hide and seek is ([HideAndSeek]).
@@ -28,6 +31,92 @@ enum SeekTap {
 
   /// Nowhere near.
   cold,
+}
+
+/// A little giveaway from a hiding bug ([HideAndSeek.takeTells]), each
+/// plainer than the last, so it's always found.
+enum SeekTell {
+  /// What it's behind rustles.
+  rustle,
+
+  /// Its antennae twitch up over what hides it.
+  antennae,
+
+  /// It giggles: a shake, eyes shut tight.
+  giggle,
+
+  /// It peeks out round the side and pops back.
+  peek,
+}
+
+/// A tell being played by the hiding bug ([SeekTell.antennae],
+/// [SeekTell.giggle], [SeekTell.peek]; a rustle is the plant's): the pose
+/// it shows and how far aside it's drawn as it goes. [side] is the way it
+/// peeks (-1 left, 1 right); [still], with Reduce Motion, it holds its
+/// tell's pose without moving.
+class TellPlay {
+  TellPlay(this.tell, {this.side = 1, this.still = false});
+
+  final SeekTell tell;
+  final int side;
+  final bool still;
+
+  /// Seconds in.
+  double get time => _time;
+  double _time = 0;
+
+  /// How long each tell plays, seconds.
+  static const lasts = {
+    SeekTell.rustle: 0.0,
+    SeekTell.antennae: 0.9,
+    SeekTell.giggle: 0.9,
+    SeekTell.peek: 1.4,
+  };
+
+  /// The antennae's beat: up half, up, half, up, half, each held this long.
+  static const twitchBeat = 0.15;
+
+  /// The giggle's shake: a pixel either way, this often.
+  static const giggleShake = 0.07;
+
+  /// The peek: how far out it leans, how long it takes to lean out and
+  /// back, and how long it holds out between.
+  static const peekOut = 14.0, peekMove = 0.25;
+
+  bool get done => _time >= lasts[tell]!;
+
+  void update(double dt) => _time += dt;
+
+  /// The frame it shows now.
+  CritterPose get pose => switch (tell) {
+    SeekTell.antennae when !still => switch ((_time / twitchBeat).floor()) {
+      0 || 2 || 4 => CritterPose.twitchHalf,
+      _ => CritterPose.twitch,
+    },
+    SeekTell.antennae => CritterPose.twitch,
+    SeekTell.giggle => CritterPose.happy,
+    SeekTell.peek => CritterPose.curious,
+    SeekTell.rustle => CritterPose.crouch,
+  };
+
+  /// How far aside it's drawn now, art pixels.
+  double get drift {
+    switch (tell) {
+      case SeekTell.giggle when !still:
+        return (_time / giggleShake).floor().isEven ? 1 : -1;
+      case SeekTell.peek:
+        if (still) return side * peekOut;
+        final end = lasts[SeekTell.peek]!;
+        final out = math.min(
+          1.0,
+          math.min(_time, end - _time).clamp(0.0, peekMove) / peekMove,
+        );
+        // Eased, so it leans out and settles back softly.
+        return side * peekOut * (0.5 - 0.5 * math.cos(math.pi * out));
+      default:
+        return 0;
+    }
+  }
 }
 
 /// A game of hide and seek with a bug (the plan:
@@ -106,11 +195,48 @@ class HideAndSeek {
   /// The band of coverage this round wants ([bandFor]).
   (double, double) get band => bandFor(_round);
 
+  /// When each tell first comes while it's looked for and how often after,
+  /// seconds: a rustle from the start, its antennae after a while, then a
+  /// giggle, then a peek. Each later one is plainer.
+  static const tells = {
+    SeekTell.rustle: (from: 2.0, every: 4.0),
+    SeekTell.antennae: (from: 8.0, every: 3.5),
+    SeekTell.giggle: (from: 15.0, every: 4.5),
+    SeekTell.peek: (from: 25.0, every: 5.0),
+  };
+
+  /// The tells due since they were last taken, plainest first ([update]).
+  List<SeekTell> takeTells() {
+    final out = [..._due]..sort((a, b) => b.index.compareTo(a.index));
+    _due.clear();
+    return out;
+  }
+
+  final _due = <SeekTell>{};
+
+  /// The plainest tell it's giving by now, [seekingFor] in, or null.
+  SeekTell? get hint {
+    SeekTell? best;
+    for (final MapEntry(key: tell, value: t) in tells.entries) {
+      if (seekingFor >= t.from) best = tell;
+    }
+    return best;
+  }
+
   /// Moves on [dt] seconds: once it's counted and hidden, seeking starts;
   /// a find plays, then the next round counts (or the game's [won]).
+  /// While it's looked for, each tell comes due as its time passes.
   void update(double dt) {
     if (_phase == SeekPhase.done) return;
+    final before = _time;
     _time += dt;
+    if (_phase == SeekPhase.seeking) {
+      for (final MapEntry(key: tell, value: t) in tells.entries) {
+        int count(double s) =>
+            s < t.from ? 0 : ((s - t.from) / t.every).floor() + 1;
+        if (count(_time) > count(before)) _due.add(tell);
+      }
+    }
     switch (_phase) {
       case SeekPhase.counting when _time >= countFor && _hidden:
         _set(SeekPhase.seeking);
@@ -152,5 +278,6 @@ class HideAndSeek {
   void _set(SeekPhase to) {
     _phase = to;
     _time = 0;
+    _due.clear();
   }
 }

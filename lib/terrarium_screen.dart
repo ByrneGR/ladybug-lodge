@@ -2133,6 +2133,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       })
       ..onSeekEnded = _seekEnded
       ..onMusic = _music
+      // A giggle you can feel; a peek, a tick.
+      ..onSeekTell = ((tell) => switch (tell) {
+        SeekTell.giggle => HapticFeedback.lightImpact(),
+        SeekTell.peek => HapticFeedback.selectionClick(),
+        _ => null,
+      })
       ..onTuck = _tuck
       ..onFocusChanged = (_) {
         if (mounted) setState(() {});

@@ -5,10 +5,12 @@ import 'dart:ui';
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/plant_sprite.dart';
+import 'package:little_critters/scene/seek_puff.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/hide_and_seek.dart';
 import 'package:little_critters/world/hiding_spots.dart';
+import 'package:little_critters/world/debris.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/stats.dart';
@@ -75,6 +77,55 @@ void main() {
         );
       }
       expect(HideAndSeek.stat, Stat.friends);
+    });
+
+    test('looked for a while, it gives itself away plainer and plainer', () {
+      final g = HideAndSeek()..hid();
+      // Its tells don't come while your eyes are covered.
+      g.update(HideAndSeek.countFor);
+      expect(g.takeTells(), isEmpty);
+      final firsts = <SeekTell, double>{};
+      for (var t = 0.0; t < 40; t += 0.1) {
+        g.update(0.1);
+        for (final tell in g.takeTells().take(1)) {
+          firsts.putIfAbsent(tell, () => g.seekingFor);
+        }
+      }
+      expect(firsts.keys, containsAll(SeekTell.values));
+      for (var i = 1; i < SeekTell.values.length; i++) {
+        expect(
+          firsts[SeekTell.values[i]]!,
+          greaterThan(firsts[SeekTell.values[i - 1]]!),
+          reason: 'each plainer tell comes later',
+        );
+      }
+      expect(g.hint, SeekTell.peek);
+      // Found, the next round starts quiet again.
+      g
+        ..tap(onIt: true, distance: 0)
+        ..update(HideAndSeek.foundFor)
+        ..hid()
+        ..update(HideAndSeek.countFor);
+      expect(g.hint, isNull);
+    });
+
+    test('a tell shows its pose and how far aside it goes', () {
+      final peek = TellPlay(SeekTell.peek, side: -1);
+      expect(peek.drift, 0);
+      final out = <double>[];
+      while (!peek.done) {
+        peek.update(1 / 60);
+        out.add(peek.drift);
+      }
+      expect(out.reduce(math.min), closeTo(-TellPlay.peekOut, 0.5));
+      expect(out.last, closeTo(0, 0.5), reason: 'and pops back');
+      expect(peek.pose, CritterPose.curious);
+      final giggle = TellPlay(SeekTell.giggle)..update(0.1);
+      expect(giggle.pose, CritterPose.happy);
+      expect(giggle.drift.abs(), 1);
+      // With Reduce Motion it holds its tell still.
+      final still = TellPlay(SeekTell.giggle, still: true)..update(0.1);
+      expect(still.drift, 0);
     });
 
     test('stopped, it ends unwon', () {
@@ -270,6 +321,56 @@ void main() {
         }
         expect(ended, [true, false]);
         expect(game.nurslingOf(c)!.stats.blocks(Stat.friends), 2);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'not found, it gives itself away; a miss stirs what it lands on',
+      () => jar(plants: garden),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        final tells = <SeekTell>[];
+        game.onSeekTell = tells.add;
+        expect(await game.startHideAndSeek(), isNull);
+        await run(game, HideAndSeek.countFor + 0.2);
+        final spot = game.hidingSpot!;
+        final plant = spot.behind! as PlantSprite;
+        await run(game, 2.2);
+        expect(tells, [SeekTell.rustle]);
+        expect(plant.rustling, isTrue, reason: 'what it hides behind rustles');
+        var peeked = 0.0;
+        for (var t = 0.0; t < 26; t += 0.2) {
+          await run(game, 0.2);
+          if (c.wander.telling?.tell == SeekTell.peek) {
+            peeked = math.max(peeked, c.wander.drift.abs());
+          }
+        }
+        expect(tells, containsAll(SeekTell.values));
+        expect(peeked, greaterThan(4), reason: 'it peeks out round the side');
+        expect(c.wander.hiding, isTrue, reason: 'still to be found');
+
+        // A miss on bare moss puffs; one on a plant rustles it.
+        final f = game.fit!;
+        final moss =
+            [
+              for (var y = 300.0; y < 600; y += 9)
+                for (var x = 60.0; x < 300; x += 9) Offset(x, y),
+            ].firstWhere(
+              (p) =>
+                  MossEdges.contains(p) &&
+                  game.plantAt(p) == null &&
+                  (p - spot.foot).distance > HideAndSeek.coolWithin,
+            );
+        expect(game.seekTap(f.toScreen(moss)), isNot(SeekTap.found));
+        await game.ready();
+        expect(game.world.children.whereType<SeekPuff>(), isNotEmpty);
+        final other = game.plantSprites.firstWhere((p) => !identical(p, plant));
+        expect(
+          game.seekTap(f.toScreen(other.foot - const Offset(0, 10))),
+          isNot(SeekTap.found),
+        );
+        expect(other.rustling, isTrue);
       },
     );
 

@@ -8,6 +8,7 @@ import 'dance.dart';
 import 'critters.dart';
 import 'flight.dart';
 import 'graze.dart';
+import 'hide_and_seek.dart';
 import 'hop_flutter.dart';
 import 'idle.dart';
 import 'moss_bed.dart';
@@ -405,12 +406,31 @@ class Wander {
   }
 
   /// Found: it's out of hiding, still in the game.
-  void unhide() => _hidingAt = null;
+  void unhide() {
+    _hidingAt = null;
+    _tell = null;
+  }
+
+  /// The tell it's playing while hiding, or null ([tell]).
+  TellPlay? get telling => _tell;
+  TellPlay? _tell;
+
+  /// Hiding, gives itself away a little ([SeekTell]): its antennae
+  /// twitch up, it giggles, or it peeks out [side]ways (-1 left, 1 right)
+  /// and back. Held still with Reduce Motion. Not mid-tell.
+  bool tell(SeekTell tell, {int side = 1}) {
+    if (_hidingAt == null || _tell != null || tell == SeekTell.rustle) {
+      return false;
+    }
+    _tell = TellPlay(tell, side: side, still: reduceMotion);
+    return true;
+  }
 
   /// The game's over: it goes back to its day from where it stands.
   void leaveGame() {
     _inGame = false;
     _hidingAt = null;
+    _tell = null;
     _restLeft = _between(restFor);
   }
 
@@ -446,6 +466,7 @@ class Wander {
   /// the air ([Flight.drift]), its teeter and stumble trying its wings
   /// ([HopFlutter.drift]), else 0.
   double get drift =>
+      _tell?.drift ??
       _flight?.drift ??
       _flutter?.drift(_facing == Facing.right ? 1 : -1) ??
       (_gatherLeft > 0 ? _tremble : 0);
@@ -771,7 +792,7 @@ class Wander {
   CritterPose get pose {
     if (_tuck case final t?) return t.pose;
     if (_bounce case final b?) return b.pose;
-    if (_hidingAt != null) return CritterPose.crouch;
+    if (_hidingAt != null) return _tell?.pose ?? CritterPose.crouch;
     if (_dance case final d? when !d.waiting && _turnLeft <= 0) return d.pose;
     if (turning) {
       // Facing straight out over the middle half of the turn; a cheer's
@@ -976,7 +997,13 @@ class Wander {
       }
       return;
     }
-    if (_hidingAt != null) return;
+    if (_hidingAt != null) {
+      if (_tell case final t?) {
+        t.update(dt);
+        if (t.done) _tell = null;
+      }
+      return;
+    }
     if (_turnLeft > 0) {
       _turnLeft -= dt;
       if (_turnLeft <= _turnFor / 2) _facing = _turnTo;
