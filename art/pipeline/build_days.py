@@ -488,43 +488,55 @@ def build_snow(day, view, clouds, sky, sea):
 
 RAINBOW = dict(
     name="rainbow",
+    # Washed clear by the shower and full of sun: a deep clean blue up top
+    # paling to a warm, bright haze at the horizon.
     sky=[
-        (0.00, (52, 118, 206)),
-        (0.40, (86, 150, 222)),
-        (0.75, (140, 186, 232)),
-        (1.00, (196, 220, 240)),
+        (0.00, (46, 120, 216)),
+        (0.40, (82, 158, 232)),
+        (0.75, (142, 198, 240)),
+        (1.00, (214, 232, 240)),
     ],
     sea=[
-        (0.00, (128, 178, 206)),
-        (0.15, (70, 148, 196)),
-        (0.55, (36, 114, 176)),
-        (1.00, (22, 84, 148)),
+        (0.00, (150, 204, 222)),
+        (0.15, (72, 166, 206)),
+        (0.55, (34, 128, 188)),
+        (1.00, (22, 96, 162)),
     ],
-    # Rain-fresh greens: deeper and cooler than the midday's limes.
-    trees=[(16, 56, 40), (28, 84, 50), (48, 116, 56), (84, 148, 62), (132, 180, 78)],
-    hills=[(34, 92, 84), (52, 122, 86), (86, 152, 88), (128, 182, 104)],
-    # Wet tiles: darker than dry, the sky's blue shining on their tops.
-    roofs=[(30, 40, 66), (46, 60, 92), (70, 88, 124), (110, 132, 170)],
-    sheen=[(150, 180, 220), (196, 218, 242)],
-    walls=[(96, 84, 92), (150, 134, 132), (204, 188, 172), (232, 220, 202), (248, 240, 226)],
-    sand=[(170, 146, 116), (204, 182, 148), (226, 208, 176)],
-    wet_sand=[(104, 94, 86), (132, 118, 104), (156, 140, 120)],
-    rocks=[(52, 44, 52), (86, 72, 72), (124, 106, 98), (164, 146, 130)],
-    tower=[(176, 186, 206), (226, 232, 244), (252, 252, 255)],
-    windows=[(34, 50, 82), (64, 90, 130), (130, 168, 210)],
-    # Rain clouds clearing: white tops, gray bellies.
-    clouds=[(140, 150, 172), (180, 188, 206), (220, 226, 238), (246, 248, 252), (255, 255, 255)],
-    # The rainbow: its bands outside in (red to violet), each laid soft over
-    # the sky, strongest at its crown and fading into the haze at its feet.
-    bow=[(236, 104, 96), (244, 160, 84), (244, 222, 112), (118, 196, 108), (92, 152, 224), (148, 116, 210)],
+    # Rain-fresh greens in the sun: deep in the shade, warm limes and a
+    # golden glint where the sun's on them.
+    trees=[(18, 60, 40), (32, 92, 50), (60, 130, 54), (112, 168, 60), (170, 204, 86), (214, 226, 128)],
+    hills=[(38, 100, 82), (60, 134, 82), (104, 168, 84), (156, 198, 104)],
+    # Wet tiles: a little darker than dry, the sky shining on their tops.
+    roofs=[(40, 54, 86), (62, 80, 118), (96, 118, 156), (140, 164, 198)],
+    sheen=[(172, 202, 236), (226, 238, 250)],
+    # Sunlit walls: warm cream, glowing on their bright side.
+    walls=[(112, 92, 90), (170, 146, 132), (222, 202, 172), (244, 230, 200), (255, 248, 226)],
+    sand=[(196, 166, 118), (226, 202, 150), (244, 226, 180)],
+    wet_sand=[(128, 112, 94), (160, 140, 112), (186, 166, 130)],
+    rocks=[(58, 48, 54), (94, 78, 74), (138, 116, 100), (184, 162, 136)],
+    tower=[(186, 194, 210), (234, 238, 246), (255, 254, 250)],
+    windows=[(40, 58, 92), (76, 104, 146), (150, 190, 228)],
+    # Rain clouds clearing: sunlit white tops, soft gray-blue bellies.
+    clouds=[(158, 170, 194), (196, 206, 224), (232, 236, 244), (250, 250, 250), (255, 255, 250)],
+    # The rainbow: its bands outside in (red to violet), each laid over the
+    # sky, strongest at its crown and fading into the haze at its feet.
+    bow=[(240, 84, 84), (248, 152, 64), (252, 226, 96), (102, 200, 96), (72, 146, 236), (150, 102, 220)],
     bow_middle=(190, 150),  # its middle in art pixels, below the horizon
     bow_radius=140,
-    bow_band=2,
-    bow_most=0.5,
-    bow_colors=14,
-    wet_rows=4,
-    haze=(206, 222, 240),
-    haze_most=0.32,
+    bow_band=3,
+    bow_most=0.86,
+    # The sky inside a rainbow is brighter than outside it; past it, a
+    # faint second bow, its colors the other way round.
+    bow_inside=0.26,
+    bow_inside_reach=46,
+    second_gap=12,
+    second_band=2,
+    second_most=0.16,
+    second_colors=8,
+    bow_colors=22,
+    wet_rows=2,
+    haze=(220, 232, 238),
+    haze_most=0.28,
     colors=72,
     seed=23,
     foam=(236, 246, 252),
@@ -625,10 +637,30 @@ def build_rainbow(day, view, clouds, sky, sea):
     # band softer.
     up = np.clip((HORIZON - gy) / (HORIZON - (cy - day["bow_radius"])), 0, 1)
     edge = np.where((which == 0) | (which == n - 1), 0.7, 1.0)
-    alpha = day["bow_most"] * np.clip(up * 1.6 - 0.15, 0, 1) ** 1.2 * edge
+    alpha = day["bow_most"] * np.clip(up * 1.8 - 0.12, 0, 1) ** 1.1 * edge
     bow &= alpha > 0.04
     colors = np.array(day["bow"], float)[which]
     blended = out * (1 - alpha[..., None]) + colors * alpha[..., None]
+
+    # Inside the bow the sky is brighter, fading in from its violet edge
+    # (in the sky's own colors, so it's locked with them).
+    glow_up = np.clip(up * 1.6, 0, 1)
+    inner = day["bow_radius"] - n * band
+    within = where["sky"] & (d < inner)
+    lift = day["bow_inside"] * np.clip(1 - (inner - d) / day["bow_inside_reach"], 0, 1) * glow_up
+    lift = np.where(within & ~bow, lift, 0)[..., None]
+    out = out * (1 - lift) + np.array(day["haze"], float) * lift
+    blended = blended * (1 - lift) + np.array(day["haze"], float) * lift
+    # Past it, a faint second bow, its colors the other way round.
+    band2 = day["second_band"]
+    outside = d - (day["bow_radius"] + day["second_gap"])
+    second = where["sky"] & ~tower & (outside >= 0) & (outside < n * band2) & ~bow
+    which2 = np.clip(n - 1 - (outside / band2).astype(int), 0, n - 1)
+    alpha2 = day["second_most"] * np.clip(up * 1.8 - 0.2, 0, 1) ** 1.2
+    second &= alpha2 > 0.03
+    colors2 = np.array(day["bow"], float)[which2]
+    blended[second] = (out[second] * (1 - alpha2[second][:, None])
+                       + colors2[second] * alpha2[second][:, None])
 
     # The clouds: rain clouds clearing, white tops and gray bellies.
     cm = clouds[..., 3] > 0
@@ -644,6 +676,11 @@ def build_rainbow(day, view, clouds, sky, sea):
     bow_pal = np.array(ramp_of(blended[bow].clip(0, 255), day["bow_colors"], seed=day["seed"]))
     view_out[..., :3][bow] = lock(blended[bow].clip(0, 255)[None], bow_pal)[0]
     pal = np.unique(np.concatenate([pal, bow_pal]), axis=0)
+    if second.any():
+        second_pal = np.array(ramp_of(blended[second].clip(0, 255), day["second_colors"], seed=day["seed"]))
+        view_out[..., :3][second] = lock(blended[second].clip(0, 255)[None], second_pal)[0]
+        pal = np.unique(np.concatenate([pal, second_pal]), axis=0)
+        bow |= second
     pal = np.array(sorted((tuple(int(v) for v in c) for c in pal), key=lambda c: lum(np.array(c))))
 
     # Where raindrops glint (whole coarse pixels of the trees' sunlit
