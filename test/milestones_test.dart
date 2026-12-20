@@ -101,6 +101,8 @@ void main() {
         // The baby's first days, its food still growing.
         Milestone.play,
         Milestone.power,
+        Milestone.catchBall,
+        Milestone.paint,
         Milestone.grow,
         Milestone.eat,
         Milestone.regrow,
@@ -109,12 +111,10 @@ void main() {
         Milestone.variety,
         Milestone.move,
         // Growing up.
-        Milestone.catchBall,
         Milestone.growUp,
         Milestone.trampoline,
         Milestone.flip,
         Milestone.nap,
-        Milestone.paint,
         Milestone.terrain,
         // Grown.
         Milestone.fly,
@@ -263,7 +263,7 @@ void main() {
       // Shelved with nectar: never.
       expect(wanted(JarTool.feed, upTo(Milestone.trim)), isFalse);
       expect(wanted(JarTool.mist, upTo(Milestone.trim)), isFalse);
-      expect(wanted(JarTool.paint, upTo(Milestone.growUp)), isFalse);
+      expect(wanted(JarTool.paint, upTo(Milestone.catchBall)), isFalse);
       expect(wanted(JarTool.paint, upTo(Milestone.paint)), isTrue);
       expect(wanted(JarTool.shears, upTo(Milestone.trim)), isTrue);
     });

@@ -1,5 +1,7 @@
 # First milestones
 
+*Since (2026-12-20, latest): catchBall and paint moved up to just before grow, so there's something to do while the first fittonia grows instead of sitting on "Grow a plant all the way up". See **The order (2026-12-20, latest)** below.*
+
 *Since (2026-12-20, later): a terrain quest after paint, and the mist and bullseye steps rewritten for misting all the way round and the shooting line. See **The order (2026-12-20, later)** below; it replaces the order after it.*
 
 *Since (2026-12-20): six new quests (the middle terrace, first flight, a header, a bullseye into the balloon, a dance party, Happy filled all the way) and a new order, in acts. See **The order** below; it replaces the order in the notes after this one.*
@@ -48,6 +50,12 @@ In order. Each is done by something the game already reports (`Earning`, or a ca
 ## Saving
 
 The save's `milestones` section: `done` (ids crossed off), `claimed` (ids collected) and `exp`. `fromJson` never throws: an id it doesn't know is dropped. No section reads as a new list; what's already true in the jar is crossed off as it opens, ready to collect.
+
+## The order (2026-12-20, latest)
+
+As below, but the baby's first days are play, power, catchBall, paint, grow, eat, regrow. Playtesting found the player waiting on "grow" with nothing to do: the fittonia's waterings come a stage at a time, and play and power go by quickly. Neither of the two moved needs a grown plant: catching the ball comes straight after the full-power throw, while the ball's still out, and a sprout takes a color (it grows up in it). The Paint tool now comes up earlier, with its quest. Growing up is growUp, trampoline, flip, nap, terrain.
+
+Level 3 (105 exp) now lands with catchBall (110), not grow, so the middle terrace opens a little before its quest; it's still open by then (a test checks). Levels 4 and 5 still land with growUp and fly. Paint's 3 dew now comes before the trampoline, which only adds to its budget.
 
 ## The order (2026-12-20, later)
 
