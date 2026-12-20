@@ -28,6 +28,7 @@ class Nursling {
     this.stats = const Stats(),
     this.jumpedAt,
     this.nappedAt,
+    this.seekAt,
     this.name,
     this.warmed = 0,
     this.warmedAt,
@@ -50,6 +51,7 @@ class Nursling {
     stats: stats,
     jumpedAt: jumpedAt,
     nappedAt: nappedAt,
+    seekAt: seekAt,
     name: name,
     warmed: warmed,
     warmedAt: warmedAt,
@@ -187,6 +189,28 @@ class Nursling {
 
   /// The share of goes counted while the jar was closed.
   static const awayShare = 0.5;
+
+  /// When it last finished a game of hide and seek that filled a block
+  /// ([sought]); null if it never has.
+  final DateTime? seekAt;
+
+  /// How long until it's had its rest since its last game of hide and
+  /// seek, [rest] long, at [now].
+  Duration seekRestLeft(DateTime now, Duration rest) {
+    final last = seekAt;
+    if (last == null) return Duration.zero;
+    final left = last.add(rest).difference(now);
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Whether it's had its rest since its last game of hide and seek.
+  bool seekRested(DateTime now, Duration rest) =>
+      seekRestLeft(now, rest) == Duration.zero;
+
+  /// Found every round of a game at [now], filling [amount] blocks of
+  /// [stat].
+  Nursling sought(DateTime now, Stat stat, {double amount = 1}) =>
+      _with(stats: stats.adding(stat, amount), seekAt: now);
 
   /// The most blocks goes fill a day while the jar is closed.
   static const awayPerDay = 1.0;
@@ -361,6 +385,7 @@ class Nursling {
     Stats? stats,
     DateTime? jumpedAt,
     DateTime? nappedAt,
+    DateTime? seekAt,
     String? name,
     int? warmed,
     DateTime? warmedAt,
@@ -375,6 +400,7 @@ class Nursling {
     stats: stats ?? this.stats,
     jumpedAt: jumpedAt ?? this.jumpedAt,
     nappedAt: nappedAt ?? this.nappedAt,
+    seekAt: seekAt ?? this.seekAt,
     name: name ?? this.name,
     warmed: warmed ?? this.warmed,
     warmedAt: warmedAt ?? this.warmedAt,
@@ -411,6 +437,7 @@ class Nursling {
       stats: Stats.fromJson(json['stats']),
       jumpedAt: _time(json['jumpedAt']),
       nappedAt: _time(json['nappedAt']),
+      seekAt: _time(json['seekAt']),
       // A name it can't read is none: it goes by its kind's.
       name: switch (json['name']) {
         final String n => cleanName(n),
@@ -447,6 +474,7 @@ class Nursling {
     'stats': stats.toJson(),
     if (jumpedAt case final t?) 'jumpedAt': t.toUtc().toIso8601String(),
     if (nappedAt case final t?) 'nappedAt': t.toUtc().toIso8601String(),
+    if (seekAt case final t?) 'seekAt': t.toUtc().toIso8601String(),
     'name': ?name,
     if (warmed > 0) 'warmed': warmed,
     if (warmedAt case final t?) 'warmedAt': t.toUtc().toIso8601String(),
@@ -505,6 +533,8 @@ class Nursery {
           arrivedAt: c.arrivedAt,
           stats: c.stats,
           jumpedAt: c.jumpedAt,
+          nappedAt: c.nappedAt,
+          seekAt: c.seekAt,
           name: c.name,
           warmed: c.warmed,
           warmedAt: c.warmedAt,

@@ -45,6 +45,7 @@ import 'world/milestones.dart';
 import 'world/shelf.dart';
 import 'world/garden.dart';
 import 'world/garden_clock.dart';
+import 'world/hide_and_seek.dart';
 import 'world/litter.dart';
 import 'world/moss_bed.dart';
 import 'world/nursery.dart';
@@ -452,6 +453,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   void _openBook() {
     _closeCard();
+    game.stopHideAndSeek();
     setState(() {
       _trayOpen = false;
       _bookOpen = true;
@@ -1238,6 +1240,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void _openShop({ShopTab tab = ShopTab.plants}) {
     if (!game.isLoaded) return;
     _putAway();
+    game.stopHideAndSeek();
     setState(() {
       _trayOpen = true;
       _shopTab = tab;
@@ -1610,6 +1613,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_trimming) return _hint ?? trimHint;
     if (_moving) return _hint ?? _moveHint;
     if (game.focused) return _tuckGuide ?? _note;
+    if (_seekGuide case final text?) return text;
     return _feedHint ?? _note;
   }
 
@@ -1622,6 +1626,85 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       TuckPhase.inBed => 'Swipe up to tuck ${game.nameOf(bug)} in',
       _ => null,
     };
+  }
+
+  /// What to do playing hide and seek, or null when there's no game.
+  String? get _seekGuide {
+    final g = game.hideAndSeek, bug = game.seeker;
+    if (g == null || bug == null) return null;
+    final name = game.nameOf(bug);
+    return switch (g.phase) {
+      SeekPhase.found => 'Found $name!',
+      SeekPhase.seeking =>
+        _seekWord ?? "Where's $name? · ${g.round + 1} of ${g.rounds}",
+      _ => null,
+    };
+  }
+
+  /// How near a miss was, said for a moment while seeking ([_seekTap]).
+  String? _seekWord;
+  Timer? _seekWordReset;
+
+  /// Debug: starts a game of hide and seek with the first bug that can
+  /// play, or says why not.
+  Future<void> _startSeek() async {
+    _putAway();
+    _closeCard();
+    final why = await game.startHideAndSeek();
+    if (!mounted) return;
+    if (why != null) {
+      _showNote(why);
+    } else {
+      HapticFeedback.selectionClick();
+      setState(() {});
+    }
+  }
+
+  /// A tap while playing: found, it's a medium thump; a miss says how
+  /// near it was, a firmer tap the nearer.
+  void _seekTap(Offset at) {
+    final result = game.seekTap(at);
+    if (result == null) return;
+    switch (result) {
+      case SeekTap.found:
+        HapticFeedback.heavyImpact();
+      case SeekTap.warm:
+        HapticFeedback.mediumImpact();
+      case SeekTap.cool:
+        HapticFeedback.lightImpact();
+      case SeekTap.cold:
+        HapticFeedback.selectionClick();
+    }
+    _seekWordReset?.cancel();
+    setState(
+      () => _seekWord = switch (result) {
+        SeekTap.found => null,
+        SeekTap.warm => 'So close!',
+        SeekTap.cool => 'Warmer…',
+        SeekTap.cold => 'Not there',
+      },
+    );
+    if (result == SeekTap.found) return;
+    _seekWordReset = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _seekWord = null);
+    });
+  }
+
+  /// A game's over: found every time, it says so (a block filled says
+  /// so itself, [_statFilled]).
+  void _seekEnded(
+    CritterSprite bug, {
+    required bool won,
+    required bool filled,
+  }) {
+    _seekWordReset?.cancel();
+    _seekWord = null;
+    if (!mounted) return;
+    if (won && !filled) {
+      _showNote('You found ${game.nameOf(bug)} every time!');
+    } else {
+      setState(() {});
+    }
   }
 
   /// The hint zoomed in on the bed, its covers up.
@@ -1743,6 +1826,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// there while painting, feeds a bug there while feeding, otherwise a
   /// critter there cheers.
   Future<void> _tap(Offset at) async {
+    if (game.hideAndSeek != null) return _seekTap(at);
     if (_raking || _misting) return;
     if (_moving) {
       // Plants and things are dragged; a tap on one says how.
@@ -1960,6 +2044,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onEarned = _earned
       ..onNectarPicked = _nectarPicked
       ..onStatFilled = _statFilled
+      ..onSeekChanged = (() {
+        if (mounted) setState(() {});
+      })
+      ..onSeekEnded = _seekEnded
       ..onTuck = _tuck
       ..onFocusChanged = (_) {
         if (mounted) setState(() {});
@@ -2261,6 +2349,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               left: 52,
               child: _NextDay(onTap: game.nextWindowDay),
             ),
+            if (!kReleaseMode)
+              // A row down, clear of the milestone card.
+              Positioned(
+                top: devTop + 92,
+                left: 10,
+                child: _SeekDebug(onTap: _startSeek),
+              ),
             // In release builds too, while the rate is being tuned.
             Positioned(
               top: devTop,
@@ -2305,6 +2400,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               ),
             if (_keepsMilestones &&
                 !game.focused &&
+                game.hideAndSeek == null &&
                 _milestones.current != null &&
                 !_trayOpen &&
                 !_cardOpen &&
@@ -2352,7 +2448,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                       _Note(key: const ValueKey('toolHint'), text: text),
                       const SizedBox(height: 10),
                     ],
-                    if (!game.focused)
+                    if (!game.focused && game.hideAndSeek == null)
                       _ToolBar(
                         lit: _activeTool,
                         shown: (t) => _shownTools.contains(t) && !t.shelved,
@@ -2546,11 +2642,103 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   ),
                 ),
               ),
+            // Playing hide and seek, the player's eyes are covered while
+            // the bug counts and hides (a placeholder for the plan's
+            // leaves).
+            if (game.hideAndSeek case final g?)
+              if (game.seeker case final bug?)
+                Positioned.fill(
+                  child: _EyesCovered(
+                    covered: g.eyesCovered,
+                    name: game.nameOf(bug),
+                    count: g.counting,
+                  ),
+                ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Covers the jar while a bug counts and hides ([HideAndSeek.eyesCovered]),
+/// fading in and out; taps on it do nothing.
+class _EyesCovered extends StatelessWidget {
+  const _EyesCovered({
+    required this.covered,
+    required this.name,
+    required this.count,
+  });
+
+  final bool covered;
+  final String name;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final still =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.reduceMotionOf(context);
+    return IgnorePointer(
+      ignoring: !covered,
+      child: AnimatedOpacity(
+        opacity: covered ? 1 : 0,
+        duration: still ? Duration.zero : const Duration(milliseconds: 280),
+        child: ColoredBox(
+          color: Palette.ink0.withValues(alpha: 0.94),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$count',
+                  style: const TextStyle(
+                    color: _Cozy.text,
+                    fontSize: 64,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '$name is hiding…',
+                  style: const TextStyle(color: _Cozy.soft, fontSize: 18),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Debug: starts a game of hide and seek.
+class _SeekDebug extends StatelessWidget {
+  const _SeekDebug({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    excludeSemantics: true,
+    label: 'Play hide and seek',
+    child: Material(
+      color: Colors.black.withValues(alpha: 0.3),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: 36,
+          child: Icon(
+            Icons.visibility_off_outlined,
+            size: 20,
+            color: Colors.white.withValues(alpha: 0.7),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Debug: shows or hides the paths, planting spots and hill fronts.

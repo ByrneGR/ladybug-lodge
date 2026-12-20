@@ -341,7 +341,81 @@ class Wander {
 
   /// Whether it's on its way to a thing or using one: the trampoline or a
   /// bed.
-  bool get _onAThing => jumping || tucking;
+  bool get _onAThing => jumping || tucking || _inGame;
+
+  /// Whether it's playing hide and seek (`TerrariumGame.hideAndSeek`):
+  /// till the game's over it stays where the game puts it, sets off for
+  /// nothing and takes up no habits ([joinGame], [leaveGame]).
+  bool get inGame => _inGame;
+  bool _inGame = false;
+
+  /// Where it's hiding, or null ([hideAt]).
+  Offset? get hidingAt => _hidingAt;
+  Offset? _hidingAt;
+
+  /// Whether it's hiding now: crouched where [hideAt] put it.
+  bool get hiding => _hidingAt != null;
+
+  /// Whether it can start a game of hide and seek: on the ground and not
+  /// busy with anything that won't stop for it.
+  bool get canJoinGame =>
+      !flying &&
+      !_inGame &&
+      _flutter == null &&
+      _gatherLeft <= 0 &&
+      !jumping &&
+      !tucking &&
+      !grazing &&
+      !holding;
+
+  /// Starts a game of hide and seek: it stops where it is ([canJoinGame]
+  /// first). Returns whether it joined.
+  bool joinGame() {
+    if (!canJoinGame) return false;
+    _stopForGame();
+    _inGame = true;
+    return true;
+  }
+
+  /// Hides at [at] (its feet there, art pixels), facing [facing], crouched
+  /// till it's found ([unhide]). It scurried there while the player's eyes
+  /// were covered, so it's simply there. Only [inGame].
+  void hideAt(Offset at, Facing facing) {
+    if (!_inGame) return;
+    _stopForGame();
+    _hidingAt = at;
+    _at = at;
+    _node = nearestNode(at);
+    _facing = facing;
+  }
+
+  /// Found: it's out of hiding, still in the game.
+  void unhide() => _hidingAt = null;
+
+  /// The game's over: it goes back to its day from where it stands.
+  void leaveGame() {
+    _inGame = false;
+    _hidingAt = null;
+    _restLeft = _between(restFor);
+  }
+
+  /// Stops whatever it was doing on the ground, where it is.
+  void _stopForGame() {
+    _endGlance(swivel: false);
+    _goal = null;
+    _v = 0;
+    _aside = Offset.zero;
+    _shift = 0;
+    _passing = null;
+    _cheer = null;
+    _turnLeft = 0;
+    _pauseLeft = 0;
+    _waitLeft = 0;
+    _noticeLeft = 0;
+    _noticeVisit = false;
+    _visit = null;
+    _visitLeft = 0;
+  }
 
   /// Whether it has finished a go since this was last asked ([takeJumped]).
   bool _jumped = false;
@@ -679,6 +753,7 @@ class Wander {
   CritterPose get pose {
     if (_tuck case final t?) return t.pose;
     if (_bounce case final b?) return b.pose;
+    if (_hidingAt != null) return CritterPose.crouch;
     if (turning) {
       // Facing straight out over the middle half of the turn; a cheer's
       // turn ends beaming.
@@ -864,6 +939,7 @@ class Wander {
       }
       return;
     }
+    if (_hidingAt != null) return;
     if (_turnLeft > 0) {
       _turnLeft -= dt;
       if (_turnLeft <= _turnFor / 2) _facing = _turnTo;
@@ -897,6 +973,12 @@ class Wander {
         // Back to what it was doing: walking, it faces its way again.
         if (walking && _facing != _cheerFrom) _turn(_cheerFrom);
       }
+      return;
+    }
+    if (_inGame) {
+      // Between rounds it stands where it was found, blinking.
+      _v = 0;
+      if (!reduceMotion) idle.update(dt, smiles: false);
       return;
     }
     if (_flutter case final flutter?) {
@@ -1365,6 +1447,7 @@ class Wander {
     List<String> prefer = const [],
     double hurry = 1,
   }) {
+    if (_inGame) return false;
     _visitStay = stay;
     _grazeTo = null;
     final taken = claimed..remove(_node);

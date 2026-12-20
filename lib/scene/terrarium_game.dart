@@ -32,6 +32,8 @@ import '../world/garden.dart';
 import '../world/moss_bed.dart';
 import '../world/terraces.dart';
 import '../world/grazing.dart';
+import '../world/hide_and_seek.dart';
+import '../world/hiding_spots.dart';
 import '../world/nursery.dart';
 import '../world/wallet.dart';
 import '../world/plants.dart';
@@ -3535,6 +3537,318 @@ class TerrariumGame extends FlameGame {
         n,
   ];
 
+  // --- Hide and seek (`docs/hide-and-seek-plan.md`) ----------------------
+
+  /// The game of hide and seek under way, or null.
+  HideAndSeek? get hideAndSeek => _seek;
+  HideAndSeek? _seek;
+
+  /// The bug playing it, or null.
+  CritterSprite? get seeker => _seek == null ? null : _seeker;
+  CritterSprite? _seeker;
+
+  /// Where it's hiding this round, or null.
+  HidingSpot? get hidingSpot => _spot;
+  HidingSpot? _spot;
+
+  /// Where it hid last round, so it never hides there twice running.
+  ui.Offset? _lastSpot;
+
+  /// Whether a spot is being found (it reads its masks first).
+  bool _findingSpot = false;
+
+  /// The hiding's chances: which spot, which way it faces.
+  math.Random seekRandom = math.Random();
+
+  /// Called as the game moves on to a new phase (or ends), so the screen
+  /// can cover the player's eyes and say what to do.
+  void Function()? onSeekChanged;
+
+  /// Called as a game ends: [won] if every round was found, [filled] if
+  /// that filled a block of [HideAndSeek.stat].
+  void Function(CritterSprite bug, {required bool won, required bool filled})?
+  onSeekEnded;
+
+  /// Whether [c] can play hide and seek now: being raised, out of its egg,
+  /// on the ground and not busy, and not in a rally with the ball.
+  bool canSeek(CritterSprite c) {
+    final n = nurslingOf(c);
+    if (n == null || c.egg != null || n.isEggIn(c.type)) return false;
+    return c.wander.canJoinGame &&
+        !identical(_rallier, c) &&
+        !_firstFlightsDue.contains(c) &&
+        !identical(c, sleeper);
+  }
+
+  /// Starts a game with [bug] (or the first bug that [canSeek]): it hides
+  /// at once while the player's eyes are covered. Returns why it can't,
+  /// or null once it's started.
+  Future<String?> startHideAndSeek([CritterSprite? bug]) async {
+    if (!isLoaded) return 'Not yet';
+    if (_seek != null) return 'Already playing';
+    final c = bug ?? critterSprites.where(canSeek).firstOrNull;
+    if (c == null || !canSeek(c)) return 'Nobody can play just now';
+    final game = HideAndSeek();
+    final spot = await _findSpot(c, game.band);
+    if (spot == null) return 'Grow some plants to hide behind';
+    if (!canSeek(c) || _seek != null) return 'Nobody can play just now';
+    if (!c.wander.joinGame()) return 'Nobody can play just now';
+    _seek = game;
+    _seeker = c;
+    _hideAt(c, spot);
+    onSeekChanged?.call();
+    return null;
+  }
+
+  /// Ends the game now, filling nothing (a tool taken out, the shop
+  /// opened).
+  void stopHideAndSeek() {
+    final g = _seek;
+    if (g == null) return;
+    g.stop();
+    _endSeek();
+  }
+
+  void _hideAt(CritterSprite c, HidingSpot spot) {
+    _spot = spot;
+    _lastSpot = spot.foot;
+    c.wander.hideAt(spot.foot, spot.facing);
+    _seek!.hid();
+  }
+
+  /// Each frame: the game's clock, a new hiding spot each round, and the
+  /// end.
+  void _updateSeek(double dt) {
+    final g = _seek, c = _seeker;
+    if (g == null || c == null) return;
+    if (!critterSprites.contains(c)) {
+      g.stop();
+      _endSeek();
+      return;
+    }
+    final before = g.phase;
+    if (g.wantsHiding && !_findingSpot) {
+      _findingSpot = true;
+      _findSpot(c, g.band).then((spot) {
+        _findingSpot = false;
+        if (!identical(_seek, g) || !g.wantsHiding) return;
+        if (spot == null) {
+          // Nowhere left to hide (a plant moved?): the game's over.
+          g.stop();
+          _endSeek();
+          return;
+        }
+        _hideAt(c, spot);
+      });
+    }
+    final count = g.counting;
+    g.update(dt);
+    if (g.phase == before) {
+      // Counting down, the screen shows each number.
+      if (g.eyesCovered && g.counting != count) onSeekChanged?.call();
+      return;
+    }
+    if (g.phase == SeekPhase.done) {
+      _endSeek();
+    } else {
+      onSeekChanged?.call();
+    }
+  }
+
+  /// The game's over: the bug goes back to its day, and a game whose every
+  /// round was found fills a block of [HideAndSeek.stat] if it's rested.
+  void _endSeek() {
+    final g = _seek, c = _seeker;
+    _seek = null;
+    _seeker = null;
+    _spot = null;
+    _lastSpot = null;
+    if (g == null || c == null) return;
+    c.wander.leaveGame();
+    var filled = false;
+    final i = critterSprites.indexOf(c);
+    final n = i < 0 ? null : _nurslings[i];
+    if (g.won && n != null) {
+      const stat = HideAndSeek.stat;
+      if (!n.stats.full(stat) && n.seekRested(gardenTime, HideAndSeek.rest)) {
+        final blocks = n.stats.blocks(stat);
+        _nurslings[i] = n.sought(gardenTime, stat);
+        filled = _nurslings[i]!.stats.blocks(stat) > blocks;
+        if (filled) onStatFilled?.call(c, stat);
+        onNurseryChanged?.call(nursery!);
+      }
+    }
+    onSeekChanged?.call();
+    onSeekEnded?.call(c, won: g.won, filled: filled);
+  }
+
+  /// A tap at [screenPoint] while playing: on the bug, or on what it's
+  /// hiding behind, finds it (it jumps out and beams); anywhere else says
+  /// how near it was. Null when it isn't being looked for (counting, or
+  /// just found).
+  SeekTap? seekTap(ui.Offset screenPoint) {
+    final g = _seek, c = _seeker, f = fit;
+    if (g == null || c == null || f == null) return null;
+    if (g.phase != SeekPhase.seeking) return null;
+    final at = f.toArt(screenPoint);
+    final behind = _spot?.behind;
+    final onIt =
+        identical(critterAt(at), c) ||
+        (behind is PlantSprite && identical(plantAt(at), behind)) ||
+        (behind is ThingSprite &&
+            ((behind.foot - behind.kind.foot) & behind.kind.size).contains(at));
+    final middle = c.at - ui.Offset(0, c.stage.size.height / 2);
+    final result = g.tap(onIt: onIt, distance: (at - middle).distance);
+    if (result == SeekTap.found) {
+      c.wander.unhide();
+      c.wander.cheer(toward: at.dx < c.at.dx ? Facing.left : Facing.right);
+      for (final o in critterSprites) {
+        if (!identical(o, c)) o.wander.notice(c.at);
+      }
+      onSeekChanged?.call();
+    }
+    return result;
+  }
+
+  /// Where [c] could hide now, each scored by how much of it would be
+  /// covered ([HidingSpots.coverage]).
+  Future<List<HidingSpot>> hidingSpotsFor(CritterSprite c) async {
+    final covers = await _seekCovers();
+    final stage = c.stage;
+    final pose = stage.cellOf(Facing.right, CritterPose.crouch);
+    final right = await _maskOf(
+      stage.look.sprite,
+      ui.Offset(pose * stage.size.width, 0) & stage.size,
+    );
+    final masks = {Facing.right: right, Facing.left: right.mirrored()};
+    final feet = <ui.Offset>[
+      for (final cover in covers)
+        if (cover.owner case final PlantSprite p) ...HidingSpots.around(p.foot),
+      for (final cover in covers)
+        if (cover.owner case final ThingSprite t) ...HidingSpots.around(t.foot),
+      for (final o in map.occluders)
+        for (var x = o.bounds.left + 8; x < o.bounds.right - 8; x += 16)
+          for (final dy in HidingSpots.behindBy) ui.Offset(x, o.baseY - dy),
+    ];
+    final out = <HidingSpot>[];
+    for (final foot in feet) {
+      final facing = seekRandom.nextBool() ? Facing.left : Facing.right;
+      final anchor = stage.footFacing(facing);
+      if (!_canHideAt(c, foot, anchor, stage.size)) continue;
+      final (:share, :behind) = HidingSpots.coverage(
+        masks[facing]!,
+        anchor,
+        foot,
+        map.sortRowAt(foot),
+        covers,
+      );
+      out.add(
+        HidingSpot(foot: foot, facing: facing, covered: share, behind: behind),
+      );
+    }
+    return out;
+  }
+
+  Future<HidingSpot?> _findSpot(CritterSprite c, (double, double) band) async =>
+      HidingSpots.pick(await hidingSpotsFor(c), band, seekRandom);
+
+  /// Whether [c] may hide with its feet at [foot] (its frame [size] with
+  /// its feet at [anchor]): on the moss and in no wall, clear of the other
+  /// bugs and of where it hid last, all of it on screen below the top row,
+  /// and with a straight way out to its nearest path node that crosses no
+  /// wall.
+  bool _canHideAt(
+    CritterSprite c,
+    ui.Offset foot,
+    ui.Offset anchor,
+    ui.Size size,
+  ) {
+    if (!MossEdges.contains(foot)) return false;
+    if (map.occluders.any((o) => o.contains(foot))) return false;
+    for (final o in critterSprites) {
+      if (!identical(o, c) && (o.at - foot).distance < hideApart) return false;
+    }
+    if (_lastSpot case final last? when (last - foot).distance < hideApart) {
+      return false;
+    }
+    if (fit case final f?) {
+      final v = f.visible;
+      final keep = seekTopKeep / f.zoom, bottom = seekBottomKeep / f.zoom;
+      final body = (foot - anchor) & size;
+      if (body.left < v.left ||
+          body.right > v.right ||
+          body.top < v.top + keep ||
+          foot.dy > v.bottom - bottom) {
+        return false;
+      }
+    }
+    final node = map.node(c.wander.nearestNode(foot)).at;
+    final steps = ((node - foot).distance / 2).ceil();
+    for (var s = 1; s < steps; s++) {
+      final p = ui.Offset.lerp(foot, node, s / steps)!;
+      if (map.occluders.any((o) => o.contains(p))) return false;
+    }
+    return true;
+  }
+
+  /// How far a hiding bug keeps from the other bugs and from where it hid
+  /// last, art pixels.
+  static const hideApart = 20.0;
+
+  /// The screen's top row (the bank, the field book) and the hint over
+  /// the bottom, in logical pixels: no bug hides under them.
+  static const seekTopKeep = 100.0, seekBottomKeep = 70.0;
+
+  /// What may cover a hiding bug: each grown plant and built thing as it's
+  /// painted, and the walls.
+  Future<List<Cover>> _seekCovers() async {
+    final out = <Cover>[];
+    for (final p in plantSprites) {
+      final type = p.type, last = type.stages.length - 1;
+      if (p.plant.isSeed || p.shown < last) continue;
+      final look = type.looks[type.lookOf(last, p.bitten)];
+      final image = await images.load(look.sprite);
+      final mask = await _maskOf(
+        look.sprite,
+        ui.Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      );
+      out.add(Cover(mask, p.foot - type.foot, p.foot.dy, owner: p));
+    }
+    for (final t in thingSprites) {
+      if (t.building != null) continue;
+      final k = t.kind, i = math.max(0, k.frames.indexOf('rest'));
+      final mask = await _maskOf(
+        k.sheet,
+        ui.Offset(i * k.size.width, 0) & k.size,
+      );
+      out.add(Cover(mask, t.foot - k.foot, t.foot.dy, owner: t));
+    }
+    for (final o in map.occluders) {
+      out.add(
+        Cover(
+          _wallMasks[o.id] ??= PixelMask.where(o.bounds, o.contains),
+          o.bounds.topLeft,
+          o.baseY,
+        ),
+      );
+    }
+    return out;
+  }
+
+  final _wallMasks = <String, PixelMask>{};
+
+  /// [cell] of image [file]'s painted pixels, read once.
+  Future<PixelMask> _maskOf(String file, ui.Rect cell) async {
+    final key = '$file ${cell.left} ${cell.top} ${cell.width} ${cell.height}';
+    if (_masks[key] case final m?) return m;
+    final image = await images.load(file);
+    final rgba = _pixelsOf[file] ??= await _rgba(image);
+    return _masks[key] = PixelMask.fromRgba(rgba, image.width, cell);
+  }
+
+  final _masks = <String, PixelMask>{};
+  final _pixelsOf = <String, Uint8List>{};
+
   /// Whether [c] can play ball: being raised, out of its egg, on the
   /// ground and not busy. (A tired or full one still plays; its game just
   /// fills no Happy.)
@@ -3544,6 +3858,7 @@ class TerrariumGame extends FlameGame {
     if (n == null || c.egg != null || n.isEggIn(c.type)) return false;
     final w = c.wander;
     return !w.flying &&
+        !w.inGame &&
         !w.grazing &&
         !w.jumping &&
         !w.tucking &&
@@ -6240,6 +6555,7 @@ class TerrariumGame extends FlameGame {
       _updateGrazing();
       _updateMisting(dt);
       _updateBall(dt);
+      _updateSeek(dt);
       _updateFirstFlights();
     }
     // After the plants' own update, so a pop starts on this frame.
