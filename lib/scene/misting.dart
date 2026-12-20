@@ -19,34 +19,9 @@ abstract final class Mister {
   /// reach it.
   static const reach = 9.0;
 
-  /// A plant is misted all the way round: its outline is split into
-  /// [sides] wedges about its middle (the first at its top, going round
-  /// clockwise), and the mist must reach [sidesToMist] of them, so one
-  /// lap round it does it and the side by the soil can be missed.
-  static const sides = 6, sidesToMist = 5;
-
-  /// Mist this near a plant's middle (a share of the way out to its
-  /// painted edge) reaches no side: holding still on it isn't round it.
-  static const innerShare = 0.3;
-
-  /// Seconds with no mist on a plant before the sides it's had are
-  /// forgotten, so a lap can be finished over two presses.
-  static const forgetAfter = 3.0;
-
-  /// The side of a plant painted in [bounds] (art pixels) that mist at
-  /// [at] reaches, 0 to [sides] - 1, or null if it's on the middle.
-  /// Measured as if the plant were round, so a low wide plant's sides are
-  /// as easy to reach as a tall one's.
-  static int? sideOf(ui.Rect bounds, ui.Offset at) {
-    final c = bounds.center;
-    final dx = (at.dx - c.dx) / math.max(1.0, bounds.width / 2);
-    final dy = (at.dy - c.dy) / math.max(1.0, bounds.height / 2);
-    if (dx * dx + dy * dy < innerShare * innerShare) return null;
-    const turn = 2 * math.pi;
-    // 0 straight up, growing clockwise (y is down), each side centered.
-    final a = (math.atan2(dx, -dy) + math.pi / sides) % turn;
-    return (a / (turn / sides)).floor() % sides;
-  }
+  /// Seconds of mist a plant takes to be misted, so a quick sweep across
+  /// one still does it but a finger flicked past the side doesn't.
+  static const mistAfter = 0.14;
 
   /// Where the mist settles from the finger: just over its tip, so the
   /// finger never hides it.
