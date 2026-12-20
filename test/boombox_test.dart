@@ -308,7 +308,7 @@ void main() {
         expect(game.thingAt(thing.foot.translate(0, -10)), isNull);
         final move = game.moveIns.single.move;
         var carried = false;
-        for (var i = 0; i < 60 * 40 && !move.gone; i++) {
+        for (var i = 0; i < 60 * 50 && !move.gone; i++) {
           game.update(1 / 60);
           if (move.phase == MovePhase.carry) {
             carried = true;

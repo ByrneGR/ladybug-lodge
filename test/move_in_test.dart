@@ -73,7 +73,33 @@ void main() {
       m.update(1 / 60);
       after += 1 / 60;
     }
-    expect(after, lessThan(setDown * 0.7));
+    expect(after, lessThan(setDown * 0.6));
+  });
+
+  test('they come in slowly, the load sagging each step, and dash off', () {
+    final m = move();
+    expect(m.carryPace, lessThan(m.scamperPace / 3));
+    expect(m.runPace, lessThan(m.dashPace / 2));
+    // It bobs on their hands, carried in.
+    for (final phase in [MovePhase.runIn, MovePhase.carry]) {
+      final m = move();
+      while (m.phase != phase) {
+        m.update(1 / 60);
+      }
+      final lifts = <double>{};
+      while (m.phase == phase) {
+        lifts.add(m.load!.lift.roundToDouble());
+        m.update(1 / 60);
+      }
+      expect(lifts.length, greaterThan(1), reason: '$phase');
+    }
+    // Chip wipes his brow once it's down.
+    final c = move();
+    while (c.phase != MovePhase.cheer) {
+      c.update(1 / 60);
+    }
+    expect(c.pose(1).frame, 'phew');
+    expect(c.pose(0).frame, 'happy');
   });
 
   test('their legs keep up scampering off, not blurring', () {

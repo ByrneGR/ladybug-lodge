@@ -48,8 +48,10 @@ typedef LoadPose = ({Offset at, double lift, double sortY});
 
 /// The carpenter ants moving a light thing in (the boombox: a thing whose
 /// manifest says `delivered`), like movers, after v1's: no building, just
-/// the two of them carrying it in together, setting it down and
-/// scampering off quickly. Randy (ant 0) and Chip (ant 1) run up the floor
+/// the two of them carrying it in together, slowly, as movers do with
+/// something heavy (it sags on their hands each step, [heft]; they heave
+/// it up onto the rim), setting it down and scampering off quickly, the
+/// contrast the joke. Randy (ant 0) and Chip (ant 1) run up the floor
 /// beside the planter's nearer side from off-screen below ([offRow]) with
 /// it held up overhead between them, their backs to us (`climb1` and
 /// `climb2`, as they carry the ladder: Randy a step up the screen, Chip
@@ -77,8 +79,8 @@ class MoveIn {
     required this.offRow,
     required this.fromLeft,
     this.gap = 78,
-    this.runPace = 120,
-    this.carryPace = 56,
+    this.runPace = 84,
+    this.carryPace = 48,
     this.scamperPace = 150,
     this.dashPace = 200,
     this.strides = const [4.5, 5.5],
@@ -103,8 +105,8 @@ class MoveIn {
   /// How far apart their feet are carrying it across the moss, art pixels.
   final double gap;
 
-  /// How fast they run in on the floor, carry it across the moss and
-  /// scamper off, art pixels a second.
+  /// How fast they trudge in on the floor and carry it across the moss
+  /// (slowly: it's heavy) and scamper off, art pixels a second.
   final double runPace;
   final double carryPace;
   final double scamperPace;
@@ -132,16 +134,31 @@ class MoveIn {
   static const overhead = 46.0;
   static const lugLift = 22.0;
 
-  /// The hop onto the rim: a crouch, the spring, how high its arc goes
-  /// over the straight line, and the landing.
-  static const crouchTime = 0.15;
-  static const hopTime = 0.45;
-  static const hopHeight = 14.0;
-  static const landTime = 0.12;
+  /// How far it sags on their hands as each foot lands, coming in: it's
+  /// heavy.
+  static const heft = 2.0;
+
+  /// How far up the screen they trudge in a step on the floor, rows (a
+  /// `climb` frame each).
+  static const runStep = 9.0;
+
+  /// The hop onto the rim, a heave with the weight on them: a long
+  /// crouch to gather themselves, the spring, how high its arc goes over
+  /// the straight line (not far), and the landing, the load sagging
+  /// [landSag] on their hands and coming back up.
+  static const crouchTime = 0.4;
+  static const hopTime = 0.55;
+  static const hopHeight = 9.0;
+  static const landTime = 0.3;
+  static const landSag = 5.0;
 
   static const turnTime = 0.35;
   static const setDownTime = 0.55;
-  static const cheerTime = 0.6;
+
+  /// The cheer: Randy hops for joy at once, Chip wipes his brow (`phew`,
+  /// for [phewShare] of it) and then hops.
+  static const cheerTime = 1.0;
+  static const phewShare = 0.45;
   static const cheerHop = 5.0;
 
   /// Scampering off: how long Randy waits after Chip sets off, how long
@@ -298,11 +315,19 @@ class MoveIn {
     switch (phase) {
       case MovePhase.runIn:
         final r = _runAt(0);
-        return (at: r, lift: overhead, sortY: r.dy + 0.5);
+        return (
+          at: r,
+          lift: overhead - _sagAt(r.dy, runStep),
+          sortY: r.dy + 0.5,
+        );
       case MovePhase.hop:
         final (:k, :arc) = _hop;
         final r = Offset.lerp(_randyFloor, _randyRim, k)!;
-        return (at: r, lift: overhead + arc, sortY: _randyFloor.dy + 0.5);
+        return (
+          at: r,
+          lift: overhead + arc - _landSag,
+          sortY: _randyFloor.dy + 0.5,
+        );
       case MovePhase.turn:
         final k = _ease((_clock - _turnAt) / turnTime);
         final start =
@@ -320,7 +345,11 @@ class MoveIn {
         final mid = (_pointAt(_alongOf(0, s)) + _pointAt(_alongOf(1, s))) / 2;
         final k = _ease(1 - (_end - s) / gap);
         final at = Offset.lerp(mid, _pointAt(s), k)!;
-        return (at: at, lift: lugLift, sortY: _rowsAt(s) - 0.5);
+        return (
+          at: at,
+          lift: lugLift - _sagAt(_alongOf(1, s), 2 * strides.last),
+          sortY: _rowsAt(s) - 0.5,
+        );
       case MovePhase.setDown:
         final k = _ease((_clock - _setDownAt) / setDownTime);
         return (
@@ -331,6 +360,19 @@ class MoveIn {
       default:
         return null;
     }
+  }
+
+  /// How far the load sags on their hands [along] a gait whose feet land
+  /// every [step]: most as a foot lands, none mid-stride. None held
+  /// still.
+  double _sagAt(double along, double step) =>
+      still ? 0 : heft * (1 - math.sin(math.pi * along / step).abs());
+
+  /// How far the load sags as they land on the rim, and comes back up.
+  double get _landSag {
+    final t = _clock - _hopAt - crouchTime - hopTime;
+    if (still || t <= 0 || t >= landTime) return 0;
+    return landSag * math.sin(math.pi * t / landTime);
   }
 
   /// The lower (nearer) of the rows the two stand on with the load at
@@ -370,7 +412,7 @@ class MoveIn {
         return (
           at: at,
           lift: 0,
-          frame: 'climb${(at.dy / 9).floor() % 2 + 1}',
+          frame: 'climb${(at.dy / runStep).floor() % 2 + 1}',
           left: false,
           sortY: at.dy,
         );
@@ -425,12 +467,13 @@ class MoveIn {
         final t = (_clock - _cheerAt) / cheerTime;
         final at = _pointAt(_alongOf(i, _end));
         final going = _goingLeft(_end);
-        // Chip a beat after Randy.
-        final h = (t * 2 - (randy ? 0 : 0.5)).clamp(0.0, 1.0);
+        // Randy at once; Chip wipes his brow first, then hops.
+        final phew = !randy && t < phewShare;
+        final h = ((t - (randy ? 0 : phewShare)) * 2).clamp(0.0, 1.0);
         return (
           at: at,
           lift: still ? 0 : cheerHop * math.sin(math.pi * h),
-          frame: 'happy',
+          frame: phew ? 'phew' : 'happy',
           left: randy ? !going : going,
           sortY: at.dy,
         );
