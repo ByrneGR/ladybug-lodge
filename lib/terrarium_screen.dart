@@ -1214,15 +1214,20 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   }
 
   /// The finger lifts off the mister: once nothing grown is left
-  /// unmisted and it misted something, it's put away with a note.
+  /// unmisted and it misted something, the hint says so for a moment.
+  /// The mister stays out till the player puts it away, so they can keep
+  /// misting (dew chains, glows) as long as they like.
   void _mistLifted() {
     _mistPointer = null;
     game.mistEnd();
     if (!_misting || _mistedCount == 0 || game.anyWantsMisting) return;
     Timer(const Duration(milliseconds: 900), () {
       if (!mounted || !_misting || game.spraying) return;
-      _stopMisting();
-      _showNote(allMisted);
+      _hintReset?.cancel();
+      setState(() => _hint = allMisted);
+      _hintReset = Timer(const Duration(milliseconds: 2400), () {
+        if (mounted && _misting) setState(() => _hint = mistHint);
+      });
     });
   }
 

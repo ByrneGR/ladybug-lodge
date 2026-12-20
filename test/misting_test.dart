@@ -242,6 +242,11 @@ void main() {
         expect(misted, ['r3c1', 'r3c2']);
         expect(puffs, greaterThan(3));
         expect(game.anyWantsMisting, isFalse);
+        expect(
+          game.misting,
+          isTrue,
+          reason: 'with everything misted the mister stays out till put away',
+        );
         expect(game.wallet!.dew, 2 * Earning.misted.dew);
         expect(saved.last.plants.every((p) => p.mistedAt == planted), isTrue);
         // Glistening after the finger lifts, droplets on the foliage.
