@@ -161,13 +161,15 @@ class RakeFlecks extends Component {
 
   /// The rake's head went [distance] art pixels its [way] (a unit step,
   /// its [Rake.direction] [direction]) to [head] at [speed]: kicks up flecks off
-  /// its tines, back the way it came.
+  /// its tines, back the way it came, in [colors] (the moss's, or the
+  /// ground it's combing: `TerrariumGame.specksAt`).
   void kick(
     ui.Offset head,
     ui.Offset way,
     double distance,
     double speed, {
     int direction = Rake.right,
+    List<ui.Color> colors = RakeFlecks.colors,
   }) {
     final share = base + fast * (speed.abs() / fullSpeed).clamp(0.0, 1.0);
     var n = distance * share;

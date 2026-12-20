@@ -27,13 +27,15 @@ import 'terrarium_game.dart';
 class LitArt extends Component {
   LitArt({
     required this.albedo,
-    required this.index,
-    required this.normal,
+    required ui.Image index,
+    required ui.Image normal,
     required this.ramps,
     required ui.Image occlusion,
     required this.depth,
     this.program,
   }) : _occlusion = occlusion,
+       _index = index,
+       _normal = normal,
        _pass = LightPass(
          albedo: index,
          normal: normal,
@@ -47,11 +49,24 @@ class LitArt extends Component {
   /// The art as painted.
   final ui.Image albedo;
 
-  /// The same as palette indices ([PaletteIndex]), as the shader reads it.
-  final ui.Image index;
+  /// The same as palette indices ([PaletteIndex]), as the shader reads it,
+  /// with the Terrain tool's ground laid on (`TerrainGround`). Set anew
+  /// when a patch changes; whoever sets it owns the old one.
+  ui.Image get index => _index;
+  ui.Image _index;
+  set index(ui.Image image) {
+    _index = image;
+    _pass.albedo = image;
+  }
 
-  /// Its normal map (`art/pipeline/build_planter.py`).
-  final ui.Image normal;
+  /// Its normal map (`art/pipeline/build_planter.py`), with the ground
+  /// laid on as [index] is.
+  ui.Image get normal => _normal;
+  ui.Image _normal;
+  set normal(ui.Image image) {
+    _normal = image;
+    _pass.normal = image;
+  }
 
   /// The palette's light ramps (`light_ramps.png`).
   final ui.Image ramps;

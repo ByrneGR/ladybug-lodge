@@ -24,7 +24,13 @@ class Garden {
     this.ball,
     this.cds = const [],
     this.cd,
+    this.terrain = const {},
   });
+
+  /// The ground laid on each patch of moss that isn't moss (`TerrainKind`,
+  /// `docs/terrain-plan.md`): a terrain's id by its plot's id, saved under
+  /// `terrain`.
+  final Map<String, String> terrain;
 
   /// The CDs bought for the boombox (`CdKind`; not the ones that come with
   /// it), saved under `cds`; and the one in it, saved under `cd`.
@@ -98,6 +104,13 @@ class Garden {
       cd: switch (json['cd']) {
         final String c => c,
         _ => null,
+      },
+      terrain: switch (json['terrain']) {
+        final Map m => {
+          for (final MapEntry(:key, :value) in m.entries)
+            if (key is String && value is String) key: value,
+        },
+        _ => const {},
       },
     );
   }
@@ -183,6 +196,7 @@ class Garden {
     if (ball case final b?) 'ball': [b.dx, b.dy],
     if (cds.isNotEmpty) 'cds': cds,
     'cd': ?cd,
+    if (terrain.isNotEmpty) 'terrain': terrain,
     'plants': [
       for (final p in plants)
         {
@@ -225,11 +239,13 @@ class Garden {
   /// is dropped if there's no room.
   /// Things come after the plants: one of a kind [thingOf] doesn't know,
   /// on a plot that's gone, or on one a plant or another thing took, is
-  /// dropped (things don't move).
+  /// dropped (things don't move). Ground laid on a plot that's gone, or
+  /// of a terrain [terrainOf] doesn't know (or the base), is dropped.
   Garden settled(
     MossBed bed,
     PlantType? Function(String id) kindOf, {
     ThingKind? Function(String id)? thingOf,
+    bool Function(String id)? terrainOf,
   }) {
     final taken = <String>{};
     final out = <Plant>[];
@@ -280,6 +296,11 @@ class Garden {
       ball: ball,
       cds: cds,
       cd: cd,
+      terrain: {
+        for (final MapEntry(:key, :value) in terrain.entries)
+          if (bed.plotOrNull(key) != null && (terrainOf?.call(value) ?? true))
+            key: value,
+      },
     );
   }
 }

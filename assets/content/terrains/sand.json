@@ -1,0 +1,6 @@
+{
+  "id": "sand",
+  "name": "Sand",
+  "about": "Warm pale sand in soft ripples, drawn over the whole moss by art/pipeline/build_terrain.py (SAND) into assets/images/terrain/sand*.png. See moss.json for what each key is.",
+  "order": 1
+}

@@ -1,0 +1,6 @@
+{
+  "id": "pebbles",
+  "name": "Pebbles",
+  "about": "Small rounded stones packed close in dark grit, drawn by art/pipeline/build_terrain.py (PEBBLE_*) into assets/images/terrain/pebbles*.png. See moss.json for what each key is.",
+  "order": 2
+}

@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 import 'package:flame/game.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../content/content.dart';
@@ -40,6 +40,7 @@ import '../world/wallet.dart';
 import '../world/plants.dart';
 import '../world/sowing.dart';
 import '../world/stats.dart';
+import '../world/terrain.dart';
 import '../world/terrarium_map.dart';
 import '../world/things.dart';
 import '../world/away_report.dart';
@@ -105,6 +106,7 @@ import 'rake_marks.dart';
 import 'rake_sprite.dart';
 import 'scene_light.dart';
 import 'seek_puff.dart';
+import 'terrain_ground.dart';
 import 'sowing_sprite.dart';
 import 'soil_surprise.dart';
 import 'sprout_burst.dart';
@@ -154,7 +156,9 @@ class TerrariumGame extends FlameGame {
     ui.Offset? ball,
     List<String> cds = const [],
     String? cd,
+    Map<String, String> terrain = const {},
   }) : _givenBall = ball,
+       _terrain = {...terrain},
        _cdsBought = [...cds],
        _cdIn = cd,
        _givenThings = things,
@@ -283,6 +287,7 @@ class TerrariumGame extends FlameGame {
     ball: ball?.at,
     cds: [..._cdsBought],
     cd: _cdIn,
+    terrain: {..._terrain},
   );
 
   /// Lays the litter due by now ([Litter.drift], on the calendar): off the
@@ -727,6 +732,7 @@ class TerrariumGame extends FlameGame {
           went,
           rake.speed,
           direction: rake.direction,
+          colors: specksAt(after) ?? RakeFlecks.colors,
         );
       }
     }
@@ -1314,6 +1320,19 @@ class TerrariumGame extends FlameGame {
     final ground = await images.load(TerrariumArt.occlusionFile);
     _groundWidth = ground.width;
     _ground = await rgbaOf(ground);
+    final artRgba = await rgbaOf(art);
+    final artIndex = PaletteIndex.indices(artRgba);
+    // The Terrain tool's ground, laid over the moss as saved.
+    _terrainGround = await _loadTerrain(artIndex, await rgbaOf(normal));
+    var index = await PaletteIndex.fromPixels(artIndex, art.width, art.height);
+    var groundNormal = normal;
+    if (_terrainGround case final t? when _terrain.isNotEmpty) {
+      index.dispose();
+      index = await t.imageOf(t.index(_terrainAt));
+      groundNormal = await t.imageOf(t.normal(_terrainAt));
+      _ground = t.occlusion(_terrainAt);
+      _terrainLaid = true;
+    }
     final occlusion = await footShadowsOver(_ground, _groundWidth, [
       for (var i = 0; i < plants.length; i++)
         if (!plants[i].isSeed)
@@ -1348,8 +1367,8 @@ class TerrariumGame extends FlameGame {
     world.add(
       litArt = LitArt(
         albedo: art,
-        index: await PaletteIndex.of(art),
-        normal: normal,
+        index: index,
+        normal: groundNormal,
         ramps: ramps,
         occlusion: occlusion,
         depth: depth,
@@ -1398,9 +1417,7 @@ class TerrariumGame extends FlameGame {
       lamp = LighthouseLamp(),
     ]);
 
-    final rgba = (await art.toByteData(format: ui.ImageByteFormat.rawRgba))!
-        .buffer
-        .asUint8List();
+    final rgba = artRgba;
     for (final o in map.occluders) {
       final cut = OccluderCut.of(
         o,
@@ -1676,6 +1693,7 @@ class TerrariumGame extends FlameGame {
       seedFluff = SeedFluff(random: ambientRandom(13)),
     ]);
     world.addAll(grassTufts);
+    _bareTufts();
     _applyDevTicker();
   }
 
@@ -2167,7 +2185,7 @@ class TerrariumGame extends FlameGame {
 
   /// The art's occlusion map as painted (raw RGBA, [_groundWidth] wide):
   /// the plants' shadows are drawn over a copy of it.
-  late final Uint8List _ground;
+  late Uint8List _ground;
   late final int _groundWidth;
 
   /// Bumped each time the ground's shadows are redrawn, so an older redraw
@@ -4248,7 +4266,15 @@ class TerrariumGame extends FlameGame {
         return _rustle(t);
       }
     }
-    if (MossEdges.contains(at)) world.add(SeekPuff(at, random: _puffRandom));
+    if (MossEdges.contains(at)) {
+      world.add(
+        SeekPuff(
+          at,
+          random: _puffRandom,
+          colors: specksAt(at) ?? SeekPuff.colors,
+        ),
+      );
+    }
   }
 
   /// A tap at [screenPoint] while playing: on the bug, or on what it's
@@ -7032,6 +7058,238 @@ class TerrariumGame extends FlameGame {
   /// next color ([PlantSprite.paintNext], popping, not with Reduce
   /// Motion) and the garden is saved ([onGardenChanged]). Returns the
   /// plant, or null if the tap missed every plant.
+  // --- terrain -----------------------------------------------------------
+
+  /// The ground laid on each patch that isn't moss: a terrain's id by its
+  /// plot's id (`Garden.terrain`, `docs/terrain-plan.md`).
+  final Map<String, String> _terrain;
+
+  /// The terrain on [plot]'s patch (the moss if none's laid).
+  TerrainKind terrainOn(String plot) =>
+      content.terrain(_terrain[plot] ?? '') ?? content.terrains.first;
+
+  /// The ground and its patches, or null if the jar has no terrains (or
+  /// their art didn't load).
+  TerrainGround? get terrainGround => _terrainGround;
+  TerrainGround? _terrainGround;
+
+  /// Each plot's terrain (by its place in the map's plots), as its place
+  /// in the round, or null for the moss.
+  List<int?> _plotTerrain = const [];
+
+  /// A patch mid-change: its plot, the terrain it was and the share of
+  /// its pixels showing the new one, which [_swapTime] steps up.
+  ({int plot, int? from, double share})? _swap;
+  double _swapTime = 0;
+
+  /// How long a patch takes to change, seconds, in how many steps (each
+  /// relays the ground), and how far its puff of specks reaches.
+  static const terrainSwapTime = 0.32;
+  static const terrainSwapSteps = 4;
+
+  /// The specks a patch puffs as it turns to each terrain, by its id.
+  static const terrainSpecks = {
+    'moss': SeekPuff.colors,
+    'sand': [Palette.dirt4, Palette.dirt5, Palette.dirt6],
+    'pebbles': [Palette.rock6, Palette.rock8, Palette.pebble1],
+  };
+
+  /// Bumped as the ground is laid again, so an older laying that finishes
+  /// late is dropped.
+  int _terrainLays = 0;
+
+  Future<TerrainGround?> _loadTerrain(Uint8List index, Uint8List normal) async {
+    final round = content.terrains;
+    if (round.length < 2) return null;
+    _terrain.removeWhere(
+      (plot, id) =>
+          map.bed.plotOrNull(plot) == null ||
+          (content.terrain(id)?.base ?? true),
+    );
+    _syncPlotTerrain();
+    try {
+      return await TerrainGround.load(
+        images,
+        round,
+        width: _groundWidth,
+        index: index,
+        normal: normal,
+        occlusion: _ground,
+      );
+    } on Object catch (e) {
+      debugPrint('the terrain didn\'t load: $e');
+      return null;
+    }
+  }
+
+  void _syncPlotTerrain() {
+    final round = content.terrains;
+    _plotTerrain = [
+      for (final p in map.plots)
+        switch (_terrain[p.id]) {
+          final id? => switch (round.indexWhere((t) => t.id == id)) {
+            final i when i > 0 => i,
+            _ => null,
+          },
+          null => null,
+        },
+    ];
+  }
+
+  /// Which terrain the pixel at [pixel] of [plot]'s patch shows (its place
+  /// in the round), mid-change some of the old and some of the new.
+  int? _terrainAt(int plot, int pixel) {
+    final now = plot < _plotTerrain.length ? _plotTerrain[plot] : null;
+    final swap = _swap;
+    if (swap == null || swap.plot != plot) return now;
+    final x = pixel % _groundWidth ~/ TerrariumArt.coarse;
+    final y = pixel ~/ _groundWidth ~/ TerrariumArt.coarse;
+    return _scatter(x, y) < swap.share ? now : swap.from;
+  }
+
+  /// A coarse cell's place in the change's scattered order, 0 to 1.
+  static double _scatter(int x, int y) {
+    var h = (x * 374761393 + y * 668265263) & 0x7fffffff;
+    h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff;
+    return (h & 0xffff) / 0x10000;
+  }
+
+  /// Lays the ground again from [_terrainAt]: the art's palette indices,
+  /// normals and contact shadows (with the plants' shadows drawn over
+  /// them), so the art is relit once.
+  Future<void> _layGround() async {
+    final t = _terrainGround;
+    if (t == null || !litArt.isMounted) return;
+    final lay = ++_terrainLays;
+    final index = await t.imageOf(t.index(_terrainAt));
+    final normal = await t.imageOf(t.normal(_terrainAt));
+    if (lay != _terrainLays || !litArt.isMounted) {
+      index.dispose();
+      normal.dispose();
+      return;
+    }
+    final oldIndex = litArt.index, oldNormal = litArt.normal;
+    litArt
+      ..index = index
+      ..normal = normal;
+    oldIndex.dispose();
+    if (_terrainLaid) oldNormal.dispose();
+    _terrainLaid = true;
+    _ground = t.occlusion(_terrainAt);
+    await _redrawGround();
+  }
+
+  /// The ground being laid now (`_layGround`), done once the art has it;
+  /// tests wait on it.
+  @visibleForTesting
+  Future<void> get groundLaid => _groundLaid;
+  Future<void> _groundLaid = Future.value();
+
+  /// Whether the art's normals are a laying of the ground's (not the
+  /// image cache's own, which isn't ours to dispose).
+  bool _terrainLaid = false;
+
+  /// Hides the grass on ground that isn't moss: a tuft grows only from
+  /// moss.
+  void _bareTufts() {
+    final t = _terrainGround;
+    if (t == null) return;
+    for (final g in grassTufts) {
+      final f = g.tuft.foot;
+      int? plot;
+      for (final (dx, dy) in const [(0, 0), (0, 2), (0, -2), (2, 0), (-2, 0)]) {
+        plot = t.patches.plotAt(f.dx.floor() + dx, f.dy.floor() + dy);
+        if (plot != null) break;
+      }
+      g.bare = plot != null && _plotTerrain[plot] != null;
+    }
+  }
+
+  /// Steps the patch mid-change on, laying the ground at each step.
+  void _updateTerrainSwap(double dt) {
+    final swap = _swap;
+    if (swap == null) return;
+    _swapTime += dt;
+    final steps = (_swapTime / terrainSwapTime * terrainSwapSteps).floor();
+    final share = (steps / terrainSwapSteps).clamp(0.0, 1.0);
+    if (share <= swap.share) return;
+    _swap = share >= 1
+        ? null
+        : (plot: swap.plot, from: swap.from, share: share);
+    _groundLaid = _layGround();
+  }
+
+  /// A tap at [screenPoint] (logical pixels on the game's widget) with the
+  /// Terrain tool out: the patch of moss under it turns to the next
+  /// terrain in the round (moss, sand, pebbles, then moss again), in a
+  /// quick scattered dither a coarse pixel at a time (at once with Reduce
+  /// Motion), with a puff of its specks; critters near look, and the
+  /// garden is saved. A tap on a plant or a thing changes the patch it
+  /// stands on. Null off the moss or with no terrains; on a closed
+  /// terrace, why not.
+  TerrainTap? terrainTap(ui.Offset screenPoint) {
+    final f = fit;
+    final t = _terrainGround;
+    if (f == null || !isLoaded || t == null) return null;
+    final at = f.toArt(screenPoint);
+    int? plot;
+    // A plant or thing there: the patch it stands on.
+    final standing = plantAt(at)?.foot ?? thingAt(at)?.foot;
+    if (standing != null) {
+      plot = map.plots.indexWhere((p) => p.foot == standing);
+      if (plot < 0) plot = null;
+    }
+    plot ??= t.patches.plotAt(at.dx.floor(), at.dy.floor());
+    if (plot == null) return null;
+    final p = map.plots[plot];
+    if (p.terrace >= openTerraces) {
+      return TerrainTap(why: Terraces.lockedNote(p.terrace));
+    }
+    final round = content.terrains;
+    final next = nextTerrain(round, terrainOn(p.id).id);
+    final from = _plotTerrain[plot];
+    if (next.base) {
+      _terrain.remove(p.id);
+    } else {
+      _terrain[p.id] = next.id;
+    }
+    _syncPlotTerrain();
+    _bareTufts();
+    if (reduceMotion) {
+      _swap = null;
+      _groundLaid = _layGround();
+    } else {
+      _swap = (plot: plot, from: from, share: 0);
+      _swapTime = 0;
+      world.add(
+        SeekPuff(
+          at,
+          random: _puffRandom,
+          colors: terrainSpecks[next.id] ?? SeekPuff.colors,
+        ),
+      );
+    }
+    for (final c in critterSprites) {
+      c.wander.notice(p.foot);
+    }
+    onGardenChanged?.call(gardenNow);
+    return TerrainTap(kind: next, plot: p.id);
+  }
+
+  /// The specks the ground at [at] kicks up (a rake's flecks, a missed
+  /// seek's puff), if a terrain other than moss is laid there; else null.
+  List<ui.Color>? specksAt(ui.Offset at) {
+    final t = _terrainGround;
+    if (t == null) return null;
+    final plot = t.patches.plotAt(at.dx.floor(), at.dy.floor());
+    if (plot == null || _plotTerrain[plot] == null) return null;
+    return terrainSpecks[terrainOn(map.plots[plot].id).id];
+  }
+
+  /// Whether the jar can lay ground (it has terrains, and their art
+  /// loaded).
+  bool get hasTerrain => _terrainGround != null;
+
   PlantSprite? paintTap(ui.Offset screenPoint) {
     final f = fit;
     if (f == null || !isLoaded) return null;
@@ -7211,6 +7469,7 @@ class TerrariumGame extends FlameGame {
     }
     if (isLoaded) _moveThingsIn(dt);
     if (isLoaded) _actStories();
+    if (isLoaded) _updateTerrainSwap(dt);
     super.update(dt);
     if (_feeding) _updateFeeding();
     if (isLoaded) {

@@ -10,21 +10,25 @@ import 'terrarium_game.dart';
 
 /// A little puff of moss where a finger looking for a hiding bug found
 /// only moss (`TerrariumGame.seekTap`): a few specks hop up and out and
-/// fade. Whole coarse pixels in the moss's greens, over the ground
+/// fade (a patch of ground changing, `TerrainTap`, puffs its own). Whole
+/// coarse pixels in the moss's greens (or [colors] given), over the ground
 /// ([Depth.guide]). Gone once it's played; none with Reduce Motion.
 class SeekPuff extends Component with HasGameReference<TerrariumGame> {
-  SeekPuff(this.at, {required math.Random random})
-    : _specks = [
-        for (var i = 0; i < count; i++)
-          (
-            way: (i / count + random.nextDouble() * 0.15) * 2 * math.pi,
-            reach:
-                reachRange.$1 +
-                random.nextDouble() * (reachRange.$2 - reachRange.$1),
-            color: colors[random.nextInt(colors.length)],
-          ),
-      ],
-      super(priority: Depth.guide);
+  SeekPuff(
+    this.at, {
+    required math.Random random,
+    List<ui.Color> colors = SeekPuff.colors,
+  }) : _specks = [
+         for (var i = 0; i < count; i++)
+           (
+             way: (i / count + random.nextDouble() * 0.15) * 2 * math.pi,
+             reach:
+                 reachRange.$1 +
+                 random.nextDouble() * (reachRange.$2 - reachRange.$1),
+             color: colors[random.nextInt(colors.length)],
+           ),
+       ],
+       super(priority: Depth.guide);
 
   /// Where the finger landed, art pixels.
   final ui.Offset at;

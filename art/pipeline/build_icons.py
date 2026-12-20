@@ -48,6 +48,9 @@ ICONS = {
         f"tool_{name}": (f"icon_{name}.png", (0, 0, 20, 20), (20, 20), FAMILIES)
         for name in ("plant", "water", "paint", "feed", "rake", "shears", "mist", "move")
     },
+    # The Terrain tool's swatch: moss, sand and pebbles, in the ground's own
+    # colors.
+    "tool_terrain": ("icon_terrain.png", (0, 0, 20, 20), (20, 20), FAMILIES + ("turf", "dirt", "rock", "pebble")),
 }
 CORE = 0.5
 

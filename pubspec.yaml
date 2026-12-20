@@ -82,6 +82,8 @@ flutter:
     - assets/content/visitors/
     - assets/content/cds/
     - assets/images/cds/
+    - assets/images/terrain/
+    - assets/content/terrains/
 
   shaders:
     - shaders/light.frag

@@ -2,6 +2,8 @@
 
 A spin-off of the Paint button: **tap a patch of ground and it turns from moss to sand to pebbles and back to moss.** Today every jar has the same ground under it, and only what's planted on it differs. Terrain gives players a second layer to lay out their jar with: a sandy bed for one plant, a pebble path between two, moss everywhere else.
 
+**Built** (steps 1 to 4, in one go): see **Terrain** in `CLAUDE.md` for where it all lives. As built, the patch map is `terrain/patches.png` (each pixel's plot, the next nearest and whether it takes that one's ground, for the dither), the swap is the game's own scattered dither (`_swap`) rather than the window's `Dissolve`, and there's no debug button.
+
 It starts small, as agreed: three terrains (**Moss**, **Sand**, **Pebbles**), one tool, and the same toast as Paint. What each terrain might *do* (sand that keeps rake lines, footprints, the ball rolling differently) is in "Later" at the end.
 
 ## The loop

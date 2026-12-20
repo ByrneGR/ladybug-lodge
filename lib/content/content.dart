@@ -6,6 +6,7 @@ import '../world/cds.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
 import '../world/plants.dart';
+import '../world/terrain.dart';
 import '../world/things.dart';
 
 /// Every kind of plant, soil patch, critter and debris, read from the manifests
@@ -21,7 +22,9 @@ class ContentRegistry {
     List<ThingKind> things = const [],
     List<VisitorKind> visitors = const [],
     List<CdKind> cds = const [],
-  }) : _cds = {for (final c in cds) c.id: c},
+    List<TerrainKind> terrains = const [],
+  }) : _terrains = {for (final t in terrains) t.id: t},
+       _cds = {for (final c in cds) c.id: c},
        _visitors = {for (final v in visitors) v.id: v},
        _debris = {for (final d in debris) d.id: d},
        _things = {for (final t in things) t.id: t},
@@ -35,6 +38,10 @@ class ContentRegistry {
     _unique('thing', things.map((t) => t.id), _things.length);
     _unique('visitor', visitors.map((v) => v.id), _visitors.length);
     _unique('CD', cds.map((c) => c.id), _cds.length);
+    _unique('terrain', terrains.map((t) => t.id), _terrains.length);
+    if (terrains.isNotEmpty && terrains.where((t) => t.base).length != 1) {
+      throw const FormatException('the terrains need one base (the moss)');
+    }
     for (final t in things) {
       if (_plants.containsKey(t.id)) {
         throw FormatException('a thing and a plant share an id: ${t.id}');
@@ -51,6 +58,7 @@ class ContentRegistry {
   static const thingDir = '$root/things/';
   static const visitorDir = '$root/visitors/';
   static const cdDir = '$root/cds/';
+  static const terrainDir = '$root/terrains/';
 
   /// The registry from manifests by path (`assets/content/<kind>/<id>.json`)
   /// and their text. Throws a [FormatException] naming the file if one is
@@ -111,6 +119,10 @@ class ContentRegistry {
         for (final p in paths.where((p) => p.startsWith(cdDir)))
           parse(p, CdKind.fromJson),
       ],
+      terrains: [
+        for (final p in paths.where((p) => p.startsWith(terrainDir)))
+          parse(p, TerrainKind.fromJson),
+      ],
     );
   }
 
@@ -136,6 +148,14 @@ class ContentRegistry {
   final Map<String, ThingKind> _things;
   final Map<String, VisitorKind> _visitors;
   final Map<String, CdKind> _cds;
+  final Map<String, TerrainKind> _terrains;
+
+  /// Every kind of ground the Terrain tool lays, in its round: the moss
+  /// first ([terrainRound]).
+  late final List<TerrainKind> terrains = terrainRound(_terrains.values);
+
+  /// The terrain called [id], or null if there's none.
+  TerrainKind? terrain(String id) => _terrains[id];
 
   /// Every CD for the boombox, by file name.
   Iterable<CdKind> get cds => _cds.values;

@@ -149,6 +149,10 @@ class GrassTuft extends PositionComponent
 
   final Tuft tuft;
 
+  /// Whether the ground it grows from isn't moss (the Terrain tool laid
+  /// sand or pebbles there), so it's hidden: grass grows only from moss.
+  bool bare = false;
+
   @override
   double get footY => tuft.foot.dy;
 
@@ -266,6 +270,7 @@ class GrassTuft extends PositionComponent
 
   @override
   void render(ui.Canvas canvas) {
+    if (bare) return;
     if (_paints.isEmpty) _relight();
     final paths = [for (final _ in _paints) ui.Path()];
     for (final blade in tuft.blades) {

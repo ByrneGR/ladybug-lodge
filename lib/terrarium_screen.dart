@@ -78,6 +78,10 @@ class TerrariumScreen extends ConsumerStatefulWidget {
   static String? paintingHint({required bool painted}) =>
       painted ? null : paintHint;
 
+  /// What the hint says with the Terrain tool out, until the ground is
+  /// changed (its name shows at the top instead).
+  static const terrainHint = 'Tap the ground to change it';
+
   @override
   ConsumerState<TerrariumScreen> createState() => _TerrariumScreenState();
 }
@@ -141,6 +145,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     hatched: game.critterSprites.any((c) => c.egg == null),
     toMist: game.anyToMist,
     toTrim: game.anyToTrim,
+    grown: game.plantSprites.any((p) => p.stage == p.type.stages.length - 1),
   );
 
   /// Brings up each tool that's come to have something to do, with a pop
@@ -653,6 +658,48 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     _painting = false;
     _painted = null;
   });
+
+  /// Whether the Terrain tool is out: each tap on the ground turns its
+  /// patch to the next terrain (`TerrariumGame.terrainTap`), named at the
+  /// top as a color is ([_painted], [ColorToast]).
+  bool _terraining = false;
+
+  /// While the Terrain tool is out, why the last tap changed nothing, for
+  /// a moment, or null.
+  String? _terrainWhy;
+  Timer? _terrainWhyReset;
+
+  void _startTerrain() => setState(() {
+    _terraining = true;
+    _painted = null;
+  });
+
+  void _stopTerrain() => setState(() {
+    _terraining = false;
+    _painted = null;
+    _terrainWhy = null;
+  });
+
+  void _terrainTap(Offset at) {
+    final tap = game.terrainTap(at);
+    if (tap == null) return;
+    if (tap.why case final why?) {
+      HapticFeedback.selectionClick();
+      _terrainWhyReset?.cancel();
+      setState(() => _terrainWhy = why);
+      _terrainWhyReset = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _terrainWhy = null);
+      });
+      return;
+    }
+    HapticFeedback.lightImpact();
+    _terrainWhyReset?.cancel();
+    setState(() {
+      _terrainWhy = null;
+      _painted = tap.kind?.name;
+      _paintedCount++;
+    });
+  }
 
   bool get _watering => game.watering;
 
@@ -1738,6 +1785,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     if (_watering) return JarTool.water;
     if (_misting) return JarTool.mist;
     if (_painting) return JarTool.paint;
+    if (_terraining) return JarTool.terrain;
     if (_feeding) return JarTool.feed;
     if (_raking) return JarTool.rake;
     if (_trimming) return JarTool.shears;
@@ -1749,6 +1797,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   /// dimmed on the bar.
   bool _ready(JarTool tool) => switch (tool) {
     JarTool.plant || JarTool.paint => true,
+    JarTool.terrain => game.hasTerrain,
     JarTool.water => game.isLoaded && game.anyToWater,
     JarTool.mist => game.anyToMist,
     JarTool.feed => game.isLoaded && game.anyoneHasRoom && game.hasNectar,
@@ -1774,6 +1823,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     if (_watering) _stopWatering();
     if (_misting) _stopMisting();
     if (_painting) _stopPainting();
+    if (_terraining) _stopTerrain();
     if (_feeding) _cancelFeeding();
     if (_raking) _stopRaking();
     if (_trimming) _stopTrimming();
@@ -1788,6 +1838,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
         _startMisting();
       case JarTool.paint:
         _startPainting();
+      case JarTool.terrain:
+        _startTerrain();
       case JarTool.feed:
         _startFeeding();
       case JarTool.rake:
@@ -1808,6 +1860,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     if (_misting) return _hint ?? mistHint;
     if (_painting) {
       return TerrariumScreen.paintingHint(painted: _painted != null);
+    }
+    if (_terraining) {
+      return _terrainWhy ??
+          (_painted == null ? TerrariumScreen.terrainHint : null);
     }
     if (_raking) return _hint ?? rakeHint;
     if (_trimming) return _hint ?? trimHint;
@@ -2071,6 +2127,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       _feedTap(at);
       return;
     }
+    if (_terraining) return _terrainTap(at);
     if (_painting) {
       final plant = game.paintTap(at);
       if (plant != null) {
@@ -2203,6 +2260,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
 
   @override
   void dispose() {
+    _terrainWhyReset?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _readyTick?.cancel();
     _hintReset?.cancel();
@@ -2378,6 +2436,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       ball: garden?.ball,
       cds: garden?.cds ?? const [],
       cd: garden?.cd,
+      terrain: garden?.terrain ?? const {},
       // A first jar's first drift waits for its "tidy up" step to call it
       // in (`_breezeForTidying`).
       litter:
@@ -2680,7 +2739,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                   ),
                 ),
               ),
-            if (_painting)
+            if (_painting || _terraining)
               if (_painted case final text?)
                 Positioned(
                   left: 16,
@@ -3313,6 +3372,11 @@ class PixelIcon extends StatelessWidget {
   );
   static const paintTool = (
     asset: 'assets/images/icons/tool_paint.png',
+    width: 20,
+    height: 20,
+  );
+  static const terrainTool = (
+    asset: 'assets/images/icons/tool_terrain.png',
     width: 20,
     height: 20,
   );
@@ -4821,7 +4885,8 @@ JarSpot? spotToNudge({
 /// has hatched; the mister once a grown plant wants misting ([toMist]);
 /// the shears once one's overgrown ([toTrim]); paint at its milestone
 /// (or, without milestones, once a plant's up); moving once two have
-/// sprouted.
+/// sprouted; the Terrain tool once a plant's grown all the way up
+/// ([grown]; without milestones, once a plant's up).
 bool toolWanted(
   JarTool tool, {
   required bool Function(Milestone)? reached,
@@ -4831,6 +4896,7 @@ bool toolWanted(
   required bool hatched,
   required bool toMist,
   required bool toTrim,
+  bool grown = false,
 }) {
   bool at(Milestone m) => reached?.call(m) ?? false;
   return switch (tool) {
@@ -4840,6 +4906,7 @@ bool toolWanted(
     JarTool.feed => !Shelf.nectar && (at(Milestone.feed) || hatched),
     JarTool.mist => at(Milestone.mist) || toMist,
     JarTool.paint => reached == null ? sprouted > 0 : at(Milestone.paint),
+    JarTool.terrain => reached == null ? sprouted > 0 : grown,
     JarTool.shears => at(Milestone.trim) || toTrim,
     JarTool.move => sprouted >= 2 || (at(Milestone.move) && sprouted > 0),
   };
@@ -4850,6 +4917,7 @@ enum JarTool {
   water('Water', PixelIcon.waterTool),
   mist('Mist', PixelIcon.mistTool),
   paint('Paint', PixelIcon.paintTool),
+  terrain('Terrain', PixelIcon.terrainTool),
   feed('Feed', PixelIcon.feedTool),
   rake('Rake', PixelIcon.rakeTool),
   shears('Shears', PixelIcon.shearsTool),

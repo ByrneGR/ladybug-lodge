@@ -2,7 +2,7 @@
 
     python art/source/draw_icons.py [--preview <dir>]
 
-Each tool on the jar's button bar (plant, water, paint, feed, rake, shears, mist, move) is an icon
+Each tool on the jar's button bar (plant, water, paint, feed, rake, shears, mist, move, terrain) is an icon
 of `SIZE` art pixels, built from simple shapes (`Icon.fill`), shaded with
 the light from the upper left like the jar, and outlined in `OUTLINE` all
 round (`Icon.outline`). All four share one canvas, so the bar scales them
@@ -383,7 +383,45 @@ def move() -> Icon:
     return icon
 
 
-ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed, "rake": rake, "shears": shears, "mist": mist, "move": move}
+def terrain() -> Icon:
+    """A round swatch of ground split three ways, as the Terrain tool lays
+    it: moss at the top, sand down the right with a ripple, pebbles down
+    the left, lit from the upper left."""
+    icon = Icon()
+    cx, cy, r = 10.0, 10.0, 8.2
+    pebbles = [(4.9, 11.2, 1.9), (8.9, 15.4, 1.9), (4.7, 15.4, 1.3), (8.6, 11.3, 1.2)]
+
+    def part(x: float, y: float) -> str:
+        a = math.degrees(math.atan2(y - cy, x - cx))  # 0 right, 90 down
+        if -150 <= a < -30:
+            return "moss"
+        return "sand" if -30 <= a < 90 else "pebbles"
+
+    def color(x: int, y: int) -> str:
+        px, py = x + 0.5, y + 0.5
+        lit = (px - cx) + (py - cy) < -3
+        dark = (px - cx) + (py - cy) > 6
+        p = part(px, py)
+        if p == "moss":
+            return "turf8" if lit else ("turf4" if dark else "turf6")
+        if p == "sand":
+            for off in (0.0, 4.5):
+                if abs((py - cy) - 0.4 * (px - cx) - off) < 0.55:
+                    return "dirt3"
+            return "dirt6" if lit else ("dirt3" if dark else "dirt5")
+        for qx, qy, qr in pebbles:
+            d = math.hypot(px - qx, py - qy)
+            if d < qr:
+                t = (px - qx) + (py - qy)
+                return "pebble2" if t < -0.6 else ("pebble0" if t < 0.9 else "rock6")
+        return "rock4"
+
+    icon.fill(lambda x, y: math.hypot(x - cx, y - cy) <= r, color)
+    icon.outline()
+    return icon
+
+
+ICONS = {"plant": plant, "water": water, "paint": paint, "feed": feed, "rake": rake, "shears": shears, "mist": mist, "move": move, "terrain": terrain}
 
 
 def main() -> None:

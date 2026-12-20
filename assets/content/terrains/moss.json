@@ -1,0 +1,7 @@
+{
+  "id": "moss",
+  "name": "Moss",
+  "about": "The art's own ground (base): every patch starts as moss, and a moss patch isn't saved. The Terrain tool steps a patch through the terrains by order, back to moss after the last (docs/terrain-plan.md). name: what the toast says.",
+  "base": true,
+  "order": 0
+}

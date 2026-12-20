@@ -15,7 +15,7 @@ import 'terrarium_game.dart';
 class LightPass {
   LightPass({
     required this._albedo,
-    required this.normal,
+    required this._normal,
     required this.ramps,
     required this._occlusion,
     required this._depth,
@@ -35,8 +35,16 @@ class LightPass {
     _moved = true;
   }
 
-  /// Its normal map (`lighting.py`'s format).
-  final ui.Image normal;
+  /// Its normal map (`lighting.py`'s format). A new one (the ground under
+  /// a patch changed) relights at the next [update]; the caller owns and
+  /// disposes it.
+  ui.Image get normal => _normal;
+  ui.Image _normal;
+  set normal(ui.Image value) {
+    if (identical(value, _normal)) return;
+    _normal = value;
+    _moved = true;
+  }
 
   /// The palette's light ramps (`light_ramps.png`).
   final ui.Image ramps;

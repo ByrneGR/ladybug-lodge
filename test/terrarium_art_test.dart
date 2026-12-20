@@ -7,6 +7,7 @@ import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/intro/intro_art.dart';
 import 'package:little_critters/scene/ladder.dart';
+import 'package:little_critters/scene/terrain_ground.dart';
 import 'package:little_critters/scene/window_days.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/moss_bed.dart';
@@ -127,6 +128,13 @@ void main() {
     for (final day in WindowDays.all) {
       if (day.viewFile case final view?) want[view] = TerrariumArt.view.size;
       if (day.cloudsFile case final clouds?) want[clouds] = TerrariumArt.size;
+    }
+    // The Terrain tool's ground and its patches, laid over the art.
+    want[TerrainGround.patchFile] = TerrariumArt.size;
+    for (final t in testContent.terrains.where((t) => !t.base)) {
+      for (final f in [t.file, t.normalFile, t.occlusionFile]) {
+        want[f] = TerrariumArt.size;
+      }
     }
     // The opening's view of the town, the window's painting shrunk.
     want['intro/town.png'] = const ui.Size(480, 360);
