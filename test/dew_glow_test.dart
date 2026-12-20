@@ -70,20 +70,22 @@ void main() {
   });
 
   group('in the jar', () {
-    TerrariumGame jar(List<Plant> plants) => TerrariumGame(
+    TerrariumGame jar(List<Plant> plants, {FakeClock? clock}) => TerrariumGame(
       critters: const [],
       content: testContent,
       plants: plants,
-      now: FakeClock(planted).call,
+      now: (clock ?? FakeClock(planted)).call,
       wallet: Wallet(0),
       random: math.Random(3),
     );
 
     void spray(TerrariumGame game) => sprayZones(game, game.plantSprites);
 
+    final clock = FakeClock(planted);
     testWithGame<TerrariumGame>(
-      'a spritz pays a dewdrop and leaves it glowing with dew a while',
-      () => jar([grown(fern)]),
+      'a spritz pays a dewdrop and leaves it glowing with dew while the jar '
+      'is open, till its misting wears off',
+      () => jar([grown(fern)], clock: clock),
       (game) async {
         await game.ready();
         final s = game.plantSprites.single;
@@ -101,12 +103,29 @@ void main() {
         for (var t = 0.0; t < PlantSprite.dewFade + 1.5; t += 0.5) {
           game.update(0.5);
         }
+        // Eased down to its lingering glow, which it keeps.
+        expect(s.dewy, isTrue);
+        final linger = PlantSprite.dewLinger * PlantSprite.dewLow;
+        expect(s.dewGlow, greaterThanOrEqualTo(linger - 0.01));
+        expect(s.dewGlow, lessThan(PlantSprite.dewHigh));
+        for (var t = 0; t < 5 * 60; t++) {
+          clock.wind(const Duration(seconds: 1));
+          game.update(1);
+        }
+        expect(s.dewy, isTrue, reason: 'five minutes on, still glowing');
+        expect(game.wantsMistZones(s), isFalse);
+        // A day on its misting's worn off: the glow dries off.
+        clock.wind(Plant.mistTime);
+        for (var t = 0.0; t < PlantSprite.dewFade + 2; t += 0.5) {
+          game.update(0.5);
+        }
         expect(s.dewy, isFalse);
         expect(s.dewGlow, 0);
-        // Again the same day: it glows, but pays nothing.
+        expect(game.wantsMistZones(s), isTrue);
+        // Misted again the next day: it glows and pays again.
         spray(game);
         expect(s.dewy, isTrue);
-        expect(game.wallet!.dew, Earning.misted.dew);
+        expect(game.wallet!.dew, 2 * Earning.misted.dew);
       },
     );
 
@@ -151,12 +170,19 @@ void main() {
         // Still held while it glows: nothing fills.
         sprayZones(game, [s], lift: false);
         expect(filled.length, zones.length);
-        // Held on till the glow wears off: its drops want filling again.
+        // Held on, it keeps glowing and wants no more.
         for (
           var t = 0.0;
           t < PlantSprite.dewHold + PlantSprite.dewFade + 1;
           t += 0.25
         ) {
+          game.update(0.25);
+        }
+        expect(s.dewy, isTrue);
+        expect(game.wantsMistZones(s), isFalse);
+        // Once the glow dries off, its drops want filling again.
+        s.dryDew();
+        for (var t = 0.0; t < PlantSprite.dewFade + 1; t += 0.25) {
           game.update(0.25);
         }
         expect(game.wantsMistZones(s), isTrue);
@@ -286,6 +312,7 @@ void main() {
           game.update(0.5);
         }
         expect(game.dewChainLength, 0);
+        expect(a.dewy, isTrue, reason: 'still lingering');
         game.mist(a);
         expect(links.last, 1);
       },

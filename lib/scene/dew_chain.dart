@@ -10,7 +10,7 @@ import 'plant_sprite.dart';
 import 'terrarium_game.dart';
 
 /// A dew chain: misting a plant while others are still glowing with dew
-/// (`PlantSprite.dewy`) links it to them. Each link is a step up: a thread
+/// (`PlantSprite.dewBright`) links it to them. Each link is a step up: a thread
 /// of dew leaps from the last plant misted to the new one and bursts on
 /// it, bigger the longer the chain; the glow ripples back through every
 /// plant in the chain, newest to oldest, each flaring and starting its

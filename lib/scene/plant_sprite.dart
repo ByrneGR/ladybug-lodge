@@ -845,12 +845,17 @@ class PlantSprite extends PositionComponent
   /// glowing.
   double? _dewTime;
 
+  /// Seconds since its glow began to dry off ([dryDew]), or null.
+  double? _dryTime;
+
   /// The dew glow after a spritz: a soft halo of the window sky's palest
   /// blues round its whole outline, after the trim halo: an inner ring in
   /// [dewColors]' first, a fainter one a pixel further and a faintest one
   /// past that. It blooms in over [dewIn] with a flare past full, breathes
-  /// over [dewBreath] seconds while it holds, and fades over [dewFade]
-  /// once [dewHold] is up. Steady (no flare or breath) with Reduce Motion.
+  /// over [dewBreath] seconds while it holds, and once [dewHold] is up
+  /// eases over [dewFade] to [dewLinger] of that, still breathing, which
+  /// it keeps while the jar's open, till its misting wears off ([dryDew]).
+  /// Steady (no flare or breath) with Reduce Motion.
   static const dewColors = (
     inner: Palette.room103,
     middle: Palette.room94,
@@ -860,6 +865,7 @@ class PlantSprite extends PositionComponent
   static const dewBreath = 2.0;
   static const dewFlare = 0.35;
   static const dewLow = 0.6, dewHigh = 0.9;
+  static const dewLinger = 0.6;
 
   /// The halo's rings' shares of [dewGlow] (inner, middle, outer).
   static const dewShares = (inner: 1.0, middle: 0.6, outer: 0.28);
@@ -884,6 +890,7 @@ class PlantSprite extends PositionComponent
   /// chain ([DewChain]; 1 alone).
   void glowWithDew({int link = 1}) {
     _dewTime = 0;
+    _dryTime = null;
     _dewLink = link;
   }
 
@@ -908,6 +915,20 @@ class PlantSprite extends PositionComponent
   /// Whether it's wearing its dew glow.
   bool get dewy => _dewTime != null;
 
+  /// Whether its glow is still bright from its misting (or a chain flare),
+  /// not yet eased to its lingering glow: what keeps it in a dew chain.
+  bool get dewBright {
+    final t = _dewTime;
+    return t != null && _dryTime == null && t < dewHold + dewFade;
+  }
+
+  /// Its misting has worn off: its lingering glow fades out over
+  /// [dewFade], so it wants misting again.
+  void dryDew() {
+    if (_dewTime == null || _dryTime != null) return;
+    _dryTime = 0;
+  }
+
   /// How strong its dew glow is now, 0 to 1 (a little past 1 at the flare).
   double get dewGlow {
     final t = _dewTime;
@@ -916,7 +937,11 @@ class PlantSprite extends PositionComponent
       final f? => DewChain.flareAt(f),
       null => 0.0,
     };
-    return _baseGlow(t) + flare;
+    final dry = switch (_dryTime) {
+      final d? => 1 - (d / dewFade).clamp(0.0, 1.0),
+      null => 1.0,
+    };
+    return (_baseGlow(t) + flare) * dry;
   }
 
   double _baseGlow(double t) {
@@ -937,7 +962,8 @@ class PlantSprite extends PositionComponent
       return dewHigh + dewFlare * (1 - k) + (breath - dewHigh) * k;
     }
     if (t < dewHold) return breath;
-    return breath * (1 - ((t - dewHold) / dewFade).clamp(0.0, 1.0));
+    final k = ((t - dewHold) / dewFade).clamp(0.0, 1.0);
+    return breath * (1 - (1 - dewLinger) * k);
   }
 
   void _updateDew(double dt) {
@@ -953,8 +979,13 @@ class PlantSprite extends PositionComponent
     }
     final t = _dewTime;
     if (t == null) return;
-    _dewTime = t + dt >= dewHold + dewFade ? null : t + dt;
-    if (_dewTime == null) _flareIn = _flareTime = null;
+    _dewTime = t + dt;
+    if (_dryTime case final d?) {
+      _dryTime = d + dt;
+      if (d + dt >= dewFade) {
+        _dewTime = _dryTime = _flareIn = _flareTime = null;
+      }
+    }
   }
 
   // --- its mist sections ---

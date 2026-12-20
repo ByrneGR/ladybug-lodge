@@ -402,7 +402,8 @@ class TerrariumGame extends FlameGame {
       plant.foot - plant.type.foot + mistZones(plant.type)[zone];
 
   /// Whether [plant] shows its mist zones: grown, and not glowing with
-  /// dew (once its glow wears off it wants mist again).
+  /// dew (its glow lasts while the jar's open, till its misting wears off,
+  /// [_dryDew]; then it wants mist again).
   bool wantsMistZones(PlantSprite plant) =>
       !plant.dewy &&
       mistZones(plant.type).isNotEmpty &&
@@ -549,7 +550,7 @@ class TerrariumGame extends FlameGame {
 
   /// How long the dew chain going now is: the plants in it still glowing.
   int get dewChainLength {
-    _dewChain.removeWhere((s) => !s.dewy || !s.isMounted);
+    _dewChain.removeWhere((s) => !s.dewBright || !s.isMounted);
     return _dewChain.length;
   }
 
@@ -561,7 +562,7 @@ class TerrariumGame extends FlameGame {
   int _linkDewChain(PlantSprite sprite) {
     _dewChain
       ..remove(sprite)
-      ..removeWhere((s) => !s.dewy || !s.isMounted)
+      ..removeWhere((s) => !s.dewBright || !s.isMounted)
       ..add(sprite);
     final link = _dewChain.length;
     sprite.glowWithDew(link: link);
@@ -2358,10 +2359,21 @@ class TerrariumGame extends FlameGame {
       );
     }
     _showOvergrowth(at);
+    _dryDew(at);
     _growCritters(at);
     _sendJumpers(at);
     _sendSleepers(at);
     _sendGrazers(at);
+  }
+
+  /// Plants whose misting has worn off ([Plant.wantsMisting]) let their
+  /// lingering dew glow fade, so they want misting again.
+  void _dryDew(DateTime at) {
+    for (final sprite in plantSprites) {
+      if (sprite.dewy && sprite.plant.wantsMisting(sprite.type, at)) {
+        sprite.dryDew();
+      }
+    }
   }
 
   /// What each kind of plant grew while the jar was closed, from where the
