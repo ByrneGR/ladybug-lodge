@@ -701,59 +701,74 @@ def locked(day, out, cl, cm):
 
 NIGHT = dict(
     name="night",
+    # Values kept apart so it reads at a glance: the sky lightest at the
+    # horizon, the sea a step under it, the land dark shapes against both,
+    # and inside each part only a narrow ramp (night flattens detail).
     sky=[
-        (0.00, (10, 14, 40)),
-        (0.40, (18, 26, 62)),
-        (0.80, (34, 46, 92)),
-        (1.00, (56, 68, 116)),
+        (0.00, (8, 12, 32)),
+        (0.50, (16, 24, 56)),
+        (0.85, (30, 42, 84)),
+        (1.00, (48, 62, 108)),
     ],
+    sky_wisps=0.04,
     sea=[
-        (0.00, (44, 56, 104)),
-        (0.15, (28, 40, 82)),
-        (0.55, (18, 28, 62)),
-        (1.00, (12, 20, 48)),
+        (0.00, (32, 44, 84)),
+        (0.20, (20, 30, 62)),
+        (0.60, (12, 20, 44)),
+        (1.00, (8, 14, 34)),
     ],
+    sea_waves=0.10,
     # The moon: its middle (art pixels), radius, face and halo.
     moon=(206, -6),
     moon_r=7,
     moon_face=[(176, 176, 170), (214, 212, 196), (242, 238, 220)],
-    halo=(40, 52, 100),
-    halo_r=20,
-    # Stars: how many, and their colors, faintest first.
-    stars=110,
-    star_colors=[(96, 108, 160), (160, 170, 210), (236, 236, 224)],
-    road=[(70, 84, 136), (150, 160, 200), (236, 236, 224)],
-    hills=[(14, 20, 40), (22, 32, 58), (34, 46, 78), (50, 62, 98)],
-    trees=[(8, 14, 28), (14, 24, 40), (24, 38, 56), (38, 56, 76)],
-    roofs=[(16, 20, 40), (28, 34, 62), (48, 56, 90), (78, 88, 126), (110, 120, 158)],
-    walls=[(26, 30, 54), (40, 44, 72), (60, 64, 94), (84, 88, 118), (112, 114, 144)],
-    sand=[(34, 38, 62), (54, 58, 84), (78, 80, 106)],
-    rocks=[(12, 14, 28), (24, 26, 44), (40, 42, 62)],
-    tower=[(58, 66, 100), (96, 104, 140), (140, 146, 178)],
+    halo=(30, 40, 80),
+    halo_r=18,
+    # Stars: how many, how far apart, and their colors, faintest first.
+    stars=55,
+    star_apart=10,
+    # No star this many rows over the horizon (the air's thick there).
+    star_floor=18,
+    star_odds=[0.6, 0.32, 0.08],
+    star_colors=[(64, 76, 124), (124, 134, 180), (220, 222, 214)],
+    # The moon's road: how wide at the horizon and nearest us, how likely
+    # a crest and the rows between catch it, and its colors.
+    road_width=(3, 16),
+    road_odds=(0.4, 0.05, 0.06),
+    road=[(50, 64, 112), (100, 112, 160), (200, 204, 210)],
+    hills=[(14, 20, 42), (20, 28, 54), (26, 36, 64)],
+    trees=[(6, 10, 22), (10, 16, 30), (14, 22, 38), (20, 30, 48)],
+    roofs=[(18, 22, 42), (26, 32, 58), (36, 44, 74), (50, 58, 92)],
+    walls=[(30, 34, 58), (42, 46, 74), (56, 60, 88), (70, 74, 104)],
+    sand=[(40, 44, 68), (52, 56, 82)],
+    rocks=[(8, 10, 22), (14, 16, 30), (22, 24, 40)],
+    tower=[(64, 72, 108), (104, 110, 146), (132, 138, 170)],
     lantern=(255, 226, 150),
     lantern_rows=(58, 62),
-    dim_windows=[(14, 18, 36), (24, 30, 54)],
-    lit_windows=[(170, 96, 46), (230, 156, 70), (255, 210, 120)],
-    clouds=[(22, 28, 58), (36, 44, 80), (58, 66, 106), (96, 104, 146), (150, 156, 192)],
-    haze=(40, 50, 92),
-    haze_most=0.35,
-    lit_share=0.7,
-    colors=60,
+    dim_windows=[(12, 16, 32), (18, 24, 44)],
+    lit_windows=[(176, 104, 50), (232, 162, 76), (255, 210, 120)],
+    # The clouds: thin and dim, a little lighter than the sky round them,
+    # only their tops caught by the moon.
+    clouds=[(20, 28, 60), (26, 36, 72), (34, 46, 86), (48, 60, 104)],
+    haze=(34, 46, 86),
+    haze_most=0.3,
+    lit_share=0.55,
+    colors=48,
     seed=11,
-    foam=(78, 90, 136),
+    foam=(60, 74, 118),
     picks={
-        "foamEdge": (54, 66, 110),
-        "glint": (150, 160, 200),
-        "glintDim": (70, 84, 136),
-        "glintPeak": (236, 236, 224),
-        "sail": (84, 90, 124),
-        "sailShade": (48, 54, 86),
-        "hull": (10, 12, 26),
+        "foamEdge": (40, 52, 94),
+        "glint": (100, 112, 160),
+        "glintDim": (50, 64, 112),
+        "glintPeak": (200, 204, 210),
+        "sail": (70, 76, 110),
+        "sailShade": (40, 46, 76),
+        "hull": (8, 10, 22),
         "lamp": (255, 236, 176),
         "lampRay": (240, 190, 100),
-        "bird": (10, 12, 26),
-        "star": (236, 236, 224),
-        "starDim": (96, 108, 160),
+        "bird": (8, 10, 22),
+        "star": (220, 222, 214),
+        "starDim": (64, 76, 124),
     },
 )
 
@@ -774,7 +789,7 @@ def build_night(day, view, clouds, sky, sea):
         if m[y].any():
             base[y] = np.median(lum(view[y][m[y]]))
     lift = (lum(view) - base[:, None])[m]
-    out[m] = stops_at(day["sky"], (ys[m] - t) / (HORIZON - t)) + 0.12 * lift[:, None]
+    out[m] = stops_at(day["sky"], (ys[m] - t) / (HORIZON - t)) + day["sky_wisps"] * lift[:, None]
 
     # The moon's halo: the sky a step or two lighter round it, in rings on
     # the coarse grid (so its edge is a pixel artist's, not a blur).
@@ -790,7 +805,7 @@ def build_night(day, view, clouds, sky, sea):
     # horizon (the air's thicker there), none in the moon's glare.
     cells = [
         # On the art's coarse grid (its rows from `VIEW`'s top, which is odd).
-        (y, x) for y in range(t % C, HORIZON - t - 6, C) for x in range(l % C, w - 1, C)
+        (y, x) for y in range(t % C, HORIZON - t - day["star_floor"], C) for x in range(l % C, w - 1, C)
         if m[y : y + C, x : x + C].all() and d[y, x] > day["halo_r"] + 2
     ]
     rng.shuffle(cells)
@@ -801,9 +816,9 @@ def build_night(day, view, clouds, sky, sea):
         up = 1 - y / (HORIZON - t)
         if rng.random() > 0.25 + 0.75 * up:
             continue
-        if any(abs(y - sy) < 6 and abs(x - sx) < 6 for sy, sx, _ in stars):
+        if any(abs(y - sy) < day["star_apart"] and abs(x - sx) < day["star_apart"] for sy, sx, _ in stars):
             continue
-        k = int(rng.choice(3, p=[0.55, 0.32, 0.13]))
+        k = int(rng.choice(3, p=day["star_odds"]))
         stars.append((y, x, k))
     for y, x, k in stars:
         out[y : y + C, x : x + C] = day["star_colors"][k]
@@ -835,13 +850,14 @@ def build_night(day, view, clouds, sky, sea):
         if m[y].any():
             sea_base[y] = np.median(lum(view[y][m[y]]))
     wave = lum(view) - sea_base[:, None]
-    out[m] = stops_at(day["sea"], f ** 0.8) + 0.25 * wave[m][:, None]
+    out[m] = stops_at(day["sea"], f ** 0.8) + day["sea_waves"] * wave[m][:, None]
     near = np.clip((ys - HORIZON) / max(1, bottom - HORIZON), 0, 1)
-    width = 3 + 24 * near
+    w0, w1 = day["road_width"]
+    width = w0 + (w1 - w0) * near
     off = np.abs(cx - mx) / width
     # The water under the road a shade lighter, so it reads as one path.
     under = m & (off < 1)
-    out[under] = out[under] + 8 * (1 - off[under])[:, None] ** 2
+    out[under] = out[under] + 5 * (1 - off[under])[:, None] ** 2
     # The road's glitter: little dashes along the wave crests (every other
     # coarse row), two coarse pixels long, likelier toward its middle; the
     # rows between catch a fainter few.
@@ -850,12 +866,13 @@ def build_night(day, view, clouds, sky, sea):
     noise = np.random.default_rng(day["seed"] + 1).random((row.max() + 2, dash.max() + 2))
     jitter = noise[row, dash]
     crest = row % 2 == 0
-    chance = np.clip(1 - off**2, 0, 1) ** 1.5 * np.where(crest, 0.7, 0.2)
+    on_crest, between, brightest = day["road_odds"]
+    chance = np.clip(1 - off**2, 0, 1) ** 1.5 * np.where(crest, on_crest, between)
     road = m & (jitter < chance)
-    bright = road & crest & (jitter < chance * 0.25)
+    bright = road & crest & (jitter < chance * brightest)
     road_c = np.array(day["road"], float)
     out[road & ~bright] = road_c[0]
-    out[road & ~bright & (jitter < chance * 0.6)] = road_c[1]
+    out[road & ~bright & (jitter < chance * 0.35)] = road_c[1]
     out[bright] = road_c[2]
     where["road"] = road
 
