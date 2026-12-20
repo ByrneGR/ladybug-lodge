@@ -21,6 +21,9 @@ class WindowDay {
     this.cloudsFile,
     this.snowy = false,
     this.afterRain = false,
+    this.starry = false,
+    this.birds = true,
+    this.lampRays = 1,
   });
 
   final String name;
@@ -44,6 +47,16 @@ class WindowDay {
   /// Whether it's just after a shower: drips off the eaves, raindrops
   /// glinting in the trees and a kite on the breeze (`AfterRain`).
   final bool afterRain;
+
+  /// Whether its stars twinkle (`StarTwinkle`, at [NightPalette.stars]).
+  final bool starry;
+
+  /// Whether birds cross it (`BirdLayer`): not at night.
+  final bool birds;
+
+  /// How many coarse pixels the lighthouse's ray reaches out either side
+  /// at its brightest (`LighthouseLamp`): little by day, far at night.
+  final int lampRays;
 }
 
 /// The days through the window: one a calendar day (the player's own,
@@ -106,7 +119,34 @@ abstract final class WindowDays {
     ),
   );
 
-  static final all = [midday, snow, rainbow];
+  /// A clear, calm night under a full moon: stars twinkling over the bay,
+  /// the moon's road glittering on the dark sea, most of the town's
+  /// windows lit warm and the lighthouse's beam sweeping wide. No birds.
+  static final night = WindowDay(
+    name: 'night',
+    viewFile: 'days/night_view.png',
+    cloudsFile: 'days/night_clouds.png',
+    starry: true,
+    birds: false,
+    lampRays: 4,
+    lighting: Lighting.day.withView(
+      bird: NightPalette.bird,
+      sea: const SeaColors(
+        foam: NightPalette.foam,
+        foamEdge: NightPalette.foamEdge,
+        glint: NightPalette.glint,
+        glintDim: NightPalette.glintDim,
+        glintPeak: NightPalette.glintPeak,
+        sail: NightPalette.sail,
+        sailShade: NightPalette.sailShade,
+        hull: NightPalette.hull,
+        lamp: NightPalette.lamp,
+        lampRay: NightPalette.lampRay,
+      ),
+    ),
+  );
+
+  static final all = [midday, snow, rainbow, night];
 
   /// Seconds the view takes to dissolve into the next day.
   static const fade = 8.0;

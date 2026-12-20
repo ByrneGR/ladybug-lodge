@@ -7,6 +7,7 @@ import 'package:flame/components.dart';
 import '../../art/terrarium_art.dart';
 import '../depth.dart';
 import '../terrarium_game.dart';
+import '../window_days.dart';
 
 /// One coarse pixel of the sea: its top-left, and how far its nearest sea
 /// pixel is from the shore (art pixels).
@@ -361,7 +362,7 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
 
 /// The lighthouse's lamp flashing as its light turns
 /// ([TerrariumArt.lamp]): every so often its lantern lights up and throws
-/// a short ray out either side ([LampFlash.rays]), then dims. On whole
+/// a ray out either side ([rays]: short by day, long at night), then dims. On whole
 /// coarse pixels, in [SeaColors.lamp] and [SeaColors.lampRay]. With
 /// Reduce Motion it doesn't flash.
 class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
@@ -378,19 +379,26 @@ class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
 
   /// How bright the flash is now: 0 dark, 1 the lantern lit, and above
   /// that a ray `stage - 1` pixels out either side, up to
-  /// [LampFlash.rays].
+  /// [rays].
   int get stage {
     final l = TerrariumArt.lamp;
-    final top = l.rays + 1;
+    final rays = this.rays;
+    final top = rays + 1;
     final t = time;
-    if (t < l.rise) return 1 + (l.rays * t / l.rise).floor();
+    if (t < l.rise) return 1 + (rays * t / l.rise).floor();
     if (t < l.rise + l.hold) return top;
     if (t < l.rise + l.hold + l.fade) {
       final down = (top * (t - l.rise - l.hold) / l.fade).floor();
-      return top - down.clamp(0, l.rays);
+      return top - down.clamp(0, rays);
     }
     return 0;
   }
+
+  /// How far its ray reaches either side today ([WindowDay.lampRays]):
+  /// far at night.
+  int get rays => isMounted
+      ? WindowDays.all[game.windowDay.shown].lampRays
+      : TerrariumArt.lamp.rays;
 
   /// Every pixel of the flash now (top-lefts of coarse pixels) and whether
   /// it's the lamp itself (else a ray).

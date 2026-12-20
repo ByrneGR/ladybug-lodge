@@ -6,6 +6,7 @@ import 'package:flame/components.dart';
 import '../../art/terrarium_art.dart';
 import '../depth.dart';
 import '../terrarium_game.dart';
+import '../window_days.dart';
 
 /// One bird of a flight: where it flies relative to the leader (pixels
 /// behind it, and up or down) and when its wings beat.
@@ -126,6 +127,8 @@ class BirdLayer extends Component with HasGameReference<TerrariumGame> {
     _wait -= dt;
     if (_wait > 0) return;
     _wait = _between(TerrariumArt.birds.every);
+    // None set off on a day without birds (the night).
+    if (!WindowDays.all[game.windowDay.shown].birds) return;
     flight = _newFlight();
   }
 

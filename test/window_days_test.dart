@@ -44,20 +44,23 @@ Future<Uint8List> _render(TerrariumGame game, int depth) async {
 }
 
 /// A time [into] seconds after the local midnight of a calendar day that
-/// shows [day].
-DateTime _at(int day, double into) {
+/// shows [day] (and, given [after], comes after one that showed it).
+DateTime _at(int day, double into, {int? after}) {
   for (var k = 0; ; k++) {
     final t = DateTime(
       2026,
       12,
       1 + k,
     ).add(Duration(milliseconds: (into * 1000).round()));
-    if (WindowDays.indexOn(WindowDays.dateOf(t)) == day) return t;
+    final date = WindowDays.dateOf(t);
+    if (WindowDays.indexOn(date) != day) continue;
+    if (after == null || WindowDays.indexOn(date - 1) == after) return t;
   }
 }
 
 const _snow = 1;
 const _rainbow = 2;
+const _night = 3;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -65,7 +68,11 @@ void main() {
   tearDown(() => WindowDays.enabled = false);
 
   group('the pipeline', () {
-    final palettes = {'snow': SnowPalette.all, 'rainbow': RainbowPalette.all};
+    final palettes = {
+      'snow': SnowPalette.all,
+      'rainbow': RainbowPalette.all,
+      'night': NightPalette.all,
+    };
 
     test(
       'writes each day\'s view whole over the opening, in its colors',
@@ -98,12 +105,55 @@ void main() {
     });
 
     test('every day has its own view, and the midday is the art\'s', () {
-      expect(WindowDays.all, hasLength(3));
+      expect(WindowDays.all, hasLength(4));
       expect(WindowDays.all.first.viewFile, isNull);
-      expect({for (final d in WindowDays.all) d.name}, hasLength(3));
+      expect({for (final d in WindowDays.all) d.name}, hasLength(4));
       for (final d in WindowDays.all.skip(1)) {
         expect(palettes.keys, contains(d.name));
         expect(d.viewFile, 'days/${d.name}_view.png');
+      }
+    });
+
+    test('the night is dark, its windows lit warm, under a moon', () async {
+      final (px, w, h) = await _pixels('days/night_view.png');
+      double lum(int i) =>
+          px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+      var sum = 0.0, warm = 0, moon = 0;
+      for (var i = 0; i < px.length; i += 4) {
+        sum += lum(i);
+        if (px[i] > 200 && px[i] > px[i + 2] + 60) warm++;
+        if (lum(i) > 220) moon++;
+      }
+      expect(sum / (w * h), lessThan(70), reason: 'a night');
+      expect(warm, greaterThan(40), reason: 'lit windows and the lantern');
+      expect(moon, greaterThan(60), reason: 'the moon and bright stars');
+    });
+
+    test('what moves in the night view is in its colors, and its stars are '
+        'in its sky', () {
+      final sea = WindowDays.night.lighting.sea;
+      for (final c in [
+        sea.foam,
+        sea.foamEdge,
+        sea.glint,
+        sea.glintDim,
+        sea.glintPeak,
+        sea.sail,
+        sea.sailShade,
+        sea.hull,
+        sea.lamp,
+        sea.lampRay,
+        NightPalette.star,
+        NightPalette.starDim,
+      ]) {
+        expect(NightPalette.all, contains(c));
+      }
+      expect(NightPalette.stars, isNotEmpty);
+      for (final s in NightPalette.stars) {
+        expect(TerrariumArt.view.contains(s), isTrue, reason: '$s');
+        expect(s.dy, lessThan(TerrariumArt.sea.horizon), reason: 'in the sky');
+        expect(s.dx % TerrariumArt.coarse, 0, reason: 'whole coarse pixels');
+        expect(s.dy % TerrariumArt.coarse, 0, reason: 'whole coarse pixels');
       }
     });
 
@@ -259,16 +309,17 @@ void main() {
       }
     });
 
-    test('take turns, each of the three once every three days', () {
+    test('take turns, each day once a round', () {
+      final n = WindowDays.all.length;
       final start = WindowDays.dateOf(DateTime(2026, 1, 1));
-      final first = start - start % 3;
+      final first = start - start % n;
       final seen = <String>{};
-      for (var d = first; d < first + 300; d += 3) {
-        final round = {for (var k = 0; k < 3; k++) WindowDays.indexOn(d + k)};
-        expect(round, {0, 1, 2}, reason: 'round from day $d');
-        seen.add(
-          [for (var k = 0; k < 3; k++) WindowDays.indexOn(d + k)].join(),
-        );
+      for (var d = first; d < first + 100 * n; d += n) {
+        final order = [for (var k = 0; k < n; k++) WindowDays.indexOn(d + k)];
+        expect(order.toSet(), {
+          for (var i = 0; i < n; i++) i,
+        }, reason: 'round from day $d');
+        seen.add(order.join());
       }
       expect(seen.length, greaterThan(2), reason: 'not the same order');
     });
@@ -379,7 +430,8 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'dissolves into the snow day a coarse pixel at a time',
-      () => TerrariumGame(now: () => _at(_snow, WindowDays.fade * 0.4)),
+      () =>
+          TerrariumGame(now: () => _at(_snow, WindowDays.fade * 0.4, after: 0)),
       (game) async {
         await game.ready();
         final level = game.windowDay.level;
@@ -398,6 +450,42 @@ void main() {
           expect(drawn[i + 3], shows == null ? 0 : 255, reason: '($x, $y)');
           if (shows != null) expect(_argb(drawn, i), _argb(shows, i));
         }
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'the night shows its view, twinkles its stars, sweeps a long beam and '
+      'sends no birds',
+      () => TerrariumGame(now: () => _at(_night, 60)),
+      (game) async {
+        await game.ready();
+        expect(game.windowDay, const DayShown(_night, _night, 1));
+        expect(game.lighting.sea.foam, NightPalette.foam);
+        expect(game.lighting.scene, same(Lighting.day.scene), reason: 'room');
+        final drawn = await _render(game, Depth.view);
+        final (view, w, _) = await _pixels('days/night_view.png');
+        // The view, but for the stars twinkling over it.
+        var matching = 0;
+        for (var i = 0; i < view.length; i += 4) {
+          if (_argb(drawn, i) == _argb(view, i)) matching++;
+        }
+        expect(matching, greaterThan(view.length ~/ 4 - 200));
+        expect(game.snowfall.falling, isFalse);
+        final stars = game.stars;
+        expect(stars.twinkling, isTrue);
+        stars.twinkle();
+        expect(stars.twinkles, isNotEmpty);
+        for (var i = 0; i < 60; i++) {
+          stars.update(1 / 30);
+        }
+        expect(game.lamp.rays, WindowDays.night.lampRays);
+        expect(game.lamp.rays, greaterThan(WindowDays.midday.lampRays));
+        for (var i = 0; i < 40; i++) {
+          game.birds.update(1);
+        }
+        expect(game.birds.flight, isNull, reason: 'no birds at night');
+        game.reduceMotion = true;
+        expect(stars.twinkling, isFalse);
       },
     );
 

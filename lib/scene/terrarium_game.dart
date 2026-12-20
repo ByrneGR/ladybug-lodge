@@ -66,6 +66,7 @@ import 'misting.dart';
 import 'layers/birds.dart';
 import 'layers/after_rain.dart';
 import 'layers/snowfall.dart';
+import 'layers/stars.dart';
 import 'layers/cloud_layer.dart';
 import 'layers/dust_motes.dart';
 import 'layers/light_beams.dart';
@@ -1020,6 +1021,9 @@ class TerrariumGame extends FlameGame {
   /// Drips, glints and a kite in the window's view, on the rainbow day.
   late final AfterRain afterRain;
 
+  /// Stars twinkling in the window's view, on a starry night.
+  late final StarTwinkle stars;
+
   /// Set from the widget (MediaQuery) before layout.
   double devicePixelRatio = 1;
 
@@ -1182,6 +1186,7 @@ class TerrariumGame extends FlameGame {
         ],
         dissolve: dissolve,
       ),
+      stars = StarTwinkle(random: ambientRandom(23)),
       clouds = CloudLayer(
         clouds: artClouds,
         sky: sky,
