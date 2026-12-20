@@ -56,6 +56,7 @@ import 'world/sowing.dart';
 import 'world/stats.dart';
 import 'world/terraces.dart';
 import 'world/things.dart';
+import 'world/tuck_in.dart';
 import 'world/wallet.dart';
 
 /// The terrarium, full screen.
@@ -763,6 +764,53 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     } else {
       _showNote(airHint);
     }
+  }
+
+  /// Whether no tool that drags is out (the rake, the shears, Move), so a
+  /// drag on the bed can pull its covers.
+  bool get _noDragTool => !_raking && !_trimming && !_moving;
+
+  /// How to tuck the sleepy bug in, for a moment over the buttons.
+  void _tuckHint() {
+    final bug = game.sleeper, tuck = game.tuckIn;
+    if (bug == null || tuck == null) return;
+    final name = game.nameOf(bug);
+    switch (tuck.phase) {
+      case TuckPhase.sleepy:
+        _showNote('$name is sleepy · Swipe down on the bed');
+      case TuckPhase.inBed:
+        _showNote('Swipe up to tuck $name in');
+      default:
+        break;
+    }
+  }
+
+  /// A nap goes on ([TuckEvent]): a haptic, and a note at its turns.
+  void _tuck(CritterSprite bug, TuckEvent event) {
+    final name = game.nameOf(bug);
+    switch (event) {
+      case TuckEvent.sleepy:
+        _tuckHint();
+      case TuckEvent.opened:
+        HapticFeedback.lightImpact();
+      case TuckEvent.inBed:
+        HapticFeedback.selectionClick();
+        _tuckHint();
+      case TuckEvent.tucked:
+        HapticFeedback.heavyImpact();
+        Future.delayed(
+          const Duration(milliseconds: 120),
+          HapticFeedback.lightImpact,
+        );
+        _showNote('Sweet dreams, $name');
+      case TuckEvent.asleep:
+        break;
+      case TuckEvent.dozed:
+        _showNote('$name dozed off by the bed');
+      case TuckEvent.woke:
+        HapticFeedback.selectionClick();
+    }
+    if (_cardBug != null) setState(() {});
   }
 
   void _statFilled(CritterSprite bug, Stat stat) {
@@ -1651,6 +1699,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       return;
     }
     if (!_planting) {
+      // A tap on the bed while its covers want pulling says how.
+      if (game.bedAtScreen(at)) {
+        _tuckHint();
+        return;
+      }
       // A tap on a bug on the trampoline sends it higher.
       if (game.bounceTap(at) case final good?) {
         good ? HapticFeedback.mediumImpact() : HapticFeedback.selectionClick();
@@ -1812,6 +1865,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onEarned = _earned
       ..onNectarPicked = _nectarPicked
       ..onStatFilled = _statFilled
+      ..onTuck = _tuck
       ..onGrewUp = _grewUp
       ..firstFlightWaits = _grewUpScreensUp
       ..onFirstFlight = _firstFlight
@@ -1991,6 +2045,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     ? (d) => _sawStart(d.localPosition)
                     : _moving
                     ? (d) => _liftPlant(d.localPosition)
+                    // With no tool out, a drag on the bed pulls its covers.
+                    : _noDragTool
+                    ? (d) => game.tuckStart(d.localPosition)
                     : null,
                 onPanUpdate: _raking
                     ? (d) => _rakeStep(game.rakeMove(d.localPosition))
@@ -1998,6 +2055,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     ? (d) => _sawStep(game.sawMove(d.localPosition))
                     : _moving
                     ? (d) => _carryPlant(d.localPosition)
+                    : _noDragTool
+                    ? (d) => game.tuckMove(d.localPosition)
                     : null,
                 onPanEnd: _raking
                     ? (_) => _rakeLifted()
@@ -2005,6 +2064,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     ? (_) => _sawLifted()
                     : _moving
                     ? (_) => _dropPlant()
+                    : _noDragTool
+                    ? (_) => game.tuckEnd()
                     : null,
                 onPanCancel: _raking
                     ? _rakeLifted
@@ -2012,6 +2073,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     ? _sawLifted
                     : _moving
                     ? _cancelCarry
+                    : _noDragTool
+                    ? game.tuckEnd
                     : null,
                 child: GameWidget(key: ObjectKey(game), game: game),
               ),
@@ -2241,6 +2304,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                       if (t.building == null) t.kind,
                   ],
                   building: game.beingBuilt?.kind,
+                  bed: game.bed?.kind,
+                  napping: bug.wander.tuck?.phase,
                   canFeed: game.canEat(bug) && game.hasNectar,
                   canGrow: game.readyToGrow(bug),
                   onGrow: () => _growFromCard(bug),
@@ -2865,6 +2930,8 @@ class _BugCard extends StatelessWidget {
     this.things = const [],
     this.have = const [],
     this.building,
+    this.bed,
+    this.napping,
     required this.canFeed,
     this.canGrow = false,
     this.onGrow,
@@ -2903,6 +2970,11 @@ class _BugCard extends StatelessWidget {
 
   /// The thing the carpenter ants are building, if any.
   final ThingKind? building;
+
+  /// The bed built in the jar, if any, and where this bug's nap in it is
+  /// ([TuckIn.phase]; null if it isn't napping).
+  final ThingKind? bed;
+  final TuckPhase? napping;
   final bool canFeed;
   final VoidCallback onFeed;
 
@@ -3029,6 +3101,8 @@ class _BugCard extends StatelessWidget {
                   now,
                   building: building,
                   have: have,
+                  bed: bed,
+                  napping: napping,
                 ),
                 onGet:
                     !have.any((k) => k.fills == stat) &&

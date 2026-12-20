@@ -39,6 +39,7 @@ import '../world/sowing.dart';
 import '../world/stats.dart';
 import '../world/terrarium_map.dart';
 import '../world/things.dart';
+import '../world/tuck_in.dart';
 import '../world/wander.dart';
 import 'critter_sprite.dart';
 import 'debris_heap.dart';
@@ -49,6 +50,8 @@ import 'ladder.dart';
 import 'depth.dart';
 import 'ball_drop_guide.dart';
 import 'ball_sprite.dart';
+import 'bed_covers.dart';
+import 'nap_effects.dart';
 import 'egg_letter.dart';
 import 'hunger_bubble.dart';
 import 'nectar_guide.dart';
@@ -1302,13 +1305,31 @@ class TerrariumGame extends FlameGame {
         thing = k;
         ready = t.readyAt(k);
       }
-      Nursling away(Nursling n) {
-        if (thing == null || n.isEggIn(content.critter(n.kind))) return n;
-        if (ready != null && !ready.isBefore(opened)) return n;
-        final since = ready != null && ready.isAfter(n.checkedAt)
+      // And napped in a bed, the same way.
+      final bedPlaced = garden.things
+          .map((t) => (t, content.thing(t.kind)))
+          .where((p) => p.$2?.isBed ?? false)
+          .firstOrNull;
+      DateTime? since(Nursling n, DateTime? ready) {
+        if (ready != null && !ready.isBefore(opened)) return null;
+        return ready != null && ready.isAfter(n.checkedAt)
             ? ready
             : n.checkedAt;
-        return n.playedAway(since, opened, thing.fills, thing.rest);
+      }
+
+      Nursling away(Nursling n) {
+        if (n.isEggIn(content.critter(n.kind))) return n;
+        if (thing != null) {
+          if (since(n, ready) case final from?) {
+            n = n.playedAway(from, opened, thing.fills, thing.rest);
+          }
+        }
+        if (bedPlaced case (final t, final k?)) {
+          if (since(n, t.readyAt(k)) case final from?) {
+            n = n.nappedAway(from, opened, k.fills, k.rest);
+          }
+        }
+        return n;
       }
 
       // A bug ready to grow up while the jar was closed waits for a tap.
@@ -1912,6 +1933,7 @@ class TerrariumGame extends FlameGame {
     _showOvergrowth(at);
     _growCritters(at);
     _sendJumpers(at);
+    _sendSleepers(at);
     _sendGrazers(at);
   }
 
@@ -2327,6 +2349,179 @@ class TerrariumGame extends FlameGame {
       onStatFilled?.call(sprite, kind.fills);
     }
     onNurseryChanged?.call(nursery!);
+  }
+
+  /// The bed bugs nap in: a built thing that's a bed ([ThingKind.isBed]),
+  /// or null if the jar has none built yet.
+  ThingSprite? get bed =>
+      thingSprites.where((t) => t.building == null && t.kind.isBed).firstOrNull;
+
+  /// The bed's covers while a bug naps in it ([BedCovers]).
+  BedCovers? _covers;
+
+  /// The nap's effects (`NapEffects`), with [_covers].
+  NapEffects? _napEffects;
+
+  /// The bug napping in or by the bed (or on its way to it), if any.
+  CritterSprite? get sleeper =>
+      critterSprites.where((c) => c.wander.tucking).firstOrNull;
+
+  /// Its nap, once it's by the bed ([TuckIn]); null if none.
+  TuckIn? get tuckIn => sleeper?.wander.tuck;
+
+  /// Whether the critter at [i] wants a nap at [at]: being raised, out of
+  /// its egg, fed, rested since its last nap ([ThingKind.rest]) and with
+  /// room in the stat the bed fills.
+  bool _wantsANap(int i, DateTime at) {
+    final b = bed, n = _nurslings[i];
+    if (b == null || n == null) return false;
+    final sprite = critterSprites[i];
+    return sprite.egg == null &&
+        !n.isEggIn(sprite.type) &&
+        !n.hungry(at) &&
+        n.napRested(at, b.kind.rest) &&
+        !n.stats.full(b.kind.fills);
+  }
+
+  /// Sends one bug that [_wantsANap] to the bed to wait, sleepy, to be
+  /// tucked in (`Wander.tuckIn`), one at a time, and not while a tool's
+  /// out that wants them still (feeding, sowing).
+  void _sendSleepers(DateTime at) {
+    final b = bed;
+    if (b == null || _feeding || sowing != null || sleeper != null) return;
+    final spots = [
+      for (final side in PlantSide.values)
+        ?map.spotNode(b.thing.plot, side)?.id,
+    ];
+    for (var i = 0; i < critterSprites.length; i++) {
+      if (!_wantsANap(i, at)) continue;
+      final c = critterSprites[i];
+      if (_firstFlightsDue.contains(c)) continue;
+      if (c.wander.tuckIn(
+        b.foot,
+        (from) => _tuckFor(c, b, from),
+        prefer: spots,
+      )) {
+        return;
+      }
+    }
+  }
+
+  /// [c]'s nap in [b], waiting at [from]: where it steps on, walks up to
+  /// and lies (its mouth on the pillow, [BedNap.mouth]).
+  TuckIn _tuckFor(CritterSprite c, ThingSprite b, ui.Offset from) {
+    final nap = b.kind.nap!, top = b.topLeft;
+    final mouth = c.stage.mouthFacing(Facing.right);
+    final foot = c.stage.footFacing(Facing.right);
+    return TuckIn(
+      from: from,
+      bedFoot: b.foot,
+      climbOn: top + nap.climbOn,
+      climbTo: top + nap.climbTo,
+      lying: top + nap.mouth - mouth + foot,
+      napTime: nap.napTime,
+      sleepyTime: nap.sleepyTime,
+      gentle: reduceMotion,
+    );
+  }
+
+  /// Each frame: the bed shows its covers off with [BedCovers] over it
+  /// while a bug naps in it, the nap runs at the garden's pace, and what
+  /// happens in it is paid ([_napped]) and told ([onTuck]).
+  void _updateNapping() {
+    final b = bed, c = sleeper, t = c?.wander.tuck;
+    if (b != null) {
+      b
+        ..covered = t != null
+        ..beckoning = t?.beckons ?? false;
+      if (_covers case final old? when old.tuck != t) {
+        old.removeFromParent();
+        _napEffects?.removeFromParent();
+        _covers = null;
+        _napEffects = null;
+      }
+      if (t != null && _covers == null) {
+        final covers = BedCovers(bed: b, slot: b.slot.batch.add(), tuck: t);
+        _covers = covers;
+        _napEffects = NapEffects(bed: b, critter: c!, tuck: t);
+        world
+          ..add(covers)
+          ..add(_napEffects!);
+      }
+    }
+    if (c == null || t == null) return;
+    t.rate = playRate;
+    for (var e = t.takeEvent(); e != null; e = t.takeEvent()) {
+      final i = critterSprites.indexOf(c);
+      if (b != null && i >= 0) {
+        if (e == TuckEvent.asleep) _napped(i, b.kind, 1);
+        if (e == TuckEvent.dozed) _napped(i, b.kind, Nursling.dozeShare);
+      }
+      onTuck?.call(c, e);
+    }
+  }
+
+  /// The critter at [i] fell asleep (or dozed off) in [kind]: the stat it
+  /// fills goes up [amount] blocks, the screen hears of a whole one
+  /// ([onStatFilled]) and the nursery is saved.
+  void _napped(int i, ThingKind kind, double amount) {
+    final n = _nurslings[i];
+    if (n == null) return;
+    final before = n.stats.blocks(kind.fills);
+    _nurslings[i] = n.napped(gardenTime, kind.fills, amount: amount);
+    if (_nurslings[i]!.stats.blocks(kind.fills) > before) {
+      onStatFilled?.call(critterSprites[i], kind.fills);
+    }
+    onNurseryChanged?.call(nursery!);
+  }
+
+  /// Called as a nap goes ([TuckEvent]), for the screen's haptics and
+  /// notes.
+  void Function(CritterSprite critter, TuckEvent event)? onTuck;
+
+  /// Where the finger on the covers was last, in art pixels; null when
+  /// none is.
+  double? _tuckY;
+
+  /// How far round the bed a finger takes its covers, in art pixels:
+  /// generous, so a swipe over the bug's head counts.
+  static const tuckReach = 14.0;
+
+  /// A finger down at [screenPoint]: on or near the bed while a bug waits
+  /// to be tucked in or lies in it, it takes the covers ([TuckIn.grab]).
+  /// Returns whether it did.
+  bool tuckStart(ui.Offset screenPoint) {
+    final f = fit, b = bed, t = tuckIn;
+    if (f == null || b == null || t == null) return false;
+    final at = f.toArt(screenPoint);
+    final box = (b.topLeft & b.kind.size).inflate(tuckReach);
+    if (!box.contains(at) || !t.grab()) return false;
+    _tuckY = at.dy;
+    return true;
+  }
+
+  /// Whether [screenPoint] is on or near the bed while its covers want
+  /// pulling ([TuckIn.grabbable]).
+  bool bedAtScreen(ui.Offset screenPoint) {
+    final f = fit, b = bed, t = tuckIn;
+    if (f == null || b == null || t == null || !t.grabbable) return false;
+    final box = (b.topLeft & b.kind.size).inflate(tuckReach);
+    return box.contains(f.toArt(screenPoint));
+  }
+
+  /// The finger on the covers moved to [screenPoint]: they follow it.
+  void tuckMove(ui.Offset screenPoint) {
+    final y = _tuckY, f = fit, t = tuckIn;
+    if (y == null || f == null || t == null) return;
+    final now = f.toArt(screenPoint).dy;
+    t.drag(now - y);
+    _tuckY = now;
+  }
+
+  /// The finger let go of the covers.
+  void tuckEnd() {
+    _tuckY = null;
+    tuckIn?.release();
   }
 
   /// Called when a critter's stat goes up a block ([_jumped]), for the
@@ -3020,6 +3215,7 @@ class TerrariumGame extends FlameGame {
     return !w.flying &&
         !w.grazing &&
         !w.jumping &&
+        !w.tucking &&
         w.fluttering == null &&
         !w.holding &&
         w.gathering == null &&
@@ -5553,6 +5749,7 @@ class TerrariumGame extends FlameGame {
       _updateHatching();
       _updateBuilding();
       _updateJumping();
+      _updateNapping();
       _updateGrazing();
       _updateMisting(dt);
       _updateBall(dt);

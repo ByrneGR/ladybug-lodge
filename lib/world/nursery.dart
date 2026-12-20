@@ -27,6 +27,7 @@ class Nursling {
     this.arrivedAt,
     this.stats = const Stats(),
     this.jumpedAt,
+    this.nappedAt,
     this.name,
     this.warmed = 0,
     this.warmedAt,
@@ -48,6 +49,7 @@ class Nursling {
     arrivedAt: arrivedAt,
     stats: stats,
     jumpedAt: jumpedAt,
+    nappedAt: nappedAt,
     name: name,
     warmed: warmed,
     warmedAt: warmedAt,
@@ -125,18 +127,62 @@ class Nursling {
   /// itself: half of them count ([awayShare]), and at most [awayPerDay] a
   /// day (or part of one). Its last go is then [now], so nothing counts twice.
   Nursling playedAway(DateTime since, DateTime now, Stat stat, Duration rest) {
-    if (!now.isAfter(since) || rest <= Duration.zero) return this;
-    final from = jumpedAt != null && jumpedAt!.isAfter(since)
-        ? jumpedAt!
-        : since;
+    final amount = _awayAmount(since, now, rest, jumpedAt);
+    if (amount == null) return this;
+    return _with(stats: stats.adding(stat, amount), jumpedAt: now);
+  }
+
+  /// The blocks goes fill while the jar was closed from [since] to [now],
+  /// [rest] apart, the last at [last] ([playedAway], [nappedAway]); null
+  /// if there was no time for one.
+  static double? _awayAmount(
+    DateTime since,
+    DateTime now,
+    Duration rest,
+    DateTime? last,
+  ) {
+    if (!now.isAfter(since) || rest <= Duration.zero) return null;
+    final from = last != null && last.isAfter(since) ? last : since;
     final away = now.difference(from);
-    if (away < rest) return this;
+    if (away < rest) return null;
     final goes = away.inMicroseconds ~/ rest.inMicroseconds;
     // A block for each day away or part of one.
     final days = (away.inMicroseconds / Duration.microsecondsPerDay).ceil();
     final cap = awayPerDay * days;
-    final amount = (goes * awayShare).clamp(0.0, cap);
-    return _with(stats: stats.adding(stat, amount), jumpedAt: now);
+    return (goes * awayShare).clamp(0.0, cap);
+  }
+
+  /// When it last napped (fell asleep in a bed, or dozed off beside one);
+  /// null if it never has.
+  final DateTime? nappedAt;
+
+  /// How long until it's had its rest since its last nap, at [now]:
+  /// [rest] long.
+  Duration napRestLeft(DateTime now, Duration rest) {
+    final last = nappedAt;
+    if (last == null) return Duration.zero;
+    final left = last.add(rest).difference(now);
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Whether it's had its rest since its last nap, at [now].
+  bool napRested(DateTime now, Duration rest) =>
+      napRestLeft(now, rest) == Duration.zero;
+
+  /// Napped at [now], filling [amount] blocks of [stat] (a bed's): a whole
+  /// one tucked in, [dozeShare] dozing off beside it.
+  Nursling napped(DateTime now, Stat stat, {double amount = 1}) =>
+      _with(stats: stats.adding(stat, amount), nappedAt: now);
+
+  /// The share of a block a nap beside the bed fills, not tucked in.
+  static const dozeShare = 0.5;
+
+  /// While the jar was closed, with a bed in it, it kept napping by
+  /// itself, as [playedAway] counts goes.
+  Nursling nappedAway(DateTime since, DateTime now, Stat stat, Duration rest) {
+    final amount = _awayAmount(since, now, rest, nappedAt);
+    if (amount == null) return this;
+    return _with(stats: stats.adding(stat, amount), nappedAt: now);
   }
 
   /// The share of goes counted while the jar was closed.
@@ -314,6 +360,7 @@ class Nursling {
     DateTime? checkedAt,
     Stats? stats,
     DateTime? jumpedAt,
+    DateTime? nappedAt,
     String? name,
     int? warmed,
     DateTime? warmedAt,
@@ -327,6 +374,7 @@ class Nursling {
     arrivedAt: arrivedAt,
     stats: stats ?? this.stats,
     jumpedAt: jumpedAt ?? this.jumpedAt,
+    nappedAt: nappedAt ?? this.nappedAt,
     name: name ?? this.name,
     warmed: warmed ?? this.warmed,
     warmedAt: warmedAt ?? this.warmedAt,
@@ -362,6 +410,7 @@ class Nursling {
       // read is none.
       stats: Stats.fromJson(json['stats']),
       jumpedAt: _time(json['jumpedAt']),
+      nappedAt: _time(json['nappedAt']),
       // A name it can't read is none: it goes by its kind's.
       name: switch (json['name']) {
         final String n => cleanName(n),
@@ -397,6 +446,7 @@ class Nursling {
     if (arrivedAt case final t?) 'arrivedAt': t.toUtc().toIso8601String(),
     'stats': stats.toJson(),
     if (jumpedAt case final t?) 'jumpedAt': t.toUtc().toIso8601String(),
+    if (nappedAt case final t?) 'nappedAt': t.toUtc().toIso8601String(),
     'name': ?name,
     if (warmed > 0) 'warmed': warmed,
     if (warmedAt case final t?) 'warmedAt': t.toUtc().toIso8601String(),

@@ -11,6 +11,7 @@ import 'hop_flutter.dart';
 import 'idle.dart';
 import 'moss_bed.dart';
 import 'terrarium_map.dart';
+import 'tuck_in.dart';
 
 /// A critter's life on the paths: it rests on a node a while (playing its
 /// [IdleAnimation]), then walks to another node along the paths
@@ -284,7 +285,25 @@ class Wander {
   /// How high it is over [at], in art pixels: 0 unless it's flying or
   /// hopping for joy.
   double get lift =>
-      _bounce?.lift ?? _flight?.lift ?? _flutter?.lift ?? _cheer?.lift ?? 0;
+      _tuck?.lift ??
+      _bounce?.lift ??
+      _flight?.lift ??
+      _flutter?.lift ??
+      _cheer?.lift ??
+      0;
+
+  /// Its nap in a bed, while it lasts ([tuckIn]).
+  TuckIn? get tuck => _tuck;
+  TuckIn? _tuck;
+
+  /// How it'll be tucked in once it's beside the bed ([tuckIn]).
+  TuckIn Function(Offset from)? _tuckTo;
+
+  /// Facing the bed as it waits by it.
+  Facing? _bedSide;
+
+  /// Whether it's on its way to a bed, or napping in (or by) it.
+  bool get tucking => _tuckTo != null || _tuck != null;
 
   /// Its go on the trampoline, while it lasts ([jumpOn]).
   Bounce? get bouncing => _bounce;
@@ -319,6 +338,10 @@ class Wander {
 
   /// Whether it's on its way to the trampoline, or on it.
   bool get jumping => _jumpTo != null || _bounce != null;
+
+  /// Whether it's on its way to a thing or using one: the trampoline or a
+  /// bed.
+  bool get _onAThing => jumping || tucking;
 
   /// Whether it has finished a go since this was last asked ([takeJumped]).
   bool _jumped = false;
@@ -574,7 +597,7 @@ class Wander {
         _flutter != null ||
         _cheer != null ||
         _turnLeft > 0 ||
-        jumping ||
+        _onAThing ||
         grazing) {
       return false;
     }
@@ -654,6 +677,7 @@ class Wander {
 
   /// The frame it shows now.
   CritterPose get pose {
+    if (_tuck case final t?) return t.pose;
     if (_bounce case final b?) return b.pose;
     if (turning) {
       // Facing straight out over the middle half of the turn; a cheer's
@@ -821,6 +845,22 @@ class Wander {
         _bounce = null;
         _jumped = true;
         _restLeft = _between(restFor);
+      }
+      return;
+    }
+    if (_tuck case final t?) {
+      if (_turnLeft > 0) {
+        _turnLeft -= dt;
+        if (_turnLeft <= _turnFor / 2) _facing = _turnTo;
+      }
+      t.update(dt);
+      _at = t.at;
+      if (t.onBed) _facing = Facing.right;
+      if (t.done) {
+        _tuck = null;
+        _restLeft = _between(restFor);
+        if (_bedSide case final side?) _facing = side;
+        _bedSide = null;
       }
       return;
     }
@@ -1024,6 +1064,8 @@ class Wander {
         _flutter != null ||
         _cheer != null ||
         _bounce != null ||
+        _tuck != null ||
+        _tuck != null ||
         _graze != null) {
       return false;
     }
@@ -1061,6 +1103,8 @@ class Wander {
         _flutter != null ||
         _cheer != null ||
         _bounce != null ||
+        _tuck != null ||
+        _tuck != null ||
         _graze != null) {
       return false;
     }
@@ -1099,7 +1143,7 @@ class Wander {
         flying ||
         _flutter != null ||
         _cheer != null ||
-        jumping ||
+        _onAThing ||
         grazing) {
       return false;
     }
@@ -1173,6 +1217,7 @@ class Wander {
       turning ||
       _cheer != null ||
       _bounce != null ||
+      _tuck != null ||
       _graze != null ||
       _noticeLeft > 0 ||
       holding;
@@ -1353,7 +1398,7 @@ class Wander {
   /// first free node of [from] (beside the hole, clear of the trowel's
   /// swing) if it can. Returns whether it could.
   bool watch(Offset at, {List<String> from = const []}) {
-    if (flying || _flutter != null || _cheer != null || jumping || grazing) {
+    if (flying || _flutter != null || _cheer != null || _onAThing || grazing) {
       return false;
     }
     _noticeLeft = 0;
@@ -1733,6 +1778,10 @@ class Wander {
       _startBounce(j.onto, j.surface);
       return;
     }
+    if (_tuckTo case final start?) {
+      _startTuck(start);
+      return;
+    }
     if (_grazeTo case final g?) {
       _startGraze(g.plant);
       return;
@@ -1753,7 +1802,7 @@ class Wander {
     required PlantSide side,
   }) {
     if (travelling ||
-        jumping ||
+        _onAThing ||
         grazing ||
         _flutter != null ||
         _cheer != null ||
@@ -1796,7 +1845,7 @@ class Wander {
   /// it went.
   bool jumpOn(Offset onto, double surface, {List<String> prefer = const []}) {
     if (travelling ||
-        jumping ||
+        _onAThing ||
         _flutter != null ||
         _cheer != null ||
         _turnLeft > 0 ||
@@ -1824,6 +1873,58 @@ class Wander {
     }
     walkTo(node, pauses: false);
     return true;
+  }
+
+  /// Goes for a nap in the bed whose foot is [bed]: walks to the free
+  /// path node nearest it (of [prefer], if one's free), faces it and waits
+  /// there sleepy to be tucked in ([TuckIn], made by [start] from where it
+  /// stands). Only from rest, on the ground and not busy, like [jumpOn].
+  /// Returns whether it went.
+  bool tuckIn(
+    Offset bed,
+    TuckIn Function(Offset from) start, {
+    List<String> prefer = const [],
+  }) {
+    if (travelling ||
+        _onAThing ||
+        grazing ||
+        flying ||
+        _flutter != null ||
+        _cheer != null ||
+        _turnLeft > 0 ||
+        _noticeLeft > 0 ||
+        _visitLeft > 0 ||
+        holding) {
+      return false;
+    }
+    final taken = claimed..remove(_node);
+    final node =
+        prefer.where((id) => !taken.contains(id)).firstOrNull ??
+        _nearestFreeNode(bed);
+    _endGlance();
+    _visit = null;
+    _tuckTo = start;
+    _bedSide = bed.dx < map.node(node).at.dx ? Facing.left : Facing.right;
+    if (node == _node) {
+      _startTuck(start);
+      return true;
+    }
+    final route = map.route(_node, node);
+    if (route == null || route.length < 2) {
+      _tuckTo = null;
+      return false;
+    }
+    walkTo(node, pauses: false);
+    return true;
+  }
+
+  void _startTuck(TuckIn Function(Offset from) start) {
+    _tuckTo = null;
+    _visit = null;
+    final side = _bedSide;
+    if (side != null && side != _facing) _turn(side);
+    _tuck = start(_at);
+    idle.putOffSmile();
   }
 
   void _startBounce(Offset onto, double surface) {

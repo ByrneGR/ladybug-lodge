@@ -3,6 +3,7 @@ import '../world/grazing.dart';
 import '../world/nursery.dart';
 import '../world/stats.dart';
 import '../world/things.dart';
+import '../world/tuck_in.dart';
 import 'watering.dart';
 
 /// What a bug's card calls its stage: its name, capitalized ("Baby").
@@ -69,8 +70,9 @@ String bugNote(
 /// thing in the jar that fills it ([thing], or null if there's none, and
 /// [kinds], every thing there is, and the one the carpenter ants are
 /// building, [building]): "Full", "Plays again in 2m", "Ready to play",
-/// "Trampoline's being built", "Wants a trampoline"; "" if nothing fills it
-/// yet.
+/// "Trampoline's being built", "Wants a trampoline"; with a built [bed],
+/// where its nap is ([napping]): "Sleepy · Tuck it in", "Fast asleep",
+/// "Naps again in 2m"; "" if nothing fills it yet.
 String statNote(
   Stat stat,
   Nursling nursling,
@@ -79,7 +81,25 @@ String statNote(
   DateTime now, {
   ThingKind? building,
   Iterable<ThingKind> have = const [],
+  ThingKind? bed,
+  TuckPhase? napping,
 }) {
+  if (bed != null && bed.fills == stat) {
+    switch (napping) {
+      case TuckPhase.sleepy:
+        return 'Sleepy · Tuck it in';
+      case TuckPhase.climbing:
+        return 'Climbing into bed';
+      case TuckPhase.inBed:
+        return 'In bed · Pull the covers up';
+      case TuckPhase.tucked || TuckPhase.asleep:
+        return 'Fast asleep';
+      case TuckPhase.dozing:
+        return 'Dozing by the bed';
+      case TuckPhase.waking || TuckPhase.done || null:
+        break;
+    }
+  }
   if (nursling.stats.full(stat)) return 'Full';
   if (building != null && building.fills == stat) {
     return "${building.name}'s being built";
@@ -89,6 +109,12 @@ String statNote(
     return left > Duration.zero
         ? 'Plays again in ${WateringTap.waitLabel(left)}'
         : 'Ready to play';
+  }
+  if (bed != null && bed.fills == stat) {
+    final left = nursling.napRestLeft(now, bed.rest);
+    return left > Duration.zero
+        ? 'Naps again in ${WateringTap.waitLabel(left)}'
+        : 'Ready for a nap';
   }
   for (final k in have) {
     if (k.fills == stat) return 'Has a ${k.name.toLowerCase()}';

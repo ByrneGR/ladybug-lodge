@@ -13,8 +13,8 @@ import 'garden_test.dart' show FakeClock;
 
 final arrived = DateTime.utc(2026, 12, 19, 9);
 
-/// The bed: the jar's second thing, the one for Cozy. For now it's bought
-/// and stands on its plot; bugs don't use it yet.
+/// The bed: the jar's second thing, the one for Cozy, bought and built on
+/// its plot. Bugs nap in it (`tuck_in_test.dart`).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final bed = testContent.thing('bed')!;
@@ -34,7 +34,9 @@ void main() {
     expect(bed.bounces, isFalse);
     expect(bed.bounceHeight, 0);
     expect(trampoline.bounces, isTrue);
-    expect(bed.frames, ['rest', 'build0', 'build1', 'build2']);
+    expect(bed.frames, ['rest', 'build0', 'build1', 'build2', 'sheet']);
+    expect(bed.isBed, isTrue);
+    expect(trampoline.isBed, isFalse);
     expect(bed.buildFrames, ['build0', 'build1', 'build2']);
     expect(bed.buildFrameAt(0), 'build0');
     expect(bed.buildFrameAt(1), 'rest');
@@ -110,7 +112,7 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a bed alone gives no goes while the jar was closed',
+      'a bed alone gives no goes while the jar was closed, only naps',
       () => jar(baby(checkedAt: arrived.subtract(const Duration(days: 1))), [
         Thing('bed', plot: 'r3c1'),
       ]),
@@ -118,7 +120,8 @@ void main() {
         await game.ready();
         final n = game.nurslingOf(game.critterSprites.single)!;
         expect(n.stats.blocks(Stat.happy), 1);
-        expect(n.stats.blocks(Stat.cozy), 1);
+        // A day away: at most a block of naps.
+        expect(n.stats.blocks(Stat.cozy), 2);
       },
     );
 

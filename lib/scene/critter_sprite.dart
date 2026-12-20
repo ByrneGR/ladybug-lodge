@@ -234,6 +234,22 @@ class CritterSprite extends PositionComponent
     );
   }
 
+  /// Its head, on its canvas facing right: what shows of it lying in bed
+  /// ([TuckIn.lyingDown]), down to its chin.
+  ui.Rect get headPart {
+    final m = stage.mouthFacing(Facing.right);
+    return ui.Rect.fromLTRB(
+      (m.dx - headReach).clamp(0, stage.size.width),
+      0,
+      (m.dx + headReach).clamp(0, stage.size.width),
+      (m.dy + chinBelow).clamp(0, stage.size.height),
+    );
+  }
+
+  /// How far either side of its mouth its head reaches, and how far below
+  /// its mouth its chin is, in art pixels.
+  static const headReach = 20.0, chinBelow = 4.0;
+
   /// Whether it can grow into its next stage now: on the ground, not
   /// beaming or trying its wings (it'd change shape mid-move).
   bool get canGrow =>
@@ -241,7 +257,8 @@ class CritterSprite extends PositionComponent
       !wander.flying &&
       wander.fluttering == null &&
       wander.cheering == null &&
-      !wander.jumping;
+      !wander.jumping &&
+      !wander.tucking;
 
   /// The pop when it grows ([PlantSprite.pop]'s).
   static const pop = PlantSprite.pop;
@@ -552,6 +569,13 @@ class CritterSprite extends PositionComponent
   void render(ui.Canvas canvas) {
     final t = _popTime;
     final throb = reduceMotion ? 0.0 : (egg?.warmth.throb ?? 0);
+    if (wander.tuck?.lyingDown ?? false) {
+      // Lying in bed: its head on the pillow, the rest of it under the
+      // covers (`BedCovers`).
+      final part = headPart;
+      slot.batch.renderPart(canvas, slot, part, part);
+      return;
+    }
     if (t == null && throb <= 0) {
       _renderReadyHalo(canvas);
       _renderGlow(canvas);
@@ -660,8 +684,19 @@ class CritterShadow extends PositionComponent
 
   /// Its shadow now: the critter's, raised by its [lift] ([high]), and by
   /// [stepLift] while it's [stepping].
-  FootShadow get shadow =>
-      high(critter.stage.shadow, lift + (stepping ? stepLift : 0));
+  FootShadow get shadow {
+    final s = high(critter.stage.shadow, lift + (stepping ? stepLift : 0));
+    // On a bed, the bed's own shadow is under it.
+    if (critter.wander.tuck?.onBed ?? false) {
+      return FootShadow(
+        halfWidth: s.halfWidth,
+        halfHeight: s.halfHeight,
+        offset: s.offset,
+        steps: 0,
+      );
+    }
+    return s;
+  }
 
   /// The hill its shadow falls on while the critter flies over it: the
   /// front-most one whose outline holds the ground under the critter

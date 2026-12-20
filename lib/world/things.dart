@@ -29,6 +29,7 @@ class ThingKind implements Placeable {
     this.buildTime = Duration.zero,
     this.price,
     this.story,
+    this.nap,
   });
 
   factory ThingKind.fromJson(Map<String, Object?> map) {
@@ -60,8 +61,18 @@ class ThingKind implements Placeable {
         final Map<String, Object?> s => BuildStory.fromJson(s),
         _ => null,
       },
+      nap: switch (map['nap']) {
+        final Map<String, Object?> n => BedNap.fromJson(n),
+        _ => null,
+      },
     );
   }
+
+  /// How bugs nap in it, if it's a bed ([BedNap]); null if it isn't.
+  final BedNap? nap;
+
+  /// Whether bugs nap in it ([nap]).
+  bool get isBed => nap != null;
 
   /// What the carpenter ants do while they build it, beat by beat (its
   /// manifest's `story`, written by `art/pipeline/build_story.py`); none,
@@ -147,6 +158,58 @@ class ThingKind implements Placeable {
 
   @override
   Offset get patchFoot => const Offset(26, 6);
+}
+
+/// How bugs nap in a bed (its manifest's `nap`), on its canvas: how long
+/// a nap lasts ([napTime]) and how long a sleepy bug waits by it to be
+/// tucked in before it dozes off beside it ([sleepyTime]), in the garden's
+/// time; where a bug's [mouth] goes on its pillow; its quilt's rows as the
+/// game slides them back and up ([cover]); and where a bug climbing in
+/// steps onto its mattress ([climbOn]) and lies down ([climbTo]).
+class BedNap {
+  const BedNap({
+    required this.napTime,
+    required this.sleepyTime,
+    required this.mouth,
+    required this.cover,
+    required this.climbOn,
+    required this.climbTo,
+  });
+
+  factory BedNap.fromJson(Map<String, Object?> map) {
+    final json = Json(map);
+    final c = json.object('cover');
+    Duration minutes(String key) =>
+        Duration(milliseconds: (json.number(key) * 60000).round());
+    return BedNap(
+      napTime: minutes('napMinutes'),
+      sleepyTime: minutes('sleepyMinutes'),
+      mouth: json.offset('mouth'),
+      cover: (
+        top: c.number('top').round(),
+        band: c.number('band').round(),
+        bottom: c.number('bottom').round(),
+        travel: c.number('travel').round(),
+      ),
+      climbOn: json.offset('climbOn'),
+      climbTo: json.offset('climbTo'),
+    );
+  }
+
+  final Duration napTime, sleepyTime;
+
+  /// Where a bug lying in it has its mouth, on the bed's canvas.
+  final Offset mouth;
+
+  /// The quilt's rows on the bed's canvas (`rest`'s): its band's [top] and
+  /// how many rows it is ([band]), the row just after its hem ([bottom]),
+  /// and how many rows the band slides down, pulled all the way back
+  /// ([travel]).
+  final ({int top, int band, int bottom, int travel}) cover;
+
+  /// Where a bug climbing in steps onto the mattress, and where it lies
+  /// down, its feet on the bed's canvas.
+  final Offset climbOn, climbTo;
 }
 
 /// A thing in the jar: its kind (by id) on the plot called [plot], placed

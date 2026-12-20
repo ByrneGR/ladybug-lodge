@@ -1,11 +1,15 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 
+import '../art/palette.dart';
+import '../art/terrarium_art.dart';
 import '../world/things.dart';
 import 'depth.dart';
 import 'plant_sprite.dart';
 import 'scene_light.dart';
+import 'seed_glow.dart';
 import 'sprite_batch.dart';
 import 'terrarium_game.dart';
 
@@ -70,7 +74,19 @@ class ThingSprite extends PositionComponent
     _show();
   }
 
-  void _show() => slot.cell = kind.cellOf(_building ?? (_sag ? 'sag' : 'rest'));
+  /// Whether its covers are off (a bed a bug naps in: `BedCovers` draws
+  /// its quilt over it and the bug, from its `rest` look).
+  bool get covered => _covered;
+  bool _covered = false;
+  set covered(bool to) {
+    if (to == _covered) return;
+    _covered = to;
+    _show();
+  }
+
+  void _show() => slot.cell = kind.cellOf(
+    _building ?? (_covered ? 'sheet' : (_sag ? 'sag' : 'rest')),
+  );
 
   /// How far aside it's drawn, whole art pixels: it wobbles springing
   /// into place as the carpenter ants build it.
@@ -84,6 +100,19 @@ class ThingSprite extends PositionComponent
     slot.offset = p;
   }
 
+  /// Whether it calls for a finger (a bed a sleepy bug waits by, its
+  /// covers to swipe: `TuckIn.beckons`), so it glows ([BedGlow]).
+  bool get beckoning => _beckoning;
+  bool _beckoning = false;
+  set beckoning(bool to) {
+    if (to == _beckoning) return;
+    _beckoning = to;
+    _glowTime = 0;
+  }
+
+  /// Seconds it has glowed for.
+  double _glowTime = 0;
+
   double? _popTime;
 
   /// Whether it's popping, just built.
@@ -95,6 +124,7 @@ class ThingSprite extends PositionComponent
 
   @override
   void update(double dt) {
+    if (_beckoning) _glowTime += game.reduceMotion ? 0 : dt;
     final t = _popTime;
     if (t == null) return;
     final next = t + dt;
@@ -111,7 +141,10 @@ class ThingSprite extends PositionComponent
   @override
   void render(ui.Canvas canvas) {
     final t = _popTime;
-    if (t == null) return slot.render(canvas);
+    if (t == null) {
+      if (_beckoning) _renderGlow(canvas);
+      return slot.render(canvas);
+    }
     final k = PlantSprite.squashAt(PlantSprite.pop, t, PlantSprite.popFrame);
     final r = PlantSprite.popRect(
       size: kind.size,
@@ -128,9 +161,117 @@ class ThingSprite extends PositionComponent
     canvas.restore();
   }
 
+  /// Its [BedGlow]: a pool of light on the ground under it with a ring
+  /// rippling out (but with Reduce Motion), then its silhouette a coarse
+  /// pixel out each way in [BedGlow.color], which it's drawn over: an
+  /// outline breathing in and out.
+  void _renderGlow(ui.Canvas canvas) {
+    final w = _glowTime, still = game.reduceMotion;
+    final under = kind.foot - ui.Offset(0, kind.size.height * BedGlow.poolRise);
+    drawGlowPool(
+      canvas,
+      under,
+      BedGlow.poolReach,
+      still ? BedGlow.pool.high : BedGlow.poolAt(w),
+      BedGlow.color,
+    );
+    if (!still) {
+      if (BedGlow.ringAt(w) case (final r, final a)) {
+        drawGlowRing(canvas, under, r, a, BedGlow.color);
+      }
+    }
+    final a = still ? BedGlow.outline.high : BedGlow.outlineAt(w);
+    if (a <= 0) return;
+    const c = TerrariumArt.coarse * 1.0;
+    canvas.saveLayer(
+      (ui.Offset.zero & kind.size).inflate(c),
+      ui.Paint()
+        ..colorFilter = ui.ColorFilter.mode(
+          BedGlow.color.withValues(alpha: a),
+          ui.BlendMode.srcIn,
+        ),
+    );
+    for (final d in const [
+      ui.Offset(-c, 0),
+      ui.Offset(c, 0),
+      ui.Offset(0, -c),
+      ui.Offset(0, c),
+    ]) {
+      canvas
+        ..save()
+        ..translate(d.dx, d.dy);
+      slot.render(canvas);
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+
   @override
   void onRemove() {
     slot.remove();
     super.onRemove();
+  }
+}
+
+/// The glow round a bed while a sleepy bug waits by it to be tucked in
+/// (`TuckIn.beckons`), so it's plain the bed wants a swipe: a soft cream
+/// outline breathing in and out, a pool of light on the ground under it
+/// and, every [every] seconds, a ring rippling out from it, as a patted
+/// seed calls for its water ([SeedGlow]). Steady with Reduce Motion, and
+/// no ring.
+abstract final class BedGlow {
+  static const color = Palette.cream3;
+
+  /// Seconds from one breath (and ring) to the next.
+  static const every = 2.4;
+
+  /// Seconds it takes to fade in.
+  static const fadeIn = 0.6;
+
+  /// The outline's and the pool's brightness, dimmest to brightest over a
+  /// breath.
+  static const outline = (low: 0.35, high: 0.85), pool = (low: 0.2, high: 0.45);
+
+  /// How wide the pool is from its middle, art pixels: about the bed's
+  /// half-width; and how far up the bed it centers, a share of its height
+  /// (on the ground under the mattress).
+  static const poolReach = 34.0, poolRise = 0.12;
+
+  /// A ring's reach, start to end, art pixels; its time to spread; its
+  /// brightness at its brightest.
+  static const ringStart = 14.0, ringReach = 50.0, ringFor = 1.4;
+  static const ringPeak = 0.55;
+
+  static double _breath(double t) {
+    final fade = math.min(1.0, math.max(0.0, t) / fadeIn);
+    return fade * (0.5 - 0.5 * math.cos(2 * math.pi * t / every));
+  }
+
+  /// The outline's brightness [t] seconds after it started glowing.
+  static double outlineAt(double t) {
+    final fade = math.min(1.0, math.max(0.0, t) / fadeIn);
+    return fade * outline.low + (outline.high - outline.low) * _breath(t);
+  }
+
+  /// The pool's brightness [t] seconds after it started glowing.
+  static double poolAt(double t) {
+    final fade = math.min(1.0, math.max(0.0, t) / fadeIn);
+    return fade * pool.low + (pool.high - pool.low) * _breath(t);
+  }
+
+  /// The ring [t] seconds in: its radius and brightness, or null between
+  /// rings; each starts as the glow is at its brightest.
+  static (double, double)? ringAt(double t) {
+    final start = t - every / 2;
+    if (start < 0) return null;
+    final k = (start % every) / ringFor;
+    if (k >= 1) return null;
+    final spread = 1 - math.pow(1 - k, 3).toDouble();
+    final rise = math.min(1.0, k / 0.12);
+    final fade = math.pow(1 - k, 1.25).toDouble();
+    return (
+      ringStart + (ringReach - ringStart) * spread,
+      ringPeak * rise * fade,
+    );
   }
 }

@@ -1,7 +1,7 @@
 {
   "id": "bed",
   "name": "Bed",
-  "about": "A bug's first bed: a little walnut bed with an arched headboard and a heart inlaid in it, round knobs on its posts, a cream mattress, a puffy pillow and a pink patchwork quilt turned down over a sheet. The jar's second thing, the one that fills Cozy (fills): bugs will nap in it and be tucked in (docs/rest-plan.md, to come); for now it stands on its plot. Drawn by art/source/draw_bed.py, built by art/pipeline/build_things.py. frames: made up, then build0 to build2, the carpenter ants building it (its makings in a pile, its frame and headboard, the bare mattress on). buildMinutes is how long the carpenter ants take to build it, in the garden's time. restMinutes is how long a bug waits between naps.",
+  "about": "A bug's first bed: a little walnut bed with an arched headboard and a heart inlaid in it, round knobs on its posts, a cream mattress, a puffy pillow and a pink patchwork quilt turned down over a sheet. The jar's second thing, the one that fills Cozy (fills): a sleepy bug waits by it to be tucked in (docs/tuck-in-plan.md). Drawn by art/source/draw_bed.py, built by art/pipeline/build_things.py. frames: made up, then build0 to build2, the carpenter ants building it (its makings in a pile, its frame and headboard, the bare mattress on), then sheet, made up with its covers off, which the game draws the quilt over. nap: how long a nap lasts (napMinutes) and how long a sleepy bug waits to be tucked in before it dozes off beside it (sleepyMinutes), in the garden's time; where a bug's mouth goes on the pillow (mouth); the quilt's rows on its canvas, as the game slides them (cover: its band's top, how many rows the band is, the row after its hem, how far it slides back); where a bug climbing in steps onto the mattress (climbOn) and lies down (climbTo). buildMinutes is how long the carpenter ants take to build it, in the garden's time. restMinutes is how long a bug waits between naps.",
   "size": [
     72,
     54
@@ -22,10 +22,33 @@
     "rest",
     "build0",
     "build1",
-    "build2"
+    "build2",
+    "sheet"
   ],
   "fills": "cozy",
   "restMinutes": 3,
   "price": 25,
-  "buildMinutes": 0.6
+  "buildMinutes": 0.6,
+  "nap": {
+    "napMinutes": 1,
+    "sleepyMinutes": 5,
+    "mouth": [
+      36,
+      28
+    ],
+    "cover": {
+      "top": 31,
+      "band": 3,
+      "bottom": 47,
+      "travel": 10
+    },
+    "climbOn": [
+      36,
+      41
+    ],
+    "climbTo": [
+      36,
+      31
+    ]
+  }
 }

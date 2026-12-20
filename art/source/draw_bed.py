@@ -10,7 +10,9 @@ hanging scalloped over the front rail, on four bun feet. Lit from the
 upper left like everything else. Its frames, side by side, are the
 manifest's (`assets/content/things/bed.json`): `rest` (made up), and
 `build0` to `build2`, the carpenter ants building it (its makings in a
-pile; its frame and headboard over bare slats; the mattress on, bare).
+pile; its frame and headboard over bare slats; the mattress on, bare), and
+`sheet`, made up with its covers off, which the game draws the quilt over
+(cut from `rest`) as a bug is tucked in.
 
 Writes `art/source/thing_bed.png` and, laid out the same, its parts
 (`thing_bed_parts.png`: each pixel's part, `PARTS`, as a gray level, in
@@ -94,11 +96,12 @@ def arch(x: int) -> int:
     return round(ARCH_TOP + (ARCH_SIDE - ARCH_TOP) * k)
 
 
-def draw(build: int | None = None) -> tuple[list[list[str]], list[list[str]]]:
+def draw(build: int | None = None, quilt: bool = True) -> tuple[list[list[str]], list[list[str]]]:
     """One frame: each pixel's palette name ("" clear) and its part. With
     [build], a stage of the carpenter ants building it: 0 its makings in a
     pile, 1 its frame and headboard over bare slats, 2 the bare mattress
-    on."""
+    on. Without [quilt], made up but its covers off (`sheet`: the game
+    draws the quilt over it from `rest`'s rows as a bug is tucked in)."""
     color = [["" for _ in range(W)] for _ in range(H)]
     part = [["none" for _ in range(W)] for _ in range(H)]
 
@@ -217,6 +220,9 @@ def draw(build: int | None = None) -> tuple[list[list[str]], list[list[str]]]:
         if part[y1 + 1][x] == "top":
             put(x, y1 + 1, "cream1", "top")
 
+    if not quilt:
+        return outlined(color, part)
+
     # The turned-down sheet's band, then the quilt over the rest of the top.
     for y in range(FOLD - 1, FRONT + 1):
         for x in range(side(y), W - side(y)):
@@ -314,7 +320,7 @@ def main() -> None:
     parts = Image.new("L", (W * len(frames), H), 0)
     for i, frame in enumerate(frames):
         build = int(frame[5:]) if frame.startswith("build") else None
-        color, part = draw(build)
+        color, part = draw(build, quilt=frame != "sheet")
         for y in range(H):
             for x in range(W):
                 if color[y][x]:
