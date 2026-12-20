@@ -146,36 +146,40 @@ class _MilestoneCardState extends State<MilestoneCard> {
     final bug = widget.bug;
     final food = widget.food;
     final m = milestones.current;
-    if (m == null) return const SizedBox.shrink();
     final still =
         MediaQuery.reduceMotionOf(context) ||
         MediaQuery.disableAnimationsOf(context);
     final ready = milestones.ready;
-    final key = ValueKey(m);
+    final Key key = m == null ? const ValueKey('caughtUp') : ValueKey(m);
     final shown = ConstrainedBox(
       key: key,
       constraints: const BoxConstraints.tightFor(width: MilestoneCard.width),
-      child: _Pill(
-        milestone: m,
-        ready: ready,
-        bug: bug,
-        food: food,
-        dewKey: _dewKeys.putIfAbsent(m, GlobalKey.new),
-        still: still,
-        onTap: ready
-            ? _collectNow
-            : () => MilestoneHelp.show(
-                context,
-                milestone: m,
-                bug: bug,
-                food: food,
-              ),
-      ),
+      child: m == null
+          ? _CaughtUpPill(onTap: () => CaughtUpHelp.show(context))
+          : _Pill(
+              milestone: m,
+              ready: ready,
+              bug: bug,
+              food: food,
+              dewKey: _dewKeys.putIfAbsent(m, GlobalKey.new),
+              still: still,
+              onTap: ready
+                  ? _collectNow
+                  : () => MilestoneHelp.show(
+                      context,
+                      milestone: m,
+                      bug: bug,
+                      food: food,
+                    ),
+            ),
     );
     return Semantics(
       liveRegion: true,
       button: true,
-      label: ready
+      label: m == null
+          ? '${CaughtUpHelp.title}. ${CaughtUpHelp.hint}. '
+                '${MilestoneCard.helpHint}'
+          : ready
           ? '${m.titleFor(bug, food: food)}, done'
           : '${m.titleFor(bug, food: food)}. ${m.hintFor(bug, food: food)}. '
                 '${MilestoneCard.helpHint}',
@@ -735,6 +739,156 @@ class MilestoneHelp extends StatelessWidget {
                           child: const Text(gotIt),
                         ),
                       ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What shows in the milestone's place once every one is collected: the
+/// jar is all caught up, and it keeps going while the player's away.
+class _CaughtUpPill extends StatelessWidget {
+  const _CaughtUpPill({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Palette.cream3.withValues(alpha: MilestoneCard.pendingAlpha),
+    shape: StadiumBorder(
+      side: BorderSide(color: Palette.cream0.withValues(alpha: 0.5)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 5, 14, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              CaughtUpHelp.title,
+              style: const TextStyle(
+                color: MilestoneCard._ink,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 1),
+            Text(
+              CaughtUpHelp.hint,
+              style: const TextStyle(color: MilestoneCard._soft, fontSize: 11),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The caught-up pill's card: the jar keeps going while the player's
+/// away, so they can stay and play or come back later to see it changed.
+class CaughtUpHelp extends StatelessWidget {
+  const CaughtUpHelp({super.key});
+
+  /// The pill's title.
+  static const title = 'All caught up!';
+
+  /// The pill's line under it.
+  static const hint = 'Your jar keeps growing while you\'re away';
+
+  /// What the card says, a line each.
+  static const lines = [
+    'Your jar keeps going while you\'re away: plants grow, bugs get '
+        'hungry and grow up, and leaves blow in.',
+    'Stick around and play with your bugs, or come back in a few hours '
+        'to see what\'s changed.',
+  ];
+
+  /// Opens it over the screen.
+  static Future<void> show(BuildContext context) {
+    final still =
+        MediaQuery.reduceMotionOf(context) ||
+        MediaQuery.disableAnimationsOf(context);
+    return showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MilestoneHelp.gotIt,
+      barrierColor: Palette.wood0.withValues(alpha: 0.4),
+      transitionDuration: still
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      pageBuilder: (context, _, _) => const CaughtUpHelp(),
+      transitionBuilder: (context, animation, _, child) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween(begin: 0.9, end: 1.0).animate(
+            CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  static const _ink = Palette.wood2;
+
+  @override
+  Widget build(BuildContext context) {
+    const body = TextStyle(color: _ink, fontSize: 14, height: 1.3);
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: Material(
+              color: Palette.cream3,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: const BorderSide(color: Palette.wood8, width: 2),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      title,
+                      style: TextStyle(
+                        color: _ink,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final line in lines)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(line, style: body),
+                      ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: TextButton.styleFrom(
+                          foregroundColor: _ink,
+                          textStyle: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        child: const Text(MilestoneHelp.gotIt),
+                      ),
                     ),
                   ],
                 ),

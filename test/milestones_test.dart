@@ -581,6 +581,24 @@ void main() {
       expect(find.byType(MilestoneHelp), findsNothing);
     });
 
+    testWidgets('with none left, says the jar keeps going while away', (
+      tester,
+    ) async {
+      final all = Milestone.inPlay.toSet();
+      await show(tester, Milestones(done: all, claimed: all), () {});
+      await tester.pumpAndSettle();
+      expect(find.text(CaughtUpHelp.title), findsOneWidget);
+      expect(find.text(CaughtUpHelp.hint), findsOneWidget);
+      await tester.tap(find.byType(MilestoneCard));
+      await tester.pumpAndSettle();
+      for (final line in CaughtUpHelp.lines) {
+        expect(find.text(line), findsOneWidget);
+      }
+      await tester.tap(find.text(MilestoneHelp.gotIt));
+      await tester.pumpAndSettle();
+      expect(find.byType(CaughtUpHelp), findsNothing);
+    });
+
     testWidgets('not done, the view shows through it; done, it\'s solid', (
       tester,
     ) async {

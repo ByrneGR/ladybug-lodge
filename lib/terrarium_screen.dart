@@ -2719,7 +2719,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
               ),
             if (_keepsMilestones &&
                 game.hideAndSeek == null &&
-                _milestones.current != null &&
                 !_trayOpen &&
                 !_cardOpen &&
                 !_bookOpen &&
