@@ -71,7 +71,7 @@ class MoveIn {
     this.gap = 78,
     this.runPace = 120,
     this.carryPace = 56,
-    this.scamperPace = 200,
+    this.scamperPace = 150,
     this.strides = const [4.5, 5.5],
   }) : _way = _extend(way.isEmpty ? [rim] : way, gap / 2);
 
@@ -103,6 +103,11 @@ class MoveIn {
   /// How far each goes a walk frame, art pixels (its manifest's
   /// `stride`).
   final List<double> strides;
+
+  /// How much longer their strides are scampering off: at [scamperPace]
+  /// their legs keep to about two dozen frames a second, as v1's movers'
+  /// did, rather than blurring.
+  static const scamperStride = 1.4;
 
   /// How far up the screen Randy runs from Chip on the floor, rows: Chip,
   /// taller, holds it as high on screen from a step nearer.
@@ -364,7 +369,7 @@ class MoveIn {
         );
       case MovePhase.scamper:
       case MovePhase.gone:
-        return _scamper(i, stride);
+        return _scamper(i, stride * scamperStride);
     }
   }
 

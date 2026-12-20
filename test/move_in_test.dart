@@ -75,4 +75,24 @@ void main() {
     }
     expect(after, lessThan(setDown * 0.7));
   });
+
+  test('their legs keep up scampering off, not blurring', () {
+    for (final i in [0, 1]) {
+      final s = move();
+      while (s.phase != MovePhase.scamper) {
+        s.update(1 / 120);
+      }
+      var changes = 0;
+      var time = 0.0;
+      var last = s.pose(i).frame;
+      while (s.phase == MovePhase.scamper) {
+        s.update(1 / 120);
+        time += 1 / 120;
+        final frame = s.pose(i).frame;
+        if (frame != last) changes++;
+        last = frame;
+      }
+      expect(changes / time, lessThan(28));
+    }
+  });
 }
