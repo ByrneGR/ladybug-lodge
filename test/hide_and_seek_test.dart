@@ -13,6 +13,7 @@ import 'package:little_critters/world/hiding_spots.dart';
 import 'package:little_critters/world/debris.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/plants.dart';
+import 'package:little_critters/world/wander.dart';
 import 'package:little_critters/world/stats.dart';
 
 import 'content_helper.dart';
@@ -119,13 +120,58 @@ void main() {
       }
       expect(out.reduce(math.min), closeTo(-TellPlay.peekOut, 0.5));
       expect(out.last, closeTo(0, 0.5), reason: 'and pops back');
-      expect(peek.pose, CritterPose.curious);
+      expect(peek.pose, CritterPose.peek);
       final giggle = TellPlay(SeekTell.giggle)..update(0.1);
-      expect(giggle.pose, CritterPose.happy);
+      expect(giggle.pose, isIn([CritterPose.giggle0, CritterPose.giggle1]));
       expect(giggle.drift.abs(), 1);
       // With Reduce Motion it holds its tell still.
       final still = TellPlay(SeekTell.giggle, still: true)..update(0.1);
       expect(still.drift, 0);
+    });
+
+    test('found, it jumps out into the open, surprised, and lands', () {
+      const from = Offset(100, 300), node = Offset(100, 380);
+      final to = JumpOut.toward(from, node);
+      expect((to - from).distance, JumpOut.reach, reason: 'hops part way');
+      final j = JumpOut(from, to);
+      expect(j.pose, CritterPose.surprised);
+      var highest = 0.0;
+      while (!j.done) {
+        j.update(1 / 60);
+        highest = math.max(highest, j.lift);
+      }
+      expect(highest, closeTo(JumpOut.height, 0.5));
+      expect(j.at, to);
+      expect(j.lift, closeTo(0, 1e-9));
+    });
+
+    test('asking to play, it plays peekaboo', () {
+      final seen = {for (var t = 0.0; t < 4; t += 0.05) Wander.peekaboo(t)};
+      expect(seen, {
+        CritterPose.coverEyes0,
+        CritterPose.coverEyes1,
+        CritterPose.happy,
+      });
+      expect(Wander.peekaboo(1.5, still: true), CritterPose.coverEyes0);
+    });
+
+    test('every ladybug stage hides, peeks and giggles; the older ones '
+        'cover their eyes', () {
+      final bug = testContent.critter('ladybug');
+      for (final stage in bug.stages.where((s) => !s.isEgg)) {
+        for (final pose in [
+          CritterPose.hide,
+          CritterPose.peek,
+          CritterPose.giggle0,
+          CritterPose.giggle1,
+        ]) {
+          expect(stage.poses, contains(pose), reason: stage.name);
+        }
+      }
+      final baby = bug.stages.firstWhere((s) => s.name == 'baby');
+      expect(baby.poses, isNot(contains(CritterPose.coverEyes0)));
+      expect(baby.shown(CritterPose.coverEyes1), CritterPose.blink);
+      expect(bug.grown.poses, contains(CritterPose.coverEyes1));
     });
 
     test('stopped, it ends unwon', () {
@@ -286,7 +332,7 @@ void main() {
           expect(spot.behind, isA<PlantSprite>(), reason: 'behind a plant');
           expect(c.at, spot.foot);
           expect(c.wander.hiding, isTrue);
-          expect(c.pose, CritterPose.crouch);
+          expect(c.pose, CritterPose.hide);
           // Far off: cold, and still hidden.
           final f = game.fit!;
           expect(
@@ -301,7 +347,11 @@ void main() {
             SeekTap.found,
           );
           expect(c.wander.hiding, isFalse);
-          await run(game, HideAndSeek.foundFor + 0.1);
+          expect(c.wander.jumpingOut, isNotNull, reason: 'it jumps out');
+          await run(game, JumpOut.lasts + 0.1);
+          expect(c.wander.jumpingOut, isNull);
+          expect(c.wander.cheering, isNotNull, reason: 'and cheers');
+          await run(game, HideAndSeek.foundFor - JumpOut.lasts);
         }
         expect(spots[1], isNot(spots[0]));
         expect(spots[2], isNot(spots[1]));
@@ -371,6 +421,39 @@ void main() {
           isNot(SeekTap.found),
         );
         expect(other.rustling, isTrue);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'with the garden tended, it asks to play; a game started ends the ask',
+      () => jar(
+        plants: [
+          for (final p in garden)
+            Plant(p.type, plot: p.plot, stage: p.stage, mistedAt: arrived),
+        ],
+      ),
+      (game) async {
+        await game.ready();
+        final c = game.critterSprites.single;
+        final asks = <Object?>[];
+        game.onSeekInvite = asks.add;
+        game.inviteSoon();
+        await run(game, 1);
+        expect(game.seekInviter, isNull, reason: 'not while a tool is out');
+        game
+          ..invitesOpen = true
+          ..inviteSoon();
+        await run(game, 1);
+        expect(game.allTended, isTrue);
+        expect(game.seekInviter, c);
+        expect(asks, [c]);
+        expect(c.wander.inviting, isTrue);
+        expect(CritterPose.seeking, contains(c.pose));
+        expect(c.wander.visit(const Offset(100, 400)), isFalse);
+        expect(await game.startHideAndSeek(c), isNull);
+        expect(game.seekInviter, isNull);
+        expect(c.wander.inviting, isFalse);
+        expect(asks.last, isNull);
       },
     );
 

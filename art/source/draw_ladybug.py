@@ -187,6 +187,19 @@ MOUTH_O = ([".KKK.", "KmmmK", "KmMmK", ".KKK."], (16, 33))
 MOUTH_GULP = ([".KKK.", "KmmmK", "KmMmK", "KmmmK", ".KKK."], (16, 32))
 MOUTH_MUNCH = (["K.K.K", ".K.K."], (16, 34))
 MOUTH_YUM = (["KKKKK", "KmmmK", ".KMMK", "..KK."], (16, 33))
+# Hushed, hiding: a little pressed smile.
+MOUTH_HUSH = (["K...K", ".KKK."], (16, 34))
+# Squeezed shut, giggling: a chevron pointing in, each side.
+EYE_TIGHT = [".......",
+             ".......",
+             ".......",
+             ".KK....",
+             "...KK..",
+             ".....K.",
+             "...KK..",
+             ".KK....",
+             "......."]
+EYE_TIGHT_R = [row[::-1] for row in EYE_TIGHT]
 # Rosy cheeks under the eyes' outer sides; rosier, happy.
 BLUSH = [(["bOOb", ".bb."], (9, 34)), (["bOOb", ".bb."], (23, 34))]
 BLUSH_HAPPY = [(["bOOOb", "bOOOb", ".bbb."], (8, 33)), (["bOOOb", "bOOOb", ".bbb."], (23, 33))]
@@ -203,6 +216,13 @@ FACES = {
     "gulp": dict(eyes=EYE, mouth=MOUTH_GULP, blush=BLUSH, look=-1),
     "munch": dict(eyes=EYE_HAPPY, mouth=MOUTH_MUNCH, blush=BLUSH_HAPPY),
     "yum": dict(eyes=EYE_HAPPY, mouth=MOUTH_YUM, blush=BLUSH_HAPPY),
+    # hide and seek: hiding, looking up and hushed; peeking out, eyes
+    # wide; a giggle, eyes squeezed shut in chevrons; counting, eyes shut
+    # under its hands, smiling
+    "hide": dict(eyes=EYE, mouth=MOUTH_HUSH, blush=BLUSH, look=-1),
+    "peek": dict(eyes=EYE_WIDE, mouth=MOUTH_CURIOUS, blush=BLUSH, look=-1),
+    "giggle": dict(eyes=EYE_TIGHT, right=EYE_TIGHT_R, mouth=MOUTH_HAPPY, blush=BLUSH_HAPPY),
+    "cover": dict(eyes=EYE_SHUT, mouth=MOUTH_HAPPY, blush=BLUSH_HAPPY),
 }
 
 # A leg: a short dark plum shin coming down from under the belly ([BELLY])
@@ -833,6 +853,46 @@ def frames():
         # an air kick (flown up to the ball): wings up, the foot drawn
         # back; swung out as the wings sweep down; carried on up, beaming
         *[frame(open_=OPEN, settle=UP, **k) for k in AIR_KICK],
+        *seek_frames(),
+    ]
+
+
+# Its hands over its eyes (counting, hide and seek): each arm reaches up
+# from its shoulder ([ARM_HIP]) across the shell to the eye on its side,
+# drawn over the body, a round paw on the end over the eye's lower half.
+PAW_REACH = (3, 6)  # the paw's middle in its eye's box
+PAW = (2.6, 2.1)
+
+
+def paws(g, settle=0, dy=0):
+    """[g] with its hands over its eyes, [dy] rows lower (bobbing as it
+    counts)."""
+    for side, (ex, ey) in zip(("left", "right"), EYES):
+        hx, hy = ARM_HIP[side]
+        ankle = (ex + PAW_REACH[0] - hx, ey + PAW_REACH[1] + dy - hy)
+        a = [[None] * CW for _ in range(CH)]
+        limb(a, side, ankle, "point", settle, hip=ARM_HIP[side],
+             shin=ARM_SHIN, point=PAW)
+        for y in range(CH):
+            for x in range(CW):
+                if a[y][x]:
+                    g[y][x] = a[y][x]
+    return g
+
+
+def seek_frames():
+    """Hide and seek's frames, after the rest in the manifest's `poses`:
+    hide (crouched low, antennae tucked down, looking up hushed), peek (its
+    head leaned out over its shell, eyes wide), giggle0 and giggle1 (eyes
+    squeezed shut, bobbing), coverEyes0 and coverEyes1 (its hands over its
+    eyes, counting, bobbing)."""
+    return [
+        frame(face_name="hide", settle=3, sway=(3, -3)),
+        frame(face_name="peek", settle=2, lean=(4, 0), sway=(-1, 3)),
+        frame(face_name="giggle", settle=3, sway=(2, -2), arms=ARMS_OUT),
+        frame(face_name="giggle", settle=2, sway=(-1, 1), arms=ARMS_OUT),
+        paws(frame(face_name="cover", sway=(1, -1))),
+        paws(frame(face_name="cover", settle=1, sway=(-1, 1)), 1, 1),
     ]
 
 

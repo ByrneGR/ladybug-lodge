@@ -113,7 +113,7 @@ PACIFIER = [".KKKKKKK.",
             "..KcccK..",
             "...KKK..."]
 PACIFIER_AT = (14, 32)
-PACIFIED = {"rest", "half", "shut", "curious", "happy"}
+PACIFIED = {"rest", "half", "shut", "curious", "happy", "hide"}
 
 
 def baby_faces():
@@ -346,6 +346,12 @@ def frames():
         frame(face_name="half", tail="windup", sway=(1, 1)),
         frame(face_name="wink", tail="strike", sway=(-2, 2), settle=1),
         frame(face_name="happy", tail="follow"),
+        # hide and seek: hiding, its head bobbed low; peeking, its tail
+        # curled up over its back (the part that pokes out); a giggle
+        frame(face_name="hide", settle=2, sway=(3, -3)),
+        frame(face_name="peek", tail="windup", settle=1, sway=(-1, 3)),
+        frame(face_name="giggle", settle=2, sway=(2, -2)),
+        frame(face_name="giggle", settle=1, sway=(-1, 1)),
     ]
 
 

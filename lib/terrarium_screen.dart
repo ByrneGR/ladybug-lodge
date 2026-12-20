@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'art/palette.dart';
 import 'bank.dart';
+import 'leaf_hands.dart';
 import 'level_badge.dart';
 import 'dew_flight.dart';
 import 'color_toast.dart';
@@ -1724,10 +1725,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   /// Debug: starts a game of hide and seek with the first bug that can
   /// play, or says why not.
-  Future<void> _startSeek() async {
+  Future<void> _startSeek([CritterSprite? bug]) async {
     _putAway();
     _closeCard();
-    final why = await game.startHideAndSeek();
+    final why = await game.startHideAndSeek(bug);
     if (!mounted) return;
     if (why != null) {
       _showNote(why);
@@ -1735,6 +1736,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       HapticFeedback.selectionClick();
       setState(() {});
     }
+  }
+
+  /// A bug asks to play hide and seek: a soft tap and a note.
+  void _seekInvite(CritterSprite? bug) {
+    if (!mounted) return;
+    if (bug == null) return setState(() {});
+    HapticFeedback.lightImpact();
+    _showNote(
+      '${game.nameOf(bug)} wants to play hide and seek! Tap to play',
+      forHow: const Duration(seconds: 5),
+    );
   }
 
   /// A tap while playing: found, it's a medium thump; a miss says how
@@ -1777,6 +1789,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _seekWordReset?.cancel();
     _seekWord = null;
     if (!mounted) return;
+    if (won) _did(const [Milestone.seek]);
     if (won && !filled) {
       _showNote('You found ${game.nameOf(bug)} every time!');
     } else {
@@ -1793,6 +1806,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   List<bool> _wasReady = const [];
 
   void _checkReady() {
+    if (game.isLoaded) {
+      game.invitesOpen =
+          _stress == null && _activeTool == null && !_cardOpen && !_trayOpen;
+    }
     _maybeHintAway();
     _didInJar();
     _breezeForTidying();
@@ -1904,6 +1921,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// critter there cheers.
   Future<void> _tap(Offset at) async {
     if (game.hideAndSeek != null) return _seekTap(at);
+    // The bug asking to play: a tap says yes.
+    if (game.seekInviter case final bug?
+        when _activeTool == null && identical(game.critterAtScreen(at), bug)) {
+      return _startSeek(bug);
+    }
     if (_raking || _misting) return;
     if (_moving) {
       // Plants and things are dragged; a tap on one says how.
@@ -2129,6 +2151,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       })
       ..onSeekEnded = _seekEnded
       ..onMusic = _music
+      // Tiny feet scurrying off to hide.
+      ..onSeekScurry = HapticFeedback.selectionClick
+      ..onSeekInvite = _seekInvite
       // A giggle you can feel; a peek, a tick.
       ..onSeekTell = ((tell) => switch (tell) {
         SeekTell.giggle => HapticFeedback.lightImpact(),
@@ -2435,13 +2460,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
               left: 52,
               child: _NextDay(onTap: game.nextWindowDay),
             ),
-            if (!kReleaseMode)
-              // A row down, clear of the milestone card.
-              Positioned(
-                top: devTop + 92,
-                left: 10,
-                child: _SeekDebug(onTap: _startSeek),
-              ),
             // In release builds too, while the rate is being tuned.
             Positioned(
               top: devTop,
@@ -2646,6 +2664,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   onGrow: () => _growFromCard(bug),
                   foodReady: !game.nothingToEat(bug),
                   onFeed: () => _feedFromCard(bug),
+                  onPlay: game.canSeek(bug) && game.hideAndSeek == null
+                      ? () => _startSeek(bug)
+                      : null,
                   onGetThing: game.wantsAThingNow(bug)
                       ? _getThingFromCard
                       : null,
@@ -2754,8 +2775,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 }
 
-/// Covers the jar while a bug counts and hides ([HideAndSeek.eyesCovered]),
-/// fading in and out; taps on it do nothing.
+/// Covers the jar while a bug counts and hides ([HideAndSeek.eyesCovered]):
+/// two big leaves close over it like hands ([LeafHands]), the count in a
+/// bubble over them; taps on it do nothing.
 class _EyesCovered extends StatelessWidget {
   const _EyesCovered({
     required this.covered,
@@ -2769,69 +2791,38 @@ class _EyesCovered extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final still =
-        MediaQuery.disableAnimationsOf(context) ||
-        MediaQuery.reduceMotionOf(context);
-    return IgnorePointer(
-      ignoring: !covered,
-      child: AnimatedOpacity(
-        opacity: covered ? 1 : 0,
-        duration: still ? Duration.zero : const Duration(milliseconds: 280),
-        child: ColoredBox(
-          color: Palette.ink0.withValues(alpha: 0.94),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '$count',
-                  style: const TextStyle(
-                    color: _Cozy.text,
-                    fontSize: 64,
-                    fontWeight: FontWeight.w700,
-                  ),
+    return LeafHands(
+      covered: covered,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(28, 14, 28, 16),
+          decoration: BoxDecoration(
+            color: _Cozy.panel,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: _Cozy.edge, width: 2),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$count',
+                style: const TextStyle(
+                  color: _Cozy.text,
+                  fontSize: 56,
+                  height: 1.1,
+                  fontWeight: FontWeight.w700,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '$name is hiding…',
-                  style: const TextStyle(color: _Cozy.soft, fontSize: 18),
-                ),
-              ],
-            ),
+              ),
+              Text(
+                '$name is hiding…',
+                style: const TextStyle(color: _Cozy.soft, fontSize: 17),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
-}
-
-/// Debug: starts a game of hide and seek.
-class _SeekDebug extends StatelessWidget {
-  const _SeekDebug({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    excludeSemantics: true,
-    label: 'Play hide and seek',
-    child: Material(
-      color: Colors.black.withValues(alpha: 0.3),
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox.square(
-          dimension: 36,
-          child: Icon(
-            Icons.visibility_off_outlined,
-            size: 20,
-            color: Colors.white.withValues(alpha: 0.7),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// Debug: shows or hides the paths, planting spots and hill fronts.
@@ -3364,6 +3355,7 @@ class _BugCard extends StatelessWidget {
     this.onGrow,
     this.foodReady = true,
     required this.onFeed,
+    this.onPlay,
     this.onGetThing,
     required this.onClose,
   });
@@ -3403,6 +3395,9 @@ class _BugCard extends StatelessWidget {
   final ThingKind? bed;
   final TuckPhase? napping;
   final bool canFeed;
+
+  /// Starts a game of hide and seek with it, or null if it can't play now.
+  final VoidCallback? onPlay;
   final VoidCallback onFeed;
 
   /// Whether it's ready to grow up, glowing: a [_GrowUpCall] in place of
@@ -3501,6 +3496,14 @@ class _BugCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(left: 8, right: 8),
                     child: _FeedButton(onTap: onFeed),
+                  ),
+                if (onPlay case final play?)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8, right: 8),
+                    child: Semantics(
+                      label: 'Play hide and seek',
+                      child: _FeedButton(onTap: play, label: 'Play'),
+                    ),
                   ),
               ],
             ),

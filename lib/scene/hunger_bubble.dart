@@ -58,7 +58,23 @@ class HungerBubble extends PositionComponent
     '    o    ',
   ];
 
+  /// Asking to play hide and seek (`TerrariumGame.seekInviter`): two eyes
+  /// peeking over a leaf.
+  static const peek = [
+    ' ooooooo ',
+    'occccccco',
+    'ocKKcKKco',
+    'ocKwcKwco',
+    'oLLLLLLLo',
+    'osLLsLLso',
+    ' ooocooo ',
+    '   oco   ',
+    '    o    ',
+  ];
+
   static const colors = {
+    'K': Palette.chitin0,
+    'w': Palette.cream3,
     'L': Palette.nerve4,
     'l': Palette.coral1,
     's': Palette.nerve1,
@@ -90,8 +106,12 @@ class HungerBubble extends PositionComponent
   bool get wantsLeaf => game.nothingToEat(critter);
 
   /// Whether it shows now.
+  /// Whether it's asking to play hide and seek, so it shows [peek].
+  bool get wantsToPlay => identical(game.seekInviter, critter);
+
   bool get showing {
     if (critter.egg != null) return false;
+    if (wantsToPlay) return !critter.wander.flying;
     if (!game.isHungry(critter) && !wantsLeaf) return false;
     final w = critter.wander;
     return !w.flying && w.fluttering == null && w.cheering == null;
@@ -125,7 +145,7 @@ class HungerBubble extends PositionComponent
   void render(ui.Canvas canvas) {
     if (!showing) return;
     final paint = ui.Paint()..isAntiAlias = false;
-    final art = wantsLeaf ? leaf : pixels;
+    final art = wantsToPlay ? peek : (wantsLeaf ? leaf : pixels);
     for (var y = 0; y < rows; y++) {
       final row = art[y];
       for (var x = 0; x < row.length; x++) {

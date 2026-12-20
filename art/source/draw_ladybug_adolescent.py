@@ -300,10 +300,12 @@ def frames():
     grown = dl.frames()
     # rest .. walk7 (16), liftoff0..3 (4), pushOff, touchdown, fly0..5
     stand, liftoff, beat = grown[:16], grown[16:20], grown[22:28]
-    faces = grown[46:-len(dl.AIR_KICK)]  # happy .. kickFollow (it can't fly)
+    seek = dl.seek_frames()
+    # happy .. kickFollow (it can't fly), then hide and seek's
+    faces = grown[46:-len(dl.AIR_KICK) - len(seek)]
     land = dl.frame(wings=dl.TOUCHDOWN, open_=dl.OPEN, settle=1, sway=(1, -1))
     return [*stand, *liftoff, *beat, land,
-            dl.frame(**STUMBLE), dl.frame(**STEADY), *faces]
+            dl.frame(**STUMBLE), dl.frame(**STEADY), *faces, *seek]
 
 
 if __name__ == "__main__":

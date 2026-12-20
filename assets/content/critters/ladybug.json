@@ -74,7 +74,8 @@
         "walk0", "walk1", "walk2", "walk3", "walk4", "walk5", "walk6", "walk7",
         "happy", "crouch", "curious", "wink", "surprised",
         "gulp", "munch", "munchDown", "yum",
-        "kickWindup", "kick", "kickFollow", "tailWindup", "tailSwipe", "tailFollow"
+        "kickWindup", "kick", "kickFollow", "tailWindup", "tailSwipe", "tailFollow",
+        "hide", "peek", "giggle0", "giggle1"
       ],
       "ball": [
         {
@@ -119,7 +120,8 @@
         "happy", "crouch", "stretch", "squash", "curious", "wink", "surprised",
         "gulp", "munch", "munchDown", "yum",
         "reach", "chomp", "tug",
-        "kickWindup", "kick", "kickFollow"
+        "kickWindup", "kick", "kickFollow",
+        "hide", "peek", "giggle0", "giggle1", "coverEyes0", "coverEyes1"
       ],
       "ball": [
         {
@@ -157,7 +159,8 @@
         "gulp", "munch", "munchDown", "yum",
         "reach", "chomp", "tug",
         "kickWindup", "kick", "kickFollow",
-        "airKickWindup", "airKick", "airKickFollow"
+        "airKickWindup", "airKick", "airKickFollow",
+        "hide", "peek", "giggle0", "giggle1", "coverEyes0", "coverEyes1"
       ],
       "ball": [
         {

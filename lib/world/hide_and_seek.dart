@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'critters.dart';
 import 'stats.dart';
@@ -94,9 +95,13 @@ class TellPlay {
       _ => CritterPose.twitch,
     },
     SeekTell.antennae => CritterPose.twitch,
-    SeekTell.giggle => CritterPose.happy,
-    SeekTell.peek => CritterPose.curious,
-    SeekTell.rustle => CritterPose.crouch,
+    SeekTell.giggle when !still =>
+      (_time / giggleShake).floor().isEven
+          ? CritterPose.giggle0
+          : CritterPose.giggle1,
+    SeekTell.giggle => CritterPose.giggle0,
+    SeekTell.peek => CritterPose.peek,
+    SeekTell.rustle => CritterPose.hide,
   };
 
   /// How far aside it's drawn now, art pixels.
@@ -117,6 +122,41 @@ class TellPlay {
         return 0;
     }
   }
+}
+
+/// Found, the bug jumps out of hiding ([from]) into the open ([to]): a
+/// quick hop, surprised, then it cheers (`Wander.jumpOut`).
+class JumpOut {
+  JumpOut(this.from, this.to);
+
+  final Offset from, to;
+
+  /// How long the hop takes, and how high it goes at most (art pixels),
+  /// and the most it hops along the ground.
+  static const lasts = 0.42, height = 10.0, reach = 34.0;
+
+  /// Where it jumps to from [from] toward [node], at most [reach] away.
+  static Offset toward(Offset from, Offset node) {
+    final d = node - from;
+    if (d.distance <= reach) return node;
+    return from + d / d.distance * reach;
+  }
+
+  double _time = 0;
+  bool get done => _time >= lasts;
+  void update(double dt) => _time = math.min(lasts, _time + dt);
+
+  double get _k => _time / lasts;
+
+  /// Where its feet are on the ground now: easing out, quick off the mark.
+  Offset get at => Offset.lerp(from, to, 1 - (1 - _k) * (1 - _k))!;
+
+  /// How high it is now.
+  double get lift => height * math.sin(math.pi * _k);
+
+  /// Stretched in the air, surprised at the start.
+  CritterPose get pose =>
+      _k < 0.3 ? CritterPose.surprised : CritterPose.stretch;
 }
 
 /// A game of hide and seek with a bug (the plan:
@@ -194,6 +234,20 @@ class HideAndSeek {
 
   /// The band of coverage this round wants ([bandFor]).
   (double, double) get band => bandFor(_round);
+
+  /// While your eyes are covered it scurries off to hide: you feel it, a
+  /// tick every [scurryEvery] for the first [scurryFor] seconds.
+  static const scurryEvery = 0.16, scurryFor = 1.6;
+
+  /// Whether it scurried a step since [before] seconds into the count.
+  bool scurriedSince(double before) {
+    if (_phase != SeekPhase.counting) return false;
+    int steps(double t) => (math.min(t, scurryFor) / scurryEvery).floor();
+    return steps(_time) > steps(before);
+  }
+
+  /// Seconds into this phase.
+  double get phaseTime => _time;
 
   /// When each tell first comes while it's looked for and how often after,
   /// seconds: a rustle from the start, its antennae after a while, then a

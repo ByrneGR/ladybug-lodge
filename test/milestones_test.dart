@@ -341,6 +341,23 @@ void main() {
       expect(done, isNot(contains(Milestone.variety)));
       expect(done, contains(Milestone.nap));
     });
+
+    test('hide and seek, after the nap, is done by a game won', () {
+      final now = DateTime.utc(2026, 12, 14);
+      final seeker = Nursling('ladybug', stage: 3, checkedAt: now, seekAt: now);
+      expect(
+        Milestone.trueIn(
+          content: testContent,
+          plants: const [],
+          nursery: Nursery([seeker]),
+          built: false,
+        ),
+        contains(Milestone.seek),
+      );
+      final order = Milestone.inPlay;
+      expect(order.indexOf(Milestone.seek), order.indexOf(Milestone.nap) + 1);
+      expect(Milestone.seek.titleFor('Dotty'), 'Find Dotty three times');
+    });
   });
 
   test('an egg warmed once has the warming crossed off', () {

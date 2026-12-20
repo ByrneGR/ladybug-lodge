@@ -193,6 +193,24 @@ enum CritterPose {
   /// After it: its foot carried on up, beaming, wings out.
   airKickFollow,
 
+  /// Hiding (hide and seek): crouched low behind something, antennae
+  /// tucked down, looking up with a hushed little smile.
+  hide,
+
+  /// Peeking out from hiding: its head leaned out over its shell, eyes
+  /// wide (a baby curls its tail up over its back instead).
+  peek,
+
+  /// Giggling in its hiding spot: eyes squeezed shut, grinning, bobbing
+  /// between this and [giggle1].
+  giggle0,
+  giggle1,
+
+  /// Counting with its hands over its eyes, bobbing between this and
+  /// [coverEyes1].
+  coverEyes0,
+  coverEyes1,
+
   /// An egg rocked onto its left side, about the point it stands on.
   wobbleLeft,
 
@@ -285,6 +303,9 @@ enum CritterPose {
   static const tailSmack = [tailWindup, tailSwipe, tailFollow];
   static const airKicking = [airKickWindup, airKick, airKickFollow];
 
+  /// Hide and seek's: hiding, peeking, giggling, covering its eyes.
+  static const seeking = [hide, peek, giggle0, giggle1, coverEyes0, coverEyes1];
+
   /// An egg's frames: rocking, then hatching.
   static const egg = [wobbleLeft, wobbleRight, crack, burst];
 
@@ -343,6 +364,12 @@ enum CritterPose {
     airKickWindup => fly0,
     airKick => flyKick3,
     airKickFollow => flyHappy2,
+    hide => crouch,
+    peek => curious,
+    giggle0 => happy,
+    giggle1 => giggle0,
+    coverEyes0 => blink,
+    coverEyes1 => coverEyes0,
     _ when wings != this => wings,
     _ => null,
   };

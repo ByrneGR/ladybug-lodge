@@ -102,6 +102,42 @@ class Wander {
   bool get holding =>
       hold && !flying && _flutter == null && _cheer == null && _turnLeft <= 0;
 
+  /// Whether it's asking to play hide and seek (`TerrariumGame.seekInviter`):
+  /// on the ground it stops where it is and plays peekaboo ([peekaboo]),
+  /// its hands over its eyes then beaming, till it's tapped or gives up.
+  bool get invite => _invite;
+  set invite(bool on) {
+    if (on && !_invite) _inviteTime = 0;
+    _invite = on;
+  }
+
+  bool _invite = false;
+  double _inviteTime = 0;
+
+  /// Whether it's playing peekaboo now ([invite], on the ground, not busy).
+  bool get inviting =>
+      _invite &&
+      !_inGame &&
+      !flying &&
+      _flutter == null &&
+      _cheer == null &&
+      _turnLeft <= 0;
+
+  /// Peekaboo: its hands over its eyes for [peekabooHide] (bobbing every
+  /// [peekabooBob]), then beaming for [peekabooShow], over and over.
+  static const peekabooHide = 1.2, peekabooShow = 0.7, peekabooBob = 0.3;
+
+  /// Its peekaboo frame [t] seconds in ([CritterPose.coverEyes0] held with
+  /// Reduce Motion).
+  static CritterPose peekaboo(double t, {bool still = false}) {
+    if (still) return CritterPose.coverEyes0;
+    final k = t % (peekabooHide + peekabooShow);
+    if (k >= peekabooHide) return CritterPose.happy;
+    return (k / peekabooBob).floor().isEven
+        ? CritterPose.coverEyes0
+        : CritterPose.coverEyes1;
+  }
+
   late final IdleAnimation idle;
 
   /// Where the plants in the jar stand (their drawn feet), for its visits.
@@ -287,6 +323,7 @@ class Wander {
   /// How high it is over [at], in art pixels: 0 unless it's flying or
   /// hopping for joy.
   double get lift =>
+      _jump?.lift ??
       _tuck?.lift ??
       _bounce?.lift ??
       _dance?.lift ??
@@ -389,6 +426,7 @@ class Wander {
   bool joinGame() {
     if (!canJoinGame) return false;
     _stopForGame();
+    _invite = false;
     _inGame = true;
     return true;
   }
@@ -399,6 +437,8 @@ class Wander {
   void hideAt(Offset at, Facing facing) {
     if (!_inGame) return;
     _stopForGame();
+    _jump = null;
+    _cheerAfter = null;
     _hidingAt = at;
     _at = at;
     _node = nearestNode(at);
@@ -409,6 +449,38 @@ class Wander {
   void unhide() {
     _hidingAt = null;
     _tell = null;
+  }
+
+  /// Found, it jumps out of hiding into the open toward [to] (a node, at
+  /// most [JumpOut.reach] off), surprised, then cheers facing [toward]
+  /// (with Reduce Motion it's just out, and cheers).
+  void jumpOut(Offset to, {required Facing toward}) {
+    if (_hidingAt == null) return;
+    unhide();
+    _cheerAfter = toward;
+    if (reduceMotion) {
+      _landJump();
+      return;
+    }
+    final target = JumpOut.toward(_at, to);
+    if ((target - _at).dx.abs() > 1) {
+      _facing = target.dx < _at.dx ? Facing.left : Facing.right;
+    }
+    _jump = JumpOut(_at, target);
+  }
+
+  /// Its jump out of hiding, while it lasts.
+  JumpOut? get jumpingOut => _jump;
+  JumpOut? _jump;
+  Facing? _cheerAfter;
+
+  void _landJump() {
+    if (_jump case final j?) _at = j.to;
+    _jump = null;
+    _node = nearestNode(_at);
+    final toward = _cheerAfter;
+    _cheerAfter = null;
+    if (toward != null) cheer(toward: toward);
   }
 
   /// The tell it's playing while hiding, or null ([tell]).
@@ -431,6 +503,7 @@ class Wander {
     _inGame = false;
     _hidingAt = null;
     _tell = null;
+    if (_jump != null) _landJump();
     _restLeft = _between(restFor);
   }
 
@@ -792,7 +865,8 @@ class Wander {
   CritterPose get pose {
     if (_tuck case final t?) return t.pose;
     if (_bounce case final b?) return b.pose;
-    if (_hidingAt != null) return _tell?.pose ?? CritterPose.crouch;
+    if (_hidingAt != null) return _tell?.pose ?? CritterPose.hide;
+    if (_jump case final j?) return j.pose;
     if (_dance case final d? when !d.waiting && _turnLeft <= 0) return d.pose;
     if (turning) {
       // Facing straight out over the middle half of the turn; a cheer's
@@ -818,6 +892,7 @@ class Wander {
     if (_flutter case final f?) return f.pose;
     if (_flight case final f?) return f.pose;
     if (holding) return _blinkOr(CritterPose.curious);
+    if (inviting) return peekaboo(_inviteTime, still: reduceMotion);
     if (_swivelLeft > 0 && !(walking && !pausing)) return CritterPose.front;
     if (_noticeLeft > 0) {
       return _noticeTotal - _noticeLeft < surprisedFor
@@ -997,6 +1072,13 @@ class Wander {
       }
       return;
     }
+    if (_jump case final j?) {
+      j.update(dt);
+      _at = j.at;
+      if (j.done) _landJump();
+      idle.update(dt);
+      return;
+    }
     if (_hidingAt != null) {
       if (_tell case final t?) {
         t.update(dt);
@@ -1063,6 +1145,12 @@ class Wander {
       _endGlance();
       _v = 0;
       if (!reduceMotion) idle.update(dt, smiles: false);
+      return;
+    }
+    if (inviting) {
+      _endGlance();
+      _v = 0;
+      _inviteTime += dt;
       return;
     }
     if (_noticeLeft > 0) {
@@ -1367,7 +1455,8 @@ class Wander {
       _tuck != null ||
       _graze != null ||
       _noticeLeft > 0 ||
-      holding;
+      holding ||
+      inviting;
 
   /// Which way it's walking now (a unit vector), or zero.
   Offset get heading {
@@ -1512,7 +1601,7 @@ class Wander {
     List<String> prefer = const [],
     double hurry = 1,
   }) {
-    if (_inGame) return false;
+    if (_inGame || inviting) return false;
     _visitStay = stay;
     _grazeTo = null;
     final taken = claimed..remove(_node);
@@ -1961,7 +2050,8 @@ class Wander {
         _turnLeft > 0 ||
         _noticeLeft > 0 ||
         _visitLeft > 0 ||
-        holding) {
+        holding ||
+        inviting) {
       return false;
     }
     if (node != _node && (claimed..remove(_node)).contains(node)) return false;
@@ -2003,7 +2093,8 @@ class Wander {
         _turnLeft > 0 ||
         _noticeLeft > 0 ||
         _visitLeft > 0 ||
-        holding) {
+        holding ||
+        inviting) {
       return false;
     }
     if (grazing) return false;
@@ -2046,7 +2137,8 @@ class Wander {
         _turnLeft > 0 ||
         _noticeLeft > 0 ||
         _visitLeft > 0 ||
-        holding) {
+        holding ||
+        inviting) {
       return false;
     }
     final taken = claimed..remove(_node);
@@ -2097,7 +2189,8 @@ class Wander {
         _cheer != null ||
         _turnLeft > 0 ||
         _visitLeft > 0 ||
-        holding) {
+        holding ||
+        inviting) {
       return false;
     }
     final taken = claimed..remove(_node);

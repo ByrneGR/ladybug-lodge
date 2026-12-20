@@ -67,6 +67,7 @@ import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
 import 'grown_finale.dart';
 import 'first_flight_sparks.dart';
+import 'found_burst.dart';
 import 'misting.dart';
 import 'layers/balloon_basket.dart';
 import 'pile_bundle.dart';
@@ -3774,6 +3775,94 @@ class TerrariumGame extends FlameGame {
         !identical(c, sleeper);
   }
 
+  // --- hide and seek's invitation ---
+
+  /// Whether a bug may ask to play now: the screen opens it when no tool,
+  /// card or sheet is up (off, as in tests, nobody asks).
+  bool invitesOpen = false;
+
+  /// The bug asking to play hide and seek (peekaboo, [Wander.invite], with
+  /// peeking eyes in its bubble), or null. A tap on it starts a game.
+  CritterSprite? get seekInviter => _inviter;
+  CritterSprite? _inviter;
+  double _inviteLeft = 0;
+  double? _untilInvite;
+
+  /// How long between a bug's asks, seconds (least and most), and how long
+  /// one asks before it gives up.
+  static const inviteEvery = (45.0, 120.0), inviteFor = 40.0;
+
+  /// The invitation's chances.
+  late final _inviteRandom = ambientRandom(23);
+
+  double _inviteWait() =>
+      inviteEvery.$1 +
+      _inviteRandom.nextDouble() * (inviteEvery.$2 - inviteEvery.$1);
+
+  /// Called as a bug starts asking to play, or stops.
+  void Function(CritterSprite? bug)? onSeekInvite;
+
+  /// Whether [c] would ask to play: it [canSeek], isn't hungry, has rested
+  /// since its last game ([HideAndSeek.rest]), isn't full of Friends, and
+  /// there's something grown or built to hide behind.
+  bool wantsToSeek(CritterSprite c) {
+    if (!canSeek(c) || isHungry(c)) return false;
+    final n = nurslingOf(c);
+    if (n == null || !n.seekRested(gardenTime, HideAndSeek.rest)) return false;
+    if (n.stats.blocks(HideAndSeek.stat) >= Stats.most) return false;
+    return _hasCover;
+  }
+
+  bool get _hasCover =>
+      plantSprites.any(
+        (p) => !p.plant.isSeed && p.shown >= p.type.stages.length - 1,
+      ) ||
+      thingSprites.any((t) => t.building == null);
+
+  /// Whether the garden wants nothing of the player just now: nothing to
+  /// water, rake, trim or mist. Hide and seek is for then.
+  bool get allTended =>
+      !anyToWater && !anyToRake && !anyToTrim && !anyWantsMisting;
+
+  void _updateInvite(double dt) {
+    if (_inviter case final c?) {
+      _inviteLeft -= dt;
+      if (_inviteLeft <= 0 ||
+          _seek != null ||
+          !invitesOpen ||
+          !critterSprites.contains(c) ||
+          !wantsToSeek(c)) {
+        _endInvite();
+      }
+      return;
+    }
+    if (_seek != null || !invitesOpen) return;
+    final left = (_untilInvite ??= _inviteWait()) - dt;
+    _untilInvite = left;
+    if (left > 0) return;
+    _untilInvite = _inviteWait();
+    if (!allTended) return;
+    final c = critterSprites.where(wantsToSeek).firstOrNull;
+    if (c == null) return;
+    _inviter = c;
+    _inviteLeft = inviteFor;
+    c.wander.invite = true;
+    onSeekInvite?.call(c);
+  }
+
+  /// The next ask comes at the next frame, if a bug would (tests).
+  void inviteSoon() => _untilInvite = 0;
+
+  /// The bug stops asking (it's playing, or gave up).
+  void _endInvite() {
+    final c = _inviter;
+    if (c == null) return;
+    c.wander.invite = false;
+    _inviter = null;
+    _untilInvite = _inviteWait();
+    onSeekInvite?.call(null);
+  }
+
   /// Starts a game with [bug] (or the first bug that [canSeek]): it hides
   /// at once while the player's eyes are covered. Returns why it can't,
   /// or null once it's started.
@@ -3787,6 +3876,7 @@ class TerrariumGame extends FlameGame {
     if (spot == null) return 'Grow some plants to hide behind';
     if (!canSeek(c) || _seek != null) return 'Nobody can play just now';
     if (!c.wander.joinGame()) return 'Nobody can play just now';
+    _endInvite();
     _seek = game;
     _seeker = c;
     _hideAt(c, spot);
@@ -3836,7 +3926,10 @@ class TerrariumGame extends FlameGame {
       });
     }
     final count = g.counting;
+    final into = g.phaseTime;
     g.update(dt);
+    // You feel it scurry off while your eyes are covered.
+    if (g.scurriedSince(into)) onSeekScurry?.call();
     _updateShakes(dt);
     // One tell at a time, the plainest due.
     if (g.takeTells().firstOrNull case final tell?) _playTell(c, tell);
@@ -3882,6 +3975,11 @@ class TerrariumGame extends FlameGame {
     onSeekChanged?.call();
     onSeekEnded?.call(c, won: g.won, filled: filled);
   }
+
+  /// Called as the bug scurries off to hide, a step at a time, while your
+  /// eyes are covered ([HideAndSeek.scurriedSince]), for the screen's
+  /// haptics.
+  void Function()? onSeekScurry;
 
   /// Called as the hiding bug gives itself away ([SeekTell]), for the
   /// screen's haptics.
@@ -3995,8 +4093,25 @@ class TerrariumGame extends FlameGame {
     final result = g.tap(onIt: onIt, distance: (at - middle).distance);
     if (result != SeekTap.found) _stirAt(at);
     if (result == SeekTap.found) {
-      c.wander.unhide();
-      c.wander.cheer(toward: at.dx < c.at.dx ? Facing.left : Facing.right);
+      // It jumps out toward the nearest path node (the way out every
+      // hiding spot has, `_canHideAt`), sparks and hearts bursting.
+      final from = c.at;
+      final node = map.nodes.reduce(
+        (a, b) => (a.at - from).distance <= (b.at - from).distance ? a : b,
+      );
+      c.wander.jumpOut(
+        node.at,
+        toward: at.dx < from.dx ? Facing.left : Facing.right,
+      );
+      if (!reduceMotion) {
+        world.add(
+          FoundBurst(
+            from - ui.Offset(0, c.stage.size.height * 0.3),
+            c,
+            random: _puffRandom,
+          ),
+        );
+      }
       for (final o in critterSprites) {
         if (!identical(o, c)) o.wander.notice(c.at);
       }
@@ -4010,7 +4125,7 @@ class TerrariumGame extends FlameGame {
   Future<List<HidingSpot>> hidingSpotsFor(CritterSprite c) async {
     final covers = await _seekCovers();
     final stage = c.stage;
-    final pose = stage.cellOf(Facing.right, CritterPose.crouch);
+    final pose = stage.cellOf(Facing.right, CritterPose.hide);
     final right = await _maskOf(
       stage.look.sprite,
       ui.Offset(pose * stage.size.width, 0) & stage.size,
@@ -6835,6 +6950,7 @@ class TerrariumGame extends FlameGame {
       _updateMisting(dt);
       _updateBall(dt);
       _updateSeek(dt);
+      _updateInvite(dt);
       _updateFirstFlights();
     }
     // After the plants' own update, so a pop starts on this frame.

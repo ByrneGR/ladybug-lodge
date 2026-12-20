@@ -16,7 +16,7 @@ import 'wallet.dart';
 /// playing ball while its food grows, the food grown, the bug eating it and
 /// a nibbled plant watered so its bites grow back; a second kind of plant
 /// and moving one; then growing up, a full-power throw and a catch in the
-/// air, a trampoline and a flip on it, a nap in a bed, a color, a trim and
+/// air, a trampoline and a flip on it, a nap in a bed, a game of hide and seek, a color, a trim and
 /// a misting. [feed] and [nectar] are shelved with nectar ([Shelf.nectar]):
 /// left out of [inPlay].
 enum Milestone {
@@ -38,6 +38,7 @@ enum Milestone {
   trampoline(dew: 5, exp: 15),
   flip(dew: 5, exp: 10),
   nap(dew: 10, exp: 15),
+  seek(dew: 5, exp: 15),
   paint(dew: 3, exp: 10),
   trim(dew: 5, exp: 15),
   feed(dew: 3, exp: 10),
@@ -114,6 +115,7 @@ enum Milestone {
       if (grownPlants.isNotEmpty) grow,
       if (kinds.length >= 2) variety,
       if (bugs.any((n) => n.nappedAt != null)) nap,
+      if (bugs.any((n) => n.seekAt != null)) seek,
       if (bugs.any((n) => past(n, 0) && n.fedUntil != null)) eat,
       if (plants.any((p) => p.mistedAt != null)) mist,
       if (built) trampoline,
@@ -142,6 +144,7 @@ enum Milestone {
     catchBall => 'Catch the ball in the air',
     flip => 'Flip on the trampoline',
     nap => 'Tuck ${bug ?? 'your bug'} in',
+    seek => 'Find ${bug ?? 'your bug'} three times',
     feed => 'Feed ${bug ?? 'your bug'} nectar',
     mist => 'Mist a grown plant',
     nectar => 'Pick nectar',
@@ -169,6 +172,7 @@ enum Milestone {
     catchBall => 'Hold the ball as it flies back',
     flip => 'Tap as it comes down, three in a row',
     nap => 'Get a bed, then swipe its covers',
+    seek => 'Play hide and seek',
     feed => 'Tap Feed, then ${bug ?? 'your bug'}',
     mist => 'Tap Mist, then sweep over it',
     nectar => 'Tap the gold drop over a grown plant',
@@ -279,6 +283,12 @@ enum Milestone {
         'When $who is sleepy by the bed, swipe down on the bed to pull '
             'the covers back.',
         'Once $who lies down, swipe up to tuck it in.',
+      ],
+      seek => [
+        'Grow a few plants for $who to hide behind.',
+        'Once the garden is tended, $who covers its eyes and asks to play. '
+            'Tap it, or tap Play on its card.',
+        'Find it behind the plants, three rounds in a row.',
       ],
       feed => [
         'Tap Feed. Hungry babies glow.',
