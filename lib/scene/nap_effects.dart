@@ -5,6 +5,7 @@ import 'package:flame/components.dart';
 
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
+import '../world/critters.dart';
 import '../world/tuck_in.dart';
 import 'critter_sprite.dart';
 import 'depth.dart';
@@ -17,10 +18,11 @@ import 'thing_sprite.dart';
 /// ([TuckMoment]: a soft flash and two rings rushing out over the ground
 /// from the bed, hearts floating up from the pillow and stars twinkling
 /// round it), then, asleep (or dozing beside the bed), a "z" drifting up
-/// over its head now and then ([SleepZs]) and, in bed, a warm gold pool
-/// breathing under it. Pixel art on whole coarse pixels in palette colors
+/// over its head now and then ([SleepZs]), a little bubble at its mouth
+/// swelling as it breathes out and popping ([SleepBubble]) and, in bed, a
+/// warm gold pool breathing under it. Pixel art on whole coarse pixels in palette colors
 /// over everything on the ground ([Depth.guide]); the glows are soft light.
-/// With Reduce Motion no moment and the zs hold still.
+/// With Reduce Motion no moment or bubble and the zs hold still.
 class NapEffects extends Component with HasGameReference<TerrariumGame> {
   NapEffects({required this.bed, required this.critter, required this.tuck})
     : super(priority: Depth.guide);
@@ -73,7 +75,51 @@ class NapEffects extends Component with HasGameReference<TerrariumGame> {
         final at = mouth + ui.Offset(z.dx, -SleepZs.above + z.dy);
         _stamp(canvas, z.big ? SleepZs.bigZ : SleepZs.smallZ, at, z.alpha);
       }
+      if (!still) _renderBubble(canvas, t);
     }
+  }
+
+  /// Its sleep bubble [t] seconds into its sleep, by its mouth on the side
+  /// it faces, its foot there; popping, specks fly out from where it was.
+  void _renderBubble(ui.Canvas canvas, double t) {
+    final b = SleepBubble.at(t);
+    if (b == null) return;
+    final right = critter.facing == Facing.right;
+    final anchor =
+        mouth + ui.Offset(right ? SleepBubble.aside : -SleepBubble.aside, 0);
+    if (b.pop case final k?) {
+      final paint = ui.Paint()
+        ..color = SleepBubble.colors['b']!.withValues(alpha: 1 - k);
+      final middle = anchor + ui.Offset(right ? 4 : -4, -4);
+      final out = 3 + SleepBubble.popReach * k;
+      for (final d in const [
+        ui.Offset(-1, -1),
+        ui.Offset(1, -1),
+        ui.Offset(-1, 1),
+        ui.Offset(1, 1),
+      ]) {
+        final at = middle + d * out;
+        canvas.drawRect(
+          ui.Rect.fromLTWH(
+            TerrariumArt.snapCoarse(at.dx),
+            TerrariumArt.snapCoarse(at.dy),
+            px,
+            px,
+          ),
+          paint,
+        );
+      }
+      return;
+    }
+    final rows = SleepBubble.sizes[b.size];
+    final w = rows.first.length * px, h = rows.length * px;
+    _stamp(
+      canvas,
+      rows,
+      anchor + ui.Offset(right ? 0 : -w, -h),
+      1,
+      colors: SleepBubble.colors,
+    );
   }
 
   void _renderMoment(ui.Canvas canvas, double t) {
@@ -318,5 +364,48 @@ abstract final class SleepZs {
     final fade = math.min(1.0, t / 1.0);
     if (still) return 0.25 * fade;
     return fade * (0.16 + 0.14 * (0.5 - 0.5 * math.cos(2 * math.pi * t / 3.6)));
+  }
+}
+
+/// A sleeping bug's bubble: every [every] seconds from [from], a little
+/// bubble at its mouth swells over [growFor], a size bigger as it breathes
+/// out and a size smaller as it breathes in ([TuckIn.breathAt]), then pops
+/// ([popFor]: four specks flying out and fading). On whole coarse pixels
+/// in the window sky's pale blues with a cream glint. None with Reduce
+/// Motion.
+abstract final class SleepBubble {
+  /// Its looks, smallest first, a row a string.
+  static const sizes = [
+    ['bb', 'bb'],
+    ['.b.', 'bwb', '.b.'],
+    ['.bb.', 'bw.b', 'b..b', '.bb.'],
+    ['.bbb.', 'bw..b', 'b...b', 'b...b', '.bbb.'],
+  ];
+
+  static const colors = {'b': Palette.room94, 'w': Palette.cream3};
+
+  /// Seconds from one bubble to the next, when the first starts, how long
+  /// one swells and how long its pop takes.
+  static const every = 9.0, from = 3.0, growFor = 3.4, popFor = 0.3;
+
+  /// How far its specks fly out popping, and how far beside its mouth it
+  /// sits, in art pixels.
+  static const popReach = 4.0, aside = 3.0;
+
+  /// The bubble [t] seconds into its sleep: its size (an index into
+  /// [sizes]) while it swells, or how far through its pop (0 to 1); null
+  /// if there's none.
+  static ({int size, double? pop})? at(double t) {
+    if (t < from) return null;
+    final k = (t - from) % every;
+    if (k >= growFor + popFor) return null;
+    if (k >= growFor) return (size: 0, pop: (k - growFor) / popFor);
+    final grown = 1 + (k / growFor * (sizes.length - 1)).floor();
+    final breath = TuckIn.breathAt(t);
+    final inhaling = breath != null && breath < TuckIn.breathIn;
+    return (
+      size: (inhaling ? grown - 1 : grown).clamp(0, sizes.length - 1),
+      pop: null,
+    );
   }
 }

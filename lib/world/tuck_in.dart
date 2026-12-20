@@ -174,13 +174,44 @@ class TuckIn {
   /// Rows the covers ride up past its chin as they snap up, settling with
   /// a little bounce: one row for a moment after [TuckPhase.tucked], then
   /// none (none when [gentle]).
+  /// Asleep, they rise that row again as it breathes in ([breathingIn]).
   int get settle =>
-      !gentle &&
-          _phase == TuckPhase.tucked &&
-          _time >= settleFrom &&
-          _time < settleTo
+      (!gentle &&
+              _phase == TuckPhase.tucked &&
+              _time >= settleFrom &&
+              _time < settleTo) ||
+          breathingIn
       ? 1
       : 0;
+
+  /// Asleep, it breathes slowly, once every [breathEvery] seconds from
+  /// [breathFrom]: breathing in for [breathIn] of each, the covers lifted
+  /// a row over its chin.
+  static const breathEvery = 3.2, breathIn = 0.45, breathFrom = 0.8;
+
+  /// How far through a breath it is [t] seconds into its sleep (0 to 1),
+  /// or null before the first.
+  static double? breathAt(double t) =>
+      t < breathFrom ? null : ((t - breathFrom) % breathEvery) / breathEvery;
+
+  /// Whether it's breathing in now, asleep in bed (never with [gentle]).
+  bool get breathingIn {
+    if (gentle || _phase != TuckPhase.asleep) return false;
+    final k = breathAt(_time);
+    return k != null && k < breathIn;
+  }
+
+  /// Now and then it smiles in its sleep, dreaming something nice: for
+  /// [dreamFor] seconds from [dreamFrom] into every [dreamEvery].
+  static const dreamEvery = 11.0, dreamFrom = 6.5, dreamFor = 1.8;
+
+  /// Whether it's smiling in its sleep now, asleep in bed (never with
+  /// [gentle]).
+  bool get dreaming =>
+      !gentle &&
+      _phase == TuckPhase.asleep &&
+      _time % dreamEvery >= dreamFrom &&
+      _time % dreamEvery < dreamFrom + dreamFor;
 
   /// When the covers' bounce past its chin starts and ends, in seconds
   /// after they reach it.
@@ -398,7 +429,7 @@ class TuckIn {
             ? CritterPose.blinkHalf
             : CritterPose.blink;
       case TuckPhase.asleep || TuckPhase.dozing:
-        return CritterPose.blink;
+        return dreaming ? CritterPose.happy : CritterPose.blink;
       case TuckPhase.waking:
         if (_time < wakeTime / 4) return CritterPose.blinkHalf;
         if (_time < wakeTime / 2) return CritterPose.happy;
