@@ -12,7 +12,6 @@ import 'package:little_critters/scene/layers/light_beams.dart';
 import 'package:little_critters/scene/layers/sun_glow.dart';
 import 'package:little_critters/scene/map_debug.dart';
 import 'package:little_critters/scene/occluders.dart';
-import 'package:little_critters/scene/focus_dim.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 
@@ -39,7 +38,7 @@ void main() {
               .map((c) => c.runtimeType)
               .toList();
       final light = kinds.sublist(kinds.indexOf(SunGlow));
-      expect(light, [SunGlow, LightBeams, DustMotes, FocusDim]);
+      expect(light, [SunGlow, LightBeams, DustMotes]);
       expect(
         kinds.whereType<Type>().where((t) => t == OccluderSprite).length,
         game.map.occluders.length,

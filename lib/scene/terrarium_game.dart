@@ -58,7 +58,6 @@ import 'depth.dart';
 import 'ball_drop_guide.dart';
 import 'ball_sprite.dart';
 import 'bed_covers.dart';
-import 'focus_dim.dart';
 import 'nap_effects.dart';
 import 'egg_letter.dart';
 import 'hunger_bubble.dart';
@@ -1531,7 +1530,6 @@ class TerrariumGame extends FlameGame {
     world.add(WateringGuide());
     world.add(_nectarGuide = NectarGuide());
     world.add(TapHint());
-    world.add(FocusDim());
     world.addAll([
       SunGlow(),
       _beams = LightBeams(),
@@ -2987,156 +2985,20 @@ class TerrariumGame extends FlameGame {
   /// is.
   double? _tuckY;
 
-  /// **The zoom onto the bed** (`docs/tuck-in-plan.md`): while a bug is
-  /// tucked in, the view zooms in on its bed ([focusScale] times as big,
-  /// over [focusTime], stepping through whole scales so it stays crisp,
-  /// `PixelFit.zoomedOn`) and the jar dims round it (`FocusDim`), so the
-  /// covers are a real swipe. How far in it is, 0 to 1.
-  double get focusShare => _focus;
-  double _focus = 0;
-
-  /// Whether it's zoomed in (on the bed or a first sprout), or zooming in.
-  bool get focused => _focusGoal;
-  bool _focusGoal = false;
-
-  /// Whether it's zoomed in on the bed, not a sprout.
-  bool get focusedOnBed => _focusGoal && _sproutFocus == null;
-
-  /// **The first sprout's zoom**: the player's very first sprout ever is
-  /// watched up close, the same zoom as the bed's, held from the watering
-  /// for [sproutFocusFor] so the swell, the crack and the burst read, then
-  /// zooming back out (a tap off it skips). Only when nothing else wants
-  /// water just then, so the can is put away; never with Reduce Motion,
-  /// where the sprout just shows. The screen sets this from its settings
-  /// and clears it once it's played ([onFirstSprout]).
-  bool zoomOnFirstSprout = false;
-
-  /// Seconds from the watering that the first sprout's zoom holds:
-  /// through its rise and a beat after.
-  static const sproutFocusFor = Sprouting.risen + 0.9;
-
-  /// Called as the first sprout's zoom starts, for the screen to save that
-  /// it has.
-  void Function()? onFirstSprout;
-
-  /// The sprout zoomed in on, kept till the zoom's back out, and how long
-  /// since it was watered.
-  PlantSprite? _sproutFocus;
-  double _sproutFocusTime = 0;
-
-  /// Where the zoom centers, in art pixels: a sprout's middle, the bed's
-  /// [focusMiddle], or null with nothing to zoom on.
-  ui.Offset? get focusPoint {
-    if (_sproutFocus case final s?) {
-      final top = _stageBounds[s.type.id]?[0].top;
-      final tall = top == null ? 24.0 : s.type.foot.dy - top;
-      return s.foot - ui.Offset(0, tall / 2);
-    }
-    final b = bed;
-    return b == null ? null : b.topLeft + focusMiddle(b.kind);
-  }
-
-  /// Zooms in on [sprite]'s sprout, just watered.
-  void _focusOnSprout(PlantSprite sprite) {
-    _sproutFocus = sprite;
-    _sproutFocusTime = 0;
-    _focusGoal = false;
-    _setFocus(true);
-    onFirstSprout?.call();
-  }
-
-  /// How much bigger the bed is zoomed in, and how long the zoom takes.
-  static const focusScale = 2;
-  static const focusTime = 0.45;
-
-  /// Seconds it holds zoomed in once the bug's tucked in, so the moment
-  /// plays and the first z drifts up, before it zooms back out.
-  static const focusLinger = 1.2;
-
-  /// Where the zoom centers on a bed, on its canvas: a little above its
-  /// middle, so the bug's head and the swipe's room show.
-  static ui.Offset focusMiddle(ThingKind kind) =>
-      ui.Offset(kind.size.width / 2, kind.size.height * 0.4);
-
-  /// Called when it zooms in or starts back out, for the screen to hide or
-  /// show its buttons.
-  void Function(bool focused)? onFocusChanged;
-
-  /// Zooms in on the bed, if a bug is there to be tucked in. Returns
-  /// whether it is now.
-  bool focusOnBed() {
-    final t = tuckIn;
-    if (_sproutFocus != null) return false;
-    if (bed == null || t == null || !_wantsFocus(t)) return false;
-    _setFocus(true);
-    return true;
-  }
-
-  /// Zooms back out.
-  void unfocus() => _setFocus(false);
-
-  void _setFocus(bool to) {
-    if (to == _focusGoal) return;
-    _focusGoal = to;
-    if (reduceMotion) {
-      _focus = to ? 1 : 0;
-      _zoomFit();
-    }
-    onFocusChanged?.call(to);
-  }
-
-  /// Whether a nap is at a point worth zooming in for: waiting for the
-  /// covers, climbing in, or just tucked in.
-  static bool _wantsFocus(TuckIn t) => switch (t.phase) {
-    TuckPhase.sleepy || TuckPhase.climbing || TuckPhase.inBed => true,
-    TuckPhase.tucked => true,
-    TuckPhase.asleep => t.phaseTime < focusLinger,
-    _ => false,
-  };
-
-  /// Eases the zoom toward where it's going, and zooms back out once the
-  /// nap's past where it's worth it.
-  void _updateFocus(double dt) {
-    final t = tuckIn;
-    if (_sproutFocus case final s?) {
-      _sproutFocusTime += dt;
-      if (_focusGoal && (_sproutFocusTime >= sproutFocusFor || !s.isMounted)) {
-        _setFocus(false);
-      }
-    } else if (_focusGoal && (t == null || bed == null || !_wantsFocus(t))) {
-      _setFocus(false);
-    }
-    final goal = _focusGoal ? 1.0 : 0.0;
-    if (_focus == goal) {
-      if (goal == 0) _sproutFocus = null;
-      return;
-    }
-    final step = reduceMotion ? 1.0 : dt / focusTime;
-    _focus = goal > _focus
-        ? math.min(goal, _focus + step)
-        : math.max(goal, _focus - step);
-    _zoomFit();
-    if (_focus == 0) _sproutFocus = null;
-  }
-
   /// How far round the bed a finger takes its covers, in art pixels:
   /// generous, so a swipe over the bug's head counts.
   static const tuckReach = 14.0;
 
-  /// A finger down at [screenPoint]: on or near the bed (anywhere, zoomed
-  /// in on it) while a bug waits to be tucked in or lies in it, it takes
-  /// the covers ([TuckIn.grab]).
+  /// A finger down at [screenPoint]: on or near the bed while a bug waits
+  /// to be tucked in or lies in it, it takes the covers ([TuckIn.grab]).
   /// Returns whether it did.
   bool tuckStart(ui.Offset screenPoint) {
     final f = fit, b = bed, t = tuckIn;
     if (f == null || b == null || t == null) return false;
-    // Zoomed in on the bed, a drag anywhere is on its covers.
     final at = f.toArt(screenPoint);
     final box = (b.topLeft & b.kind.size).inflate(tuckReach);
-    if (_sproutFocus != null) return false;
-    if ((!_focusGoal && !box.contains(at)) || !t.grab()) return false;
+    if (!box.contains(at) || !t.grab()) return false;
     _tuckY = screenPoint.dy;
-    focusOnBed();
     return true;
   }
 
@@ -3153,8 +3015,6 @@ class TerrariumGame extends FlameGame {
   void tuckMove(ui.Offset screenPoint) {
     final y = _tuckY, f = fit, t = tuckIn;
     if (y == null || f == null || t == null) return;
-    // In screen points over the zoom now, so it zooming in mid-swipe
-    // doesn't jump the covers.
     final now = screenPoint.dy;
     t.drag((now - y) / f.zoom);
     _tuckY = now;
@@ -6580,10 +6440,6 @@ class TerrariumGame extends FlameGame {
       }
     }
     _soilOf(sprite)?.wet = true;
-    if (sprouts && zoomOnFirstSprout && !reduceMotion && !anyToWater) {
-      zoomOnFirstSprout = false;
-      _focusOnSprout(sprite);
-    }
     if (_clockSeconds - _lastWatering > WateringRun.gap.inMicroseconds / 1e6) {
       _runWaterings = 0;
     }
@@ -6840,28 +6696,10 @@ class TerrariumGame extends FlameGame {
 
   void _applyFit() {
     if (!hasLayout) return;
-    _baseFit = PixelFit.of(ui.Size(size.x, size.y), devicePixelRatio);
-    _zoomFit();
-  }
-
-  /// The fit with no zoom: the whole planter.
-  PixelFit? _baseFit;
-
-  /// Sets [fit] from [_baseFit] zoomed onto the bed as far as [focusShare]
-  /// is, and the camera with it.
-  void _zoomFit() {
-    final base = _baseFit;
-    if (base == null) return;
-    final p = focusPoint, k = _ease(_focus);
-    final f = fit = p == null || k <= 0
-        ? base
-        : base.zoomedOn(p, scale: base.scale * focusScale, share: k);
+    final f = fit = PixelFit.of(ui.Size(size.x, size.y), devicePixelRatio);
     camera.viewfinder.zoom = f.zoom;
     _placeView();
   }
-
-  static double _ease(double k) =>
-      k <= 0 ? 0 : (k >= 1 ? 1 : k * k * (3 - 2 * k));
 
   /// Puts the view where the fit has it, jolted down by the thump now
   /// ([thumpOffset], whole physical pixels).
@@ -6969,7 +6807,6 @@ class TerrariumGame extends FlameGame {
       _updateJumping();
       _updateParty(dt);
       _updateNapping();
-      _updateFocus(dt);
       _updateGrazing();
       _updateMisting(dt);
       _updateBall(dt);

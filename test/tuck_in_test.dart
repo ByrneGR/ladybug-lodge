@@ -314,62 +314,28 @@ void main() {
     }
 
     testWithGame<TerrariumGame>(
-      'it zooms in on the bed for the tuck-in, and back out once asleep',
+      'the covers are swiped on the bed itself, with the view left as it is',
       jar,
       (game) async {
         await game.ready();
-        final base = game.fit!;
-        expect(game.focusOnBed(), isFalse, reason: 'no one sleepy yet');
+        final fit = game.fit!;
         await game.grow();
         until(game, () => game.tuckIn != null);
         final t = game.tuckIn!;
-        var changed = 0;
-        game.onFocusChanged = (_) => changed++;
-        expect(game.focusOnBed(), isTrue);
-        expect(game.focused, isTrue);
-        until(game, () => game.focusShare >= 1, seconds: 2);
-        final zoomed = game.fit!;
-        expect(zoomed.scale, base.scale * TerrariumGame.focusScale);
-        // The bed's on screen, bigger.
+        until(game, () => t.phase == TuckPhase.sleepy);
         final bed = game.bed!.topLeft & game.bed!.kind.size;
-        expect(zoomed.visible.contains(bed.center), isTrue);
-        // A swipe zoomed in moves the covers as far as the finger goes,
-        // over the zoom.
-        // Zoomed in, a drag anywhere takes the covers.
-        final at = zoomed.toScreen(bed.center) + const Offset(0, 300);
+        // Far from the bed, a drag doesn't take them.
+        expect(
+          game.tuckStart(fit.toScreen(bed.center + const Offset(0, 200))),
+          isFalse,
+        );
+        final at = fit.toScreen(bed.center);
+        expect(game.bedAtScreen(at), isTrue);
         expect(game.tuckStart(at), isTrue);
-        game.tuckMove(at + Offset(0, TuckIn.swipe * zoomed.zoom));
+        game.tuckMove(at + Offset(0, TuckIn.swipe * fit.zoom));
         expect(t.cover, closeTo(1, 1e-6));
         game.tuckEnd();
-        until(game, () => t.phase == TuckPhase.inBed);
-        expect(game.focused, isTrue);
-        expect(t.grab(), isTrue);
-        t
-          ..drag(-TuckIn.swipe)
-          ..release();
-        until(game, () => t.phase == TuckPhase.asleep);
-        expect(game.focused, isTrue, reason: 'it lingers for the moment');
-        until(game, () => game.focusShare <= 0, seconds: 5);
-        expect(game.focused, isFalse);
-        expect(game.fit!.scale, base.scale);
-        expect(game.fit!.artOrigin, base.artOrigin);
-        expect(changed, 2);
-      },
-    );
-
-    testWithGame<TerrariumGame>(
-      'with Reduce Motion the zoom cuts in and out',
-      jar,
-      (game) async {
-        await game.ready();
-        game.reduceMotion = true;
-        final base = game.fit!;
-        await game.grow();
-        until(game, () => game.tuckIn != null);
-        expect(game.focusOnBed(), isTrue);
-        expect(game.fit!.scale, base.scale * TerrariumGame.focusScale);
-        game.unfocus();
-        expect(game.fit!.scale, base.scale);
+        expect(identical(game.fit, fit), isTrue, reason: 'no zoom');
       },
     );
 

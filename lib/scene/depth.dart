@@ -49,8 +49,6 @@ abstract final class Depth {
   static const beams = 100010;
   static const dust = 100030;
 
-  /// The jar dimming round the bed while zoomed in on it, over the light.
-  static const focusDim = 100050;
   static const debug = 200000;
 
   /// Sixteen steps per art pixel, so sub-pixel feet still sort.

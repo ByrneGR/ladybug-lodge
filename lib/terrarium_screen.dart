@@ -840,7 +840,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       case TuckEvent.woke:
         HapticFeedback.selectionClick();
     }
-    if (_cardBug != null || game.focused) setState(() {});
+    if (_cardBug != null || _tuckGuide != null) setState(() {});
   }
 
   void _statFilled(CritterSprite bug, Stat stat) {
@@ -1680,12 +1680,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_raking) return _hint ?? rakeHint;
     if (_trimming) return _hint ?? trimHint;
     if (_moving) return _hint ?? _moveHint;
-    if (game.focused) return _tuckGuide ?? _note;
+    if (_tuckGuide case final text?) return text;
     if (_seekGuide case final text?) return text;
     return _feedHint ?? _note;
   }
 
-  /// What to do with the covers, zoomed in on the bed, or null.
+  /// What to do with the covers while a bug waits for them, or null.
   String? get _tuckGuide {
     final bug = game.sleeper, tuck = game.tuckIn;
     if (bug == null || tuck == null) return null;
@@ -1930,24 +1930,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       return;
     }
     if (!_planting) {
-      // Zoomed in on the bed, a tap off it and its bug zooms back out.
-      if (game.focused) {
-        final onBug =
-            game.focusedOnBed && game.critterAtScreen(at) == game.sleeper;
-        if (!game.bedAtScreen(at) && !onBug) game.unfocus();
-        return;
-      }
       // A tap on the bed, or on the bug waiting by it, while its covers
-      // want pulling zooms in on it (or says how, if it can't).
+      // want pulling says how.
       if (game.bedAtScreen(at) ||
           (game.sleeper != null &&
               game.critterAtScreen(at) == game.sleeper &&
               (game.tuckIn?.grabbable ?? false))) {
-        if (game.focusOnBed()) {
-          HapticFeedback.selectionClick();
-        } else {
-          _tuckHint();
-        }
+        _tuckHint();
         return;
       }
       // A tap on a bug on the trampoline sends it higher.
@@ -2122,8 +2111,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onSowStrike = _sowStruck
       ..onSowDone = _sowDone
       ..onSprout = HapticFeedback.mediumImpact
-      ..zoomOnFirstSprout = !ref.read(settingsProvider).firstSproutSeen
-      ..onFirstSprout = ref.read(settingsProvider.notifier).firstSproutSeen
       ..onSowSurprise = _sowSurprised
       ..onEarned = _earned
       ..onNectarPicked = _nectarPicked
@@ -2140,9 +2127,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         _ => null,
       })
       ..onTuck = _tuck
-      ..onFocusChanged = (_) {
-        if (mounted) setState(() {});
-      }
       ..onGrewUp = _grewUp
       ..firstFlightWaits = _grewUpScreensUp
       ..onFirstFlight = _firstFlight
@@ -2492,7 +2476,6 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 ),
               ),
             if (_keepsMilestones &&
-                !game.focused &&
                 game.hideAndSeek == null &&
                 _milestones.current != null &&
                 !_trayOpen &&
@@ -2541,7 +2524,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                       _Note(key: const ValueKey('toolHint'), text: text),
                       const SizedBox(height: 10),
                     ],
-                    if (!game.focused && game.hideAndSeek == null)
+                    if (game.hideAndSeek == null)
                       _ToolBar(
                         lit: _activeTool,
                         shown: (t) => _shownTools.contains(t) && !t.shelved,
