@@ -8,6 +8,8 @@ import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/milestones.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/plants.dart';
+import 'package:little_critters/world/stats.dart';
+import 'package:little_critters/world/terraces.dart';
 import 'package:little_critters/world/wallet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -54,8 +56,8 @@ void main() {
       expect(m.current, isNull);
       expect(dew, Milestone.inPlay.fold(0, (s, x) => s + x.dew));
       expect(m.exp, Milestone.inPlay.fold(0, (s, x) => s + x.exp));
-      // The first steps reach caretaker level 4 with the last of them.
-      expect(m.level, 4);
+      // The first steps reach caretaker level 5.
+      expect(m.level, 5);
     });
 
     test('they save and load; a bad save starts fresh, never throws', () {
@@ -87,36 +89,56 @@ void main() {
       expect(Milestone.forEarning(Earning.milestone), isNull);
     });
 
-    test('Scout\'s letter, then a home ready, the egg hatches, its food '
-        'grows and feeds it', () {
-      expect(Milestone.inPlay.take(13), [
+    test('the whole order, act by act', () {
+      expect(Milestone.inPlay, [
+        // A home for the egg.
         Milestone.letter,
         Milestone.warm,
         Milestone.sow,
         Milestone.water,
         Milestone.rake,
         Milestone.hatch,
+        // The baby's first days, its food still growing.
         Milestone.play,
+        Milestone.power,
         Milestone.grow,
         Milestone.eat,
         Milestone.regrow,
+        // Room to grow.
+        Milestone.terrace,
         Milestone.variety,
         Milestone.move,
+        // Growing up.
+        Milestone.catchBall,
         Milestone.growUp,
+        Milestone.trampoline,
+        Milestone.flip,
+        Milestone.nap,
+        Milestone.paint,
+        // Grown.
+        Milestone.fly,
+        Milestone.header,
+        Milestone.trim,
+        Milestone.mist,
+        Milestone.bullseye,
+        Milestone.dance,
+        Milestone.seek,
+        Milestone.happy,
       ]);
       expect(Milestone.forEarning(Earning.sprout), Milestone.water);
     });
 
-    test('then the ball, the trampoline and the bed, each shown how', () {
-      final rest = Milestone.inPlay.skipWhile((m) => m != Milestone.growUp);
-      expect(rest.take(6), [
-        Milestone.growUp,
-        Milestone.power,
-        Milestone.catchBall,
-        Milestone.trampoline,
-        Milestone.flip,
-        Milestone.nap,
-      ]);
+    test('the middle terrace is open by the time its quest shows', () {
+      final before = Milestone.inPlay
+          .takeWhile((m) => m != Milestone.terrace)
+          .fold(0, (sum, m) => sum + m.exp);
+      expect(
+        Caretaker.levelOf(before),
+        greaterThanOrEqualTo(Terraces.opensAt[1]),
+      );
+    });
+
+    test('every step says how', () {
       for (final m in Milestone.inPlay) {
         expect(m.stepsFor('Dotty'), isNotEmpty, reason: m.name);
       }
@@ -124,7 +146,7 @@ void main() {
     });
 
     test('feeding and nectar are shelved; misting is in play', () {
-      expect(Milestone.inPlay.last, Milestone.mist);
+      expect(Milestone.inPlay.last, Milestone.happy);
       for (final m in [Milestone.feed, Milestone.nectar]) {
         expect(Milestone.inPlay, isNot(contains(m)));
       }
@@ -342,7 +364,7 @@ void main() {
       expect(done, contains(Milestone.nap));
     });
 
-    test('hide and seek, after the nap, is done by a game won', () {
+    test('hide and seek is done by a game won', () {
       final now = DateTime.utc(2026, 12, 14);
       final seeker = Nursling('ladybug', stage: 3, checkedAt: now, seekAt: now);
       expect(
@@ -354,10 +376,60 @@ void main() {
         ),
         contains(Milestone.seek),
       );
-      final order = Milestone.inPlay;
-      expect(order.indexOf(Milestone.seek), order.indexOf(Milestone.nap) + 1);
       expect(Milestone.seek.titleFor('Dotty'), 'Find Dotty three times');
     });
+  });
+
+  test('up the steps, in the sky and as happy as can be', () {
+    final now = DateTime.utc(2026, 12, 14);
+    final grown = Nursling(
+      'ladybug',
+      stage: 3,
+      checkedAt: now,
+      stats: const Stats(happy: 5),
+    );
+    final done = Milestone.trueIn(
+      content: testContent,
+      plants: [Plant('fern', plot: 'bed2')],
+      nursery: Nursery([grown]),
+      built: false,
+      upperPlots: const {'bed2'},
+    );
+    expect(
+      done,
+      containsAll([Milestone.terrace, Milestone.fly, Milestone.happy]),
+    );
+    final baby = Nursling('ladybug', stage: 1, checkedAt: now);
+    final front = Milestone.trueIn(
+      content: testContent,
+      plants: [Plant('fern', plot: 'bed2')],
+      nursery: Nursery([baby]),
+      built: false,
+    );
+    for (final m in [Milestone.terrace, Milestone.fly, Milestone.happy]) {
+      expect(front, isNot(contains(m)), reason: m.name);
+    }
+  });
+
+  test('the finger taps the ball for every ball quest', () {
+    JarSpot? spot(Milestone quest) => spotToNudge(
+      ball: true,
+      quest: quest,
+      cardSeen: true,
+      wantsThing: false,
+      readyBug: false,
+      nectar: false,
+      toolNudged: true,
+    );
+    for (final m in [
+      Milestone.play,
+      Milestone.power,
+      Milestone.catchBall,
+      Milestone.header,
+    ]) {
+      expect(spot(m), JarSpot.ball, reason: m.name);
+    }
+    expect(spot(Milestone.trim), isNull);
   });
 
   test('an egg warmed once has the warming crossed off', () {

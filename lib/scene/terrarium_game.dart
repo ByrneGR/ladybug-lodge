@@ -2565,6 +2565,9 @@ class TerrariumGame extends FlameGame {
   /// Called when the music starts (its CD) or stops (null).
   void Function(CdKind? cd)? onMusic;
 
+  /// A bug danced a song through (the dance party's milestone).
+  void Function(CritterSprite bug)? onDanced;
+
   /// Plays [cd] in the boombox, if it has one built and the jar has [cd]:
   /// its song plays (`Sounds.playSong`), notes float up out of it, and
   /// every bug that's free comes over to dance its dance ([Dance]). Whatever
@@ -2694,6 +2697,7 @@ class TerrariumGame extends FlameGame {
   /// it fills a block of the boombox's stat ([_jumped]); else it just
   /// beams.
   void _danced(int i) {
+    onDanced?.call(critterSprites[i]);
     final kind = content.things.where((k) => k.isBoombox).firstOrNull;
     final n = _nurslings[i];
     final c = critterSprites[i];

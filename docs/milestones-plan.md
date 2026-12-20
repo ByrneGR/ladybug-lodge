@@ -1,5 +1,7 @@
 # First milestones
 
+*Since (2026-12-20): six new quests (the middle terrace, first flight, a header, a bullseye into the balloon, a dance party, Happy filled all the way) and a new order, in acts. See **The order** below; it replaces the order in the notes after this one.*
+
 *Since (2026-12-15): the first six are now getting a home ready for the egg (`docs/onboarding-plan.md`): warm (its first warming), sow, water (which the sprout crosses off too), rake, hatch, feed; then trampoline (moved after feeding; now "See what Dotty wants": open the bug's card to see what it wants, then get it the trampoline), grow, mist, nectar, growUp, paint, trim. The table below is the first pass.*
 
 *Built (2026-12-14): the list, the card, dewdrops and exp, the caretaker level, saving. Next: play it through in a fresh build and tune the rewards and order; give exp other sources (everyday care, as v1's caretaker rank did) once there's something a level unlocks.*
@@ -44,3 +46,19 @@ In order. Each is done by something the game already reports (`Earning`, or a ca
 ## Saving
 
 The save's `milestones` section: `done` (ids crossed off), `claimed` (ids collected) and `exp`. `fromJson` never throws: an id it doesn't know is dropped. No section reads as a new list; what's already true in the jar is crossed off as it opens, ready to collect.
+
+## The order (2026-12-20)
+
+The rule: whatever the player is waiting on (a plant growing, a bug fed long enough), the quest on show is something to do meanwhile, and the waited-on thing crosses itself off in the background, so it comes up already done. Toys come up in the gaps; each toy's skill quest follows right on its first use, while it's fresh, except the hardest, saved for later.
+
+| Act | Quests | Why here |
+|---|---|---|
+| A home for the egg | letter, warm, sow, water, rake, hatch | Unchanged: the onboarding (`docs/onboarding-plan.md`). The egg incubates till the moss is tidied. |
+| The baby's first days | play, power, grow, eat, regrow | The fittonia's still growing when the egg hatches (about 7 minutes of wet soil). The ball fills that wait, and a full-power throw follows while the ball's new. By the time "grow" shows it's often done. The hungry baby eats it at once, then a nibbled plant wants water. The caretaker level 3 that opens the middle terrace lands with grow (a test checks). |
+| Room to grow | terrace, variety, move | Right after the level up says the middle terrace is open, plant up there. A new kind planted there crosses off both. Then rearrange. |
+| Growing up | catchBall, growUp, trampoline, flip, nap, paint | The baby needs Happy 3 and 6 minutes fed. A second game of ball (catching it in the air) is a block of Happy while it eats. Grown up, the adolescent's 4½ minutes fed fill with the trampoline, a flip, a bed and paint. Level 4 lands with growUp. |
+| Grown | fly, header, trim, mist, bullseye, dance, seek, happy | Its first flight is the big payoff. A header, the hardest ball skill, now the player throws hard. By now a grown plant has dried out a piece to trim and wants misting. Then the longer games: a bullseye into the balloon (leaves drift in every few minutes, so there's a retry), a dance party (the boombox, 30, saved up for), hide and seek (wants a tended garden and plants to hide behind). Last, Happy filled all five blocks, the long goal that ties the toys together. Level 5 lands with header. |
+
+New quests and how they're crossed off: **terrace** (a plant sown on a plot past the front terrace, `trueIn`'s `upperPlots`), **fly** (a bug grown all the way up), **header** (`onBallTouched` with `BallTouch.header`), **bullseye** (`onBasketHit`; with Reduce Motion, where no balloon comes, any sweep), **dance** (a bug dances a song through, `TerrariumGame.onDanced`), **happy** (a bug's Happy full). The idle nudge's finger taps the ball for each ball quest.
+
+Not given a quest: the field book (it opens by itself on its first page), Scout's eggs (not in the jar yet), the back terrace (one terrace quest is enough), the window's days and welcome back (nothing to do).

@@ -3,6 +3,7 @@ import 'nursery.dart';
 import 'plants.dart';
 import 'shelf.dart';
 import 'sowing.dart';
+import 'stats.dart';
 import 'wallet.dart';
 
 /// The first milestones (`docs/milestones-plan.md`,
@@ -10,15 +11,22 @@ import 'wallet.dart';
 /// each crossed off once it's done and collected for dewdrops and exp.
 /// After v1's starter quests.
 ///
-/// Scout's letter first: it says to keep the egg warm and plant its food.
-/// Then warming the egg once, planting its food, waking the seed, tidying
-/// the moss and hatching it (getting a home ready, `docs/onboarding-plan.md`);
-/// playing ball while its food grows, the food grown, the bug eating it and
-/// a nibbled plant watered so its bites grow back; a second kind of plant
-/// and moving one; then growing up, a full-power throw and a catch in the
-/// air, a trampoline and a flip on it, a nap in a bed, a game of hide and seek, a color, a trim and
-/// a misting. [feed] and [nectar] are shelved with nectar ([Shelf.nectar]):
-/// left out of [inPlay].
+/// In acts, so there's always something to do while the last thing grows
+/// (the order's reasons: `docs/milestones-plan.md`). A home for the egg:
+/// Scout's letter, warming the egg once, planting its food, waking the
+/// seed, tidying the moss and hatching it (`docs/onboarding-plan.md`).
+/// The baby's first days, its food still growing: a game of ball and a
+/// full-power throw to fill the wait, the food grown, the bug eating it
+/// and a nibbled plant watered so its bites grow back. Room to grow: the
+/// level up that opens the middle terrace comes with [grow], so planting
+/// up there, a second kind (often the same planting) and moving a plant.
+/// Growing up: a catch in the air (a second game, for its Happy), the
+/// baby growing up, then the adolescent's trampoline and a flip on it, a
+/// nap in a bed and a color while it grows. Grown: its first flight, a
+/// header, a trim, a misting, a bullseye into the balloon, a dance party,
+/// hide and seek, and, last, Happy filled all the way. [feed] and
+/// [nectar] are shelved with nectar ([Shelf.nectar]): left out of
+/// [inPlay].
 enum Milestone {
   letter(dew: 3, exp: 10),
   warm(dew: 5, exp: 10),
@@ -27,22 +35,28 @@ enum Milestone {
   rake(dew: 10, exp: 15),
   hatch(dew: 10, exp: 20),
   play(dew: 5, exp: 10),
+  power(dew: 3, exp: 10),
   grow(dew: 10, exp: 20),
   eat(dew: 5, exp: 10),
   regrow(dew: 5, exp: 10),
+  terrace(dew: 5, exp: 15),
   variety(dew: 5, exp: 15),
   move(dew: 3, exp: 10),
-  growUp(dew: 15, exp: 30),
-  power(dew: 3, exp: 10),
   catchBall(dew: 5, exp: 10),
+  growUp(dew: 15, exp: 30),
   trampoline(dew: 5, exp: 15),
   flip(dew: 5, exp: 10),
   nap(dew: 10, exp: 15),
-  seek(dew: 5, exp: 15),
   paint(dew: 3, exp: 10),
+  fly(dew: 15, exp: 30),
+  header(dew: 5, exp: 10),
   trim(dew: 5, exp: 15),
-  feed(dew: 3, exp: 10),
   mist(dew: 3, exp: 10),
+  bullseye(dew: 10, exp: 15),
+  dance(dew: 5, exp: 15),
+  seek(dew: 5, exp: 15),
+  happy(dew: 10, exp: 20),
+  feed(dew: 3, exp: 10),
   nectar(dew: 3, exp: 10);
 
   const Milestone({required this.dew, required this.exp});
@@ -85,12 +99,14 @@ enum Milestone {
   };
 
   /// The milestones already true of a jar as it opens (one closed mid-way):
-  /// its [plants], [nursery] and whether a thing's [built].
+  /// its [plants], [nursery], whether a thing's [built], and which plots
+  /// are up past the front terrace ([upperPlots]).
   static Set<Milestone> trueIn({
     required ContentRegistry content,
     required List<Plant> plants,
     required Nursery? nursery,
     required bool built,
+    Set<String> upperPlots = const {},
   }) {
     final grownPlants = plants.where(
       (p) => p.stage >= content.plant(p.type).stages.length - 1,
@@ -120,6 +136,9 @@ enum Milestone {
       if (plants.any((p) => p.mistedAt != null)) mist,
       if (built) trampoline,
       if (bugs.any((n) => past(n, 1))) growUp,
+      if (bugs.any((n) => past(n, 2))) fly,
+      if (bugs.any((n) => past(n, 0) && n.stats.full(Stat.happy))) happy,
+      if (sown.any((p) => upperPlots.contains(p.plot))) terrace,
       if (plants.any((p) => p.color != 0)) paint,
     };
   }
@@ -151,6 +170,12 @@ enum Milestone {
     growUp => 'Grow ${bug ?? 'your bug'}',
     paint => "Change a plant's color",
     trim => 'Give a plant a trim',
+    terrace => 'Plant on the middle terrace',
+    fly => 'Help ${bug ?? 'your bug'} take flight',
+    header => 'Get a header',
+    bullseye => 'Fling leaves into the balloon',
+    dance => 'Throw a dance party',
+    happy => 'Make ${bug ?? 'your bug'} as happy as can be',
   };
 
   /// How to do it, in a few words.
@@ -179,6 +204,12 @@ enum Milestone {
     growUp => 'When it glows, tap it and help it grow',
     paint => 'Tap Paint, then a plant',
     trim => 'Saw across its dotted line',
+    terrace => 'Tap Plant and pick a spot up the steps',
+    fly => 'Keep it fed till it glows again',
+    header => 'Throw hard and high',
+    bullseye => 'Fling the leaf pile up at it',
+    dance => 'Get the boombox, then tap it',
+    happy => 'Fill its Happy all the way',
   };
 
   /// How to do it, step by step: what the card's help shows when it's
@@ -322,6 +353,43 @@ enum Milestone {
             'glows pink.',
         'Tap the shears, then saw back and forth across the dotted '
             'line until it drops.',
+      ],
+      terrace => [
+        'Each new caretaker level opens more of the planter.',
+        'Tap Plant and pick a plant.',
+        'Tap a glowing spot on the middle terrace, up the steps, then tap '
+            'it again to plant there.',
+      ],
+      fly => [
+        '$who is almost grown. Keep it fed: it eats grown plants by '
+            'itself.',
+        'When it glows gold, tap it, then Grow on its card.',
+        'Then watch it take its first flight.',
+      ],
+      header => [
+        'Hold a finger on the ball till its ring is nearly full.',
+        'Let go. The harder the throw, the likelier $who heads it '
+            'back.',
+      ],
+      bullseye => [
+        'Once all the leaves are in one glowing pile, a balloon rises '
+            'outside the window.',
+        'Tap Rake and fling the pile up, out the window, right into its '
+            'basket.',
+        "Missed? More leaves blow in soon. Try again.",
+      ],
+      dance => [
+        'Tap Plant (or the dewdrops up top) to open the shop, and get the '
+            'boombox under Items.',
+        'Pick a spot. The carpenter ants carry it in.',
+        'Tap the boombox and pick a CD. $who comes over to dance.',
+        'Dancing a whole song makes $who friendlier.',
+      ],
+      happy => [
+        "$who's card shows its Happy as a row of blocks.",
+        'Each go on the trampoline and each game of ball fills a block, '
+            'once $who has rested since the last.',
+        'Fill all five.',
       ],
     };
   }

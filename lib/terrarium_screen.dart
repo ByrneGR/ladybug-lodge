@@ -189,6 +189,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
         plants: game.plants,
         nursery: game.nursery,
         built: game.trampoline != null,
+        upperPlots: {
+          for (final p in game.map.plots)
+            if (p.terrace > 0) p.id,
+        },
       ),
     );
   }
@@ -1007,6 +1011,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     HapticFeedback.heavyImpact();
     if (!mounted) return;
     if (_raking) _stopRaking();
+    // With Reduce Motion no balloon comes, so a sweep is a bullseye.
+    if (game.reduceMotion) _did(const [Milestone.bullseye]);
     _showNote(allRaked);
   }
 
@@ -1025,6 +1031,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     );
     if (!mounted) return;
     _showBullseye();
+    _did(const [Milestone.bullseye]);
     if (!_keepsMilestones) return;
     final level = _milestones.level;
     final got = _milestones.gained(BalloonBasket.exp);
@@ -2274,6 +2281,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       })
       ..onSeekEnded = _seekEnded
       ..onMusic = _music
+      ..onDanced = ((_) => _did(const [Milestone.dance]))
+      ..onBallTouched = ((touch, _) {
+        if (touch == BallTouch.header) _did(const [Milestone.header]);
+      })
       // Tiny feet scurrying off to hide.
       ..onSeekScurry = HapticFeedback.selectionClick
       ..onSeekInvite = _seekInvite
@@ -4768,7 +4779,15 @@ JarSpot? spotToNudge({
 }) {
   if (letter) return JarSpot.letter;
   if (readyBug) return JarSpot.readyBug;
-  if (ball && quest == Milestone.play) return JarSpot.ball;
+  if (ball &&
+      const {
+        Milestone.play,
+        Milestone.power,
+        Milestone.catchBall,
+        Milestone.header,
+      }.contains(quest)) {
+    return JarSpot.ball;
+  }
   if ((quest == Milestone.trampoline || quest == Milestone.nap) &&
       wantsThing &&
       !cardSeen) {
