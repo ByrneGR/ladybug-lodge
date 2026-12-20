@@ -47,23 +47,26 @@ void main() {
     });
 
     test('a jar saves its ground, and settling drops what it can\'t lay', () {
-      const garden = Garden([], terrain: {'r5c1': 'sand', 'r6c2': 'pebbles'});
+      const garden = Garden(
+        [],
+        terrain: {'t0r2c4': 'sand', 't0r3c5': 'pebbles'},
+      );
       final back = Garden.fromJson(garden.toJson())!;
-      expect(back.terrain, {'r5c1': 'sand', 'r6c2': 'pebbles'});
+      expect(back.terrain, {'t0r2c4': 'sand', 't0r3c5': 'pebbles'});
       expect(Garden.fromJson(const Garden([]).toJson())!.terrain, isEmpty);
       expect(
         Garden.fromJson({
           'plants': [],
-          'terrain': {'r5c1': 3, 'r6c2': 'sand'},
+          'terrain': {'t0r2c4': 3, 't0r3c5': 'sand'},
         })!.terrain,
-        {'r6c2': 'sand'},
+        {'t0r3c5': 'sand'},
         reason: 'one it can\'t read is moss',
       );
       final settled = const Garden(
         [],
-        terrain: {'r5c1': 'sand', 'gone': 'sand', 'r6c2': 'lava'},
+        terrain: {'t0r2c4': 'sand', 'gone': 'sand', 't0r3c5': 'lava'},
       ).settled(map.bed, (_) => null, terrainOf: (id) => id == 'sand');
-      expect(settled.terrain, {'r5c1': 'sand'});
+      expect(settled.terrain, {'t0r2c4': 'sand'});
     });
   });
 
@@ -79,7 +82,7 @@ void main() {
       (art, width) = await _rgba('assets/images/terrarium.png');
     });
 
-    test('every moss pixel is in a patch, and nothing else is', () {
+    test('every moss pixel is in a tile, and nothing else is', () {
       final turf = {
         for (final c in Palette.all)
           if (Palette.ramps['turf']!.contains(c)) c.toARGB32() & 0xFFFFFF,
@@ -88,7 +91,7 @@ void main() {
       for (var i = 0; i < art.length ~/ 4; i++) {
         final rgb = (art[i * 4] << 16) | (art[i * 4 + 1] << 8) | art[i * 4 + 2];
         final x = i % width, y = i ~/ width;
-        final plot = patches.plotAt(x, y);
+        final plot = patches.tileAt(x, y);
         if (turf.contains(rgb)) {
           moss++;
           expect(plot, isNotNull, reason: 'moss at ($x, $y)');
@@ -99,13 +102,27 @@ void main() {
       expect(moss, greaterThan(100000));
     });
 
-    test('each plot\'s patch is under its plant, on its own terrace', () {
-      for (var p = 0; p < map.plots.length; p++) {
-        final plot = map.plots[p];
+    test('the tiles are the list\'s, and each plot stands in the middle of '
+        'one on its own terrace', () {
+      final ids = {for (final t in terrainTiles) t.id};
+      expect(ids, hasLength(terrainTiles.length), reason: 'ids are unique');
+      final used = <int>{};
+      for (var i = 0; i < patches.width * patches.height; i++) {
+        if (patches.tileAt(i % patches.width, i ~/ patches.width)
+            case final t?) {
+          used.add(t);
+        }
+      }
+      expect(used, {for (var i = 0; i < terrainTiles.length; i++) i});
+      for (final plot in map.plots) {
+        final i = patches.tileAt(plot.foot.dx.floor(), plot.foot.dy.floor());
+        expect(i, isNotNull, reason: '${plot.id}\'s foot');
+        final tile = terrainTiles[i!];
+        expect(tile.terrace, plot.terrace, reason: plot.id);
         expect(
-          patches.plotAt(plot.foot.dx.floor(), plot.foot.dy.floor() + 2),
-          p,
-          reason: '${plot.id}\'s foot',
+          (tile.middle.dx - plot.foot.dx).abs(),
+          lessThan(3),
+          reason: '${plot.id} is in the middle of ${tile.id}',
         );
       }
       // Down any column, the terraces come front to back in order, never
@@ -113,12 +130,58 @@ void main() {
       for (var x = 0; x < patches.width; x += 3) {
         var last = 2;
         for (var y = 0; y < patches.height; y++) {
-          final p = patches.plotAt(x, y);
+          final p = patches.tileAt(x, y);
           if (p == null) continue;
-          final terrace = map.plots[p].terrace;
+          final terrace = terrainTiles[p].terrace;
           expect(terrace, lessThanOrEqualTo(last), reason: 'at ($x, $y)');
           last = terrace;
         }
+      }
+    });
+
+    test('are rectangles on one grid, so a path can be laid straight', () {
+      // Where a tile meets another (not the moss's edge), its side is at
+      // one column all the way down and its top and bottom at one row all
+      // the way across; and the columns are one grid: a tile's sides are
+      // where every other tile's in its column on its terrace are, so a
+      // path runs straight down a terrace.
+      final w = patches.width, h = patches.height;
+      final sides = <(int, String), Set<int>>{};
+      void meet(int p, String side, int at) =>
+          (sides[(p, side)] ??= {}).add(at);
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x + 1 < w; x++) {
+          final a = patches.tileAt(x, y), b = patches.tileAt(x + 1, y);
+          if (a == null || b == null || a == b) continue;
+          meet(a, 'right', x);
+          meet(b, 'left', x + 1);
+        }
+      }
+      for (var x = 0; x < w; x++) {
+        for (var y = 0; y + 1 < h; y++) {
+          final a = patches.tileAt(x, y), b = patches.tileAt(x, y + 1);
+          if (a == null || b == null || a == b) continue;
+          meet(a, 'bottom', y);
+          meet(b, 'top', y + 1);
+        }
+      }
+      expect(sides, isNotEmpty);
+      for (final MapEntry(:key, :value) in sides.entries) {
+        expect(
+          value,
+          hasLength(1),
+          reason: '${terrainTiles[key.$1].id}\'s ${key.$2}: $value',
+        );
+      }
+      final columns = <(int, String, String), Set<int>>{};
+      for (final MapEntry(:key, :value) in sides.entries) {
+        if (key.$2 != 'left' && key.$2 != 'right') continue;
+        final tile = terrainTiles[key.$1];
+        final column = tile.id.substring(tile.id.indexOf('c'));
+        (columns[(tile.terrace, column, key.$2)] ??= {}).addAll(value);
+      }
+      for (final MapEntry(:key, :value) in columns.entries) {
+        expect(value, hasLength(1), reason: '$key: $value');
       }
     });
   });
@@ -139,9 +202,9 @@ void main() {
     ui.Offset onScreen(TerrariumGame game, ui.Offset art) =>
         game.fit!.artOrigin + art * game.fit!.zoom;
 
-    /// A pixel in the middle of [plot]'s patch, just in front of its foot.
-    ui.Offset inPatch(String plot) =>
-        map.plots.firstWhere((p) => p.id == plot).foot + const ui.Offset(0, 4);
+    /// A pixel in the middle of [tile].
+    ui.Offset inPatch(String tile) =>
+        terrainTiles.firstWhere((t) => t.id == tile).middle;
 
     Future<int> indexAt(TerrariumGame game, ui.Offset at) async {
       final bytes = await _bytesOf(game.litArt.index);
@@ -152,55 +215,67 @@ void main() {
     bool inFamily(int index, List<ui.Color> family) =>
         family.contains(Palette.all[index]);
 
-    testWithGame<
-      TerrariumGame
-    >('a tap turns a patch to sand, pebbles, then moss, saved each time', jar, (
-      game,
-    ) async {
-      game.onGameResize(Vector2(402, 874));
-      await game.ready();
-      expect(game.hasTerrain, isTrue);
-      final at = inPatch('r6c2');
-      expect(inFamily(await indexAt(game, at), Palette.ramps['turf']!), isTrue);
-
-      Future<String?> tap() async {
-        final t = game.terrainTap(onScreen(game, at));
-        await game.groundLaid;
-        await game.ready();
-        return t?.kind?.name;
-      }
-
-      expect(await tap(), 'Sand');
-      expect(game.terrainOn('r6c2').id, 'sand');
-      expect(saved.last.terrain, {'r6c2': 'sand'});
-      // The rake and a missed seek kick up sand there now.
-      expect(game.specksAt(at), TerrariumGame.terrainSpecks['sand']);
-      expect(inFamily(await indexAt(game, at), Palette.ramps['dirt']!), isTrue);
-      // Its neighbor along the row is still moss.
-      expect(
-        inFamily(await indexAt(game, inPatch('r6c3')), Palette.ramps['turf']!),
-        isTrue,
-      );
-
-      expect(await tap(), 'Pebbles');
-      expect(saved.last.terrain, {'r6c2': 'pebbles'});
-      expect(await tap(), 'Moss');
-      expect(saved.last.terrain, isEmpty);
-      expect(game.specksAt(at), isNull);
-      expect(inFamily(await indexAt(game, at), Palette.ramps['turf']!), isTrue);
-    });
-
     testWithGame<TerrariumGame>(
-      'a jar opens with its ground as saved',
-      () => jar(terrain: const {'r6c2': 'sand', 'gone': 'sand'}),
+      'a tap turns a tile to sand, pebbles, then moss, saved each time',
+      jar,
       (game) async {
         game.onGameResize(Vector2(402, 874));
         await game.ready();
-        expect(game.terrainOn('r6c2').id, 'sand');
-        expect(game.gardenNow.terrain, {'r6c2': 'sand'});
+        expect(game.hasTerrain, isTrue);
+        final at = inPatch('t0r3c5');
+        expect(
+          inFamily(await indexAt(game, at), Palette.ramps['turf']!),
+          isTrue,
+        );
+
+        Future<String?> tap() async {
+          final t = game.terrainTap(onScreen(game, at));
+          await game.groundLaid;
+          await game.ready();
+          return t?.kind?.name;
+        }
+
+        expect(await tap(), 'Sand');
+        expect(game.terrainOn('t0r3c5').id, 'sand');
+        expect(saved.last.terrain, {'t0r3c5': 'sand'});
+        // The rake and a missed seek kick up sand there now.
+        expect(game.specksAt(at), TerrariumGame.terrainSpecks['sand']);
+        expect(
+          inFamily(await indexAt(game, at), Palette.ramps['dirt']!),
+          isTrue,
+        );
+        // The tile beyond its neighbor along the row is still moss.
         expect(
           inFamily(
-            await indexAt(game, inPatch('r6c2')),
+            await indexAt(game, inPatch('t0r3c7')),
+            Palette.ramps['turf']!,
+          ),
+          isTrue,
+        );
+
+        expect(await tap(), 'Pebbles');
+        expect(saved.last.terrain, {'t0r3c5': 'pebbles'});
+        expect(await tap(), 'Moss');
+        expect(saved.last.terrain, isEmpty);
+        expect(game.specksAt(at), isNull);
+        expect(
+          inFamily(await indexAt(game, at), Palette.ramps['turf']!),
+          isTrue,
+        );
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a jar opens with its ground as saved',
+      () => jar(terrain: const {'t0r3c5': 'sand', 'gone': 'sand'}),
+      (game) async {
+        game.onGameResize(Vector2(402, 874));
+        await game.ready();
+        expect(game.terrainOn('t0r3c5').id, 'sand');
+        expect(game.gardenNow.terrain, {'t0r3c5': 'sand'});
+        expect(
+          inFamily(
+            await indexAt(game, inPatch('t0r3c5')),
             Palette.ramps['dirt']!,
           ),
           isTrue,
@@ -214,7 +289,7 @@ void main() {
       (game) async {
         game.onGameResize(Vector2(402, 874));
         await game.ready();
-        final back = game.terrainTap(onScreen(game, inPatch('r3c1')));
+        final back = game.terrainTap(onScreen(game, inPatch('t1r2c3')));
         expect(back?.why, 'Opens at Caretaker level 3');
         expect(game.gardenNow.terrain, isEmpty);
         expect(
@@ -255,7 +330,7 @@ void main() {
       );
     });
 
-    test('its quest is done once a patch is laid', () {
+    test('its quest is done once a tile is laid', () {
       Set<Milestone> done({required bool terrained}) => Milestone.trueIn(
         content: testContent,
         plants: const [],

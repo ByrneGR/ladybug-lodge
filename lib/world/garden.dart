@@ -4,6 +4,7 @@ import 'litter.dart';
 import 'moss_bed.dart';
 import 'plants.dart';
 import 'sowing.dart';
+import 'terrain.dart';
 import 'things.dart';
 
 /// The jar's plants as saved, under the save's [section]: each one's kind,
@@ -27,9 +28,9 @@ class Garden {
     this.terrain = const {},
   });
 
-  /// The ground laid on each patch of moss that isn't moss (`TerrainKind`,
-  /// `docs/terrain-plan.md`): a terrain's id by its plot's id, saved under
-  /// `terrain`.
+  /// The ground laid on each tile of moss that isn't moss (`TerrainKind`,
+  /// `docs/terrain-plan.md`): a terrain's id by its tile's id
+  /// (`TerrainTile`), saved under `terrain`.
   final Map<String, String> terrain;
 
   /// The CDs bought for the boombox (`CdKind`; not the ones that come with
@@ -239,7 +240,7 @@ class Garden {
   /// is dropped if there's no room.
   /// Things come after the plants: one of a kind [thingOf] doesn't know,
   /// on a plot that's gone, or on one a plant or another thing took, is
-  /// dropped (things don't move). Ground laid on a plot that's gone, or
+  /// dropped (things don't move). Ground laid on a tile that's gone, or
   /// of a terrain [terrainOf] doesn't know (or the base), is dropped.
   Garden settled(
     MossBed bed,
@@ -298,7 +299,7 @@ class Garden {
       cd: cd,
       terrain: {
         for (final MapEntry(:key, :value) in terrain.entries)
-          if (bed.plotOrNull(key) != null && (terrainOf?.call(value) ?? true))
+          if (TerrainTile.known(key) && (terrainOf?.call(value) ?? true))
             key: value,
       },
     );

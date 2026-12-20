@@ -1,6 +1,6 @@
 """The ground the Terrain tool lays over the moss (`docs/terrain-plan.md`):
 sand and pebbles, each drawn over the whole moss as the planter draws the
-moss, and the moss split into patches, one a plot, that the tool changes.
+moss, and the moss split into tiles on one grid, that the tool changes.
 
 It reads the planter as `build_planter.py --write` left it (the art, its
 occlusion map and the palette), so rerun it after that. With `--write` it
@@ -11,13 +11,16 @@ writes to `assets/images/terrain/`:
   the moss, in `lighting.py`'s formats. Its colors are the palette's
   (`SAND`, `PEBBLES`: the `dirt`, `rock` and `pebble` families, so it needs
   no new ones), drawn on the coarse grid, as the planter is.
-- `patches.png`: each moss pixel's plot (its place in `PLOT_ROWS`, as the
-  map lists them, plus one) in its red, the next nearest plot on its
-  terrace in its green, and in its blue 255 where it takes that plot's
+- `patches.png`: each moss pixel's tile (its place in the list, plus one)
+  in its red (`patches`: columns half a plot apart straight down every
+  terrace, rows as far apart as the terrace's rows of plots), the next
+  nearest tile beside it in its green, and in its blue 255 where it takes that tile's
   terrain instead (a 4 x 4 ordered dither along the border, `BORDER`), so
-  where two patches of different ground meet their edge is dithered.
+  where two tiles of different ground meet their edge is dithered.
 
-`--preview <dir>` writes the patches tinted by plot and the art with a few
+and `lib/world/terrain_tiles.dart`, the tiles (id, terrace, middle).
+
+`--preview <dir>` writes the tiles tinted and the art with a few
 patches swapped.
 
     .venv/bin/python art/pipeline/build_terrain.py [--write] [--preview <dir>]
@@ -46,6 +49,9 @@ C = 2  # the planter's coarse grain: two fine pixels each way
 # columns: the moss is seen at a slant, so its rows are closer together
 # than they'd be from above.
 ROW_WEIGHT = 1.6
+# A row or column of tiles is added past the outermost while the moss
+# reaches more than this share of a tile beyond it.
+EDGE_SHARE = 0.4
 # How far either side of a border between patches (in fine pixels of the
 # distances' difference) its dither reaches.
 BORDER = 10.0
@@ -111,41 +117,104 @@ def fine(a: np.ndarray, shape) -> np.ndarray:
 
 
 def patches(moss_c: np.ndarray):
-    """Each coarse moss cell's plot, the next nearest on its terrace, and
-    whether it takes that one's ground (the border's dither)."""
+    """The moss split into tiles on one grid: [COLUMNS] straight down every
+    terrace, and on each terrace rows as far apart as its rows of plots
+    (each plot's foot in the middle of a tile), so a path of tiles runs
+    dead straight along a terrace or down it. Gives each coarse moss
+    cell's tile, the next nearest tile beside it, whether it takes that
+    one's ground (the border's dither), and the tiles: (id, terrace, the
+    middle of its moss in fine pixels)."""
     plots = planter.plots()
     h, w = moss_c.shape
     labels, count = ndimage.label(moss_c)
-    feet = np.array([foot for _, foot, _, _ in plots], float) / C
-    # Each terrace's patch of moss: the component its plots stand in.
-    owner = {}
-    for i, (fx, fy) in enumerate(feet):
-        lab = labels[min(h - 1, int(fy)), min(w - 1, int(fx))]
-        if lab == 0:
-            # A foot just off the moss (at a wall's foot): the nearest moss.
-            d, (iy, ix) = ndimage.distance_transform_edt(labels == 0, return_indices=True)
-            lab = labels[iy[int(fy), int(fx)], ix[int(fy), int(fx)]]
-        owner.setdefault(lab, []).append(i)
-    yy, xx = np.mgrid[0:h, 0:w] + 0.5
+    feet = np.array([foot for _, foot, _, _ in plots], float)
+    terrace_of_plot = [t for _, _, _, t in plots]
+    yy, xx = (np.mgrid[0:h, 0:w] + 0.5) * C
+    # Each moss component's terrace: its plots', or the nearest plot's.
+    terrace = np.full((h, w), -1)
+    for lab in range(1, count + 1):
+        cells = labels == lab
+        ids = [i for i, (fx, fy) in enumerate(feet) if labels[min(h - 1, int(fy / C)), min(w - 1, int(fx / C))] == lab]
+        if not ids:
+            cy, cx = (np.argwhere(cells).mean(0) + 0.5) * C
+            ids = [int(np.argmin(np.hypot(feet[:, 0] - cx, feet[:, 1] - cy)))]
+        terrace[cells] = terrace_of_plot[ids[0]]
+    # The columns: half a plot apart, through every plot's foot.
+    xs = sorted({round(fx * 2) / 2 for fx in feet[:, 0]})
+    step = float(np.median(np.diff(xs)))
+    left = xs[0] - step * np.ceil((xs[0] - xx[moss_c].min()) / step - EDGE_SHARE)
+    columns = np.arange(left, xx[moss_c].max() + step * EDGE_SHARE, step)
+    col = np.abs(xx[None] - columns[:, None, None])
+    corder = np.argsort(col, axis=0)
+    c0, c1 = corder[0], corder[1]
+    col_gap = (np.take_along_axis(col, corder[1:2], 0)[0] - np.take_along_axis(col, corder[:1], 0)[0])
+    row = np.full((h, w), -1)
+    r1 = np.full((h, w), -1)
+    row_gap = np.full((h, w), np.inf)
+    rows_of = {}
+    for t in sorted(set(terrace_of_plot)):
+        cells = terrace == t
+        if not cells.any():
+            continue
+        ys = sorted({fy for i, (_, fy) in enumerate(feet) if terrace_of_plot[i] == t})
+        gap = float(np.median(np.diff(ys))) if len(ys) > 1 else 36.0
+        top, bottom = yy[cells].min(), yy[cells].max()
+        while ys[0] - gap / 2 - top > gap * EDGE_SHARE:
+            ys.insert(0, ys[0] - gap)
+        while bottom - (ys[-1] + gap / 2) > gap * EDGE_SHARE:
+            ys.append(ys[-1] + gap)
+        rows_of[t] = ys
+        d = np.abs(yy[None] - np.array(ys)[:, None, None])
+        o = np.argsort(d, axis=0)
+        row[cells] = o[0][cells]
+        if len(ys) > 1:
+            r1[cells] = o[1][cells]
+            g = (np.take_along_axis(d, o[1:2], 0)[0] - np.take_along_axis(d, o[:1], 0)[0]) * ROW_WEIGHT
+            row_gap[cells] = g[cells]
+    key = lambda t, r, c: f"t{t}r{r + 1}c{c + 1}"  # noqa: E731
+    on = moss_c & (terrace >= 0)
+    names = sorted({(int(terrace[y, x]), int(row[y, x]), int(c0[y, x])) for y, x in zip(*np.nonzero(on))})
+    index = {n: i for i, n in enumerate(names)}
     near = np.full((h, w), -1)
     next_ = np.full((h, w), -1)
     swap = np.zeros((h, w), bool)
-    for lab in range(1, count + 1):
-        cells = labels == lab
-        mine = owner.get(lab) or list(range(len(plots)))
-        d = np.stack([np.hypot(xx - feet[i, 0], (yy - feet[i, 1]) * ROW_WEIGHT) for i in mine])
-        order = np.argsort(d, axis=0)
-        first = np.take_along_axis(d, order[:1], 0)[0]
-        if len(mine) > 1:
-            second = np.take_along_axis(d, order[1:2], 0)[0]
-            share = 0.5 * (1 - (second - first) * C / BORDER)
-            bayer = (BAYER[(np.arange(h) % 4)[:, None], (np.arange(w) % 4)[None, :]] + 0.5) / 16
-            swap |= cells & (bayer < share)
-            next_[cells] = np.array(mine)[order[1]][cells]
+    bayer = (BAYER[(np.arange(h) % 4)[:, None], (np.arange(w) % 4)[None, :]] + 0.5) / 16
+    for y, x in zip(*np.nonzero(on)):
+        t, r, c = int(terrace[y, x]), int(row[y, x]), int(c0[y, x])
+        near[y, x] = index[(t, r, c)]
+        by_row = row_gap[y, x] < col_gap[y, x]
+        other = (t, int(r1[y, x]), c) if by_row else (t, r, int(c1[y, x]))
+        gap = min(row_gap[y, x], col_gap[y, x])
+        if other in index:
+            next_[y, x] = index[other]
+            swap[y, x] = bayer[y, x] < 0.5 * (1 - gap / BORDER)
         else:
-            next_[cells] = mine[0]
-        near[cells] = np.array(mine)[order[0]][cells]
-    return near, next_, swap
+            next_[y, x] = near[y, x]
+    tiles = []
+    for (t, r, c), i in index.items():
+        cy, cx = (np.argwhere(near == i).mean(0) + 0.5) * C
+        tiles.append((key(t, r, c), t, (round(float(cx), 1), round(float(cy), 1))))
+    return near, next_, swap, tiles
+
+
+def write_tiles(tiles) -> None:
+    """The tiles as `lib/world/terrain_tiles.dart`, in the patch map's
+    order."""
+    lines = [
+        "// Generated by art/pipeline/build_terrain.py: the Terrain tool's tiles,",
+        "// in the order of the patch map (`terrain/patches.png`). Don't edit it:",
+        "// rerun the script.",
+        "",
+        "import 'dart:ui';",
+        "",
+        "import 'terrain.dart';",
+        "",
+        "const terrainTiles = <TerrainTile>[",
+    ]
+    for tid, t, (x, y) in tiles:
+        lines.append(f"  TerrainTile('{tid}', terrace: {t}, middle: Offset({x}, {y})),")
+    lines.append("];")
+    (ROOT / "lib/world/terrain_tiles.dart").write_text("\n".join(lines) + "\n")
 
 
 # --- the ground --------------------------------------------------------------------
@@ -242,20 +311,22 @@ def main() -> None:
     pal = palette()
     moss = moss_mask(art, pal)
     moss_c = coarse(moss)
-    near, next_, swap = patches(moss_c)
-    on = fine(moss_c, (H, W)) & moss
+    # The patches go by every cell with any moss in it, not most, so each
+    # fine moss pixel at an edge is in a cell of its own patch.
+    h, w = H // C * C, W // C * C
+    any_c = moss[:h, :w].reshape(h // C, C, w // C, C).any((1, 3))
+    near, next_, swap, tiles = patches(any_c)
+    on = fine(any_c, (H, W)) & moss
     patch = np.zeros((H, W, 4), np.uint8)
     patch[..., 0] = np.where(on, fine(near + 1, (H, W)), 0)
     patch[..., 1] = np.where(on, fine(next_ + 1, (H, W)), 0)
     patch[..., 2] = np.where(on & fine(swap, (H, W)), 255, 0)
     patch[..., 3] = 255
-    # The moss the coarse mask leaves out (a fine sliver at an edge) takes
-    # its nearest cell's patch.
+    # Every fine moss pixel's cell has a patch (`any_c`), so none is left
+    # to fill in after and a patch's sides run straight to the rim.
     left = moss & ~on
-    if left.any():
-        _, (iy, ix) = ndimage.distance_transform_edt(~on, return_indices=True)
-        patch[left, :3] = patch[iy[left], ix[left], :3]
-    print(f"the terrain: {moss.sum()} moss pixels in {len(planter.plots())} patches, {left.sum()} fine slivers")
+    assert not left.any()
+    print(f"the terrain: {moss.sum()} moss pixels in {len(tiles)} tiles")
 
     out = {}
     for name, draw in TERRAINS.items():
@@ -275,6 +346,7 @@ def main() -> None:
     if write:
         OUT.mkdir(parents=True, exist_ok=True)
         Image.fromarray(patch).save(OUT / "patches.png", optimize=True)
+        write_tiles(tiles)
         for name, (color, normal, occlusion) in out.items():
             Image.fromarray(color).save(OUT / f"{name}.png", optimize=True)
             Image.fromarray(normal).save(OUT / f"{name}_normal.png", optimize=True)
@@ -284,13 +356,18 @@ def main() -> None:
         out_dir = Path(sys.argv[sys.argv.index("--preview") + 1])
         out_dir.mkdir(parents=True, exist_ok=True)
         rng = np.random.default_rng(3)
-        tint = rng.integers(60, 255, (len(planter.plots()) + 1, 3))
+        tint = rng.integers(60, 255, (len(tiles) + 1, 3))
         own = np.where(patch[..., 2] > 0, patch[..., 1], patch[..., 0]).astype(int)
         shown = art.copy()
         shown[moss, :3] = (shown[moss, :3] * 0.4 + tint[own[moss]] * 0.6).astype(np.uint8)
         Image.fromarray(shown).resize((W * 3, H * 3), Image.NEAREST).save(out_dir / "patches.png")
-        # A few patches swapped: a sandy bed and a pebble path.
-        pick = {i: t for t, ids in (("sand", [17, 18, 21, 22]), ("pebbles", [15, 19, 23, 6, 7])) for i in ids}
+        # A few tiles swapped: a pebble path straight down the front
+        # terrace and along it, and a sandy bed.
+        ids = {tid: i for i, (tid, _, _) in enumerate(tiles)}
+        path = [tid for tid, t, _ in tiles if t == 0 and tid.endswith("c5")]
+        path += [tid for tid, t, _ in tiles if tid.startswith("t0r4")]
+        bed = [f"t1r{r}c{c}" for r in (2, 3) for c in (2, 3, 4)]
+        pick = {ids[tid]: t for t, group in (("pebbles", path), ("sand", bed)) for tid in group if tid in ids}
         swapped = art.copy()
         for i, t in pick.items():
             cells = (own - 1 == i) & moss

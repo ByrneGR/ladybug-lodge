@@ -7,7 +7,7 @@ import '../world/terrain.dart';
 import 'foot_shadows.dart';
 import 'palette_index.dart';
 
-/// The jar's ground with the Terrain tool's patches laid over the moss
+/// The jar's ground with the Terrain tool's tiles laid over the moss
 /// (`docs/terrain-plan.md`): the art's palette indices, normals and
 /// contact shadows as painted, and each terrain's
 /// (`art/pipeline/build_terrain.py`), laid by patch ([layTerrain]). The
@@ -26,7 +26,7 @@ class TerrainGround {
     required this._occlusions,
   });
 
-  /// The patch map ([TerrainPatches]).
+  /// The tile map ([TerrainPatches]).
   static const patchFile = 'terrain/patches.png';
 
   /// Reads the patch map and each terrain of [round] but the base from
@@ -89,18 +89,18 @@ class TerrainGround {
   final List<Uint8List?> _indices, _normals, _occlusions;
 
   /// The ground's palette indices with each patch's terrain laid on:
-  /// [terrainOf] says, by plot and pixel, which of [round] it shows (null
+  /// [terrainOf] says, by tile and pixel, which of [round] it shows (null
   /// or the base: the moss).
-  Uint8List index(int? Function(int plot, int pixel) terrainOf) =>
+  Uint8List index(int? Function(int tile, int pixel) terrainOf) =>
       layTerrain(_index, patches, terrainOf, _indices);
 
   /// Its normals, the same way.
-  Uint8List normal(int? Function(int plot, int pixel) terrainOf) =>
+  Uint8List normal(int? Function(int tile, int pixel) terrainOf) =>
       layTerrain(_normal, patches, terrainOf, _normals);
 
   /// Its contact shadows, the same way: where a terrain lays its own, the
   /// darker of the art's and its own.
-  Uint8List occlusion(int? Function(int plot, int pixel) terrainOf) =>
+  Uint8List occlusion(int? Function(int tile, int pixel) terrainOf) =>
       layTerrain(_occlusion, patches, terrainOf, _occlusions, combine: true);
 
   /// An image of raw RGBA [bytes] the art's size.
