@@ -99,5 +99,40 @@ void main() {
     test('an iPhone SE still shows the art at 2x', () {
       expect(PixelFit.of(const Size(375, 667), 2).scale, 2);
     });
+
+    test('zooms onto a point in whole scales, crisp and in bounds', () {
+      const focus = Offset(160, 400);
+      for (final MapEntry(key: name, value: (size, dpr)) in devices.entries) {
+        final base = PixelFit.of(size, dpr);
+        expect(
+          identical(
+            base.zoomedOn(focus, scale: base.scale * 2, share: 0),
+            base,
+          ),
+          isTrue,
+        );
+        var last = base.scale;
+        for (var k = 0.05; k <= 1.0001; k += 0.05) {
+          final z = base.zoomedOn(focus, scale: base.scale * 2, share: k);
+          expect(z.scale, greaterThanOrEqualTo(last), reason: '$name $k');
+          last = z.scale;
+          final o = z.artOrigin * dpr;
+          expect(o.dx, closeTo(o.dx.roundToDouble(), 1e-6), reason: name);
+          expect(o.dy, closeTo(o.dy.roundToDouble(), 1e-6), reason: name);
+          final v = z.visible, b = base.visible.inflate(1e-6);
+          expect(
+            b.contains(v.topLeft) &&
+                b.contains(v.bottomRight - const Offset(1e-3, 1e-3)),
+            isTrue,
+            reason: '$name $k',
+          );
+        }
+        final full = base.zoomedOn(focus, scale: base.scale * 2, share: 1);
+        expect(full.scale, base.scale * 2, reason: name);
+        // The point it zooms on is near the middle, unless an edge holds it.
+        expect(full.visible.contains(focus), isTrue, reason: name);
+        expect(full.toArt(full.toScreen(focus)).dx, closeTo(focus.dx, 1e-6));
+      }
+    });
   });
 }

@@ -810,7 +810,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       case TuckEvent.woke:
         HapticFeedback.selectionClick();
     }
-    if (_cardBug != null) setState(() {});
+    if (_cardBug != null || game.focused) setState(() {});
   }
 
   void _statFilled(CritterSprite bug, Stat stat) {
@@ -1547,8 +1547,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_raking) return _hint ?? rakeHint;
     if (_trimming) return _hint ?? trimHint;
     if (_moving) return _hint ?? moveHint;
+    if (game.focused) return _tuckGuide ?? _note;
     return _feedHint ?? _note;
   }
+
+  /// What to do with the covers, zoomed in on the bed, or null.
+  String? get _tuckGuide {
+    final bug = game.sleeper, tuck = game.tuckIn;
+    if (bug == null || tuck == null) return null;
+    return switch (tuck.phase) {
+      TuckPhase.sleepy => tuckBackHint,
+      TuckPhase.inBed => 'Swipe up to tuck ${game.nameOf(bug)} in',
+      _ => null,
+    };
+  }
+
+  /// The hint zoomed in on the bed, its covers up.
+  static const tuckBackHint = 'Swipe down to pull the covers back';
 
   /// Rebuilds now and then, so a tool dims or wakes as the jar changes (a
   /// plant gets thirsty, a bug gets peckish), and the idle nudge comes on.
@@ -1699,9 +1714,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       return;
     }
     if (!_planting) {
-      // A tap on the bed while its covers want pulling says how.
-      if (game.bedAtScreen(at)) {
-        _tuckHint();
+      // Zoomed in on the bed, a tap off it and its bug zooms back out.
+      if (game.focused) {
+        final onBug = game.critterAtScreen(at) == game.sleeper;
+        if (!game.bedAtScreen(at) && !onBug) game.unfocus();
+        return;
+      }
+      // A tap on the bed, or on the bug waiting by it, while its covers
+      // want pulling zooms in on it (or says how, if it can't).
+      if (game.bedAtScreen(at) ||
+          (game.sleeper != null &&
+              game.critterAtScreen(at) == game.sleeper &&
+              (game.tuckIn?.grabbable ?? false))) {
+        if (game.focusOnBed()) {
+          HapticFeedback.selectionClick();
+        } else {
+          _tuckHint();
+        }
         return;
       }
       // A tap on a bug on the trampoline sends it higher.
@@ -1866,6 +1895,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onNectarPicked = _nectarPicked
       ..onStatFilled = _statFilled
       ..onTuck = _tuck
+      ..onFocusChanged = (_) {
+        if (mounted) setState(() {});
+      }
       ..onGrewUp = _grewUp
       ..firstFlightWaits = _grewUpScreensUp
       ..onFirstFlight = _firstFlight
@@ -2172,6 +2204,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 ),
               ),
             if (_keepsMilestones &&
+                !game.focused &&
                 _milestones.current != null &&
                 !_trayOpen &&
                 !_cardOpen &&
@@ -2219,15 +2252,16 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                       _Note(key: const ValueKey('toolHint'), text: text),
                       const SizedBox(height: 10),
                     ],
-                    _ToolBar(
-                      lit: _activeTool,
-                      shown: (t) => _shownTools.contains(t) && !t.shelved,
-                      popping: _newTools.contains,
-                      nudge: _nudge,
-                      ready: _ready,
-                      count: _count,
-                      onTap: _toolTap,
-                    ),
+                    if (!game.focused)
+                      _ToolBar(
+                        lit: _activeTool,
+                        shown: (t) => _shownTools.contains(t) && !t.shelved,
+                        popping: _newTools.contains,
+                        nudge: _nudge,
+                        ready: _ready,
+                        count: _count,
+                        onTap: _toolTap,
+                      ),
                   ],
                 ),
               ),

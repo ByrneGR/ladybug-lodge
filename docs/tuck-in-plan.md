@@ -48,7 +48,7 @@ The grown ladybug's head fits the pillow's dent, which is why the bed is 72 × 5
 ## Order
 
 1. **TuckIn and sleepiness with placeholder art** (done). The quilt is the bed's `rest` frame slid down, and the bug is its rest frame scaled into the bed, so it can be played and tuned at once. Tests for the state machine, sleepiness, saving and Cozy filling.
-2. **The zoom.** On its own, behind a debug button first, to make sure it stays crisp on an iPhone 17 and an SE.
+2. **The zoom.** (done) On its own, behind a debug button first, to make sure it stays crisp on an iPhone 17 and an SE.
 3. **The art.** The open bed and quilt layers, the head-on-pillow sprites for the three stages, and the sleepy poses.
 4. **The feel pass.** Haptics, the snap, the settle bounce, the slow eye-close, patting, the zs and hearts, and sound later.
 5. **Wiring into progression.** The adolescent's `cozy` need, the milestone, the nudge, the away rules.
