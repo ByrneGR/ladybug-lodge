@@ -37,6 +37,10 @@ abstract final class Depth {
   /// (`AfterRain`), with the snow.
   static const afterRain = 8;
 
+  /// The cat asleep on top of the window frame (`RoomCat`), its tail
+  /// hanging in front of the view and everything in it.
+  static const roomCat = 9;
+
   /// The depth-sorted band starts here.
   static const ground = 1000;
 

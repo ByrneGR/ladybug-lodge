@@ -79,6 +79,7 @@ import 'found_burst.dart';
 import 'misting.dart';
 import 'mist_zone_guide.dart';
 import 'layers/balloon_basket.dart';
+import 'layers/room_cat.dart';
 import 'shooting_line.dart';
 import 'pile_bundle.dart';
 import 'celebration_rain.dart';
@@ -1348,6 +1349,9 @@ class TerrariumGame extends FlameGame {
   /// (`docs/balloon-basket-plan.md`).
   late final BalloonBasket balloon;
 
+  /// The cat asleep on the window frame, in the room.
+  late final RoomCat roomCat;
+
   /// What moves on the sea through the window: foam lapping the shore,
   /// sun glints and now and then a sailboat.
   late final SeaLayer sea;
@@ -1515,6 +1519,10 @@ class TerrariumGame extends FlameGame {
         ..onFirework = _basketFirework,
       snowfall = Snowfall(random: ambientRandom(17)),
       afterRain = AfterRain(random: ambientRandom(19)),
+      roomCat = RoomCat(
+        sheet: await images.load(RoomCat.file),
+        random: ambientRandom(61),
+      ),
     ]);
     final seaMask = await images.load(TerrariumArt.seaFile);
     final seaBytes = (await seaMask.toByteData(
