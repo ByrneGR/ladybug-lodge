@@ -182,7 +182,6 @@ class WelcomeBackCard extends StatelessWidget {
       }
     }
     return switch (line.kind) {
-      AwayKind.dew => const DewIcon(size: 18),
       AwayKind.ate => const LeafIcon(size: 18),
       AwayKind.played => const _Glyph('♥', Palette.rose5),
       AwayKind.napped => const _Glyph('z', Palette.dusk3),

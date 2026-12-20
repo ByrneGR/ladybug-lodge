@@ -26,7 +26,7 @@ void main() {
       quote: AwayReport.quotes.first,
     );
 
-    test('is worth showing after a while away with more than dew', () {
+    test('is worth showing after a while away with something to tell', () {
       final grew = AwayReport.grew('fern', 'Fern', 1);
       expect(report(const Duration(hours: 2), [grew]).worthShowing, isTrue);
       expect(
@@ -35,9 +35,9 @@ void main() {
         reason: 'too short',
       );
       expect(
-        report(const Duration(hours: 2), [AwayReport.dew(12)]).worthShowing,
+        report(const Duration(hours: 2), const []).worthShowing,
         isFalse,
-        reason: 'only dew',
+        reason: 'nothing to tell',
       );
     });
 
@@ -79,6 +79,7 @@ void main() {
 
   group('in the jar', () {
     late FakeClock clock;
+    final opens = <DateTime>[];
 
     // Grown past the button while the jar was closed: the player last saw
     // it a nub.
@@ -90,14 +91,15 @@ void main() {
       seen: Duration.zero,
     );
 
-    TerrariumGame jar({Duration away = const Duration(hours: 3), Wallet? w}) {
+    TerrariumGame jar({Duration? away = const Duration(hours: 3)}) {
       clock = FakeClock(planted.add(const Duration(hours: 4)));
       return TerrariumGame(
         critters: const [],
         content: testContent,
         plants: [grownWhileAway()],
         now: clock.call,
-        wallet: w ?? Wallet(5, paidUntil: clock.time.subtract(away)),
+        wallet: Wallet(5),
+        lastOpen: away == null ? null : clock.time.subtract(away),
       )..holdsWelcome = true;
     }
 
@@ -108,13 +110,9 @@ void main() {
         await game.ready();
         final report = game.welcomeBack!;
         expect(report.away, const Duration(hours: 3));
-        expect(
-          report.happened.map((l) => l.text),
-          containsAll([
-            'Mushroom grew to stage 2 of 4',
-            '18 dewdrops gathered',
-          ]),
-        );
+        expect(report.happened.map((l) => l.text), [
+          'Mushroom grew to stage 2 of 4',
+        ]);
         // The plant waits as the player left it till the card closes.
         game.update(5);
         expect(game.plantSprites.single.shown, 0);
@@ -137,10 +135,35 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'nor does a jar that has never been open',
-      () => jar(w: Wallet.starting),
+      () => jar(away: null),
       (game) async {
         await game.ready();
         expect(game.welcomeBack, isNull);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'the open jar says when it was open, as it opens and every 20 s',
+      () {
+        clock = FakeClock(planted);
+        return TerrariumGame(
+          critters: const [],
+          content: testContent,
+          plants: const [],
+          now: clock.call,
+          onOpen: opens.add,
+        );
+      },
+      (game) async {
+        await game.ready();
+        expect(opens, [planted.toUtc()]);
+        for (var t = 0.0; t < 41; t += 0.5) {
+          game.update(0.5);
+        }
+        expect(opens, hasLength(3));
+        // A long frame (the app in the background) counts a second.
+        game.update(600);
+        expect(opens, hasLength(3));
       },
     );
   });
@@ -150,7 +173,7 @@ void main() {
   ) async {
     final report = AwayReport(
       away: const Duration(hours: 3),
-      happened: [AwayReport.grownUp('fern', 'Fern', 1), AwayReport.dew(18)],
+      happened: [AwayReport.grownUp('fern', 'Fern', 1)],
       waiting: [AwayReport.readyToGrow('Dotty')],
       quote: AwayReport.quotes.first,
     );

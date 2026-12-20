@@ -83,7 +83,7 @@ void main() {
       expect(Milestone.forEarning(Earning.water), Milestone.water);
       expect(Milestone.forEarning(Earning.raked), Milestone.rake);
       expect(Milestone.forEarning(Earning.critterGrew), Milestone.growUp);
-      expect(Milestone.forEarning(Earning.trickle), isNull);
+      expect(Milestone.forEarning(Earning.stage), isNull);
       expect(Milestone.forEarning(Earning.milestone), isNull);
     });
 
@@ -105,8 +105,9 @@ void main() {
       expect(Milestone.forEarning(Earning.sprout), Milestone.water);
     });
 
-    test('feeding, misting and nectar are shelved', () {
-      for (final m in [Milestone.feed, Milestone.mist, Milestone.nectar]) {
+    test('feeding and nectar are shelved; misting is in play', () {
+      expect(Milestone.inPlay.last, Milestone.mist);
+      for (final m in [Milestone.feed, Milestone.nectar]) {
         expect(Milestone.inPlay, isNot(contains(m)));
       }
       final all = Milestones.fresh.didAll(Milestone.inPlay);
@@ -128,7 +129,7 @@ void main() {
       expect(
         Wallet.startingDew - dearest + before,
         greaterThanOrEqualTo(Ball.price),
-        reason: 'no waiting on the trickle',
+        reason: 'no waiting to afford it',
       );
     });
 
@@ -143,7 +144,7 @@ void main() {
       expect(
         Wallet.startingDew - dearest - Ball.price + Milestone.trampolineBudget,
         greaterThanOrEqualTo(trampoline.price!),
-        reason: 'no waiting on the trickle',
+        reason: 'no waiting to afford it',
       );
       expect(
         Milestone.beforeTrampoline,
@@ -231,7 +232,7 @@ void main() {
       expect(wanted(JarTool.water, m, toWater: true), isTrue);
       expect(wanted(JarTool.rake, m, toRake: true), isTrue);
       expect(wanted(JarTool.feed, m, hatched: true), isFalse);
-      expect(wanted(JarTool.mist, m, toMist: true), isFalse);
+      expect(wanted(JarTool.mist, m, toMist: true), isTrue);
       expect(wanted(JarTool.shears, m, toTrim: true), isTrue);
       expect(wanted(JarTool.move, m, sprouted: 1), isFalse);
       expect(wanted(JarTool.move, m, sprouted: 2), isTrue);

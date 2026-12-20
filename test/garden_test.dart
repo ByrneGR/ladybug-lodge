@@ -457,6 +457,20 @@ void main() {
       final ahead = const Duration(minutes: 90, milliseconds: 250);
       expect(GardenClock.read(GardenClock.toJson(ahead)), ahead);
     });
+
+    test('when the jar was last open is kept beside the lead', () {
+      final at = DateTime.utc(2026, 12, 19, 9);
+      final json = GardenClock.withOpenAt(
+        GardenClock.toJson(const Duration(minutes: 5)),
+        at,
+      );
+      expect(GardenClock.lastOpen(json), at);
+      expect(GardenClock.read(json), const Duration(minutes: 5));
+      final later = GardenClock.withAhead(json, const Duration(minutes: 9));
+      expect(GardenClock.lastOpen(later), at, reason: 'kept');
+      expect(GardenClock.lastOpen({}), isNull);
+      expect(GardenClock.lastOpen({'openAt': 'soon'}), isNull);
+    });
   });
 
   group('growing in the jar', () {

@@ -31,7 +31,7 @@ void main() {
   const dt = 1 / 30;
 
   group('shelved', () {
-    test('nectar and misting are shelved in the game', () {
+    test('nectar is shelved in the game, but grown plants are misted', () {
       expect(Shelf.nectar, isTrue);
       for (final p in testContent.plants) {
         expect(p.nectar, isNull, reason: p.id);
@@ -42,7 +42,7 @@ void main() {
         plot: Garden.startingPlot,
         stage: fittonia.stages.length - 1,
       );
-      expect(grown.canMist(fittonia, arrived), isFalse);
+      expect(grown.canMist(fittonia, arrived), isTrue);
     });
 
     test('every stage out of its egg grazes, a meal a bite', () {

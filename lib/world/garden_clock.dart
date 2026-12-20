@@ -1,5 +1,6 @@
 /// How far playing has run the garden's clock ahead of the calendar
-/// (`TerrariumGame.ahead`), as saved in the save's `clock` section.
+/// (`TerrariumGame.ahead`) and when the jar was last open
+/// (`TerrariumGame.lastOpen`), as saved in the save's `clock` section.
 abstract final class GardenClock {
   static const section = 'clock';
 
@@ -12,8 +13,26 @@ abstract final class GardenClock {
     _ => Duration.zero,
   };
 
+  /// When the jar was last open, as saved; null if it never has been or
+  /// it can't be read.
+  static DateTime? lastOpen(Map<String, Object?> json) =>
+      switch (json['openAt']) {
+        final String t => DateTime.tryParse(t)?.toUtc(),
+        _ => null,
+      };
+
+  /// [json] with [ahead] saved, in seconds.
+  static Map<String, Object?> withAhead(
+    Map<String, Object?> json,
+    Duration ahead,
+  ) => {...json, 'ahead': ahead.inMilliseconds / 1000};
+
+  /// [json] with the jar open at [at].
+  static Map<String, Object?> withOpenAt(
+    Map<String, Object?> json,
+    DateTime at,
+  ) => {...json, 'openAt': at.toUtc().toIso8601String()};
+
   /// [ahead] to save, in seconds.
-  static Map<String, Object?> toJson(Duration ahead) => {
-    'ahead': ahead.inMilliseconds / 1000,
-  };
+  static Map<String, Object?> toJson(Duration ahead) => withAhead({}, ahead);
 }

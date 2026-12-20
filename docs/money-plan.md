@@ -8,7 +8,9 @@ The game's main currency is the **dewdrop** (the design's word for money; "coins
 
 Nothing is ever taken away: dew is only spent on what the player picks. Caring is never charged for (watering, feeding, raking and painting stay free).
 
-## The trickle
+## The trickle (removed 2026-12-19)
+
+The trickle is gone: nothing comes in by itself, open or away, and dew is earned only by caring and milestones. What follows is how it used to work.
 
 Dew is always coming in, a lot faster while you're playing:
 

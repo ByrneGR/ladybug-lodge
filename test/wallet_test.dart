@@ -59,26 +59,15 @@ void main() {
       expect(w.spent(5), const Wallet(0, nectar: 1));
     });
 
-    test('trickles in while away, one every ten minutes, up to a cap', () {
-      final t = DateTime.utc(2026, 12, 13, 9);
-      final w = Wallet(4, paidUntil: t);
-      final hour = w.awayUntil(t.add(const Duration(minutes: 65)));
-      expect(hour.dew, 6);
-      expect(hour.wallet.dew, 10);
+    test('nothing trickles in: dew is only earned', () {
       expect(
-        hour.wallet.paidUntil,
-        t.add(const Duration(hours: 1)),
-        reason: 'the five minutes over count toward the next',
+        Earning.values.map((e) => e.name),
+        isNot(anyOf(contains('trickle'), contains('away'))),
       );
-      final week = w.awayUntil(t.add(const Duration(days: 7)));
-      expect(week.dew, Wallet.awayMost.inMinutes ~/ Wallet.awayEvery.inMinutes);
-      expect(week.wallet.paidUntil, t.add(const Duration(days: 7)));
-      // A first opening, or a clock set back, pays nothing.
-      expect(const Wallet(4).awayUntil(t).dew, 0);
-      expect(const Wallet(4).awayUntil(t).wallet.paidUntil, t);
-      expect(w.awayUntil(t.subtract(const Duration(hours: 3))).dew, 0);
       // It's saved.
+      const w = Wallet(4, nectar: 2);
       expect(Wallet.fromJson(w.toJson()), w);
+      expect(w.toJson().keys, isNot(contains('paidUntil')));
     });
 
     test('earns, and spends only what it has', () {
@@ -114,16 +103,20 @@ void main() {
           reason: p.id,
         );
       }
-      // The fittonia first, then what the first three minutes pay and the
-      // trickle while the jar is open (no raking: the moss starts bare).
-      int trickle(int seconds) => seconds ~/ Wallet.openEvery.inSeconds;
+      // The fittonia first, then what the first steps pay: their care and
+      // the milestones it crosses off (no raking: the moss starts bare).
+      final firstSteps = [
+        Milestone.letter,
+        Milestone.warm,
+        Milestone.sow,
+        Milestone.water,
+      ].fold(0, (sum, m) => sum + m.dew);
       final byThree =
           Wallet.startingDew -
           fittonia.price! +
-          trickle(180) +
+          firstSteps +
           2 * Earning.water.dew +
-          Earning.hatch.dew +
-          Earning.feed.dew +
+          Earning.sprout.dew +
           Earning.stage.dew;
       expect(byThree, greaterThanOrEqualTo(fern.price!));
       expect(
@@ -146,12 +139,7 @@ void main() {
     late List<Wallet> saved;
     late List<Earning> earned;
 
-    TerrariumGame jar({
-      int dew = 30,
-      bool money = true,
-      Nursery? nursery,
-      DateTime? paidUntil,
-    }) {
+    TerrariumGame jar({int dew = 30, bool money = true, Nursery? nursery}) {
       clock = FakeClock(planted);
       saved = [];
       earned = [];
@@ -161,7 +149,7 @@ void main() {
         plants: [Plant('fern', plot: Garden.startingPlot, plantedAt: planted)],
         nursery: nursery,
         now: clock.call,
-        wallet: money ? Wallet(dew, paidUntil: paidUntil) : null,
+        wallet: money ? Wallet(dew) : null,
         onWalletChanged: saved.add,
         onEarned: (e, _, _) => earned.add(e),
       );
@@ -268,35 +256,15 @@ void main() {
     });
 
     testWithGame<TerrariumGame>(
-      'opening pays what trickled in while away',
-      () => jar(
-        dew: 10,
-        paidUntil: planted.subtract(const Duration(minutes: 30)),
-      ),
-      (game) async {
-        await game.ready();
-        expect(earned, [Earning.away]);
-        expect(game.wallet!.dew, 13);
-        expect(saved.last.paidUntil, planted.toUtc());
-      },
-    );
-
-    testWithGame<TerrariumGame>(
-      'while the jar is open a dewdrop trickles in every 20 seconds, at '
-      'any play speed',
+      'nothing trickles in, open or away',
       () => jar(dew: 10)..playRate = 10,
       (game) async {
         await game.ready();
-        earned.clear();
         for (var t = 0.0; t < 61; t += 0.5) {
           game.update(0.5);
         }
-        expect(earned, List.filled(3, Earning.trickle));
-        expect(game.wallet!.dew, 13);
-        // A long gap in frames (the app in the background) isn't paid as
-        // if open.
-        game.update(600);
-        expect(game.wallet!.dew, 13);
+        expect(earned, isEmpty);
+        expect(game.wallet!.dew, 10);
       },
     );
 

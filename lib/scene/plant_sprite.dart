@@ -741,6 +741,113 @@ class PlantSprite extends PositionComponent
     if (way != 0) _mistWay = way.clamp(-1.0, 1.0);
   }
 
+  // --- the dew glow ---
+
+  /// Seconds since it was last misted ([dewGlow]), or null if it isn't
+  /// glowing.
+  double? _dewTime;
+
+  /// The dew glow after a spritz: a soft halo of the window sky's palest
+  /// blues round its whole outline, after the trim halo: an inner ring in
+  /// [dewColors]' first, a fainter one a pixel further and a faintest one
+  /// past that. It blooms in over [dewIn] with a flare past full, breathes
+  /// over [dewBreath] seconds while it holds, and fades over [dewFade]
+  /// once [dewHold] is up. Steady (no flare or breath) with Reduce Motion.
+  static const dewColors = (
+    inner: Palette.room103,
+    middle: Palette.room94,
+    outer: Palette.room80,
+  );
+  static const dewIn = 0.35, dewHold = 10.0, dewFade = 5.0;
+  static const dewBreath = 2.0;
+  static const dewFlare = 0.35;
+  static const dewLow = 0.6, dewHigh = 0.9;
+
+  /// The halo's rings' shares of [dewGlow] (inner, middle, outer).
+  static const dewShares = (inner: 1.0, middle: 0.6, outer: 0.28);
+
+  /// Behind the rings a soft bloom of [dewColors]' middle: its silhouette
+  /// grown to the outer ring and blurred by [dewBlur] art pixels, at
+  /// [dewBloom] of [dewGlow]: soft light, so smooth.
+  static const dewBlur = 3.0, dewBloom = 0.85;
+
+  /// Starts its dew glow over: it was just misted.
+  void glowWithDew() => _dewTime = 0;
+
+  /// Whether it's wearing its dew glow.
+  bool get dewy => _dewTime != null;
+
+  /// How strong its dew glow is now, 0 to 1 (a little past 1 at the flare).
+  double get dewGlow {
+    final t = _dewTime;
+    if (t == null) return 0;
+    final still = game.reduceMotion;
+    final breath = still
+        ? dewHigh
+        : dewLow +
+              (dewHigh - dewLow) *
+                  (1 + math.cos(2 * math.pi * t / dewBreath)) /
+                  2;
+    if (t < dewIn) {
+      final k = t / dewIn;
+      return still ? dewHigh * k : k * (dewHigh + dewFlare);
+    }
+    if (!still && t < dewIn + 0.5) {
+      // Settling from the flare to its breath.
+      final k = (t - dewIn) / 0.5;
+      return dewHigh + dewFlare * (1 - k) + (breath - dewHigh) * k;
+    }
+    if (t < dewHold) return breath;
+    return breath * (1 - ((t - dewHold) / dewFade).clamp(0.0, 1.0));
+  }
+
+  void _updateDew(double dt) {
+    final t = _dewTime;
+    if (t == null) return;
+    _dewTime = t + dt >= dewHold + dewFade ? null : t + dt;
+  }
+
+  /// Draws its dew glow round [slot] with [draw] (shifted), under it.
+  void _renderDew(
+    ui.Canvas canvas,
+    void Function(SpriteSlot slot, ui.Offset shift) draw,
+  ) {
+    final a = dewGlow;
+    if (a <= 0) return;
+    const blur = dewBlur;
+    canvas.saveLayer(
+      (ui.Offset.zero & type.size).inflate(dewBlur * 4),
+      ui.Paint()
+        ..imageFilter = ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur)
+        ..colorFilter = ui.ColorFilter.mode(
+          dewColors.middle.withValues(alpha: (a * dewBloom).clamp(0.0, 1.0)),
+          ui.BlendMode.srcIn,
+        ),
+    );
+    for (final d in _furthest) {
+      draw(slot, d);
+    }
+    canvas.restore();
+    for (final (ring, color, share) in [
+      (_furthest, dewColors.outer, dewShares.outer),
+      (_further, dewColors.middle, dewShares.middle),
+      (_around, dewColors.inner, dewShares.inner),
+    ]) {
+      canvas.saveLayer(
+        (ui.Offset.zero & type.size).inflate(4),
+        ui.Paint()
+          ..colorFilter = ui.ColorFilter.mode(
+            color.withValues(alpha: (a * share).clamp(0.0, 1.0)),
+            ui.BlendMode.srcIn,
+          ),
+      );
+      for (final d in ring) {
+        draw(slot, d);
+      }
+      canvas.restore();
+    }
+  }
+
   void _sway(double dt) {
     if (game.reduceMotion || !game.isLoaded) {
       _lean = _leanSpeed = 0;
@@ -897,6 +1004,7 @@ class PlantSprite extends PositionComponent
   void update(double dt) {
     _sway(dt);
     mist?.update(dt);
+    _updateDew(dt);
     _makeWay(dt);
     _updatePieces(dt);
     _updateBites(dt);
@@ -939,6 +1047,10 @@ class PlantSprite extends PositionComponent
         f == null ? 0 : Finale.trembleAt(f).toDouble(),
         0,
       );
+      _renderDew(
+        canvas,
+        (slot, shift) => _renderLeaning(canvas, slot, shift + tremble),
+      );
       _renderLeaning(canvas, slot, tremble);
       _renderPieces(
         canvas,
@@ -958,6 +1070,13 @@ class PlantSprite extends PositionComponent
       ..save()
       ..translate(r.left - x, r.top - y)
       ..scale(r.width / width, r.height / height);
+    _renderDew(canvas, (slot, shift) {
+      canvas
+        ..save()
+        ..translate(shift.dx, shift.dy);
+      slot.render(canvas);
+      canvas.restore();
+    });
     slot.render(canvas);
     _renderPieces(canvas, (slot, shift) {
       canvas

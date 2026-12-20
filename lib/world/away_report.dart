@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 /// What a line of the welcome-back summary is about, for its picture.
 enum AwayKind {
-  dew,
   grew,
   grownUp,
   ate,
@@ -52,7 +51,7 @@ class AwayReport {
   /// How long the jar was closed.
   final Duration away;
 
-  /// What happened while it was: growing, nibbling, playing, the dew.
+  /// What happened while it was: growing, nibbling, playing, building.
   final List<AwayLine> happened;
 
   /// What's waiting for the player: a bug ready to grow up, an egg ready
@@ -64,11 +63,10 @@ class AwayReport {
   /// The least time away that's worth a summary.
   static const least = Duration(minutes: 5);
 
-  /// Whether it's worth showing: away a while ([least]), and something
-  /// more than the dew trickling in to tell.
+  /// Whether it's worth showing: away a while ([least]), and something to
+  /// tell.
   bool get worthShowing =>
-      away >= least &&
-      [...happened, ...waiting].any((l) => l.kind != AwayKind.dew);
+      away >= least && (happened.isNotEmpty || waiting.isNotEmpty);
 
   /// How long the player was away, said plainly: "a few minutes",
   /// "40 minutes", "an hour", "3 hours", "a day", "4 days".
@@ -137,12 +135,6 @@ class AwayReport {
   static const litter = AwayLine(
     AwayKind.litter,
     'A breeze blew some leaves in',
-  );
-
-  /// Dew that trickled in.
-  static AwayLine dew(int dew) => AwayLine(
-    AwayKind.dew,
-    '$dew ${dew == 1 ? 'dewdrop' : 'dewdrops'} gathered',
   );
 
   /// A bug ready to grow up, waiting for its tap.

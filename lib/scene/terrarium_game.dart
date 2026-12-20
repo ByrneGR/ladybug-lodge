@@ -124,6 +124,8 @@ class TerrariumGame extends FlameGame {
     Duration ahead = Duration.zero,
     this.playRate = 1,
     this.onClockChanged,
+    this.lastOpen,
+    this.onOpen,
     this._wallet,
     this.onWalletChanged,
     this.onEarned,
@@ -202,24 +204,6 @@ class TerrariumGame extends FlameGame {
     if (!quietly) onCrossedOff?.call(page);
   }
 
-  /// Real seconds the jar has been open since the last dewdrop trickled
-  /// in ([Wallet.openEvery]).
-  double _trickleSeconds = 0;
-
-  /// Pays what trickled in while the jar was closed ([Wallet.awayUntil]),
-  /// as it opens.
-  /// How much trickled in: the screen hears of it ([onEarned]) only once
-  /// the welcome-back summary is made ([welcomeBack]), so it can leave its
-  /// own note out.
-  int _payAway() {
-    final w = _wallet;
-    if (w == null) return 0;
-    final (:wallet, :dew) = w.awayUntil(now().toUtc());
-    _wallet = wallet;
-    onWalletChanged?.call(wallet);
-    return dew;
-  }
-
   /// Whether the screen will show the welcome-back summary
   /// ([welcomeBack]): if so, what the plants grew while away waits for it
   /// to close ([endWelcomeBack]) to play. Set before the jar loads.
@@ -245,20 +229,6 @@ class TerrariumGame extends FlameGame {
 
   /// What's on its way into the summary while the jar loads.
   final _away = <AwayLine>[];
-
-  /// A dewdrop every [Wallet.openEvery] of real time while the jar is
-  /// open (not sped up by the play rate; a long frame, as after the app
-  /// was in the background, counts at most a second).
-  void _trickle(double dt) {
-    if (_wallet == null) return;
-    _trickleSeconds += math.min(dt, 1.0);
-    final every = Wallet.openEvery.inMicroseconds / 1e6;
-    while (_trickleSeconds >= every) {
-      _trickleSeconds -= every;
-      _wallet = _wallet!.paidAt(now().toUtc());
-      _earn(Earning.trickle, ui.Offset.zero);
-    }
-  }
 
   /// Whether the bank holds [price] (always, for a jar with no money).
   bool canAfford(int? price) => _wallet?.canAfford(price ?? 0) ?? true;
@@ -479,6 +449,7 @@ class TerrariumGame extends FlameGame {
     final refreshed = sprite.plant.isMisted(now);
     sprite.becomes(sprite.plant.misted(sprite.type, now));
     mistedThisPress.add(sprite.plant.plot);
+    sprite.glowWithDew();
     for (final c in critterSprites) {
       if ((c.at - sprite.foot).distance <= Wander.noticeRange / 2) {
         c.wander.notice(sprite.foot);
@@ -918,6 +889,28 @@ class TerrariumGame extends FlameGame {
   /// Called with [ahead] as it moves on, at each grow check, to save.
   final void Function(Duration ahead)? onClockChanged;
 
+  /// When the jar was last open (wall-clock time, saved by [onOpen]), or
+  /// null if it never has been: the welcome-back summary counts the time
+  /// away from it ([welcomeBack]).
+  final DateTime? lastOpen;
+
+  /// Called with the time now as the jar opens and every [openEvery] of
+  /// real time while it's open, to save as the next [lastOpen].
+  final void Function(DateTime at)? onOpen;
+
+  /// How often [onOpen] is called while the jar is open (real time; a long
+  /// frame, as after the app was in the background, counts at most a
+  /// second).
+  static const openEvery = Duration(seconds: 20);
+  double _sinceOpen = 0;
+
+  void _tickOpen(double dt) {
+    _sinceOpen += math.min(dt, 1.0);
+    if (_sinceOpen < openEvery.inMicroseconds / 1e6) return;
+    _sinceOpen = 0;
+    onOpen?.call(now().toUtc());
+  }
+
   /// The longest frame the garden's clock counts, so a stall (or a frame
   /// after the app comes back) never jumps it.
   static const clockFrameMost = 0.25;
@@ -1118,8 +1111,6 @@ class TerrariumGame extends FlameGame {
   Future<void> onLoad() async {
     content = _givenContent ?? await ContentRegistry.load(rootBundle);
     final opened = gardenTime;
-    // When the jar was last open: the bank's trickle is paid up to then.
-    final lastOpen = _wallet?.paidUntil;
     final garden = _ownBeds(_settle(opened));
     // Each at the stage the player last saw: what it grew since plays once
     // the jar is open ([_reveal]).
@@ -1460,11 +1451,10 @@ class TerrariumGame extends FlameGame {
     _grazeAway(opened);
     if (nursery case final n?) onNurseryChanged?.call(n);
     _readyCritters(opened);
-    final dew = _payAway();
-    _welcomeBack = _report(lastOpen, opened, dew);
+    _welcomeBack = _report(lastOpen, opened);
     _revealHeld = holdsWelcome && _welcomeBack != null;
     if (!_revealHeld) _reveal(opened);
-    if (dew > 0) onEarned?.call(Earning.away, dew, ui.Offset.zero);
+    onOpen?.call(now().toUtc());
 
     world.add(WateringGuide());
     world.add(_nectarGuide = NectarGuide());
@@ -2054,9 +2044,9 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The welcome-back summary, from what [_away] gathered as the jar
-  /// loaded, what's waiting now and the [dew] that trickled in since
-  /// [lastOpen]; null if it isn't worth showing ([AwayReport.worthShowing]).
-  AwayReport? _report(DateTime? lastOpen, DateTime opened, int dew) {
+  /// loaded and what's waiting now, since [lastOpen]; null if it isn't
+  /// worth showing ([AwayReport.worthShowing]).
+  AwayReport? _report(DateTime? lastOpen, DateTime opened) {
     final happened = [..._away];
     _away.clear();
     if (lastOpen == null) return null;
@@ -2068,7 +2058,6 @@ class TerrariumGame extends FlameGame {
         happened.add(AwayReport.built(t.kind.name));
       }
     }
-    if (dew > 0) happened.add(AwayReport.dew(dew));
     final waiting = <AwayLine>[];
     var eggs = 0;
     for (final (i, c) in critterSprites.indexed) {
@@ -6091,7 +6080,7 @@ class TerrariumGame extends FlameGame {
     _clockSeconds += dt;
     if (isLoaded) _turnDay();
     if (isLoaded) _runClock(dt);
-    if (isLoaded) _trickle(dt);
+    if (isLoaded) _tickOpen(dt);
     _updateThump(dt);
     // The ladder's trip moves on before anything is placed by it, so the
     // ants carrying it and it are drawn where the same moment has them.

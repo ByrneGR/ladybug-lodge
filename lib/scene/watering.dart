@@ -6,6 +6,7 @@ import 'package:flame/components.dart';
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/plants.dart';
+import '../world/shelf.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
 
@@ -116,7 +117,9 @@ class WateringTap {
       nectar
           ? '$name has nectar to pick'
           : mist
-          ? '$name · Mist it for nectar'
+          ? (Shelf.nectar
+                ? '$name · Ready for a misting'
+                : '$name · Mist it for nectar')
           : '$name is all grown',
     WateringTapKind.missed => null,
   };
@@ -166,7 +169,11 @@ String soilNote(PlantType type, Plant plant, DateTime now) {
     }
     if (plant.nectarReady(type, now)) return 'Nectar ready · Tap to pick';
     if (plant.overgrown(type, now)) return 'Overgrown · Needs a trim';
-    if (plant.wantsMisting(type, now)) return 'Needs misting for nectar';
+    if (plant.wantsMisting(type, now)) {
+      return Shelf.nectar
+          ? 'All grown · Ready for a misting'
+          : 'Needs misting for nectar';
+    }
     final nectarIn = plant.nectarIn(type, now);
     if (nectarIn != null && dryIn == null) return 'Needs water for nectar';
     if (nectarIn != null && dryIn != null) {

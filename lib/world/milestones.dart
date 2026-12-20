@@ -15,8 +15,8 @@ import 'wallet.dart';
 /// the moss and hatching it (getting a home ready, `docs/onboarding-plan.md`);
 /// playing ball while its food grows, the food grown, the bug eating it and
 /// a nibbled plant watered so its bites grow back; then growing up, a
-/// trampoline, a color and a trim. [feed], [mist] and [nectar] are shelved
-/// with nectar ([Shelf.nectar]): left out of [inPlay].
+/// trampoline, a color, a trim and a misting. [feed] and [nectar] are
+/// shelved with nectar ([Shelf.nectar]): left out of [inPlay].
 enum Milestone {
   letter(dew: 3, exp: 10),
   warm(dew: 5, exp: 10),
@@ -45,7 +45,7 @@ enum Milestone {
   /// shelved with nectar ([Shelf.nectar]).
   static List<Milestone> get inPlay => [
     for (final m in values)
-      if (!Shelf.nectar || !const {feed, mist, nectar}.contains(m)) m,
+      if (!Shelf.nectar || !const {feed, nectar}.contains(m)) m,
   ];
 
   /// The milestones before [trampoline], whose rewards alone (with what
@@ -232,7 +232,10 @@ enum Milestone {
         'Grow a plant all the way up first.',
         'Tap Mist, then hold and sweep over the plant until it '
             'glistens.',
-        'Misted plants make nectar.',
+        if (Shelf.nectar)
+          'It glows with dew, and pays a dewdrop once a day.'
+        else
+          'Misted plants make nectar.',
       ],
       nectar => [
         'A grown, misted plant with wet soil makes a drop of nectar.',

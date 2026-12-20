@@ -82,8 +82,8 @@ void main() {
       expect(find.byTooltip(tool.label), findsOneWidget);
       expect(find.text(tool.label), findsNothing, reason: 'no words');
     }
-    // Misting and feeding are shelved with nectar.
-    expect(find.byTooltip('Mist'), findsNothing);
+    // Feeding is shelved with nectar; misting isn't.
+    expect(find.byTooltip('Mist'), findsOneWidget);
     expect(find.byTooltip('Feed'), findsNothing);
     expect(find.byType(PixelIcon), findsNWidgets(onBar.length));
   });

@@ -774,11 +774,13 @@ class Plant {
   Duration? mistLeft(DateTime now) =>
       isMisted(now) ? mistedUntil!.difference(now) : null;
 
-  /// Whether it can be misted at [now]: grown, of a kind that makes
-  /// nectar. Misted or not: misting again refreshes it.
+  /// Whether it can be misted at [now]: grown, of any kind (with nectar
+  /// shelved every grown plant takes a misting, for a dewdrop and a glow;
+  /// with it, only a kind that makes nectar). Misted or not: misting
+  /// again refreshes it.
   bool canMist(PlantType type, DateTime now) =>
       !isSeed &&
-      type.nectar != null &&
+      (Shelf.nectar || type.nectar != null) &&
       stageAt(type, now) >= type.stages.length - 1;
 
   /// Whether it wants misting at [now]: it could make nectar ([canMist])

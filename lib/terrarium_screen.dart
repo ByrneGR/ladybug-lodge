@@ -987,7 +987,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   static const nothingToMist = 'Mist grown plants · None yet';
 
   /// What it says once every grown plant's misted.
-  static const allMisted = "All misted! Nectar's on its way";
+  static String get allMisted => Shelf.nectar
+      ? 'All misted! Fresh as dew'
+      : "All misted! Nectar's on its way";
 
   /// How many plants the mister has misted since it came out, and how
   /// many of those weren't misted (so start making nectar now).
@@ -1022,7 +1024,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// A plant misted: a sparkle, a light tap, and a note in the hint for a
-  /// moment ("Fern · Misted · Nectar for 24h").
+  /// moment ("Fern · Misted", or with nectar "Fern · Misted · Nectar for
+  /// 24h").
   void _misted(PlantSprite plant, {required bool refreshed}) {
     Sounds.instance.shimmer();
     HapticFeedback.lightImpact();
@@ -1038,6 +1041,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What the hint says as [name] is misted.
   static String mistedNote(String name, {required bool refreshed}) => refreshed
       ? '$name · Freshly misted'
+      : Shelf.nectar
+      ? '$name · Misted'
       : '$name · Misted · Nectar for ${Plant.mistTime.inHours}h';
 
   /// The finger lifts off the mister: once nothing grown is left
@@ -1267,16 +1272,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (!mounted) return;
     // A milestone's shows as its drops land (_collectMilestone).
     if (earning != Earning.milestone) setState(() => _gains[_gainKey++] = dew);
-    // The welcome-back summary says it, when there's one.
-    if (earning == Earning.away && game.welcomeBack == null) {
-      _showNote(awayNote(dew));
-    }
     if (Milestone.forEarning(earning) case final m?) _did([m]);
   }
-
-  /// What it says as the jar opens with dew that trickled in while away.
-  static String awayNote(int dew) =>
-      '$dew ${dew == 1 ? 'dewdrop' : 'dewdrops'} gathered while you were away';
 
   /// What an egg still incubating says, tapped or held: its home comes
   /// first (`docs/onboarding-plan.md`).
@@ -2028,14 +2025,21 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           Nursery.fromJson(store.read(Nursery.section)) ??
           Nursery.starting(DateTime.now()),
       ahead: GardenClock.read(store.read(GardenClock.section)),
+      lastOpen: GardenClock.lastOpen(store.read(GardenClock.section)),
+      onOpen: (at) => store.write(
+        GardenClock.section,
+        GardenClock.withOpenAt(store.read(GardenClock.section), at),
+      ),
       playRate: ref.read(settingsProvider).playRate,
       wallet: Wallet.fromJson(store.read(Wallet.section)) ?? Wallet.starting,
       onWalletChanged: (wallet) {
         store.write(Wallet.section, wallet.toJson());
         if (mounted) setState(() {});
       },
-      onClockChanged: (ahead) =>
-          store.write(GardenClock.section, GardenClock.toJson(ahead)),
+      onClockChanged: (ahead) => store.write(
+        GardenClock.section,
+        GardenClock.withAhead(store.read(GardenClock.section), ahead),
+      ),
       onGardenChanged: (garden) => store.write(Garden.section, garden.toJson()),
       onNurseryChanged: (nursery) =>
           store.write(Nursery.section, nursery.toJson()),
@@ -4309,7 +4313,7 @@ bool toolWanted(
     JarTool.water => at(Milestone.water) || toWater || sprouted > 0,
     JarTool.rake => at(Milestone.rake) || toRake,
     JarTool.feed => !Shelf.nectar && (at(Milestone.feed) || hatched),
-    JarTool.mist => !Shelf.nectar && (at(Milestone.mist) || toMist),
+    JarTool.mist => at(Milestone.mist) || toMist,
     JarTool.paint => reached == null ? sprouted > 0 : at(Milestone.paint),
     JarTool.shears => at(Milestone.trim) || toTrim,
     JarTool.move => sprouted >= 2,
@@ -4332,9 +4336,9 @@ enum JarTool {
   final String label;
   final PixelIconArt icon;
 
-  /// Whether it's shelved for now ([Shelf.nectar]: misting and feeding),
-  /// so it's never on the bar.
-  bool get shelved => Shelf.nectar && (this == mist || this == feed);
+  /// Whether it's shelved for now ([Shelf.nectar]: feeding), so it's never
+  /// on the bar.
+  bool get shelved => Shelf.nectar && this == feed;
 }
 
 /// The jar's tools as a row of round icon buttons, after v1's: no words,
