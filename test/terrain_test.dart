@@ -10,6 +10,7 @@ import 'package:little_critters/scene/terrain_ground.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/terrarium_screen.dart';
 import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/milestones.dart';
 import 'package:little_critters/world/terrain.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 
@@ -238,6 +239,32 @@ void main() {
       );
       expect(wanted(grown: false), isFalse);
       expect(wanted(grown: true), isTrue);
+      expect(
+        toolWanted(
+          JarTool.terrain,
+          reached: (m) => m == Milestone.terrain,
+          toWater: false,
+          sprouted: 1,
+          toRake: false,
+          hatched: false,
+          toMist: false,
+          toTrim: false,
+        ),
+        isTrue,
+        reason: 'and at its quest',
+      );
+    });
+
+    test('its quest is done once a patch is laid', () {
+      Set<Milestone> done({required bool terrained}) => Milestone.trueIn(
+        content: testContent,
+        plants: const [],
+        nursery: null,
+        built: false,
+        terrained: terrained,
+      );
+      expect(done(terrained: true), contains(Milestone.terrain));
+      expect(done(terrained: false), isNot(contains(Milestone.terrain)));
     });
   });
 }

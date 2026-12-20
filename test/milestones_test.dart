@@ -115,6 +115,7 @@ void main() {
         Milestone.flip,
         Milestone.nap,
         Milestone.paint,
+        Milestone.terrain,
         // Grown.
         Milestone.fly,
         Milestone.header,

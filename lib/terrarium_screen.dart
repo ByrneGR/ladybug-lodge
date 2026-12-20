@@ -198,6 +198,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
           for (final p in game.map.plots)
             if (p.terrace > 0) p.id,
         },
+        terrained: game.terrainLaid,
       ),
     );
   }
@@ -693,6 +694,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       return;
     }
     HapticFeedback.lightImpact();
+    if (game.terrainLaid) _did(const [Milestone.terrain]);
     _terrainWhyReset?.cancel();
     setState(() {
       _terrainWhy = null;
@@ -4884,8 +4886,8 @@ JarSpot? spotToNudge({
 /// has hatched; the mister once a grown plant wants misting ([toMist]);
 /// the shears once one's overgrown ([toTrim]); paint at its milestone
 /// (or, without milestones, once a plant's up); moving once two have
-/// sprouted; the Terrain tool once a plant's grown all the way up
-/// ([grown]; without milestones, once a plant's up).
+/// sprouted; the Terrain tool at its milestone or once a plant's grown all
+/// the way up ([grown]; without milestones, once a plant's up).
 bool toolWanted(
   JarTool tool, {
   required bool Function(Milestone)? reached,
@@ -4905,7 +4907,8 @@ bool toolWanted(
     JarTool.feed => !Shelf.nectar && (at(Milestone.feed) || hatched),
     JarTool.mist => at(Milestone.mist) || toMist,
     JarTool.paint => reached == null ? sprouted > 0 : at(Milestone.paint),
-    JarTool.terrain => reached == null ? sprouted > 0 : grown,
+    JarTool.terrain =>
+      reached == null ? sprouted > 0 : grown || at(Milestone.terrain),
     JarTool.shears => at(Milestone.trim) || toTrim,
     JarTool.move => sprouted >= 2 || (at(Milestone.move) && sprouted > 0),
   };

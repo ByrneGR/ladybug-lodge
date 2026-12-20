@@ -7064,6 +7064,10 @@ class TerrariumGame extends FlameGame {
   /// plot's id (`Garden.terrain`, `docs/terrain-plan.md`).
   final Map<String, String> _terrain;
 
+  /// Whether any patch has a ground other than moss laid on it (the
+  /// terrain milestone, `Milestone.trueIn`).
+  bool get terrainLaid => _terrain.isNotEmpty;
+
   /// The terrain on [plot]'s patch (the moss if none's laid).
   TerrainKind terrainOn(String plot) =>
       content.terrain(_terrain[plot] ?? '') ?? content.terrains.first;

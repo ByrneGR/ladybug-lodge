@@ -1,5 +1,7 @@
 # First milestones
 
+*Since (2026-12-20, later): a terrain quest after paint, and the mist and bullseye steps rewritten for misting all the way round and the shooting line. See **The order (2026-12-20, later)** below; it replaces the order after it.*
+
 *Since (2026-12-20): six new quests (the middle terrace, first flight, a header, a bullseye into the balloon, a dance party, Happy filled all the way) and a new order, in acts. See **The order** below; it replaces the order in the notes after this one.*
 
 *Since (2026-12-15): the first six are now getting a home ready for the egg (`docs/onboarding-plan.md`): warm (its first warming), sow, water (which the sprout crosses off too), rake, hatch, feed; then trampoline (moved after feeding; now "See what Dotty wants": open the bug's card to see what it wants, then get it the trampoline), grow, mist, nectar, growUp, paint, trim. The table below is the first pass.*
@@ -46,6 +48,16 @@ In order. Each is done by something the game already reports (`Earning`, or a ca
 ## Saving
 
 The save's `milestones` section: `done` (ids crossed off), `claimed` (ids collected) and `exp`. `fromJson` never throws: an id it doesn't know is dropped. No section reads as a new list; what's already true in the jar is crossed off as it opens, ready to collect.
+
+## The order (2026-12-20, later)
+
+As the order below, with one quest added: **terrain** ("Change the ground", 3 dew, 10 exp), right after paint in Growing up, so the two decorating quests come back to back while the adolescent eats. The Terrain tool comes up once a plant's grown all the way up (long done by then) or at its quest. Crossed off by `trueIn`'s `terrained` (any patch laid that isn't moss, `TerrariumGame.terrainLaid`, so a save from before counts) and at the tap that lays one; it works the same with Reduce Motion (the patch swaps at once).
+
+The extra 10 exp moves level 5 from header to fly (310 exp); levels 3 and 4 still land with grow and growUp. The whole list gives 410 exp, level 5.
+
+Rewritten for features since: **mist**'s steps say to sweep all the way round the plant (each side glows as the mist reaches it); **bullseye**'s say to pull the pile past the dashed shooting line on the front terrace before the balloon comes.
+
+Not given a quest, since: a second CD (a purchase, and nearly the dance again), Chip's drill and the bug lying in bed (nothing to do), the window's days turning every 10 minutes (as before).
 
 ## The order (2026-12-20)
 

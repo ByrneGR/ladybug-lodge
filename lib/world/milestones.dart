@@ -22,7 +22,7 @@ import 'wallet.dart';
 /// up there, a second kind (often the same planting) and moving a plant.
 /// Growing up: a catch in the air (a second game, for its Happy), the
 /// baby growing up, then the adolescent's trampoline and a flip on it, a
-/// nap in a bed and a color while it grows. Grown: its first flight, a
+/// nap in a bed, then a color and a new ground while it grows. Grown: its first flight, a
 /// header, a trim, a misting, a bullseye into the balloon, a dance party,
 /// hide and seek, and, last, Happy filled all the way. [feed] and
 /// [nectar] are shelved with nectar ([Shelf.nectar]): left out of
@@ -48,6 +48,7 @@ enum Milestone {
   flip(dew: 5, exp: 10),
   nap(dew: 10, exp: 15),
   paint(dew: 3, exp: 10),
+  terrain(dew: 3, exp: 10),
   fly(dew: 15, exp: 30),
   header(dew: 5, exp: 10),
   trim(dew: 5, exp: 15),
@@ -100,13 +101,15 @@ enum Milestone {
 
   /// The milestones already true of a jar as it opens (one closed mid-way):
   /// its [plants], [nursery], whether a thing's [built], and which plots
-  /// are up past the front terrace ([upperPlots]).
+  /// are up past the front terrace ([upperPlots]) and whether any patch has
+  /// a ground laid other than moss ([terrained]).
   static Set<Milestone> trueIn({
     required ContentRegistry content,
     required List<Plant> plants,
     required Nursery? nursery,
     required bool built,
     Set<String> upperPlots = const {},
+    bool terrained = false,
   }) {
     final grownPlants = plants.where(
       (p) => p.stage >= content.plant(p.type).stages.length - 1,
@@ -140,6 +143,7 @@ enum Milestone {
       if (bugs.any((n) => past(n, 0) && n.stats.full(Stat.happy))) happy,
       if (sown.any((p) => upperPlots.contains(p.plot))) terrace,
       if (plants.any((p) => p.color != 0)) paint,
+      if (terrained) terrain,
     };
   }
 
@@ -169,6 +173,7 @@ enum Milestone {
     nectar => 'Pick nectar',
     growUp => 'Grow ${bug ?? 'your bug'}',
     paint => "Change a plant's color",
+    terrain => 'Change the ground',
     trim => 'Give a plant a trim',
     terrace => 'Plant on the middle terrace',
     fly => 'Help ${bug ?? 'your bug'} take flight',
@@ -199,15 +204,16 @@ enum Milestone {
     nap => 'Get a bed, then swipe its covers',
     seek => 'Play hide and seek',
     feed => 'Tap Feed, then ${bug ?? 'your bug'}',
-    mist => 'Tap Mist, then sweep over it',
+    mist => 'Tap Mist, then sweep all the way round',
     nectar => 'Tap the gold drop over a grown plant',
     growUp => 'When it glows, tap it and help it grow',
     paint => 'Tap Paint, then a plant',
+    terrain => 'Tap Terrain, then the moss',
     trim => 'Saw across its dotted line',
     terrace => 'Tap Plant and pick a spot up the steps',
     fly => 'Keep it fed till it glows again',
     header => 'Throw hard and high',
-    bullseye => 'Fling the leaf pile up at it',
+    bullseye => 'Pile the leaves past the line, then fling',
     dance => 'Get the boombox, then tap it',
     happy => 'Fill its Happy all the way',
   };
@@ -327,8 +333,8 @@ enum Milestone {
       ],
       mist => [
         'Grow a plant all the way up first.',
-        'Tap Mist, then hold and sweep over the plant until it '
-            'glistens.',
+        'Tap Mist, then hold and sweep all the way round the plant. '
+            'Each side glows as the mist reaches it.',
         if (Shelf.nectar)
           'It glows with dew, and pays a dewdrop once a day.'
         else
@@ -347,6 +353,11 @@ enum Milestone {
         'Tap Paint to get the brush out.',
         'Tap a plant to try its next color. Keep tapping to find a '
             'favorite.',
+      ],
+      terrain => [
+        'Tap Terrain, the round swatch on the tool bar.',
+        'Tap a patch of moss to turn it to sand, then pebbles, then moss '
+            'again.',
       ],
       trim => [
         'Now and then a grown plant dries out a frond or leaf. It '
@@ -372,10 +383,10 @@ enum Milestone {
             'back.',
       ],
       bullseye => [
-        'Once all the leaves are in one glowing pile, a balloon rises '
-            'outside the window.',
-        'Tap Rake and fling the pile up, out the window, right into its '
-            'basket.',
+        'Tap Rake and pull all the leaves into one pile.',
+        'Pull the pile past the dashed line on the front terrace. It '
+            'glows gold, and a balloon rises outside the window.',
+        'Fling the pile up, out the window, right into its basket.',
         "Missed? More leaves blow in soon. Try again.",
       ],
       dance => [
