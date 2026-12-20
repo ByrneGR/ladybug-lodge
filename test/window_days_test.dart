@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -43,20 +44,15 @@ Future<Uint8List> _render(TerrariumGame game, int depth) async {
   return bytes;
 }
 
-/// A time [into] seconds after the local midnight of a calendar day that
-/// shows [day] (and, given [after], comes after one that showed it).
-DateTime _at(int day, double into, {int? after}) {
-  for (var k = 0; ; k++) {
-    final t = DateTime(
-      2026,
-      12,
-      1 + k,
-    ).add(Duration(milliseconds: (into * 1000).round()));
-    final date = WindowDays.dateOf(t);
-    if (WindowDays.indexOn(date) != day) continue;
-    if (after == null || WindowDays.indexOn(date - 1) == after) return t;
-  }
-}
+final _t0 = DateTime(2026, 12, 1, 9);
+
+/// A jar opened at [_t0] on [day], [into] seconds in.
+TerrariumGame _on(int day, {double into = 60}) => TerrariumGame(
+  now: () => _t0.add(Duration(milliseconds: (into * 1000).round())),
+  dayRun: DayRun(first: day, from: _t0),
+);
+
+final _told = <String>[];
 
 const _snow = 1;
 const _rainbow = 2;
@@ -283,77 +279,93 @@ void main() {
   });
 
   group('the days', () {
-    test('turn at local midnight, dissolving into the next', () {
-      expect(WindowDays.at(_at(0, 60)), const DayShown(0, 0, 1));
-      expect(WindowDays.at(_at(_snow, 60)), const DayShown(1, 1, 1));
-      final at = _at(_snow, WindowDays.fade / 2);
-      final mid = WindowDays.at(at);
-      final yesterday = WindowDays.indexOn(WindowDays.dateOf(at) - 1);
-      expect((mid.from, mid.to), (yesterday, _snow));
+    final every = WindowDays.every;
+    DateTime after(Duration d, [double seconds = 0]) =>
+        _t0.add(d).add(Duration(milliseconds: (seconds * 1000).round()));
+
+    test('start on the run\'s first day and turn every ten minutes, '
+        'dissolving into the next', () {
+      final run = DayRun(first: _snow, from: _t0, seed: 5);
+      expect(every, const Duration(minutes: 10));
+      expect(WindowDays.at(_t0, run), const DayShown(_snow, _snow, 1));
+      expect(
+        WindowDays.at(after(every - const Duration(seconds: 1)), run).to,
+        _snow,
+        reason: 'all ten minutes',
+      );
+      final mid = WindowDays.at(after(every, WindowDays.fade / 2), run);
+      expect((mid.from, mid.to), (_snow, run.dayOf(1)));
       expect(mid.share, closeTo(0.5, 1e-6));
       expect(
-        WindowDays.at(_at(_snow, 60).add(const Duration(hours: 5))).to,
-        _snow,
-        reason: 'all day long',
+        WindowDays.at(after(every * 2, WindowDays.fade), run).to,
+        run.dayOf(2),
       );
     });
 
-    test('never show the same day twice running', () {
-      final start = WindowDays.dateOf(DateTime(2026, 1, 1));
-      for (var d = start; d < start + 400; d++) {
-        expect(
-          WindowDays.indexOn(d),
-          isNot(WindowDays.indexOn(d - 1)),
-          reason: 'day $d',
-        );
+    test('never show the same day twice running, each once a round', () {
+      for (var seed = 0; seed < 40; seed++) {
+        for (var first = 0; first < WindowDays.all.length; first++) {
+          final run = DayRun(first: first, from: _t0, seed: seed);
+          expect(run.dayOf(0), first);
+          for (var k = 1; k < 60; k++) {
+            expect(run.dayOf(k), isNot(run.dayOf(k - 1)), reason: '$seed $k');
+          }
+        }
       }
-    });
-
-    test('take turns, each day once a round', () {
       final n = WindowDays.all.length;
-      final start = WindowDays.dateOf(DateTime(2026, 1, 1));
-      final first = start - start % n;
       final seen = <String>{};
-      for (var d = first; d < first + 100 * n; d += n) {
-        final order = [for (var k = 0; k < n; k++) WindowDays.indexOn(d + k)];
-        expect(order.toSet(), {
-          for (var i = 0; i < n; i++) i,
-        }, reason: 'round from day $d');
+      for (var r = 0; r < 100; r++) {
+        final order = [
+          for (var k = 0; k < n; k++) WindowDays.indexOn(r * n + k),
+        ];
+        expect(order.toSet(), {for (var i = 0; i < n; i++) i});
         seen.add(order.join());
       }
       expect(seen.length, greaterThan(2), reason: 'not the same order');
     });
 
     test('with ten days, show each once a round, shuffled', () {
-      final start = WindowDays.dateOf(DateTime(2026, 1, 1));
-      final first = start - start % 10;
-      for (var d = first; d < first + 1000; d++) {
+      for (var d = 10; d < 1000; d++) {
         expect(
           WindowDays.indexOn(d, count: 10),
           isNot(WindowDays.indexOn(d - 1, count: 10)),
-          reason: 'day $d',
+          reason: 'turn $d',
         );
       }
-      final round = {
-        for (var d = first; d < first + 10; d++)
-          WindowDays.indexOn(d, count: 10),
-      };
-      expect(round, hasLength(10));
-      final next = [
-        for (var d = first + 10; d < first + 20; d++)
-          WindowDays.indexOn(d, count: 10),
+      final round = [
+        for (var d = 10; d < 20; d++) WindowDays.indexOn(d, count: 10),
       ];
-      expect(next, isNot([for (final d in round) d]), reason: 'shuffled');
+      expect(round.toSet(), hasLength(10));
+      final next = [
+        for (var d = 20; d < 30; d++) WindowDays.indexOn(d, count: 10),
+      ];
+      expect(next, isNot(round), reason: 'shuffled');
+    });
+
+    test('open on a random day, never the one last shown', () {
+      final firsts = <int>{};
+      for (var s = 0; s < 200; s++) {
+        final run = DayRun.start(_t0, last: _night, random: math.Random(s));
+        expect(run.first, isNot(_night));
+        firsts.add(run.first);
+      }
+      expect(firsts, {0, _snow, _rainbow});
     });
 
     test('cut at once with Reduce Motion', () {
-      expect(WindowDays.at(_at(_snow, 1), cut: true), const DayShown(1, 1, 1));
+      final run = DayRun(first: 0, from: _t0);
+      expect(
+        WindowDays.at(after(every, 1), run, cut: true),
+        DayShown(run.dayOf(1), run.dayOf(1), 1),
+      );
     });
 
     test('step on to the next day for the debug button, dissolving', () {
-      final t = _at(0, 600);
+      final run = DayRun(first: 0, from: _t0);
+      final t = after(const Duration(minutes: 3));
       final shifted = WindowDays.at(
         t.add(const Duration(seconds: 2)),
+        run,
         shift: 1,
         shiftedAt: t,
       );
@@ -362,6 +374,7 @@ void main() {
       expect(
         WindowDays.at(
           t.add(const Duration(minutes: 1)),
+          run,
           shift: 1,
           shiftedAt: t,
         ),
@@ -371,7 +384,10 @@ void main() {
 
     test('stay the midday when off, as in tests', () {
       WindowDays.enabled = false;
-      expect(WindowDays.at(_at(_snow, 60)), const DayShown(0, 0, 1));
+      expect(
+        WindowDays.at(_t0, DayRun(first: _snow, from: _t0)),
+        const DayShown(0, 0, 1),
+      );
     });
 
     test('dissolve a step of cells at a time, the two days between them', () {
@@ -400,7 +416,7 @@ void main() {
   group('in the jar', () {
     testWithGame<TerrariumGame>(
       'the midday shows the art\'s own view, and no snow',
-      () => TerrariumGame(now: () => _at(0, 60)),
+      () => _on(0),
       (game) async {
         await game.ready();
         expect(game.windowDay.to, 0);
@@ -414,8 +430,29 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
+      'opens on another day than it last showed, tells it, and picks '
+      'another back from the background',
+      () => TerrariumGame(
+        now: () => _t0,
+        random: math.Random(1),
+        lastWindowDay: 'snow',
+        onWindowDay: _told.add,
+      ),
+      (game) async {
+        await game.ready();
+        expect(game.windowDay.to, isNot(_snow));
+        final first = game.windowDay.to;
+        expect(_told.last, WindowDays.all[first].name);
+        game.freshWindowDay();
+        expect(game.windowDay.to, isNot(first));
+        expect(game.windowDay.share, 1, reason: 'at once');
+        expect(_told.last, WindowDays.all[game.windowDay.to].name);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
       'the snow day shows its view and colors',
-      () => TerrariumGame(now: () => _at(_snow, 60)),
+      () => _on(_snow),
       (game) async {
         await game.ready();
         expect(game.windowDay, const DayShown(1, 1, 1));
@@ -429,15 +466,16 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'dissolves into the snow day a coarse pixel at a time',
-      () =>
-          TerrariumGame(now: () => _at(_snow, WindowDays.fade * 0.4, after: 0)),
+      'dissolves into the next day a coarse pixel at a time',
+      () => _on(0, into: WindowDays.every.inSeconds + WindowDays.fade * 0.4),
       (game) async {
         await game.ready();
         final level = game.windowDay.level;
+        expect(game.windowDay.from, 0);
         expect(level, inExclusiveRange(0, Dissolve.levels));
         final drawn = await _render(game, Depth.view);
-        final (view, w, _) = await _pixels('days/snow_view.png');
+        final to = WindowDays.all[game.windowDay.to].viewFile!;
+        final (view, w, _) = await _pixels(to);
         final from = WindowDays.all[game.windowDay.from].viewFile;
         final before = from == null ? null : (await _pixels(from)).$1;
         final view0 = TerrariumArt.view.topLeft;
@@ -456,7 +494,7 @@ void main() {
     testWithGame<TerrariumGame>(
       'the night shows its view, twinkles its stars, sweeps a long beam and '
       'sends no birds',
-      () => TerrariumGame(now: () => _at(_night, 60)),
+      () => _on(_night),
       (game) async {
         await game.ready();
         expect(game.windowDay, const DayShown(_night, _night, 1));
@@ -491,7 +529,7 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'the rainbow day shows its view and colors',
-      () => TerrariumGame(now: () => _at(_rainbow, 60)),
+      () => _on(_rainbow),
       (game) async {
         await game.ready();
         expect(game.windowDay, const DayShown(_rainbow, _rainbow, 1));
@@ -507,7 +545,7 @@ void main() {
     testWithGame<TerrariumGame>(
       'after the rain, drips fall off the eaves and the kite flies, and '
       'with Reduce Motion it all holds still',
-      () => TerrariumGame(now: () => _at(_rainbow, 60)),
+      () => _on(_rainbow),
       (game) async {
         await game.ready();
         final rain = game.afterRain;
@@ -527,7 +565,7 @@ void main() {
 
     testWithGame<TerrariumGame>(
       'no drips or kite on the snow day',
-      () => TerrariumGame(now: () => _at(_snow, 60)),
+      () => _on(_snow),
       (game) async {
         await game.ready();
         expect(game.afterRain.showing, isFalse);
@@ -537,7 +575,7 @@ void main() {
     testWithGame<TerrariumGame>(
       'snow falls on a snowy day, slides off eaves, and stops with Reduce '
       'Motion',
-      () => TerrariumGame(now: () => _at(_snow, 60)),
+      () => _on(_snow),
       (game) async {
         await game.ready();
         final snow = game.snowfall;

@@ -59,11 +59,11 @@ class WindowDay {
   final int lampRays;
 }
 
-/// The days through the window: one a calendar day (the player's own,
-/// from local midnight), never the same two days running, so each visit
-/// may find the town in other weather. They take turns in an order
-/// shuffled afresh each time round ([indexOn]). A new day dissolves in over
-/// [fade].
+/// The days through the window: a new one every [every], never the same
+/// two running. Each time the jar opens (launched, or back from the
+/// background) it starts on a day picked at random that isn't the one last
+/// shown ([DayRun.start]), then they take turns in an order shuffled afresh
+/// each time round ([indexOn]). A new day dissolves in over [fade].
 abstract final class WindowDays {
   /// The painting's bright midday: the art's own view.
   static const midday = WindowDay(name: 'midday', lighting: Lighting.day);
@@ -148,6 +148,9 @@ abstract final class WindowDays {
 
   static final all = [midday, snow, rainbow, night];
 
+  /// How long each day shows before the next dissolves in.
+  static const every = Duration(minutes: 10);
+
   /// Seconds the view takes to dissolve into the next day.
   static const fade = 8.0;
 
@@ -155,29 +158,10 @@ abstract final class WindowDays {
   /// painting's midday whatever the time; tests of the days turn it on.
   static bool enabled = true;
 
-  /// The day's number: local calendar days since 1970.
-  static int dateOf(DateTime time) {
-    final local = time.toLocal();
-    return DateTime.utc(
-          local.year,
-          local.month,
-          local.day,
-        ).millisecondsSinceEpoch ~/
-        Duration.millisecondsPerDay;
-  }
-
-  /// Seconds since [time]'s local midnight.
-  static double sinceMidnight(DateTime time) {
-    final local = time.toLocal();
-    final midnight = DateTime(local.year, local.month, local.day);
-    return local.difference(midnight).inMilliseconds / 1000;
-  }
-
-  /// The day shown on calendar day [date] ([dateOf]): the days in an order
-  /// shuffled each time round (seeded by the round), its first swapped
-  /// with its second if it's the round before's last, so no day comes
-  /// twice running. (With only two they just alternate.) [count] is how many
-  /// days there are, for tests.
+  /// The day shown in turn [date]: the days in an order shuffled each time
+  /// round (seeded by the round), its first swapped with its second if it's
+  /// the round before's last, so no day comes twice running. (With only two
+  /// they just alternate.) [count] is how many days there are, for tests.
   static int indexOn(int date, {int? count}) {
     final n = count ?? all.length;
     if (n < 3) return date % n;
@@ -196,30 +180,66 @@ abstract final class WindowDays {
     return order;
   }
 
-  /// What the window shows at [time]: the day, and while it's dissolving
-  /// into the next, how far. [shift] steps that many days on (debug: the
-  /// sun button), [shiftedAt] when it last did, so it dissolves too. With
-  /// [cut] (Reduce Motion) a new day shows at once.
+  /// What the window shows at [time] in [run]: the day, and while it's
+  /// dissolving into the next, how far. [shift] steps that many days on
+  /// (debug: the sun button), [shiftedAt] when it last did, so it dissolves
+  /// too. With [cut] (Reduce Motion) a new day shows at once.
   static DayShown at(
-    DateTime time, {
+    DateTime time,
+    DayRun run, {
     bool cut = false,
     int shift = 0,
     DateTime? shiftedAt,
   }) {
     if (!enabled) return const DayShown(0, 0, 1);
-    final date = dateOf(time);
-    int on(int d, int s) => (indexOn(d) + s) % all.length;
-    final to = on(date, shift);
+    final ms = time.difference(run.from).inMilliseconds;
+    final turn = ms <= 0 ? 0 : ms ~/ every.inMilliseconds;
+    int on(int k, int s) => (run.dayOf(k) + s) % all.length;
+    final to = on(turn, shift);
     if (cut) return DayShown(to, to, 1);
     if (shiftedAt != null) {
       final into = time.difference(shiftedAt).inMilliseconds / 1000;
       if (into >= 0 && into < fade) {
-        return DayShown(on(date, shift - 1), to, into / fade);
+        return DayShown(on(turn, shift - 1), to, into / fade);
       }
     }
-    final into = sinceMidnight(time);
-    if (into >= fade) return DayShown(to, to, 1);
-    return DayShown(on(date - 1, shift), to, into / fade);
+    final into = (ms - turn * every.inMilliseconds) / 1000;
+    if (turn == 0 || into >= fade) return DayShown(to, to, 1);
+    return DayShown(on(turn - 1, shift), to, into / fade);
+  }
+}
+
+/// One run of days through the window, from the jar opening: [first] from
+/// [from], then the next every [WindowDays.every], in the shuffled order
+/// from turn [seed] on, its days relabelled so it starts on [first].
+class DayRun {
+  const DayRun({required this.first, required this.from, this.seed = 0});
+
+  /// A run starting at [at] on a day picked by [random], never [last] (the
+  /// day last shown, if known).
+  factory DayRun.start(DateTime at, {int? last, math.Random? random}) {
+    final r = random ?? math.Random();
+    final n = WindowDays.all.length;
+    final others = [
+      for (var i = 0; i < n; i++)
+        if (i != last) i,
+    ];
+    return DayRun(
+      first: others[r.nextInt(others.length)],
+      from: at,
+      seed: r.nextInt(1 << 20),
+    );
+  }
+
+  final int first;
+  final DateTime from;
+  final int seed;
+
+  /// The day shown in its turn [k] (0 is [first]).
+  int dayOf(int k) {
+    final n = WindowDays.all.length;
+    return (WindowDays.indexOn(seed + k) - WindowDays.indexOn(seed) + first) %
+        n;
   }
 }
 

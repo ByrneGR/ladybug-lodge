@@ -141,6 +141,9 @@ class TerrariumGame extends FlameGame {
     this.onClockChanged,
     this.lastOpen,
     this.onOpen,
+    this.lastWindowDay,
+    this.onWindowDay,
+    this._dayRun,
     this._wallet,
     this.onWalletChanged,
     this.onEarned,
@@ -1086,12 +1089,57 @@ class TerrariumGame extends FlameGame {
   /// frame.
   DayShown windowDay = const DayShown(0, 0, 1);
 
-  void _turnDay() => windowDay = WindowDays.at(
-    calendarTime,
-    cut: reduceMotion,
-    shift: _dayShift,
-    shiftedAt: _dayShiftedAt,
-  );
+  void _turnDay() {
+    final run = _dayRun ??= DayRun.start(
+      calendarTime,
+      last: _dayIndexOf(lastWindowDay),
+      random: ambientRandom(37),
+    );
+    windowDay = WindowDays.at(
+      calendarTime,
+      run,
+      cut: reduceMotion,
+      shift: _dayShift,
+      shiftedAt: _dayShiftedAt,
+    );
+    final name = WindowDays.all[windowDay.to].name;
+    if (name != _toldDay) {
+      _toldDay = name;
+      onWindowDay?.call(name);
+    }
+  }
+
+  static int? _dayIndexOf(String? name) {
+    final i = WindowDays.all.indexWhere((d) => d.name == name);
+    return i < 0 ? null : i;
+  }
+
+  /// The run of days through the window: picked as the jar opens, unless
+  /// given (tests), and again by [freshWindowDay].
+  DayRun? _dayRun;
+
+  /// The name of the window's day when the jar was last open (saved by
+  /// [onWindowDay]), so it opens on another.
+  final String? lastWindowDay;
+
+  /// Called with the window's day's name each time it turns to a new one,
+  /// to save as the next [lastWindowDay].
+  final void Function(String name)? onWindowDay;
+
+  String? _toldDay;
+
+  /// The jar's come back from the background: the window starts a new run
+  /// on a random day, not the one it was showing, at once.
+  void freshWindowDay() {
+    _dayRun = DayRun.start(
+      calendarTime,
+      last: _dayIndexOf(_toldDay ?? lastWindowDay),
+      random: ambientRandom(37),
+    );
+    _dayShift = 0;
+    _dayShiftedAt = null;
+    if (isLoaded) _turnDay();
+  }
 
   /// Debug: days the window's been stepped on ([nextWindowDay]), and when
   /// it last was, so the new day dissolves in.

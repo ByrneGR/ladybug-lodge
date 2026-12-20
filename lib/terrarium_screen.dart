@@ -82,7 +82,8 @@ class TerrariumScreen extends ConsumerStatefulWidget {
   ConsumerState<TerrariumScreen> createState() => _TerrariumScreenState();
 }
 
-class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
+class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
+    with WidgetsBindingObserver {
   late TerrariumGame game;
   bool _devSimulator = false;
 
@@ -2168,8 +2169,22 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     }
   }
 
+  /// Whether the app went into the background: back from it, the window
+  /// shows a new day (`TerrariumGame.freshWindowDay`).
+  bool _wasAway = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _wasAway = true;
+    if (state == AppLifecycleState.resumed && _wasAway) {
+      _wasAway = false;
+      game.freshWindowDay();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _readyTick?.cancel();
     _hintReset?.cancel();
     _noteReset?.cancel();
@@ -2192,6 +2207,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _milestones = Milestones.fromJson(
       ref.read(saveStoreProvider).read(Milestones.section),
     );
@@ -2351,6 +2367,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       onOpen: (at) => store.write(
         GardenClock.section,
         GardenClock.withOpenAt(store.read(GardenClock.section), at),
+      ),
+      lastWindowDay: GardenClock.windowDay(store.read(GardenClock.section)),
+      onWindowDay: (day) => store.write(
+        GardenClock.section,
+        GardenClock.withWindowDay(store.read(GardenClock.section), day),
       ),
       playRate: ref.read(settingsProvider).playRate,
       wallet: Wallet.fromJson(store.read(Wallet.section)) ?? Wallet.starting,

@@ -21,6 +21,20 @@ abstract final class GardenClock {
         _ => null,
       };
 
+  /// The window's day when the jar was last open (`TerrariumGame
+  /// .lastWindowDay`), by name; null if none is saved.
+  static String? windowDay(Map<String, Object?> json) =>
+      switch (json['windowDay']) {
+        final String d => d,
+        _ => null,
+      };
+
+  /// [json] with the window showing [day].
+  static Map<String, Object?> withWindowDay(
+    Map<String, Object?> json,
+    String day,
+  ) => {...json, 'windowDay': day};
+
   /// [json] with [ahead] saved, in seconds.
   static Map<String, Object?> withAhead(
     Map<String, Object?> json,
