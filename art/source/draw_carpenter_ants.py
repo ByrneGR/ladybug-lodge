@@ -539,6 +539,10 @@ class Pose:
     prop: str | None = None
     prop_at: tuple[float, float] | None = None
     kneel: float = 0
+    # Its tool put away, empty-handed (walking, running): Randy's mallet
+    # hanging from his belt, Chip's saw slung on his back, swinging [stowed]
+    # (across a pixel down its length) with the step.
+    stowed: float | None = None
 
 
 def antennae(f: Figure, roots, bob: int, sway: int) -> None:
@@ -731,11 +735,12 @@ RANDY = {
     # A hand on his hip, the mallet up beside him.
     "rest": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.2, -1)),
     "blink": Pose(near=((29, 41), (31, 43)), far=HIP, tool=(0.2, -1), face="blink"),
-    # A strut: the mallet swinging with his step, his hand on his hip.
-    "walk1": Pose(near=((30, 41), (33, 42)), far=HIP, tool=(0.55, -1), feet=((2, 0), (-2, 0)), antennae=1, face="happy"),
-    "walk2": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.25, -1), feet=((0, 1), (0, 0)), bob=-1, face="happy"),
-    "walk3": Pose(near=((28, 41), (29, 43)), far=HIP, tool=(-0.05, -1), feet=((-2, 0), (2, 0)), antennae=-1, face="happy"),
-    "walk4": Pose(near=((29, 41), (31, 42)), far=HIP, tool=(0.25, -1), feet=((0, 0), (0, 1)), bob=-1, face="happy"),
+    # A strut, his hand on his hip, the other swinging, his mallet hung
+    # from his belt.
+    "walk1": Pose(near=((30, 42), (33, 46)), far=HIP, stowed=-0.15, feet=((2, 0), (-2, 0)), antennae=1, face="happy"),
+    "walk2": Pose(near=((29, 42), (30, 47)), far=HIP, stowed=0, feet=((0, 1), (0, 0)), bob=-1, face="happy"),
+    "walk3": Pose(near=((28, 42), (27, 47)), far=HIP, stowed=0.15, feet=((-2, 0), (2, 0)), antennae=-1, face="happy"),
+    "walk4": Pose(near=((29, 42), (30, 47)), far=HIP, stowed=0, feet=((0, 0), (0, 1)), bob=-1, face="happy"),
     # Hammering: the mallet up behind his head, cocked back as he leans
     # into it, down on the thing with a "hup!", and bouncing off it.
     "raise": Pose(near=((32, 33), (32, 27)), far=HIP, tool=(0.3, -1), behind=True, face="grit"),
@@ -869,6 +874,8 @@ def draw_randy(f: Figure, frame: str) -> None:
             f.put(x, 46 + b, GOLD[0], "thorax")
     f.blob(17.5, 46 + b, 2.2, 1.6, GOLD, "mark", p=4)
     f.put(17, 46 + b, "bark8", "mark")
+    if pose.stowed is not None:
+        mallet(f, (21.5, 47 + b), (pose.stowed, 1))
     for x, y in ((24, 42), (26, 43)):
         f.capsule([(x + 0.5, y + b + 0.5), (x + 0.5, y + b + 3.5)], 0.6, ["bark12", "cream2"], "hammer")
     f.blob(25.5, 49 + b, 3.0, 2.8, GOLD, "hammer", p=3)
@@ -931,11 +938,12 @@ CHIP = {
     # The saw hanging from his hand, teeth forward.
     "rest": Pose(near=HOLD, far=HANG, far_front=False, tool=DOWN),
     "blink": Pose(near=HOLD, far=HANG, face="blink", far_front=False, tool=DOWN),
-    # A lanky lope: a long arm swinging, a big bob, antennae bouncing.
-    "walk1": Pose(near=HOLD, far=((5, 48), (8.5, 54)), feet=((3, 0), (-3, 0)), far_front=False, antennae=1, tool=DOWN, face="happy"),
-    "walk2": Pose(near=HOLD, far=HANG, feet=((0, 2), (0, 0)), bob=-2, far_front=False, antennae=-1, tool=DOWN, face="happy"),
-    "walk3": Pose(near=HOLD, far=((4, 48), (2.5, 54)), feet=((-3, 0), (3, 0)), far_front=False, antennae=-1, tool=DOWN, face="happy"),
-    "walk4": Pose(near=HOLD, far=HANG, feet=((0, 0), (0, 2)), bob=-2, far_front=False, antennae=1, tool=DOWN, face="happy"),
+    # A lanky lope: his long arms swinging, a big bob, antennae bouncing,
+    # his saw slung on his back.
+    "walk1": Pose(near=((20, 48), (17, 53)), far=((5, 48), (8.5, 54)), feet=((3, 0), (-3, 0)), far_front=False, antennae=1, stowed=-0.15, face="happy"),
+    "walk2": Pose(near=((21, 48), (21, 54)), far=HANG, feet=((0, 2), (0, 0)), bob=-2, far_front=False, antennae=-1, stowed=0, face="happy"),
+    "walk3": Pose(near=((22, 48), (25, 53)), far=((4, 48), (2.5, 54)), feet=((-3, 0), (3, 0)), far_front=False, antennae=-1, stowed=0.15, face="happy"),
+    "walk4": Pose(near=((21, 48), (21, 54)), far=HANG, feet=((0, 0), (0, 2)), bob=-2, far_front=False, antennae=1, stowed=0, face="happy"),
     # Sawing: his tongue out, the saw drawn back, then pushed through the
     # cut with his whole lanky body behind it, sawdust spilling.
     "sawback": Pose(near=((17, 50), (21, 56)), far=STEADY, tool=SAW, reach=20, head_dx=-1, face="focus"),
@@ -1052,6 +1060,9 @@ def draw_chip(f: Figure, frame: str) -> None:
         (ex, ey), (hx, hy) = pose.far
         arm(f, (sx, sy + b), (ex, ey + b), (hx, hy + b))
 
+    # His saw slung on his back, behind everything.
+    if pose.stowed is not None:
+        saw(f, (10, 40 + b), (-0.85 + pose.stowed, 1), 18)
     # The gaster, peeking out behind.
     f.blob(4.5, 58 + b, 5.0, 6.0, MAROON, "gaster")
     if not pose.far_front:
