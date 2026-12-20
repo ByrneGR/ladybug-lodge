@@ -476,8 +476,224 @@ def build_snow(day, view, clouds, sky, sea):
     return view_out, clouds_out, where, pal, picks, spots
 
 
-DAYS = [SNOW]
-BUILDERS = {"snow": build_snow}
+# --- the rainbow day -----------------------------------------------------------------
+#
+# Just after a passing shower, the sun back out: the sky washed a clear deep
+# blue, the last of the rain's clouds white on top and gray underneath, a
+# soft rainbow standing over the sea (opposite the room's sun, so to the
+# right), its feet fading into the haze; the roofs dark and wet with the sky
+# shining on their tops, the trees and hills a rain-fresh green, the beach
+# dark and wet a long way up from the water. Drips fall off the eaves,
+# raindrops glint in the trees and a kite rides the breeze (`AfterRain`).
+
+RAINBOW = dict(
+    name="rainbow",
+    sky=[
+        (0.00, (52, 118, 206)),
+        (0.40, (86, 150, 222)),
+        (0.75, (140, 186, 232)),
+        (1.00, (196, 220, 240)),
+    ],
+    sea=[
+        (0.00, (128, 178, 206)),
+        (0.15, (70, 148, 196)),
+        (0.55, (36, 114, 176)),
+        (1.00, (22, 84, 148)),
+    ],
+    # Rain-fresh greens: deeper and cooler than the midday's limes.
+    trees=[(16, 56, 40), (28, 84, 50), (48, 116, 56), (84, 148, 62), (132, 180, 78)],
+    hills=[(34, 92, 84), (52, 122, 86), (86, 152, 88), (128, 182, 104)],
+    # Wet tiles: darker than dry, the sky's blue shining on their tops.
+    roofs=[(30, 40, 66), (46, 60, 92), (70, 88, 124), (110, 132, 170)],
+    sheen=[(150, 180, 220), (196, 218, 242)],
+    walls=[(96, 84, 92), (150, 134, 132), (204, 188, 172), (232, 220, 202), (248, 240, 226)],
+    sand=[(170, 146, 116), (204, 182, 148), (226, 208, 176)],
+    wet_sand=[(104, 94, 86), (132, 118, 104), (156, 140, 120)],
+    rocks=[(52, 44, 52), (86, 72, 72), (124, 106, 98), (164, 146, 130)],
+    tower=[(176, 186, 206), (226, 232, 244), (252, 252, 255)],
+    windows=[(34, 50, 82), (64, 90, 130), (130, 168, 210)],
+    # Rain clouds clearing: white tops, gray bellies.
+    clouds=[(140, 150, 172), (180, 188, 206), (220, 226, 238), (246, 248, 252), (255, 255, 255)],
+    # The rainbow: its bands outside in (red to violet), each laid soft over
+    # the sky, strongest at its crown and fading into the haze at its feet.
+    bow=[(236, 104, 96), (244, 160, 84), (244, 222, 112), (118, 196, 108), (92, 152, 224), (148, 116, 210)],
+    bow_middle=(190, 150),  # its middle in art pixels, below the horizon
+    bow_radius=140,
+    bow_band=2,
+    bow_most=0.5,
+    bow_colors=14,
+    wet_rows=4,
+    haze=(206, 222, 240),
+    haze_most=0.32,
+    colors=72,
+    seed=23,
+    foam=(236, 246, 252),
+    picks={
+        "foamEdge": (190, 222, 242),
+        "glint": (206, 232, 248),
+        "glintDim": (96, 160, 210),
+        "glintPeak": (255, 255, 255),
+        "sail": (248, 240, 226),
+        "sailShade": (150, 134, 132),
+        "hull": (46, 60, 92),
+        "lamp": (252, 252, 255),
+        "lampRay": (226, 232, 244),
+        "bird": (30, 40, 66),
+        "drop": (196, 218, 242),
+        "dropShade": (110, 132, 170),
+        "dropGlint": (255, 255, 255),
+        "kite": (236, 104, 96),
+        "kiteShade": (176, 70, 72),
+        "kiteLight": (244, 222, 112),
+        "kiteString": (248, 240, 226),
+        "kiteTail": (92, 152, 224),
+    },
+)
+
+
+def build_rainbow(day, view, clouds, sky, sea):
+    rng = np.random.default_rng(day["seed"])
+    h, w = sky.shape
+    l, t, r, b = VIEW
+    ys, xs = np.mgrid[t:b, l:r]
+    out = view.astype(float).copy()
+    where = parts(view, sky, sea)
+    ramp = ramped
+
+    def rows_lift(m):
+        base = np.zeros(h)
+        for y in range(h):
+            if m[y].any():
+                base[y] = np.median(lum(view[y][m[y]]))
+        return (lum(view) - base[:, None])[m]
+
+    # The sky, washed clear, keeping its faint wisps.
+    m = where["sky"]
+    lift = rows_lift(m)
+    out[m] = stops_at(day["sky"], (ys[m] - t) / (HORIZON - t)) + 0.3 * lift[:, None]
+
+    # The sea, each pixel keeping its whitecap or shade.
+    m = where["sea"]
+    bottom = ys[m].max()
+    lift = rows_lift(m)
+    f = (ys[m] - HORIZON) / max(1, bottom - HORIZON)
+    out[m] = stops_at(day["sea"], f ** 0.8) + 0.4 * lift[:, None]
+
+    for k in ("trees", "hills", "walls", "windows", "rocks", "tower"):
+        m = where[k]
+        out[m] = ramp(view[m], day[k])
+    m = where["lantern"]
+    out[m] = view[m] * np.array([1.0, 0.98, 1.0])
+
+    # Roofs: wet and dark, the sky shining on each one's top row or two.
+    m = where["roofs"]
+    out[m] = ramp(view[m], day["roofs"])
+    top = tops(m, 1)
+    rank = np.zeros(m.shape)
+    rank[m] = rank_of(view[m])
+    sheen = top & (rank > 0.35)
+    out[sheen] = ramp(view[sheen], day["sheen"])
+    where["eaves"] = m & ~shifted(m, -1)
+
+    # The beach: wet and dark well up from the water.
+    m = where["sand"]
+    wet = m & ndimage.binary_dilation(where["sea"], iterations=day["wet_rows"])
+    out[wet] = ramp(view[wet], day["wet_sand"])
+    out[m & ~wet] = ramp(view[m & ~wet], day["sand"])
+
+    # The air: far land eases toward the haze, the lighthouse kept out.
+    land = ~where["sky"] & ~where["sea"]
+    away = np.clip((b - ys) / (b - HORIZON), 0, 1) ** 2.2
+    away = np.where(where["tower"] | where["lantern"], away * 0.3, away)
+    a = (day["haze_most"] * away)[land][:, None]
+    out[land] = out[land] * (1 - a) + np.array(day["haze"], float) * a
+
+    # The rainbow, on the sky only (so hills, the island and the lighthouse
+    # stand in front of it), on whole coarse pixels.
+    cx, cy = day["bow_middle"]
+    band = day["bow_band"]
+    gx = (xs // 2 * 2 + 1).astype(float)
+    gy = (ys // 2 * 2 + 1).astype(float)
+    d = np.hypot(gx - cx, gy - cy)
+    inside = day["bow_radius"] - d
+    n = len(day["bow"])
+    x0, y0, x1, y1 = LIGHTHOUSE
+    tower = (xs >= x0 - 2) & (xs < x1 + 2) & (ys >= y0 - 4) & (ys < y1)
+    bow = where["sky"] & ~tower & (inside >= 0) & (inside < n * band)
+    which = np.clip((inside / band).astype(int), 0, n - 1)
+    # Strongest at its crown, fading out toward the horizon, its edges a
+    # band softer.
+    up = np.clip((HORIZON - gy) / (HORIZON - (cy - day["bow_radius"])), 0, 1)
+    edge = np.where((which == 0) | (which == n - 1), 0.7, 1.0)
+    alpha = day["bow_most"] * np.clip(up * 1.6 - 0.15, 0, 1) ** 1.2 * edge
+    bow &= alpha > 0.04
+    colors = np.array(day["bow"], float)[which]
+    blended = out * (1 - alpha[..., None]) + colors * alpha[..., None]
+
+    # The clouds: rain clouds clearing, white tops and gray bellies.
+    cm = clouds[..., 3] > 0
+    cl = clouds[..., :3].astype(float)
+    if cm.any():
+        shading = rank_of(clouds[..., :3][cm])
+        under = under_share(cm)[cm]
+        light = np.clip(0.75 * shading + 0.35 * (1 - under), 0, 1)
+        cl[cm] = stops_at(list(zip(np.linspace(0, 1, len(day["clouds"])), day["clouds"])), light)
+
+    view_out, clouds_out, pal, picks = locked(day, out, cl, cm)
+    # The rainbow's own colors, so the sky's never muddy it.
+    bow_pal = np.array(ramp_of(blended[bow].clip(0, 255), day["bow_colors"], seed=day["seed"]))
+    view_out[..., :3][bow] = lock(blended[bow].clip(0, 255)[None], bow_pal)[0]
+    pal = np.unique(np.concatenate([pal, bow_pal]), axis=0)
+    pal = np.array(sorted((tuple(int(v) for v in c) for c in pal), key=lambda c: lum(np.array(c))))
+
+    # Where raindrops glint (whole coarse pixels of the trees' sunlit
+    # tops) and the eaves drips fall off (runs of a roof's lower edge over
+    # a wall: left, right, row).
+    m = where["trees"]
+    rank = np.zeros(m.shape)
+    rank[m] = rank_of(view[m])
+    lit = m & tops(m, 3) & (rank > 0.55)
+    glints = sorted({(int(xs[y, x]) // 2 * 2, int(ys[y, x]) // 2 * 2) for y, x in zip(*np.nonzero(lit))})
+    glints = glints[:: max(1, len(glints) // 220)]
+    walls = where["walls"] | where["windows"]
+    edge = where["eaves"] & shifted(walls, -1)
+    eave_runs = []
+    for y in range(h):
+        x = 0
+        while x < w:
+            if edge[y, x]:
+                x0 = x
+                while x < w and edge[y, x]:
+                    x += 1
+                if x - x0 >= 4:
+                    eave_runs.append((int(xs[y, x0]), int(xs[y, x - 1]) + 1, int(ys[y, x0])))
+            x += 1
+    where["bow"] = bow
+    return view_out, clouds_out, where, pal, picks, {"glints": glints, "eaves": eave_runs}
+
+
+def locked(day, out, cl, cm):
+    """The day's view and clouds locked to its own colors (with its picks),
+    and those colors."""
+    h, w = cm.shape
+    both = np.concatenate([out.reshape(-1, 3), cl[cm]])
+    pal = np.array(ramp_of(both.clip(0, 255), day["colors"], seed=day["seed"]))
+    picks_wanted = dict(day["picks"], foam=day["foam"])
+    extra = np.array([c for c in picks_wanted.values()])
+    pal = np.unique(np.concatenate([pal, extra]), axis=0)
+    pal = np.array(sorted((tuple(int(v) for v in c) for c in pal), key=lambda c: lum(np.array(c))))
+    view_out = np.zeros((h, w, 4), np.uint8)
+    view_out[..., :3] = lock(out.clip(0, 255), pal)
+    view_out[..., 3] = 255
+    clouds_out = np.zeros((h, w, 4), np.uint8)
+    clouds_out[..., :3] = np.where(cm[..., None], lock(cl.clip(0, 255), pal), 0)
+    clouds_out[..., 3] = np.where(cm, 255, 0)
+    picks = {k: tuple(int(v) for v in c) for k, c in picks_wanted.items()}
+    return view_out, clouds_out, pal, picks
+
+
+DAYS = [SNOW, RAINBOW]
+BUILDERS = {"snow": build_snow, "rainbow": build_rainbow}
 
 
 DART = ROOT / "lib/art/day_palettes.dart"
@@ -523,6 +739,13 @@ def write_dart(days: list[tuple[dict, np.ndarray, dict, dict]]) -> None:
             for x0, x1, y in spots["eaves"]:
                 lines.append(f"    (left: {x0}, right: {x1}, row: {y}),")
             lines.append("  ];")
+        if "glints" in spots:
+            lines.append("")
+            lines.append("  /// The trees' sunlit tops: where raindrops glint (whole coarse pixels).")
+            lines.append("  static const glints = [")
+            for x, y in spots["glints"]:
+                lines.append(f"    Offset({x}, {y}),")
+            lines.append("  ];")
         lines.append("}")
         lines.append("")
     DART.write_text("\n".join(lines))
@@ -554,6 +777,8 @@ def main() -> None:
                 "roofs": (60, 60, 120), "walls": (240, 220, 180), "windows": (255, 200, 0),
                 "sand": (230, 190, 120), "rocks": (140, 90, 50), "tower": (255, 0, 255),
             }
+            if "bow" in where:
+                colors["bow"] = (255, 120, 180)
             pm = np.zeros(v.shape[:2] + (3,), np.uint8)
             for k, col in colors.items():
                 pm[where[k]] = col

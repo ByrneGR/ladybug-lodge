@@ -20,6 +20,7 @@ class WindowDay {
     this.viewFile,
     this.cloudsFile,
     this.snowy = false,
+    this.afterRain = false,
   });
 
   final String name;
@@ -39,6 +40,10 @@ class WindowDay {
 
   /// Whether snow falls in it (`Snowfall`).
   final bool snowy;
+
+  /// Whether it's just after a shower: drips off the eaves, raindrops
+  /// glinting in the trees and a kite on the breeze (`AfterRain`).
+  final bool afterRain;
 }
 
 /// The days through the window: one a calendar day (the player's own,
@@ -76,7 +81,32 @@ abstract final class WindowDays {
     ),
   );
 
-  static final all = [midday, snow];
+  /// Just after a passing shower, the sun back out: a soft rainbow over
+  /// the sea, the sky washed clear, wet roofs shining, rain-fresh greens,
+  /// drips off the eaves and a kite on the breeze (`AfterRain`).
+  static final rainbow = WindowDay(
+    name: 'rainbow',
+    viewFile: 'days/rainbow_view.png',
+    cloudsFile: 'days/rainbow_clouds.png',
+    afterRain: true,
+    lighting: Lighting.day.withView(
+      bird: RainbowPalette.bird,
+      sea: const SeaColors(
+        foam: RainbowPalette.foam,
+        foamEdge: RainbowPalette.foamEdge,
+        glint: RainbowPalette.glint,
+        glintDim: RainbowPalette.glintDim,
+        glintPeak: RainbowPalette.glintPeak,
+        sail: RainbowPalette.sail,
+        sailShade: RainbowPalette.sailShade,
+        hull: RainbowPalette.hull,
+        lamp: RainbowPalette.lamp,
+        lampRay: RainbowPalette.lampRay,
+      ),
+    ),
+  );
+
+  static final all = [midday, snow, rainbow];
 
   /// Seconds the view takes to dissolve into the next day.
   static const fade = 8.0;

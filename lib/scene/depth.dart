@@ -33,6 +33,10 @@ abstract final class Depth {
   /// front of everything out there.
   static const snow = 7;
 
+  /// Drips, glints and a kite in the window's view on the rainbow day
+  /// (`AfterRain`), with the snow.
+  static const afterRain = 8;
+
   /// The depth-sorted band starts here.
   static const ground = 1000;
 

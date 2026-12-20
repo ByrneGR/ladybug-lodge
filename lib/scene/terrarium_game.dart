@@ -64,6 +64,7 @@ import 'grown_finale.dart';
 import 'first_flight_sparks.dart';
 import 'misting.dart';
 import 'layers/birds.dart';
+import 'layers/after_rain.dart';
 import 'layers/snowfall.dart';
 import 'layers/cloud_layer.dart';
 import 'layers/dust_motes.dart';
@@ -1016,6 +1017,9 @@ class TerrariumGame extends FlameGame {
   /// Snow falling in the window's view, on a snowy day.
   late final Snowfall snowfall;
 
+  /// Drips, glints and a kite in the window's view, on the rainbow day.
+  late final AfterRain afterRain;
+
   /// Set from the widget (MediaQuery) before layout.
   double devicePixelRatio = 1;
 
@@ -1189,6 +1193,7 @@ class TerrariumGame extends FlameGame {
       ),
       birds = BirdLayer(sky: sky, random: random),
       snowfall = Snowfall(random: ambientRandom(17)),
+      afterRain = AfterRain(random: ambientRandom(19)),
     ]);
     final seaMask = await images.load(TerrariumArt.seaFile);
     final seaBytes = (await seaMask.toByteData(

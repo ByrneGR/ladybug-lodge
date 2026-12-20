@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/day_palettes.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/scene/depth.dart';
+import 'package:little_critters/scene/layers/after_rain.dart';
 import 'package:little_critters/scene/lighting.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/window_days.dart';
@@ -56,6 +57,7 @@ DateTime _at(int day, double into) {
 }
 
 const _snow = 1;
+const _rainbow = 2;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -63,29 +65,45 @@ void main() {
   tearDown(() => WindowDays.enabled = false);
 
   group('the pipeline', () {
+    final palettes = {'snow': SnowPalette.all, 'rainbow': RainbowPalette.all};
+
     test(
       'writes each day\'s view whole over the opening, in its colors',
       () async {
-        final colors = {for (final c in SnowPalette.all) c.toARGB32()};
-        final (px, w, h) = await _pixels('days/snow_view.png');
-        expect(w, TerrariumArt.view.width);
-        expect(h, TerrariumArt.view.height);
-        for (var i = 0; i < px.length; i += 4) {
-          expect(px[i + 3], 255);
-          expect(colors, contains(_argb(px, i)), reason: 'pixel ${i ~/ 4}');
+        for (final MapEntry(key: day, value: all) in palettes.entries) {
+          final colors = {for (final c in all) c.toARGB32()};
+          final (px, w, h) = await _pixels('days/${day}_view.png');
+          expect(w, TerrariumArt.view.width);
+          expect(h, TerrariumArt.view.height);
+          for (var i = 0; i < px.length; i += 4) {
+            expect(px[i + 3], 255);
+            expect(colors, contains(_argb(px, i)), reason: '$day ${i ~/ 4}');
+          }
         }
       },
     );
 
     test('puts each day\'s clouds where the midday\'s are', () async {
-      final colors = {for (final c in SnowPalette.all) c.toARGB32()};
-      final (snow, w, h) = await _pixels('days/snow_clouds.png');
       final (midday, _, _) = await _pixels(TerrariumArt.cloudsFile);
-      expect(w, TerrariumArt.size.width);
-      expect(h, TerrariumArt.size.height);
-      for (var i = 0; i < snow.length; i += 4) {
-        expect(snow[i + 3], midday[i + 3], reason: 'pixel ${i ~/ 4}');
-        if (snow[i + 3] > 0) expect(colors, contains(_argb(snow, i)));
+      for (final MapEntry(key: day, value: all) in palettes.entries) {
+        final colors = {for (final c in all) c.toARGB32()};
+        final (px, w, h) = await _pixels('days/${day}_clouds.png');
+        expect(w, TerrariumArt.size.width);
+        expect(h, TerrariumArt.size.height);
+        for (var i = 0; i < px.length; i += 4) {
+          expect(px[i + 3], midday[i + 3], reason: '$day ${i ~/ 4}');
+          if (px[i + 3] > 0) expect(colors, contains(_argb(px, i)));
+        }
+      }
+    });
+
+    test('every day has its own view, and the midday is the art\'s', () {
+      expect(WindowDays.all, hasLength(3));
+      expect(WindowDays.all.first.viewFile, isNull);
+      expect({for (final d in WindowDays.all) d.name}, hasLength(3));
+      for (final d in WindowDays.all.skip(1)) {
+        expect(palettes.keys, contains(d.name));
+        expect(d.viewFile, 'days/${d.name}_view.png');
       }
     });
 
@@ -113,6 +131,65 @@ void main() {
       expect(overhead[2], greaterThan(overhead[0] + 60), reason: 'blue sky');
       expect(town[2], greaterThanOrEqualTo(town[0]), reason: 'cold light');
       expect(lum(town), greaterThan(140), reason: 'a snowy town');
+    });
+
+    test('the rainbow day\'s rainbow stands in its sky', () async {
+      final (px, w, h) = await _pixels('days/rainbow_view.png');
+      // Its red band, outside, and its green, a warm and a green tint over
+      // the blue sky, high on its arc (above the hills).
+      var warm = 0;
+      var green = 0;
+      final sky = 38 - TerrariumArt.view.top.toInt();
+      for (var y = 0; y < sky; y++) {
+        for (var x = 0; x < w; x++) {
+          final i = (y * w + x) * 4;
+          final (r, g, b) = (px[i], px[i + 1], px[i + 2]);
+          if (r > b + 10 && r > g) warm++;
+          if (g > b + 5) green++;
+        }
+      }
+      expect(warm, greaterThan(40), reason: 'its red band');
+      expect(green, greaterThan(40), reason: 'its green band');
+      expect(px[2], greaterThan(px[0] + 60), reason: 'blue sky');
+    });
+
+    test('what moves in the rainbow view is in its colors', () {
+      final day = WindowDays.rainbow;
+      final sea = day.lighting.sea;
+      for (final c in [
+        sea.foam,
+        sea.foamEdge,
+        sea.glint,
+        sea.glintDim,
+        sea.glintPeak,
+        sea.sail,
+        sea.sailShade,
+        sea.hull,
+        sea.lamp,
+        sea.lampRay,
+        day.lighting.bird,
+        RainbowPalette.drop,
+        RainbowPalette.dropShade,
+        RainbowPalette.dropGlint,
+        RainbowPalette.kite,
+        RainbowPalette.kiteShade,
+        RainbowPalette.kiteLight,
+        RainbowPalette.kiteString,
+        RainbowPalette.kiteTail,
+      ]) {
+        expect(RainbowPalette.all, contains(c));
+      }
+      expect(RainbowPalette.glints, isNotEmpty);
+      expect(RainbowPalette.eaves, isNotEmpty);
+      for (final s in RainbowPalette.glints) {
+        expect(TerrariumArt.view.contains(s), isTrue, reason: '$s');
+        expect(s.dx % TerrariumArt.coarse, 0, reason: 'whole coarse pixels');
+      }
+      for (var t = 0.0; t < 60; t += 0.5) {
+        final k = AfterRain.kiteAt(t);
+        expect(TerrariumArt.view.contains(k), isTrue, reason: 'kite at $t');
+        expect(k.dy, lessThan(AfterRain.kiteHand.dy - 40), reason: 'up high');
+      }
     });
 
     test('what moves in the snow view is in its colors', () {
@@ -159,8 +236,10 @@ void main() {
     test('turn at local midnight, dissolving into the next', () {
       expect(WindowDays.at(_at(0, 60)), const DayShown(0, 0, 1));
       expect(WindowDays.at(_at(_snow, 60)), const DayShown(1, 1, 1));
-      final mid = WindowDays.at(_at(_snow, WindowDays.fade / 2));
-      expect((mid.from, mid.to), (0, 1));
+      final at = _at(_snow, WindowDays.fade / 2);
+      final mid = WindowDays.at(at);
+      final yesterday = WindowDays.indexOn(WindowDays.dateOf(at) - 1);
+      expect((mid.from, mid.to), (yesterday, _snow));
       expect(mid.share, closeTo(0.5, 1e-6));
       expect(
         WindowDays.at(_at(_snow, 60).add(const Duration(hours: 5))).to,
@@ -178,6 +257,20 @@ void main() {
           reason: 'day $d',
         );
       }
+    });
+
+    test('take turns, each of the three once every three days', () {
+      final start = WindowDays.dateOf(DateTime(2026, 1, 1));
+      final first = start - start % 3;
+      final seen = <String>{};
+      for (var d = first; d < first + 300; d += 3) {
+        final round = {for (var k = 0; k < 3; k++) WindowDays.indexOn(d + k)};
+        expect(round, {0, 1, 2}, reason: 'round from day $d');
+        seen.add(
+          [for (var k = 0; k < 3; k++) WindowDays.indexOn(d + k)].join(),
+        );
+      }
+      expect(seen.length, greaterThan(2), reason: 'not the same order');
     });
 
     test('with ten days, show each once a round, shuffled', () {
@@ -293,15 +386,63 @@ void main() {
         expect(level, inExclusiveRange(0, Dissolve.levels));
         final drawn = await _render(game, Depth.view);
         final (view, w, _) = await _pixels('days/snow_view.png');
+        final from = WindowDays.all[game.windowDay.from].viewFile;
+        final before = from == null ? null : (await _pixels(from)).$1;
         final view0 = TerrariumArt.view.topLeft;
         for (var i = 0; i < drawn.length; i += 4) {
           final x = (i ~/ 4) % w + view0.dx.toInt();
           final y = (i ~/ 4) ~/ w + view0.dy.toInt();
           final c = TerrariumArt.coarse;
           final on = Dissolve.covers((x / c).floor(), (y / c).floor(), level);
-          expect(drawn[i + 3], on ? 255 : 0, reason: '($x, $y)');
-          if (on) expect(_argb(drawn, i), _argb(view, i));
+          final shows = on ? view : before;
+          expect(drawn[i + 3], shows == null ? 0 : 255, reason: '($x, $y)');
+          if (shows != null) expect(_argb(drawn, i), _argb(shows, i));
         }
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'the rainbow day shows its view and colors',
+      () => TerrariumGame(now: () => _at(_rainbow, 60)),
+      (game) async {
+        await game.ready();
+        expect(game.windowDay, const DayShown(_rainbow, _rainbow, 1));
+        expect(game.lighting.sea.foam, RainbowPalette.foam);
+        expect(game.lighting.scene, same(Lighting.day.scene), reason: 'room');
+        expect(game.snowfall.falling, isFalse);
+        final drawn = await _render(game, Depth.view);
+        final (view, _, _) = await _pixels('days/rainbow_view.png');
+        expect(drawn, view);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'after the rain, drips fall off the eaves and the kite flies, and '
+      'with Reduce Motion it all holds still',
+      () => TerrariumGame(now: () => _at(_rainbow, 60)),
+      (game) async {
+        await game.ready();
+        final rain = game.afterRain;
+        expect(rain.amount, 1);
+        expect(rain.showing, isTrue);
+        rain.drip();
+        final drip = rain.drips.last;
+        for (var i = 0; i < 3 * 30; i++) {
+          rain.update(1 / 30);
+        }
+        expect(rain.drips, isNot(contains(drip)), reason: 'it fell');
+        expect(rain.glints, isNotEmpty);
+        game.reduceMotion = true;
+        expect(rain.showing, isFalse);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'no drips or kite on the snow day',
+      () => TerrariumGame(now: () => _at(_snow, 60)),
+      (game) async {
+        await game.ready();
+        expect(game.afterRain.showing, isFalse);
       },
     );
 
