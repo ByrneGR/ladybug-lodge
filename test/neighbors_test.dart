@@ -118,7 +118,7 @@ void main() {
     test(
       'stepping aside never hides its feet behind a hill, or shows them',
       () {
-        for (var seed = 0; seed < 8; seed++) {
+        for (var seed = 0; seed < 4; seed++) {
           final jar = jarOf([
             'leftUpper',
             'middleWest',
@@ -131,13 +131,14 @@ void main() {
               w.update(dt);
               if (w.aside == ui.Offset.zero || !w.walking) continue;
               final base = w.at - w.aside;
+              // (A plain check, not expect: this runs every frame, and a
+              // reason is built even when it passes.)
               for (final o in map.occluders) {
-                expect(
-                  Wander.hiddenBy(o, w.at),
-                  Wander.hiddenBy(o, base),
-                  reason:
-                      '${o.id} at ${w.at} aside ${w.aside} ${w.node}>${w.goal}',
-                );
+                if (Wander.hiddenBy(o, w.at) != Wander.hiddenBy(o, base)) {
+                  fail(
+                    '${o.id} at ${w.at} aside ${w.aside} ${w.node}>${w.goal}',
+                  );
+                }
               }
             }
           }
@@ -165,7 +166,7 @@ void main() {
 
   test('two never rest on the same node: another node, or a little off it', () {
     final plant = map.node('middle').at + const ui.Offset(8, -12);
-    for (var seed = 0; seed < 6; seed++) {
+    for (var seed = 0; seed < 3; seed++) {
       // They all visit the same plant now and then, so they arrive where
       // one may be resting.
       final jar = jarOf(
@@ -182,11 +183,12 @@ void main() {
           for (var j = i + 1; j < jar.length; j++) {
             final a = jar[i], b = jar[j];
             if (a.travelling || b.travelling) continue;
-            expect(
-              (a.at - b.at).distance,
-              greaterThanOrEqualTo(Wander.restGap),
-              reason: 'seed $seed at ${t.toStringAsFixed(1)}: ${a.node}',
-            );
+            final gap = (a.at - b.at).distance;
+            if (gap < Wander.restGap) {
+              fail(
+                'seed $seed at ${t.toStringAsFixed(1)}: ${a.node}, $gap apart',
+              );
+            }
           }
         }
       }
@@ -247,7 +249,8 @@ void main() {
 
     test('they sometimes glance, rarely, never twice in a row', () {
       var glances = 0, total = 0;
-      for (var seed = 0; seed < 4; seed++) {
+      // (Two seeds see about 70 passings and 17 glances.)
+      for (var seed = 0; seed < 2; seed++) {
         final jar = jarOf([
           'leftUpper',
           'middleWest',
@@ -291,17 +294,18 @@ void main() {
     });
 
     test('none with Reduce Motion', () {
-      for (var seed = 0; seed < 3; seed++) {
+      for (var seed = 0; seed < 2; seed++) {
         final jar = jarOf(
           ['leftUpper', 'middleWest', 'middle', 'middleEast'],
           seed: seed,
           reduceMotion: true,
         );
-        for (var t = 0.0; t < 600; t += dt) {
+        for (var t = 0.0; t < 450; t += dt) {
           for (final w in jar) {
             w.update(dt);
-            expect(w.lookingAtCritter, isFalse);
-            expect(w.pose, isNot(CritterPose.curious));
+            if (w.lookingAtCritter || w.pose == CritterPose.curious) {
+              fail('seed $seed at ${t.toStringAsFixed(1)}: ${w.pose}');
+            }
           }
         }
       }

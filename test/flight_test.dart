@@ -240,17 +240,15 @@ void main() {
           for (final h in map.occluders) {
             if ((last.dy < h.baseY) == (f.at.dy < h.baseY)) continue;
             for (var dx = -f.reach; dx <= f.reach; dx++) {
-              expect(
-                h.contains(drawn + Offset(dx, 0)),
-                isFalse,
-                reason: '$why over ${h.id}',
-              );
+              if (h.contains(drawn + Offset(dx, 0))) fail('$why over ${h.id}');
             }
           }
           // Its body, top to toe, is inside the glass, and never above where
           // the jar's air ends.
+          // (Plain checks, not expect: these run every frame of every
+          // flight.)
           final top = drawn.dy - height;
-          expect(top, greaterThanOrEqualTo(Flight.ceiling), reason: why);
+          if (top < Flight.ceiling) fail('$why: above the ceiling at $top');
           for (final corner in [
             Offset(drawn.dx - half, top),
             Offset(drawn.dx + half, top),
@@ -266,15 +264,14 @@ void main() {
               g.right,
               g.bottom,
             );
-            expect(air.contains(corner), isTrue, reason: why);
+            if (!air.contains(corner)) fail('$why: $corner outside the air');
           }
           // Cruising, it's well inside the jar's sides.
           if (f.cruising) {
-            expect(
-              drawn.dx - half,
-              greaterThanOrEqualTo(TerrariumArt.core.left),
-            );
-            expect(drawn.dx + half, lessThanOrEqualTo(TerrariumArt.core.right));
+            if (drawn.dx - half < TerrariumArt.core.left ||
+                drawn.dx + half > TerrariumArt.core.right) {
+              fail('$why: cruising at ${drawn.dx}, out by the sides');
+            }
           }
           last = f.at;
         }

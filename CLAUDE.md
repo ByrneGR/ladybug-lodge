@@ -12,8 +12,10 @@ Keep the run quick (about 20 seconds): test what matters to the player and what'
 
 ```sh
 flutter analyze
-flutter test
+dart tool/test.dart
 ```
+
+`dart tool/test.dart` runs every test file bundled into a dozen (`flutter test` compiles each file on its own, which is most of its wait), about twice as fast; `flutter test test/<file>_test.dart` still runs one. In a bundle a file's `main` runs beside the others', so flip test switches only through `test/flutter_test_config.dart` (`lightEveryFrame`, `unshelveNectar`, which it puts back per file) or in `setUp`, never another global as `main` runs.
 
 ## Running it
 

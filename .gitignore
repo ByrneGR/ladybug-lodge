@@ -50,3 +50,6 @@ app.*.map.json
 # Agent worktrees
 /.claude/worktrees/
 .venv/
+
+# Written by tool/test.dart
+/test_bundles/
