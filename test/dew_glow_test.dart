@@ -168,7 +168,7 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'putting the mister away empties the drops',
+      'putting the mister away empties the sections',
       () => jar([grown(fittonia)]),
       (game) async {
         await game.ready();
@@ -181,6 +181,39 @@ void main() {
         expect(game.mistFill, isNotEmpty);
         game.stopMisting();
         expect(game.mistFill, isEmpty);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'mist anywhere on a section fills it, not only its middle',
+      () => jar([grown(fittonia)]),
+      (game) async {
+        await game.ready();
+        final s = game.plantSprites.single;
+        final zones = game.mistZones(s.type);
+        expect(game.mistSections(s.type).length, zones.length);
+        game.startMisting();
+        // The foliage in the last zone's section furthest from its middle.
+        final last = zones.length - 1;
+        var far = zones[last];
+        for (final p in game.mistSpots(s.type)) {
+          final o = ui.Offset(p.x + 0.5, p.y + 0.5);
+          if (MistZones.sectionOf(zones, o) == last &&
+              (o - zones[last]).distance > (far - zones[last]).distance) {
+            far = o;
+          }
+        }
+        expect((far - zones[last]).distance, greaterThan(10));
+        game.mistStart(fingerFor(game, s.foot - s.type.foot + far));
+        for (var i = 0; i < 12; i++) {
+          game.update(1 / 60);
+        }
+        expect(game.mistFill[s.plant.plot]!.filled, {last});
+        // It draws its sections, dry and misted.
+        final recorder = ui.PictureRecorder();
+        game.render(ui.Canvas(recorder));
+        recorder.endRecording().dispose();
+        game.mistEnd();
       },
     );
 

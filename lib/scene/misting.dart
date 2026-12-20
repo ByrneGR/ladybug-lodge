@@ -280,9 +280,10 @@ class MistCloud extends Component with HasGameReference<TerrariumGame> {
     _bottle = await game.images.load(Mister.bottleFile);
   }
 
-  /// A squeeze of the trigger: a burst of mist from the nozzle toward the
-  /// finger, fanning out. With [still] (Reduce Motion), the mist just
-  /// shows round the finger and fades, not drifting.
+  /// A squeeze of the trigger: a burst of mist from the nozzle down onto
+  /// where it settles ([Mister.target] over the finger), fanning out. With
+  /// [still] (Reduce Motion), the mist just shows there and fades, not
+  /// drifting.
   void puff({bool still = false}) {
     final at = finger;
     if (at == null) return;
@@ -304,11 +305,14 @@ class MistCloud extends Component with HasGameReference<TerrariumGame> {
     if (particles.length >= most) particles.removeAt(0);
     final r = _random;
     final from = nozzleFor(at);
-    // Where it'd come to rest: round the mist's middle, in a soft spread.
+    // Where it'd come to rest: round the mist's middle, [Mister.target]
+    // over the finger (where it fills mist zones), in a soft spread.
     final angle = r.nextDouble() * math.pi * 2;
     final spread = (soft ? 7.0 : 10.0) * math.sqrt(r.nextDouble());
     final land =
-        at + ui.Offset(math.cos(angle), math.sin(angle) * 0.6) * spread;
+        at +
+        Mister.target +
+        ui.Offset(math.cos(angle), math.sin(angle) * 0.6) * spread;
     final life =
         (soft ? 0.9 : 0.55) +
         r.nextDouble() * (soft ? 0.7 : 0.9) * (burst ? 1 : 0.7);

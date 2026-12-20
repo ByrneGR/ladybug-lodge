@@ -257,6 +257,31 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
+      'the mist is drawn settling where it fills the drops',
+      // With Reduce Motion each speck shows where it comes to rest.
+      () => jar([grown()])..reduceMotion = true,
+      (game) async {
+        await game.ready();
+        game.startMisting();
+        final zone = game.mistZoneAt(game.plantSprites.single, 0);
+        game.mistStart(fingerFor(game, zone));
+        final ps = game.mistCloud.particles;
+        expect(ps, isNotEmpty);
+        var middle = ui.Offset.zero;
+        for (final p in ps) {
+          middle += ui.Offset(p.x, p.y);
+        }
+        middle /= ps.length.toDouble();
+        expect(
+          (middle - zone).distance,
+          lessThan(4.0),
+          reason: 'spraying a drop shows the mist on it, not below it',
+        );
+        game.mistEnd();
+      },
+    );
+
+    testWithGame<TerrariumGame>(
       'misting a misted plant again refreshes it and pays nothing',
       () => jar([grown(mistedAt: planted.subtract(const Duration(hours: 20)))]),
       (game) async {

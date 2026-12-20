@@ -5,6 +5,7 @@ import 'dart:ui' show Offset, Rect, Size;
 import 'package:flame/components.dart';
 
 import '../art/palette.dart';
+import '../world/mist_zones.dart';
 import '../world/plants.dart';
 import 'depth.dart';
 import 'dew_chain.dart';
@@ -956,6 +957,120 @@ class PlantSprite extends PositionComponent
     if (_dewTime == null) _flareIn = _flareTime = null;
   }
 
+  // --- its mist sections ---
+
+  /// While the mister's out and it wants mist (`TerrariumGame
+  /// .wantsMistZones`), its outline wears the dew glow's rings split into
+  /// its mist zones' sections (`TerrariumGame.mistSections`): a section
+  /// still dry in warm golds ([dryColors]), breathing between [dryLow] and
+  /// [dryHigh] over [dryBreath] in a wave round the plant ([dryStep]
+  /// radians a section, so they read as parts to fill), one misted in the
+  /// dew's blues ([dewColors]), flaring to [sectionFlare] over
+  /// [sectionIn] as it turns and settling to [sectionHeld] by
+  /// [sectionSettle], each with the dew glow's soft bloom behind its
+  /// rings. Once all are blue the whole dew glow blooms in over
+  /// them ([dewIn]) as they give way to it, so it's one glow. Steady with
+  /// Reduce Motion.
+  static const dryColors = (
+    inner: Palette.cream2,
+    middle: Palette.glow3,
+    outer: Palette.glow2,
+  );
+  static const dryLow = 0.55, dryHigh = 1.0, dryBreath = 1.6, dryStep = 1.1;
+  static const sectionIn = 0.12, sectionSettle = 0.5;
+  static const sectionFlare = 1.4, sectionHeld = 1.0;
+
+  /// Its sections' clock, and when each misted section turned blue on it.
+  double _sectionClock = 0;
+  final _sectionAt = <int, double>{};
+
+  /// Section [zone] of it was just misted (`TerrariumGame.sprayOn`).
+  void sectionMisted(int zone) => _sectionAt[zone] = _sectionClock;
+
+  /// How strong dry section [zone]'s glow is now.
+  double _dryGlow(int zone) => game.reduceMotion
+      ? (dryLow + dryHigh) / 2
+      : dryLow +
+            (dryHigh - dryLow) *
+                (0.5 +
+                    0.5 *
+                        math.sin(
+                          2 * math.pi * _sectionClock / dryBreath -
+                              zone * dryStep,
+                        ));
+
+  /// How strong misted section [zone]'s glow is now.
+  double _misted(int zone) {
+    final since = _sectionClock - (_sectionAt[zone] ?? -9);
+    if (game.reduceMotion || since >= sectionSettle) return sectionHeld;
+    if (since < sectionIn) return sectionFlare * since / sectionIn;
+    final k = (since - sectionIn) / (sectionSettle - sectionIn);
+    return sectionFlare + (sectionHeld - sectionFlare) * k;
+  }
+
+  /// Draws its mist sections round [slot] with [draw] (shifted), under it.
+  void _renderSections(
+    ui.Canvas canvas,
+    void Function(SpriteSlot slot, ui.Offset shift) draw,
+  ) {
+    final masks = game.mistSections(type);
+    if (masks.isEmpty) return;
+    final t = _dewTime;
+    // Giving way to the dew glow as it blooms in.
+    final handoff = t != null && t < dewIn
+        ? sectionHeld * (1 - t / dewIn)
+        : 0.0;
+    final zoned = game.misting && game.wantsMistZones(this);
+    if (!zoned && handoff <= 0) return;
+    final filled = game.mistFill[plant.plot]?.filled ?? const <int>{};
+    const pad = MistZones.maskPad * 1.0;
+    final bounds = (ui.Offset.zero & type.size).inflate(pad);
+    final maskPaint = ui.Paint()..blendMode = ui.BlendMode.dstIn;
+    for (var i = 0; i < masks.length; i++) {
+      final (colors, a) = !zoned
+          ? (dewColors, handoff)
+          : filled.contains(i)
+          ? (dewColors, _misted(i))
+          : (dryColors, _dryGlow(i));
+      if (a <= 0) continue;
+      canvas.saveLayer(bounds, ui.Paint());
+      // The dew glow's soft bloom behind its rings, in the section's colors.
+      canvas.saveLayer(
+        bounds,
+        ui.Paint()
+          ..imageFilter = ui.ImageFilter.blur(sigmaX: dewBlur, sigmaY: dewBlur)
+          ..colorFilter = ui.ColorFilter.mode(
+            colors.middle.withValues(alpha: (a * dewBloom).clamp(0.0, 1.0)),
+            ui.BlendMode.srcIn,
+          ),
+      );
+      for (final d in _furthest) {
+        draw(slot, d);
+      }
+      canvas.restore();
+      for (final (ring, color, share) in [
+        (_furthest, colors.outer, dewShares.outer),
+        (_further, colors.middle, dewShares.middle),
+        (_around, colors.inner, dewShares.inner),
+      ]) {
+        canvas.saveLayer(
+          bounds,
+          ui.Paint()
+            ..colorFilter = ui.ColorFilter.mode(
+              color.withValues(alpha: (a * share).clamp(0.0, 1.0)),
+              ui.BlendMode.srcIn,
+            ),
+        );
+        for (final d in ring) {
+          draw(slot, d);
+        }
+        canvas.restore();
+      }
+      canvas.drawImage(masks[i], const ui.Offset(-pad, -pad), maskPaint);
+      canvas.restore();
+    }
+  }
+
   /// Draws its dew glow round [slot] with [draw] (shifted), under it.
   void _renderDew(
     ui.Canvas canvas,
@@ -1162,6 +1277,8 @@ class PlantSprite extends PositionComponent
     _sway(dt);
     mist?.update(dt);
     _updateDew(dt);
+    _sectionClock += dt;
+    if (!game.misting || game.mistFill[plant.plot] == null) _sectionAt.clear();
     _makeWay(dt);
     _updatePieces(dt);
     _updateBites(dt);
@@ -1208,6 +1325,10 @@ class PlantSprite extends PositionComponent
         canvas,
         (slot, shift) => _renderLeaning(canvas, slot, shift + tremble),
       );
+      _renderSections(
+        canvas,
+        (slot, shift) => _renderLeaning(canvas, slot, shift + tremble),
+      );
       _renderLeaning(canvas, slot, tremble);
       if (_regrow case final r?) _renderLeaning(canvas, r.slot, tremble);
       _renderPieces(
@@ -1228,13 +1349,16 @@ class PlantSprite extends PositionComponent
       ..save()
       ..translate(r.left - x, r.top - y)
       ..scale(r.width / width, r.height / height);
-    _renderDew(canvas, (slot, shift) {
+    void shifted(SpriteSlot slot, ui.Offset shift) {
       canvas
         ..save()
         ..translate(shift.dx, shift.dy);
       slot.render(canvas);
       canvas.restore();
-    });
+    }
+
+    _renderDew(canvas, shifted);
+    _renderSections(canvas, shifted);
     slot.render(canvas);
     _regrow?.slot.render(canvas);
     _renderPieces(canvas, (slot, shift) {

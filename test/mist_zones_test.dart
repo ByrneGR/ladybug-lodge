@@ -18,6 +18,20 @@ void main() {
     expect(MistZones.countFor(const ui.Rect.fromLTWH(0, 0, 100, 70)), 4);
   });
 
+  test('each point is in the section of the zone nearest it', () {
+    const zones = [ui.Offset(10, 10), ui.Offset(40, 10)];
+    expect(MistZones.sectionOf(zones, const ui.Offset(0, 30)), 0);
+    expect(MistZones.sectionOf(zones, const ui.Offset(30, 0)), 1);
+    final masks = MistZones.sectionMasks(zones, const ui.Size(50, 20));
+    const w = 50 + 2 * MistZones.maskPad;
+    int alpha(int m, int x, int y) =>
+        masks[m][((y + MistZones.maskPad) * w + x + MistZones.maskPad) * 4 + 3];
+    expect([alpha(0, 5, 5), alpha(1, 5, 5)], [255, 0]);
+    expect([alpha(0, 45, 5), alpha(1, 45, 5)], [0, 255]);
+    // Past the canvas, for the halo round its outline.
+    expect(alpha(0, -3, 0), 255);
+  });
+
   test('a zone fills after a moment of mist, once', () {
     final fill = MistFill(2);
     expect(fill.soak(0, MistZones.fillAfter / 2), isFalse);
@@ -64,8 +78,8 @@ void main() {
           for (var j = i + 1; j < zones.length; j++) {
             expect(
               (zones[i] - zones[j]).distance,
-              greaterThan(2 * MistZones.reach),
-              reason: '${type.id}: one spray fills one drop',
+              greaterThan(16),
+              reason: '${type.id}: its sections are spread round it',
             );
           }
         }

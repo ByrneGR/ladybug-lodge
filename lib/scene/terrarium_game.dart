@@ -389,6 +389,13 @@ class TerrariumGame extends FlameGame {
   List<ui.Offset> mistZones(PlantType type) => _mistZones[type.id] ?? const [];
   final _mistZones = <String, List<ui.Offset>>{};
 
+  /// Each mist zone's section of a grown [type] as a mask the size of its
+  /// canvas, [MistZones.maskPad] wider each way ([MistZones.sectionMasks]),
+  /// which `PlantSprite` lights its halo through.
+  List<ui.Image> mistSections(PlantType type) =>
+      _mistSections[type.id] ?? const [];
+  final _mistSections = <String, List<ui.Image>>{};
+
   /// Where zone [zone] of [plant] is in the jar, art pixels.
   ui.Offset mistZoneAt(PlantSprite plant, int zone) =>
       plant.foot - plant.type.foot + mistZones(plant.type)[zone];
@@ -486,9 +493,9 @@ class TerrariumGame extends FlameGame {
 
   /// [dt] seconds of mist settling at [at] going [way]: each plant
   /// it reaches glistens and sways ([PlantSprite.mistOver]; droplets only
-  /// on a grown one); on one grown that isn't glowing, each mist zone
-  /// it settles near fills ([MistZones], [MistFill]), and once all are
-  /// it's misted ([mist]).
+  /// on a grown one); on one grown that isn't glowing, the section of it
+  /// it settles in fills ([MistZones.sectionOf], [MistFill]), and once all
+  /// are it's misted ([mist]).
   void sprayOn(ui.Offset at, double dt, {double way = 0}) {
     final now = gardenTime;
     for (final s in mistReaches(at)) {
@@ -504,10 +511,10 @@ class TerrariumGame extends FlameGame {
         s.plant.plot,
         () => MistFill(zones.length),
       );
-      for (var i = 0; i < zones.length; i++) {
-        if ((mistZoneAt(s, i) - at).distance > MistZones.reach) continue;
-        if (!fill.soak(i, dt)) continue;
-        mistZoneGuide.filled(s, i);
+      final zone = MistZones.sectionOf(zones, at - (s.foot - s.type.foot));
+      if (fill.soak(zone, dt)) {
+        s.sectionMisted(zone);
+        mistZoneGuide.filled(s, zone);
         onMistZone?.call(s, fill.filled.length, fill.count);
       }
       if (fill.done) mist(s);
@@ -2041,10 +2048,18 @@ class TerrariumGame extends FlameGame {
           rectOf(type.lookOf(type.stages.length - 1, b)),
       ]);
       final last = type.lookOf(type.stages.length - 1, Bitten.none);
-      _mistZones[type.id] = MistZones.of(
+      final zones = _mistZones[type.id] = MistZones.of(
         _mistSpots[type.id]!,
         _stageBounds[type.id]![last],
       );
+      _mistSections[type.id] = [
+        for (final m in MistZones.sectionMasks(zones, type.size))
+          await PaletteIndex.fromPixels(
+            m,
+            type.size.width.toInt() + 2 * MistZones.maskPad,
+            type.size.height.toInt() + 2 * MistZones.maskPad,
+          ),
+      ];
       final colors = colorCount == 1
           ? painted
           : everyColor([
