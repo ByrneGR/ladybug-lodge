@@ -30,6 +30,7 @@ import 'scene/offscreen.dart';
 import 'scene/ball_sprite.dart';
 import 'scene/bug_note.dart';
 import 'scene/critter_sprite.dart';
+import 'scene/dew_chain.dart';
 import 'scene/plant_sprite.dart';
 import 'scene/planting_guide.dart';
 import 'scene/soil_surprise.dart';
@@ -1173,24 +1174,44 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   /// A plant misted: a sparkle, a light tap, and a note in the hint for a
   /// moment ("Fern · Misted", or with nectar "Fern · Misted · Nectar for
   /// 24h").
-  void _misted(PlantSprite plant, {required bool refreshed}) {
-    Sounds.instance.shimmer();
-    HapticFeedback.lightImpact();
+  void _misted(PlantSprite plant, {required bool refreshed, int link = 1}) {
+    Sounds.instance.shimmer(volume: DewChain.volume(link));
+    switch (DewChain.tap(link)) {
+      case 0:
+        HapticFeedback.lightImpact();
+      case 1:
+        HapticFeedback.mediumImpact();
+      default:
+        HapticFeedback.heavyImpact();
+    }
     _mistedCount++;
     if (!mounted) return;
     _hintReset?.cancel();
-    setState(() => _hint = mistedNote(plant.type.name, refreshed: refreshed));
+    setState(
+      () =>
+          _hint = mistedNote(plant.type.name, refreshed: refreshed, link: link),
+    );
     _hintReset = Timer(const Duration(milliseconds: 2400), () {
       if (mounted && _misting) setState(() => _hint = mistHint);
     });
   }
 
   /// What the hint says as [name] is misted.
-  static String mistedNote(String name, {required bool refreshed}) => refreshed
-      ? '$name · Freshly misted'
-      : Shelf.nectar
-      ? '$name · Misted'
-      : '$name · Misted · Nectar for ${Plant.mistTime.inHours}h';
+  /// [link] is its link of a dew chain ([DewChain]), said from the second.
+  static String mistedNote(
+    String name, {
+    required bool refreshed,
+    int link = 1,
+  }) {
+    if (DewChain.noteOf(link) case final chain?) {
+      return '$name · ${refreshed ? 'Freshly misted' : 'Misted'} · $chain';
+    }
+    return refreshed
+        ? '$name · Freshly misted'
+        : Shelf.nectar
+        ? '$name · Misted'
+        : '$name · Misted · Nectar for ${Plant.mistTime.inHours}h';
+  }
 
   /// The finger lifts off the mister: once nothing grown is left
   /// unmisted and it misted something, it's put away with a note.

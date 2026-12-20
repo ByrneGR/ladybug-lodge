@@ -58,6 +58,7 @@ import 'carpenter_ant.dart';
 import 'ladder.dart';
 import 'mover_ant.dart';
 import 'depth.dart';
+import 'dew_chain.dart';
 import 'ball_drop_guide.dart';
 import 'ball_sprite.dart';
 import 'bed_covers.dart';
@@ -357,7 +358,8 @@ class TerrariumGame extends FlameGame {
 
   /// A plant misted: [refreshed] if it was misted already (its window
   /// starts over), else it starts making nectar.
-  void Function(PlantSprite plant, {required bool refreshed})? onMisted;
+  void Function(PlantSprite plant, {required bool refreshed, int link})?
+  onMisted;
 
   /// Takes the mister out, if anything's grown to mist. Whether it did.
   bool startMisting() {
@@ -482,7 +484,7 @@ class TerrariumGame extends FlameGame {
     sprite.becomes(sprite.plant.misted(sprite.type, now));
     sprite.forgetMistSides();
     mistedThisPress.add(sprite.plant.plot);
-    sprite.glowWithDew();
+    final link = _linkDewChain(sprite);
     for (final c in critterSprites) {
       if ((c.at - sprite.foot).distance <= Wander.noticeRange / 2) {
         c.wander.notice(sprite.foot);
@@ -490,7 +492,60 @@ class TerrariumGame extends FlameGame {
     }
     onGardenChanged?.call(gardenNow);
     if (!refreshed) _earn(Earning.misted, topOf(sprite));
-    onMisted?.call(sprite, refreshed: refreshed);
+    onMisted?.call(sprite, refreshed: refreshed, link: link);
+  }
+
+  /// The plants of the dew chain going now ([DewChain]), oldest first:
+  /// each still glowing with dew.
+  final _dewChain = <PlantSprite>[];
+
+  /// How long the dew chain going now is: the plants in it still glowing.
+  int get dewChainLength {
+    _dewChain.removeWhere((s) => !s.dewy || !s.isMounted);
+    return _dewChain.length;
+  }
+
+  /// [sprite] was just misted: it joins the dew chain (one already in it
+  /// moves to its end), glows as its link, and with others still glowing a
+  /// thread of dew leaps to it from the last one misted, the glow ripples
+  /// back through the rest and a chain [DewChain.cheerAt] long has the
+  /// nearest bugs cheer. Returns its link (1 alone).
+  int _linkDewChain(PlantSprite sprite) {
+    _dewChain
+      ..remove(sprite)
+      ..removeWhere((s) => !s.dewy || !s.isMounted)
+      ..add(sprite);
+    final link = _dewChain.length;
+    sprite.glowWithDew(link: link);
+    if (link < 2) return link;
+    final last = _dewChain[link - 2];
+    final thread = DewThread(
+      topOf(last),
+      topOf(sprite),
+      link: link,
+      random: ambientRandom(41 + link),
+    );
+    if (!reduceMotion) world.add(thread);
+    // The last one flares as the thread leaves it, the rest in turn back
+    // along the chain once it's landed.
+    last.chainFlare(0);
+    for (var k = link - 3; k >= 0; k--) {
+      _dewChain[k].chainFlare(
+        thread.travel + DewChain.rippleStagger * (link - 2 - k),
+      );
+    }
+    if (link == DewChain.cheerAt) {
+      final near = [...critterSprites]
+        ..sort(
+          (a, b) => (a.at - sprite.foot).distance.compareTo(
+            (b.at - sprite.foot).distance,
+          ),
+        );
+      for (final c in near.take(DewChain.cheerers)) {
+        c.tap(sprite.foot);
+      }
+    }
+    return link;
   }
 
   // --- the shears ---

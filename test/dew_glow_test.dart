@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/dew_chain.dart';
 import 'package:little_critters/scene/misting.dart';
 import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
@@ -125,5 +126,63 @@ void main() {
         expect(game.wallet!.dew, Earning.misted.dew);
       },
     );
+
+    testWithGame<TerrariumGame>(
+      'misting plants while others still glow chains them, and the chain '
+      'keeps them all glowing',
+      () => jar([
+        grown(fern, plot: 'r3c1'),
+        grown(fittonia, plot: 'r3c2'),
+        grown(fern, plot: 'r3c3'),
+      ]),
+      (game) async {
+        await game.ready();
+        final links = <int>[];
+        game.onMisted = (_, {required refreshed, link = 1}) => links.add(link);
+        final [a, b, c] = game.plantSprites;
+        game.mist(a);
+        expect(game.world.children.whereType<DewThread>(), isEmpty);
+        game.update(1);
+        game.mist(b);
+        game.update(0);
+        expect(game.world.children.whereType<DewThread>(), hasLength(1));
+        expect(b.dewLink, 2);
+        // Near the end of the first one's hold, a third link starts its
+        // hold over once the glow has rippled back to it.
+        for (var t = 0.0; t < PlantSprite.dewHold - 2; t += 0.5) {
+          game.update(0.5);
+        }
+        game.mist(c);
+        expect(links, [1, 2, 3]);
+        expect(game.dewChainLength, 3);
+        expect(c.dewLink, 3);
+        game.update(1);
+        for (var t = 0.0; t < PlantSprite.dewHold - 2; t += 0.5) {
+          game.update(0.5);
+        }
+        expect(a.dewGlow, greaterThan(0.4), reason: 'kept glowing');
+        // Left to wear off, the chain is broken: the next starts over.
+        for (
+          var t = 0.0;
+          t < PlantSprite.dewHold + PlantSprite.dewFade;
+          t += 0.5
+        ) {
+          game.update(0.5);
+        }
+        expect(game.dewChainLength, 0);
+        game.mist(a);
+        expect(links.last, 1);
+      },
+    );
+
+    test('a chain says how long it is and steps up', () {
+      expect(DewChain.noteOf(3), 'Dew chain ×3');
+      expect(DewChain.noteOf(1), isNull);
+      expect(DewChain.tap(1), 0);
+      expect(DewChain.tap(DewChain.cheerAt), 2);
+      expect(DewChain.bloomScale(3), greaterThan(DewChain.bloomScale(2)));
+      expect(DewChain.sparks(4), greaterThan(DewChain.sparks(2)));
+      expect(DewChain.flareAt(DewChain.flareFor), 0);
+    });
   });
 }

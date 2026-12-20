@@ -273,7 +273,8 @@ void main() {
       (game) async {
         await game.ready();
         final misted = <String>[];
-        game.onMisted = (s, {required refreshed}) => misted.add(s.plant.plot);
+        game.onMisted = (s, {required refreshed, link = 1}) =>
+            misted.add(s.plant.plot);
         game.startMisting();
         final s = game.plantSprites.single;
         // Held on its middle.
@@ -311,7 +312,7 @@ void main() {
       (game) async {
         await game.ready();
         var misted = 0;
-        game.onMisted = (_, {required refreshed}) => misted++;
+        game.onMisted = (_, {required refreshed, link = 1}) => misted++;
         game.startMisting();
         round(game, 0, share: 0.5, frames: 30);
         expect(misted, 0);
@@ -347,7 +348,7 @@ void main() {
         var puffs = 0;
         final misted = <String>[];
         game.onMistPuff = (_) => puffs++;
-        game.onMisted = (s, {required refreshed}) {
+        game.onMisted = (s, {required refreshed, link = 1}) {
           expect(refreshed, isFalse);
           misted.add(s.plant.plot);
         };
@@ -386,7 +387,8 @@ void main() {
         await game.ready();
         expect(game.anyWantsMisting, isFalse);
         final refreshes = <bool>[];
-        game.onMisted = (_, {required refreshed}) => refreshes.add(refreshed);
+        game.onMisted = (_, {required refreshed, link = 1}) =>
+            refreshes.add(refreshed);
         game.startMisting();
         round(game, 0);
         expect(refreshes, [true]);

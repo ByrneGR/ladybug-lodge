@@ -7,6 +7,7 @@ import 'package:flame/components.dart';
 import '../art/palette.dart';
 import '../world/plants.dart';
 import 'depth.dart';
+import 'dew_chain.dart';
 import 'grown_finale.dart';
 import 'misting.dart';
 import 'scene_light.dart';
@@ -858,8 +859,41 @@ class PlantSprite extends PositionComponent
   /// [dewBloom] of [dewGlow]: soft light, so smooth.
   static const dewBlur = 3.0, dewBloom = 0.85;
 
-  /// Starts its dew glow over: it was just misted.
-  void glowWithDew() => _dewTime = 0;
+  /// Which link of a dew chain it was misted as ([DewChain], 1 alone):
+  /// the longer the chain, the brighter and wider its bloom.
+  int _dewLink = 1;
+
+  /// Its dew chain link ([_dewLink]).
+  int get dewLink => _dewLink;
+
+  /// Seconds until a chain flare fires ([chainFlare]), and since it did.
+  double? _flareIn;
+  double? _flareTime;
+
+  /// Starts its dew glow over: it was just misted, as [link] of a dew
+  /// chain ([DewChain]; 1 alone).
+  void glowWithDew({int link = 1}) {
+    _dewTime = 0;
+    _dewLink = link;
+  }
+
+  /// A newer plant joined its dew chain: in [delay] seconds its glow
+  /// flares ([DewChain.flareAt]; not with Reduce Motion) and its hold
+  /// starts over, so the chain keeps glowing while it grows. Its breath
+  /// keeps its beat.
+  void chainFlare(double delay) {
+    if (_dewTime == null) return;
+    _flareIn = delay;
+  }
+
+  void _fireFlare() {
+    _flareIn = null;
+    final t = _dewTime;
+    if (t == null) return;
+    const settled = dewIn + 0.5;
+    if (t > settled) _dewTime = settled + (t - settled) % dewBreath;
+    if (!game.reduceMotion) _flareTime = 0;
+  }
 
   /// Whether it's wearing its dew glow.
   bool get dewy => _dewTime != null;
@@ -868,6 +902,14 @@ class PlantSprite extends PositionComponent
   double get dewGlow {
     final t = _dewTime;
     if (t == null) return 0;
+    final flare = switch (_flareTime) {
+      final f? => DewChain.flareAt(f),
+      null => 0.0,
+    };
+    return _baseGlow(t) + flare;
+  }
+
+  double _baseGlow(double t) {
     final still = game.reduceMotion;
     final breath = still
         ? dewHigh
@@ -889,9 +931,20 @@ class PlantSprite extends PositionComponent
   }
 
   void _updateDew(double dt) {
+    if (_flareTime case final f?) {
+      _flareTime = f + dt >= DewChain.flareFor ? null : f + dt;
+    }
+    if (_flareIn case final w?) {
+      if (w - dt <= 0) {
+        _fireFlare();
+      } else {
+        _flareIn = w - dt;
+      }
+    }
     final t = _dewTime;
     if (t == null) return;
     _dewTime = t + dt >= dewHold + dewFade ? null : t + dt;
+    if (_dewTime == null) _flareIn = _flareTime = null;
   }
 
   /// Draws its dew glow round [slot] with [draw] (shifted), under it.
@@ -904,13 +957,14 @@ class PlantSprite extends PositionComponent
       _renderSides(canvas, draw);
       return;
     }
-    const blur = dewBlur;
+    final blur = dewBlur * DewChain.blurScale(_dewLink);
+    final bloom = dewBloom * DewChain.bloomScale(_dewLink);
     canvas.saveLayer(
-      (ui.Offset.zero & type.size).inflate(dewBlur * 4),
+      (ui.Offset.zero & type.size).inflate(blur * 4),
       ui.Paint()
         ..imageFilter = ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur)
         ..colorFilter = ui.ColorFilter.mode(
-          dewColors.middle.withValues(alpha: (a * dewBloom).clamp(0.0, 1.0)),
+          dewColors.middle.withValues(alpha: (a * bloom).clamp(0.0, 1.0)),
           ui.BlendMode.srcIn,
         ),
     );

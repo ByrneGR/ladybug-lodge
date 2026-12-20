@@ -75,11 +75,12 @@ class Sounds {
     _play(_mist[take], 0.75 + _random.nextDouble() * 0.25);
   }
 
-  /// A plant misted: a soft glassy sparkle.
-  void shimmer() {
+  /// A plant misted: a soft glassy sparkle, at [volume] (louder down a
+  /// dew chain).
+  void shimmer({double volume = 0.8}) {
     final s = _shimmer;
     if (!enabled || s == null) return;
-    _play(s, 0.8);
+    _play(s, volume.clamp(0.0, 1.0));
   }
 
   AudioPlayer? _song;
