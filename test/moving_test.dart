@@ -6,6 +6,7 @@ import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/planting_guide.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/things.dart';
 
 import 'content_helper.dart';
 import 'garden_test.dart' show FakeClock, planted;
@@ -158,6 +159,73 @@ void main() {
         expect(game.whyNotMoving, TerrariumGame.nothingToMove);
         expect(game.startMoving(), isFalse);
         expect(game.moving, isFalse);
+      },
+    );
+  });
+
+  group('moving things', () {
+    TerrariumGame withThing(Thing thing) {
+      saved = [];
+      return TerrariumGame(
+        content: testContent,
+        plants: const [starterFern],
+        things: [thing],
+        now: FakeClock(planted).call,
+        onGardenChanged: saved.add,
+        withLitter: false,
+      );
+    }
+
+    testWithGame<TerrariumGame>(
+      'a bed dragged to an open plot moves there, still its bug\'s',
+      () => withThing(const Thing('bed', plot: 'r3c1', owner: 0)),
+      (game) async {
+        await game.ready();
+        final bed = game.thingSprites.single;
+        expect(game.whyNotMoving, isNull);
+        expect(game.startMoving(), isTrue);
+
+        final grabbed = bed.foot - const ui.Offset(0, 10);
+        expect(game.thingAt(grabbed), same(bed));
+        expect(game.moveStart(grabbed), isNull);
+        expect(game.heldThing, same(bed));
+        expect(game.held, isNull);
+        expect(bed.lifted, isTrue);
+
+        final to = game.openSpotsFor(bed.kind).firstWhere((p) => p != 'r3c1');
+        final there = game.map.bed.footOf(to);
+        expect(game.moveOver(there - (bed.foot - grabbed)), isNull);
+        expect(game.movePick, to);
+        expect(await game.moveEnd(), isTrue);
+        await game.ready();
+
+        expect(game.holding, isFalse);
+        expect(bed.lifted, isFalse);
+        expect(bed.thing.plot, to);
+        expect(bed.foot, there);
+        expect(bed.thing.owner, 0, reason: 'still its bug\'s');
+        expect(game.takenPlots, contains(to));
+        expect(game.takenPlots, isNot(contains('r3c1')));
+        expect(saved.last.things.single.plot, to, reason: 'saved');
+        expect(game.world.children.whereType<PlantingGuide>(), isEmpty);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a thing the ants are still building is left to them',
+      () => withThing(Thing('trampoline', plot: 'r3c1', placedAt: planted)),
+      (game) async {
+        await game.ready();
+        final t = game.thingSprites.single;
+        expect(t.building, isNotNull);
+        game.startMoving();
+        expect(game.moveStart(t.foot - const ui.Offset(0, 6)), isNotNull);
+        expect(game.holding, isFalse);
+        expect(
+          await game.moveThingTo(t, game.openSpotsFor(t.kind).first),
+          isFalse,
+        );
+        expect(t.thing.plot, 'r3c1');
       },
     );
   });

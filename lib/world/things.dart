@@ -233,6 +233,11 @@ class Thing {
   Thing ownedBy(int? owner) =>
       Thing(kind, plot: plot, placedAt: placedAt, owner: owner);
 
+  /// It, moved to the plot called [plot] (the Move tool): built as it was,
+  /// still its bug's.
+  Thing on(String plot) =>
+      Thing(kind, plot: plot, placedAt: placedAt, owner: owner);
+
   /// When it's built: [placedAt] plus [kind]'s build time.
   DateTime? readyAt(ThingKind kind) => placedAt?.add(kind.buildTime);
 

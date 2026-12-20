@@ -22,26 +22,51 @@ import 'terrarium_game.dart';
 class ThingSprite extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   ThingSprite({
-    required this.thing,
+    required Thing thing,
     required this.kind,
-    required this.foot,
+    required ui.Offset foot,
     required this.slot,
-  }) {
+  }) : _thing = thing, // ignore: prefer_initializing_formals
+       // ignore: prefer_initializing_formals
+       _foot = foot {
     size = Vector2(kind.size.width, kind.size.height);
-    final p = topLeft;
-    position = Vector2(p.dx, p.dy);
-    slot
-      ..offset = p
-      ..depth = SceneLight.depthOfRow(foot.dy);
+    _place();
     _show();
-    updateDepth();
   }
 
-  final Thing thing;
+  /// What it is and where, as saved; another plot once moved ([moveTo]).
+  Thing get thing => _thing;
+  Thing _thing;
   final ThingKind kind;
 
   /// Where it stands: its plot's foot.
-  final ui.Offset foot;
+  ui.Offset get foot => _foot;
+  ui.Offset _foot;
+
+  void _place() {
+    final p = topLeft + ui.Offset(_wobble.toDouble(), 0);
+    position = Vector2(p.dx, p.dy);
+    slot
+      ..offset = p
+      ..depth = SceneLight.depthOfRow(_foot.dy);
+    updateDepth();
+  }
+
+  /// Moves it to the plot called [plot], whose foot is [foot] (the Move
+  /// tool, `TerrariumGame.moveTo`), popping there if [animate]. It's put
+  /// down: no longer [lifted].
+  void moveTo(String plot, ui.Offset foot, {bool animate = true}) {
+    _thing = _thing.on(plot);
+    _foot = foot;
+    lifted = false;
+    _place();
+    if (animate) pop();
+  }
+
+  /// Whether the player has picked it up to move it: it's drawn
+  /// see-through (`PlantSprite.liftedOpacity`) where it stands, while the
+  /// guide shows where it would go.
+  bool lifted = false;
 
   /// Where it's lit, in its kind's batch.
   final SpriteSlot slot;
@@ -140,6 +165,17 @@ class ThingSprite extends PositionComponent
 
   @override
   void render(ui.Canvas canvas) {
+    if (!lifted) return _render(canvas);
+    canvas.saveLayer(
+      null,
+      ui.Paint()
+        ..color = const ui.Color.fromRGBO(0, 0, 0, PlantSprite.liftedOpacity),
+    );
+    _render(canvas);
+    canvas.restore();
+  }
+
+  void _render(ui.Canvas canvas) {
     final t = _popTime;
     if (t == null) {
       if (_beckoning) _renderGlow(canvas);

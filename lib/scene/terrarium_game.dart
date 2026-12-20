@@ -4702,13 +4702,21 @@ class TerrariumGame extends FlameGame {
   /// The plant picked up to move ([moveStart]), or null.
   PlantSprite? get held => _held;
   PlantSprite? _held;
+
+  /// The thing picked up to move ([moveStart]): the bed, the trampoline;
+  /// or null.
+  ThingSprite? get heldThing => _heldThing;
+  ThingSprite? _heldThing;
+
+  /// Whether a plant or a thing is picked up to move.
+  bool get holding => _held != null || _heldThing != null;
   PlantingGuide? _moveGuide;
 
-  /// The plot the held plant would go on if let go now, or null.
+  /// The plot the held plant or thing would go on if let go now, or null.
   String? get movePick => _moveGuide?.picked;
 
-  /// From the finger to the held plant's foot, art pixels, so its foot
-  /// keeps where it was under the finger ([moveOver]).
+  /// From the finger to the held plant's or thing's foot, art pixels, so
+  /// its foot keeps where it was under the finger ([moveOver]).
   ui.Offset _grab = ui.Offset.zero;
 
   /// What the Move button says with nothing to move.
@@ -4718,9 +4726,10 @@ class TerrariumGame extends FlameGame {
   static const noRoomToMove = 'No open spot to move to';
 
   /// Why the Move tool has nothing to do now, or null when it has: a
-  /// plant out of its seed, and an open plot.
+  /// plant out of its seed or a thing, and an open plot.
   String? get whyNotMoving {
-    if (!isLoaded || !plantSprites.any((s) => !s.plant.isSeed)) {
+    if (!isLoaded ||
+        (!plantSprites.any((s) => !s.plant.isSeed) && thingSprites.isEmpty)) {
       return nothingToMove;
     }
     if (map.bed.freePlots(takenPlots, open: openTerraces) == 0) {
@@ -4729,10 +4738,10 @@ class TerrariumGame extends FlameGame {
     return null;
   }
 
-  /// Takes the Move tool out, after v1's re-arrange: a plant dragged from
-  /// its plot ([moveStart], [moveOver], [moveEnd]) goes to the open plot
-  /// it's let go on, as it is. False, and nothing taken out, when there's
-  /// nothing to move ([whyNotMoving]).
+  /// Takes the Move tool out, after v1's re-arrange: a plant or a thing
+  /// dragged from its plot ([moveStart], [moveOver], [moveEnd]) goes to
+  /// the open plot it's let go on, as it is. False, and nothing taken out,
+  /// when there's nothing to move ([whyNotMoving]).
   bool startMoving() {
     if (whyNotMoving != null) return false;
     stopPlanting();
@@ -4759,13 +4768,57 @@ class TerrariumGame extends FlameGame {
     return null;
   }
 
+  /// Why [thing] can't be picked up to move now, or null: one the
+  /// carpenter ants are building is left to them, a trampoline a bug is
+  /// bouncing on (or on its way to) to the bug, and a bed a bug is napping
+  /// in (or sleepy by, or on its way to) to its nap.
+  String? whyNotLiftThing(ThingSprite thing) {
+    if (thing.building != null) return 'Let the ants finish it';
+    if (thing.kind.bounces &&
+        identical(thing, trampoline) &&
+        critterSprites.any((c) => c.wander.jumping)) {
+      return 'Someone is bouncing on it';
+    }
+    if (identical(thing, bed)) return 'Someone is napping in it';
+    return null;
+  }
+
+  /// The thing at [point] (art pixels), the front-most, or null: on its
+  /// canvas, or within a finger's size of its middle.
+  ThingSprite? thingAt(ui.Offset point) {
+    final least = PlantSprite.minTapSize / (fit?.zoom ?? 1);
+    ThingSprite? on;
+    for (final t in thingSprites) {
+      final box = t.topLeft & t.kind.size;
+      final reach = ui.Rect.fromCenter(
+        center: box.center,
+        width: math.max(box.width, least),
+        height: math.max(box.height, least),
+      );
+      if (!box.contains(point) && !reach.contains(point)) continue;
+      if (on == null || t.footY > on.footY) on = t;
+    }
+    return on;
+  }
+
   /// A finger down at [at] (art pixels) with the Move tool out: picks up
-  /// the plant there, if any. Null when it picked one up or there was none;
-  /// otherwise why it can't be moved ([whyNotLift]).
+  /// the plant or thing there, if any (whichever stands in front). Null
+  /// when it picked one up or there was none; otherwise why it can't be
+  /// moved ([whyNotLift], [whyNotLiftThing]).
   String? moveStart(ui.Offset at) {
     if (!_moving || !isLoaded) return null;
     moveCancel();
-    final plant = plantAt(at);
+    final plant = plantAt(at), thing = thingAt(at);
+    if (thing != null && (plant == null || thing.footY >= plant.footY)) {
+      if (whyNotLiftThing(thing) case final why?) return why;
+      _heldThing = thing..lifted = true;
+      _grab = thing.foot - at;
+      world.add(
+        _moveGuide = PlantingGuide(thing.kind, from: thing.thing.plot)
+          ..picked = thing.thing.plot,
+      );
+      return null;
+    }
     if (plant == null) return null;
     if (whyNotLift(plant) case final why?) return why;
     _held = plant..lifted = true;
@@ -4781,29 +4834,32 @@ class TerrariumGame extends FlameGame {
     return null;
   }
 
-  /// The finger moves to [at] (art pixels) holding a plant: the plot
-  /// under its foot ([_grab] from the finger) is picked if it can go
+  /// The finger moves to [at] (art pixels) holding a plant or thing: the
+  /// plot under its foot ([_grab] from the finger) is picked if it can go
   /// there. Null when it can, or isn't over a plot; otherwise why not.
   String? moveOver(ui.Offset at) {
-    final plant = _held, guide = _moveGuide;
-    if (plant == null || guide == null) return null;
+    final guide = _moveGuide;
+    if (!holding || guide == null) return null;
     final plot = map.bed.plotNear(at + _grab, reach: plantReach);
     if (plot == null) {
       guide.picked = null;
       return null;
     }
-    final why = whyNotMoveTo(plant, plot);
+    final why = switch ((_held, _heldThing)) {
+      (final p?, _) => whyNotMoveTo(p, plot),
+      (_, final t?) => whyNotMoveThingTo(t, plot),
+      _ => null,
+    };
     guide.picked = why == null ? plot : null;
     return why;
   }
 
-  /// Why [plant] can't go on the plot called [plot], or null: the planting
-  /// rules, as if its own plot were empty ([MossBed.whyNot]).
-  String? whyNotMoveTo(PlantSprite plant, String plot) {
-    final from = plant.plant.plot;
+  /// Why what stands on [from] (a [footprint]) can't go on [plot], or
+  /// null: the planting rules, as if [from] were empty ([MossBed.whyNot]).
+  String? _whyNotFrom(String from, Footprint footprint, String plot) {
     if (plot == from) return null;
     return map.bed.whyNot(
-      plant.type,
+      footprint,
       plot,
       {...takenPlots}..remove(from),
       growing: {...growingPlots}..remove(from),
@@ -4811,19 +4867,33 @@ class TerrariumGame extends FlameGame {
     );
   }
 
-  /// The finger lifts holding a plant: it goes to the picked plot, if
-  /// any. True when it moved to another plot.
+  /// Why [plant] can't go on the plot called [plot], or null: the planting
+  /// rules, as if its own plot were empty ([MossBed.whyNot]).
+  String? whyNotMoveTo(PlantSprite plant, String plot) =>
+      _whyNotFrom(plant.plant.plot, plant.type, plot);
+
+  /// Why [thing] can't go on the plot called [plot], or null, as for a
+  /// plant ([whyNotMoveTo]).
+  String? whyNotMoveThingTo(ThingSprite thing, String plot) =>
+      _whyNotFrom(thing.thing.plot, thing.kind, plot);
+
+  /// The finger lifts holding a plant or thing: it goes to the picked
+  /// plot, if any. True when it moved to another plot.
   Future<bool> moveEnd() async {
-    final plant = _held, to = _moveGuide?.picked;
+    final plant = _held, thing = _heldThing, to = _moveGuide?.picked;
     moveCancel();
-    if (plant == null || to == null || to == plant.plant.plot) return false;
-    return moveTo(plant, to);
+    if (to == null) return false;
+    if (plant != null && to != plant.plant.plot) return moveTo(plant, to);
+    if (thing != null && to != thing.thing.plot) return moveThingTo(thing, to);
+    return false;
   }
 
   /// Puts back whatever's held, where it was.
   void moveCancel() {
     _held?.lifted = false;
     _held = null;
+    _heldThing?.lifted = false;
+    _heldThing = null;
     _moveGuide?.removeFromParent();
     _moveGuide = null;
   }
@@ -4855,6 +4925,32 @@ class TerrariumGame extends FlameGame {
     await _redrawGround();
     return true;
   }
+
+  /// Moves [thing] to the plot called [plot], as it is: built, still its
+  /// bug's. It pops there (not with Reduce Motion), sweeps what lies under
+  /// it, critters near it turn to look, its shadow moves and the garden is
+  /// saved. False, and nothing moved, if it can't be moved now
+  /// ([whyNotLiftThing]) or can't go there ([whyNotMoveThingTo]).
+  Future<bool> moveThingTo(ThingSprite thing, String plot) async {
+    if (!thingSprites.contains(thing) || whyNotLiftThing(thing) != null) {
+      return false;
+    }
+    if (whyNotMoveThingTo(thing, plot) != null) return false;
+    final foot = map.bed.footOf(plot);
+    thing.moveTo(plot, foot, animate: !reduceMotion);
+    if (map.bed.plotOrNull(plot) case final p?) litter.plantedOn(p.patch);
+    _syncDebris();
+    for (final c in critterSprites) {
+      c.wander.notice(foot);
+    }
+    onThingMoved?.call(thing);
+    onGardenChanged?.call(gardenNow);
+    await _redrawGround();
+    return true;
+  }
+
+  /// Called as a thing is moved to a new plot ([moveThingTo]).
+  void Function(ThingSprite thing)? onThingMoved;
 
   /// Called as a plant is moved to a new plot ([moveTo]).
   void Function(PlantSprite plant)? onMoved;

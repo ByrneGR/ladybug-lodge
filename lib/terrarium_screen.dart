@@ -1135,11 +1135,18 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
 
   bool get _moving => game.moving;
 
-  /// What the hint says while the Move tool is out.
+  /// What the hint says while the Move tool is out: with a thing in the
+  /// jar too, [moveAnyHint].
   static const moveHint = 'Drag a plant to a new spot';
+  static const moveAnyHint = 'Drag a plant or item to a new spot';
 
-  /// What it says while a plant is held over a spot it can go.
+  /// What it says while a plant is held over a spot it can go, and a
+  /// thing ([dropThingHint]).
   static const dropHint = 'Let go to plant it here';
+  static const dropThingHint = 'Let go to put it here';
+
+  String get _moveHint => game.thingSprites.isEmpty ? moveHint : moveAnyHint;
+  String get _dropHint => game.heldThing == null ? dropHint : dropThingHint;
 
   /// The Move button: takes the Move tool out, if there's a plant to move
   /// and somewhere to move it.
@@ -1148,7 +1155,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _noteReset?.cancel();
     setState(() {
       _note = null;
-      _hint = moveHint;
+      _hint = _moveHint;
     });
   }
 
@@ -1166,39 +1173,38 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (game.moveStart(f.toArt(at)) case final why?) {
       return _flashMoveHint(why);
     }
-    if (game.held == null) return;
+    if (!game.holding) return;
     HapticFeedback.selectionClick();
     _hintReset?.cancel();
-    setState(() => _hint = dropHint);
+    setState(() => _hint = _dropHint);
   }
 
   /// The finger moves holding a plant: the hint says whether it can go on
   /// the spot under it, and why not; a click as it comes onto a new spot.
   void _carryPlant(Offset at) {
     final f = game.fit;
-    if (f == null || game.held == null) return;
+    if (f == null || !game.holding) return;
     final was = game.movePick;
     final why = game.moveOver(f.toArt(at));
     final now = game.movePick;
     if (now != null && now != was) HapticFeedback.selectionClick();
-    final hint = why ?? (now == null ? moveHint : dropHint);
+    final hint = why ?? (now == null ? _moveHint : _dropHint);
     if (hint != _hint) setState(() => _hint = hint);
   }
 
   /// The finger lifts holding a plant: it's planted on the spot under it,
   /// or goes back where it was.
   Future<void> _dropPlant() async {
-    final held = game.held;
-    if (held == null) return;
+    if (!game.holding) return;
     final moved = await game.moveEnd();
     if (!mounted) return;
     if (moved) HapticFeedback.mediumImpact();
-    setState(() => _hint = moveHint);
+    setState(() => _hint = _moveHint);
   }
 
   void _cancelCarry() {
     game.moveCancel();
-    if (mounted && _moving) setState(() => _hint = moveHint);
+    if (mounted && _moving) setState(() => _hint = _moveHint);
   }
 
   /// Shows [note] in the hint for a moment, then the Move tool's hint.
@@ -1206,8 +1212,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _hintReset?.cancel();
     setState(() => _hint = note);
     _hintReset = Timer(const Duration(seconds: 2), () {
-      if (mounted && _moving && game.held == null) {
-        setState(() => _hint = moveHint);
+      if (mounted && _moving && !game.holding) {
+        setState(() => _hint = _moveHint);
       }
     });
   }
@@ -1602,7 +1608,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     }
     if (_raking) return _hint ?? rakeHint;
     if (_trimming) return _hint ?? trimHint;
-    if (_moving) return _hint ?? moveHint;
+    if (_moving) return _hint ?? _moveHint;
     if (game.focused) return _tuckGuide ?? _note;
     return _feedHint ?? _note;
   }
@@ -1739,8 +1745,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   Future<void> _tap(Offset at) async {
     if (_raking || _misting) return;
     if (_moving) {
-      // Plants are dragged; a tap on one says how.
-      if (game.plantAtScreen(at) != null) {
+      // Plants and things are dragged; a tap on one says how.
+      final f = game.fit;
+      if (game.plantAtScreen(at) != null ||
+          (f != null && game.thingAt(f.toArt(at)) != null)) {
         _flashMoveHint('Hold it and drag it to a new spot');
       }
       return;
@@ -1976,6 +1984,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onBallCaught = (() => _did(const [Milestone.catchBall]))
       ..onFlip = ((_) => _did(const [Milestone.flip]))
       ..onMoved = ((_) => _did(const [Milestone.move]))
+      ..onThingMoved = ((_) => _did(const [Milestone.move]))
       ..onBallCharging = ((charge) => charge < 0.5
           ? HapticFeedback.selectionClick()
           : HapticFeedback.lightImpact())
