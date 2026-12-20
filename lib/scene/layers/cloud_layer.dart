@@ -75,15 +75,16 @@ class CloudLayer extends Component with HasGameReference<TerrariumGame> {
   @override
   void render(ui.Canvas canvas) {
     final d = dissolve;
-    final parts = d == null ? const <DayPart>[(0, null)] : game.windowDay.parts;
-    for (final (day, mask) in parts) {
-      final clouds = days[day.clamp(0, days.length - 1)];
-      for (final band in TerrariumArt.cloudBands) {
-        if (d == null || mask == null) {
-          _band(canvas, band, clouds);
-        } else {
-          d.draw(canvas, band.bounds, mask, () => _band(canvas, band, clouds));
-        }
+    for (final band in TerrariumArt.cloudBands) {
+      if (d == null) {
+        _band(canvas, band, days.first);
+      } else {
+        d.drawDays(
+          canvas,
+          band.bounds,
+          game.windowDay,
+          (day) => _band(canvas, band, days[day.clamp(0, days.length - 1)]),
+        );
       }
     }
   }

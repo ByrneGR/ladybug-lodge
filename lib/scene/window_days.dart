@@ -151,8 +151,9 @@ abstract final class WindowDays {
   /// How long each day shows before the next dissolves in.
   static const every = Duration(minutes: 10);
 
-  /// Seconds the view takes to dissolve into the next day.
-  static const fade = 8.0;
+  /// Seconds the view takes to change into the next day: slow, so it's
+  /// barely seen happening, like the weather.
+  static const fade = 50.0;
 
   /// Off in tests (`test/flutter_test_config.dart`), so the view is the
   /// painting's midday whatever the time; tests of the days turn it on.
@@ -263,14 +264,17 @@ class DayShown {
     return 0;
   }
 
-  /// How many of [Dissolve]'s steps [to] covers.
-  int get level => (share * Dissolve.levels).round().clamp(0, Dissolve.levels);
+  /// Where the change has got to in [Dissolve]'s steps: a cell of step k
+  /// is [to] by [Dissolve.shareOf]. It runs [Dissolve.blend] past either
+  /// end, so the first and last cells fade all the way.
+  int get level =>
+      (share * (Dissolve.levels + Dissolve.blend) - Dissolve.blend / 2).round();
 
   /// Each day showing and which of the view's pixels it covers.
   List<DayPart> get parts {
+    if (from == to || share >= 1) return [(to, null)];
+    if (share <= 0) return [(from, null)];
     final l = level;
-    if (from == to || l >= Dissolve.levels) return [(to, null)];
-    if (l <= 0) return [(from, null)];
     return [
       (from, (level: l, covered: false)),
       (to, (level: l, covered: true)),
@@ -291,77 +295,99 @@ class DayShown {
   String toString() => 'DayShown($from -> $to, $share)';
 }
 
-/// A day showing in the view, and which of its pixels: all of them (null),
-/// or a dissolve's: the [Dissolve] cells under its level, or the rest.
+/// A day showing in the view, and how much of each of its pixels: all of
+/// them (null), or a change's: [Dissolve.shareOf] each cell (covered, the
+/// day coming in) or the rest (the day going).
 typedef DayPart = (int day, ({int level, bool covered})? mask);
 
-/// A dissolve from one day to the next on the coarse grid: each coarse
-/// pixel turns over at its own moment, in a scattered order that repeats
-/// every [side] of them, so the new day speckles in like the light
-/// settling, crisp and on both days' colors.
+/// A change from one day to the next on the coarse grid: each coarse pixel
+/// of the view turns at its own step, in the order the pipeline draws from
+/// the view (`build_days.py`'s `turns`, `days/turns.png`): the sky from its
+/// top down, the sea from the horizon toward us, the town far to near, each
+/// window on its own, the fronts uneven. Each cell fades from one day to the
+/// other over [blend] steps about its own, so the new day comes in like the
+/// weather changing, with no grain: crisp pixels, though a fading one is
+/// between the two days' colors for a moment.
 class Dissolve {
-  Dissolve._(this._cells);
+  Dissolve(this._cells, this.steps, this.columns);
 
-  /// The order's tile, in coarse pixels each way: wider than half the
-  /// window, so it hardly shows repeating.
-  static const side = 64;
+  /// The order's file.
+  static const file = 'days/turns.png';
 
   /// Its steps (an alpha's).
   static const levels = 256;
 
-  /// Each cell's step, row by row: every step as often as the others,
-  /// shuffled (seeded).
-  static final List<int> order = [
-    for (var i = 0; i < side * side; i++) i % levels,
-  ]..shuffle(math.Random(7));
+  /// How many steps a cell takes to fade from one day to the next, about
+  /// its own: about a quarter of the change, some 12 s of it.
+  static const blend = 64;
+
+  /// How much a cell of [step] has turned at [level], 0 to 1.
+  static double shareOf(int step, int level) =>
+      ((level - step) / blend + 0.5).clamp(0.0, 1.0);
+
+  /// Where its first cell sits: the coarse pixel at or over the view's
+  /// top left.
+  static final origin = ui.Offset(
+    (TerrariumArt.view.left / TerrariumArt.coarse).floorToDouble() *
+        TerrariumArt.coarse,
+    (TerrariumArt.view.top / TerrariumArt.coarse).floorToDouble() *
+        TerrariumArt.coarse,
+  );
 
   /// The order as an image: each pixel's alpha its cell's step.
   final ui.Image _cells;
 
-  static Future<Dissolve> load() async {
-    final px = Uint8List(4 * order.length);
-    for (var i = 0; i < order.length; i++) {
-      px.setAll(i * 4, [255, 255, 255, order[i]]);
+  /// Each cell's step, row by row, [columns] to a row.
+  final Uint8List steps;
+  final int columns;
+
+  int get rows => steps.length ~/ columns;
+
+  /// Reads the order from [image] (each pixel's alpha its step).
+  static Future<Dissolve> of(ui.Image image) async {
+    final px = (await image.toByteData())!.buffer.asUint8List();
+    final steps = Uint8List(px.length ~/ 4);
+    for (var i = 0; i < steps.length; i++) {
+      steps[i] = px[i * 4 + 3];
     }
-    final buffer = await ui.ImmutableBuffer.fromUint8List(px);
-    final descriptor = ui.ImageDescriptor.raw(
-      buffer,
-      width: side,
-      height: side,
-      pixelFormat: ui.PixelFormat.rgba8888,
-    );
-    final codec = await descriptor.instantiateCodec();
-    final image = (await codec.getNextFrame()).image;
-    codec.dispose();
-    descriptor.dispose();
-    buffer.dispose();
-    return Dissolve._(image);
+    return Dissolve(image, steps, image.width);
   }
 
-  /// Whether the cell at [x], [y] (whole coarse pixels) is covered at
-  /// [level]: its step is under it.
-  static bool covers(int x, int y, int level) =>
-      order[(y % side) * side + (x % side)] < level;
+  /// The step of the cell at [x], [y] (whole coarse pixels of the art),
+  /// the nearest edge's past the order's.
+  int stepAt(int x, int y) {
+    final c = TerrariumArt.coarse;
+    final cx = (x - origin.dx ~/ c).clamp(0, columns - 1);
+    final cy = (y - origin.dy ~/ c).clamp(0, rows - 1);
+    return steps[cy * columns + cx];
+  }
 
-  /// Keeps (dstIn) the pixels of [part]'s mask: a threshold of the order's
-  /// steps, so a step under [level] is covered and the rest aren't.
+  /// How much the cell at [x], [y] (whole coarse pixels) has turned at
+  /// [level], 0 to 1.
+  double coverAt(int x, int y, int level) => shareOf(stepAt(x, y), level);
+
+  /// Keeps (dstIn) each pixel by [part]'s share of it: [shareOf] its cell
+  /// for the day coming in (covered), the rest for the day going.
   ui.Paint keep(({int level, bool covered}) part) {
-    // Alpha k for step k. Covered keeps k < level: 512 (level - k) - 256,
-    // at least 256 there and at most -256 past it, a hard edge; the rest
-    // is its opposite.
-    final sign = part.covered ? -512.0 : 512.0;
+    // Alpha k for step k. Covered: 255 ((level - k) / blend + 0.5), which
+    // the color filter clamps; the rest is its opposite.
+    final m = 255.0 / blend;
+    final covered = m * part.level + 127.5;
+    final sign = part.covered ? -m : m;
+    final bias = part.covered ? covered : 255 - covered;
+    final c = TerrariumArt.coarse * 1.0;
     return ui.Paint()
       ..blendMode = ui.BlendMode.dstIn
       ..isAntiAlias = false
       ..shader = ui.ImageShader(
         _cells,
-        ui.TileMode.repeated,
-        ui.TileMode.repeated,
+        ui.TileMode.clamp,
+        ui.TileMode.clamp,
         Float64List.fromList([
-          TerrariumArt.coarse * 1.0, 0, 0, 0, //
-          0, TerrariumArt.coarse * 1.0, 0, 0,
+          c, 0, 0, 0, //
+          0, c, 0, 0,
           0, 0, 1, 0,
-          0, 0, 0, 1,
+          origin.dx, origin.dy, 0, 1,
         ]),
         filterQuality: ui.FilterQuality.none,
       )
@@ -369,22 +395,35 @@ class Dissolve {
         0, 0, 0, 0, 255, //
         0, 0, 0, 0, 255,
         0, 0, 0, 0, 255,
-        0, 0, 0, sign, -sign * part.level + (part.covered ? -256 : 256),
+        0, 0, 0, sign, bias,
       ]);
   }
 
-  /// Draws [paint] into [bounds] showing only [mask]'s pixels (all of them
-  /// with none).
-  void draw(
+  /// Draws the days [shown] into [bounds], each by [paint] (which may
+  /// draw nothing, for a day that's the art's own): while it's changing,
+  /// the day going faded out and the day coming in faded in over it, each
+  /// pixel by its cell's share, added, so the two always make a whole.
+  void drawDays(
     ui.Canvas canvas,
     ui.Rect bounds,
-    ({int level, bool covered})? mask,
-    void Function() paint,
+    DayShown shown,
+    void Function(int day) paint,
   ) {
-    if (mask == null) return paint();
+    final parts = shown.parts;
+    if (parts.length == 1) return paint(parts.single.$1);
     canvas.saveLayer(bounds, ui.Paint());
-    paint();
-    canvas.drawRect(bounds, keep(mask));
+    for (final (day, mask) in parts) {
+      canvas.saveLayer(
+        bounds,
+        ui.Paint()
+          ..blendMode = mask!.covered
+              ? ui.BlendMode.plus
+              : ui.BlendMode.srcOver,
+      );
+      paint(day);
+      canvas.drawRect(bounds, keep(mask));
+      canvas.restore();
+    }
     canvas.restore();
   }
 }
@@ -402,19 +441,10 @@ class WindowView extends Component with HasGameReference<TerrariumGame> {
 
   @override
   void render(ui.Canvas canvas) {
-    for (final (day, mask) in game.windowDay.parts) {
+    dissolve.drawDays(canvas, TerrariumArt.view, game.windowDay, (day) {
       final view = views[day];
-      if (view == null) continue;
-      dissolve.draw(
-        canvas,
-        TerrariumArt.view,
-        mask,
-        () => canvas.drawImage(
-          view,
-          TerrariumArt.view.topLeft,
-          TerrariumGame.crisp,
-        ),
-      );
-    }
+      if (view == null) return;
+      canvas.drawImage(view, TerrariumArt.view.topLeft, TerrariumGame.crisp);
+    });
   }
 }

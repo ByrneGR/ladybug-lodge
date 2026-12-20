@@ -1428,7 +1428,7 @@ class TerrariumGame extends FlameGame {
       ),
     );
     final sky = await images.load(TerrariumArt.skyFile);
-    final dissolve = await Dissolve.load();
+    final dissolve = await Dissolve.of(await images.load(Dissolve.file));
     final artClouds = await images.load(TerrariumArt.cloudsFile);
     _turnDay();
     world.addAll([

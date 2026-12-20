@@ -130,6 +130,14 @@ void main() {
       if (day.cloudsFile case final clouds?) want[clouds] = TerrariumArt.size;
     }
     // The Terrain tool's ground and its patches, laid over the art.
+    // The days' turn order is a coarse pixel each, over the view from the
+    // coarse row at or over its top.
+    final c = TerrariumArt.coarse;
+    final view = TerrariumArt.view;
+    want[Dissolve.file] = ui.Size(
+      view.width / c,
+      ((view.bottom / c).ceil() - (view.top / c).floor()).toDouble(),
+    );
     want[TerrainGround.patchFile] = TerrariumArt.size;
     for (final t in testContent.terrains.where((t) => !t.base)) {
       for (final f in [t.file, t.normalFile, t.occlusionFile]) {

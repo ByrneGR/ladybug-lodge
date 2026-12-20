@@ -16,7 +16,8 @@ colors, so it's drawn as painted like the midday view.
 
 The midday view is the art's own (`terrarium.png`, with its sky run up into
 `room.png`); each other day is written to `assets/images/days/`:
-`<day>_view.png`, the view's opening (`VIEW`, its rows up into the room
+`turns.png`, the order the view's coarse pixels turn in as one day changes
+into the next (`turns`), and `<day>_view.png`, the view's opening (`VIEW`, its rows up into the room
 included) with its sky cleared of clouds, and `<day>_clouds.png`, its clouds
 where the midday's are (the art's size, as `terrarium_clouds.png`), so the
 game drifts them the same way. The sky, sea and lamp masks are the midday's.
@@ -987,6 +988,93 @@ DAYS = [SNOW, RAINBOW, NIGHT]
 BUILDERS = {"snow": build_snow, "rainbow": build_rainbow, "night": build_night}
 
 
+
+# --- the turn order --------------------------------------------------------------
+#
+# How a day changes into the next (`Dissolve` in `window_days.dart`): each
+# coarse pixel of the view turns at its own step, by what it is, so the
+# change follows the world's shapes rather than noise: the sky from its top
+# down to the horizon, the sea from the horizon toward us, the far hills,
+# then the town and beach far to near, each window on its own moment, the
+# lantern near the end. The game fades each cell over a share of the
+# change about its step (`Dissolve.blend`), so the fronts are soft; soft
+# noise makes them uneven.
+
+# Soft blobs of noise moving each cell's step a little (`NOISE` of the
+# change either way, `NOISE_BLUR` coarse pixels across), so no front is a
+# straight line.
+NOISE = 0.10
+NOISE_BLUR = 5
+# Where each part's sweep runs, as shares of the change (start, end).
+SKY_TURN = (0.04, 0.6)
+SEA_TURN = (0.22, 0.72)
+HILLS_TURN = (0.28, 0.6)
+LAND_TURN = (0.34, 0.9)
+WINDOW_TURN = (0.5, 0.95)
+TOWER_TURN = 0.55
+LANTERN_TURN = 0.93
+# The town's rows, far to near (art rows).
+LAND_ROWS = (60, 150)
+
+
+def turns(where: dict[str, np.ndarray]) -> np.ndarray:
+    """The turn order over the view's coarse cells (rows from the coarse row
+    at the view's top, art row `VIEW[1]` rounded down to the grid): each
+    cell's step, 0 to 255."""
+    l, t, r, b = VIEW
+    h, w = where["sky"].shape
+    ys = np.mgrid[t : t + h, 0:w][0].astype(float)
+
+    def sweep(mask, span, top, bottom):
+        f = np.clip((ys - top) / max(1, bottom - top), 0, 1)
+        return np.where(mask, span[0] + (span[1] - span[0]) * f, np.nan)
+
+    fine = np.full((h, w), np.nan)
+    sea_rows = np.nonzero(where["sea"].any(1))[0]
+    hill_rows = np.nonzero(where["hills"].any(1))[0]
+    for mask, span, top, bottom in [
+        (where["sky"], SKY_TURN, t, HORIZON),
+        (where["sea"], SEA_TURN, HORIZON, t + sea_rows.max()),
+        (where["hills"], HILLS_TURN, t + hill_rows.min(), t + hill_rows.max()),
+    ]:
+        fine = np.where(mask, sweep(mask, span, top, bottom), fine)
+    fine = np.where(where["tower"], TOWER_TURN, fine)
+    fine = np.where(where["lantern"], LANTERN_TURN, fine)
+    land = np.isnan(fine)
+    fine = np.where(land, sweep(land, LAND_TURN, *LAND_ROWS), fine)
+
+    c = 2
+    y0 = (t // c) * c  # the coarse row at or over the view's top
+    rows = -(-(t + h - y0) // c)
+    cols = w // c
+    cell = np.zeros((rows, cols))
+    window_at = np.full((rows, cols), np.nan)
+    rng = np.random.default_rng(11)
+    lab, n = ndimage.label(where["windows"])
+    times = rng.uniform(*WINDOW_TURN, n + 1)
+    for cy in range(rows):
+        for cx in range(cols):
+            fy0, fy1 = max(0, y0 + cy * c - t), min(h, y0 + (cy + 1) * c - t)
+            fx0, fx1 = cx * c, cx * c + c
+            block = fine[fy0:fy1, fx0:fx1]
+            cell[cy, cx] = np.median(block)
+            ids = lab[fy0:fy1, fx0:fx1]
+            if (ids > 0).any():
+                window_at[cy, cx] = times[ids[ids > 0][0]]
+    blobs = ndimage.gaussian_filter(rng.normal(size=(rows, cols)), NOISE_BLUR, mode="wrap")
+    blobs /= np.abs(blobs).max()
+    cell = cell + blobs * NOISE
+    cell = np.where(np.isnan(window_at), cell, window_at)
+    return np.clip(np.floor(cell * 256), 0, 255).astype(np.uint8)
+
+
+def write_turns(steps: np.ndarray) -> None:
+    out = np.zeros(steps.shape + (4,), np.uint8)
+    out[..., :3] = 255
+    out[..., 3] = steps
+    Image.fromarray(out).save(OUT / "turns.png", optimize=True)
+
+
 DART = ROOT / "lib/art/day_palettes.dart"
 
 
@@ -1084,8 +1172,14 @@ def main() -> None:
             Image.fromarray(pm).resize((v.shape[1] * 4, v.shape[0] * 4), Image.NEAREST).save(d / f"{name}_parts.png")
         print(f"{name}: {len(np.unique(v[..., :3].reshape(-1, 3), axis=0))} colors, "
               f"{len(spots.get('sparkles', []))} sparkles, {len(spots.get('eaves', []))} eaves")
+    steps = turns(parts(view, sky, sea))
     if write:
         write_dart(built)
+        write_turns(steps)
+    if "--preview" in sys.argv:
+        d = Path(sys.argv[sys.argv.index("--preview") + 1])
+        Image.fromarray(steps).resize((steps.shape[1] * 8, steps.shape[0] * 8), Image.NEAREST).save(d / "turns.png")
+    print(f"turns: {steps.shape[1]} x {steps.shape[0]} cells")
 
 
 if __name__ == "__main__":

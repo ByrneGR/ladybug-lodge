@@ -390,19 +390,36 @@ void main() {
       );
     });
 
-    test('dissolve a step of cells at a time, the two days between them', () {
-      for (var level = 0; level <= Dissolve.levels; level++) {
-        var covered = 0;
-        for (var y = 0; y < Dissolve.side; y++) {
-          for (var x = 0; x < Dissolve.side; x++) {
-            if (Dissolve.covers(x, y, level)) covered++;
-          }
-        }
-        expect(
-          covered,
-          level * Dissolve.side * Dissolve.side ~/ Dissolve.levels,
-        );
+    test('turn part by part in the view\'s order, the two days between '
+        'them', () async {
+      final codec = await ui.instantiateImageCodec(
+        File('assets/images/${Dissolve.file}').readAsBytesSync(),
+      );
+      final order = await Dissolve.of((await codec.getNextFrame()).image);
+      final c = TerrariumArt.coarse;
+      final view = TerrariumArt.view;
+      expect(order.columns * c, view.width);
+      expect(order.rows * c, greaterThanOrEqualTo(view.height));
+      int at(num x, num y) => order.stepAt(x ~/ c, y ~/ c);
+      // The sky turns from its top down, before the town and beach.
+      expect(at(100, -18), lessThan(at(100, 40)));
+      expect(at(100, 40), lessThan(at(100, 140)));
+      // Each step turns about as many cells as any other, not all at once.
+      final counts = List.filled(Dissolve.levels, 0);
+      for (final s in order.steps) {
+        counts[s]++;
       }
+      expect(counts.reduce(math.max), lessThan(order.steps.length ~/ 20));
+      // A cell fades over a while about its step, all the way by the end.
+      final step = order.stepAt(30, 0);
+      expect(Dissolve.shareOf(step, step), 0.5);
+      expect(Dissolve.shareOf(step, step - Dissolve.blend ~/ 2), 0);
+      expect(Dissolve.shareOf(step, step + Dissolve.blend ~/ 2), 1);
+      expect(const DayShown(0, 1, 0).level, lessThan(-Dissolve.blend ~/ 2 + 1));
+      expect(
+        const DayShown(0, 1, 1 - 1e-9).level,
+        greaterThanOrEqualTo(Dissolve.levels - 1 + Dissolve.blend ~/ 2),
+      );
       final parts = const DayShown(0, 1, 0.5).parts;
       expect(parts, hasLength(2));
       expect(parts.first.$2!.covered, isFalse);
@@ -466,7 +483,8 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'dissolves into the next day a coarse pixel at a time',
+      'changes into the next day a coarse pixel at a time, in its order, '
+      'each fading',
       () => _on(0, into: WindowDays.every.inSeconds + WindowDays.fade * 0.4),
       (game) async {
         await game.ready();
@@ -474,20 +492,34 @@ void main() {
         expect(game.windowDay.from, 0);
         expect(level, inExclusiveRange(0, Dissolve.levels));
         final drawn = await _render(game, Depth.view);
+        final order = game.world.children
+            .whereType<WindowView>()
+            .first
+            .dissolve;
         final to = WindowDays.all[game.windowDay.to].viewFile!;
         final (view, w, _) = await _pixels(to);
         final from = WindowDays.all[game.windowDay.from].viewFile;
         final before = from == null ? null : (await _pixels(from)).$1;
         final view0 = TerrariumArt.view.topLeft;
+        var fading = 0;
         for (var i = 0; i < drawn.length; i += 4) {
           final x = (i ~/ 4) % w + view0.dx.toInt();
           final y = (i ~/ 4) ~/ w + view0.dy.toInt();
           final c = TerrariumArt.coarse;
-          final on = Dissolve.covers((x / c).floor(), (y / c).floor(), level);
-          final shows = on ? view : before;
-          expect(drawn[i + 3], shows == null ? 0 : 255, reason: '($x, $y)');
-          if (shows != null) expect(_argb(drawn, i), _argb(shows, i));
+          final on = order.coverAt((x / c).floor(), (y / c).floor(), level);
+          if (on > 0 && on < 1) fading++;
+          // The day going faded out under the day coming in.
+          final alpha = before == null ? 255 * on : 255.0;
+          expect(drawn[i + 3], closeTo(alpha, 3), reason: '($x, $y)');
+          // (Premultiplied, as the bytes are.)
+          for (var k = 0; k < 3; k++) {
+            final want = before == null
+                ? view[i + k] * on
+                : before[i + k] * (1 - on) + view[i + k] * on;
+            expect(drawn[i + k], closeTo(want, 3), reason: '($x, $y)');
+          }
         }
+        expect(fading, greaterThan(0), reason: 'a soft front');
       },
     );
 
