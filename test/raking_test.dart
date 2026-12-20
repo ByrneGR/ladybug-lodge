@@ -23,8 +23,8 @@ import 'garden_test.dart' show FakeClock, planted;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  // Two pieces on r4c2's patch, and one further along its row.
-  final plot = TerrariumMap.planter.bed.plot('r4c2');
+  // Two pieces on r6c2's patch (on the front terrace, past the shooting line), and one further along its row.
+  final plot = TerrariumMap.planter.bed.plot('r6c2');
   final row = plot.foot.dy;
   TerrariumGame jar({Wallet? wallet}) => TerrariumGame(
     content: testContent,
@@ -504,17 +504,37 @@ void main() {
     },
   );
 
-  // Flung straight up at a spread of moments from the back terrace, the
-  // nearest the window: the basket's hit only now and then.
-  final backHits = <bool>[];
-  TerrariumGame backJar() => TerrariumGame(
+  test('the shooting line runs between the front wall and the front plots', () {
+    final map = TerrariumMap.planter;
+    for (final o in map.occluders) {
+      expect(Litter.frontLine, greaterThan(o.baseY), reason: o.id);
+      for (final p in o.outline) {
+        expect(Litter.frontLine, greaterThan(p.dy), reason: o.id);
+      }
+    }
+    for (final p in map.plots.where((p) => p.terrace == 0)) {
+      expect(Litter.frontLine, lessThan(p.patch.top), reason: p.id);
+    }
+  });
+
+  // Flung straight up at a spread of moments from just past the shooting
+  // line, the nearest the window a fling can come from: the basket's hit
+  // only now and then.
+  final lineHits = <bool>[];
+  final front = ui.Offset(176, Litter.frontLine + 4);
+  TerrariumGame frontJar() => TerrariumGame(
     content: testContent,
     now: FakeClock(planted).call,
     litter: LitterState(
       pieces: [
-        (kind: 'leaf', at: const ui.Offset(170, 232), look: 0, flip: false),
-        (kind: 'twig', at: const ui.Offset(178, 234), look: 1, flip: false),
-        (kind: 'frond', at: const ui.Offset(174, 230), look: 0, flip: true),
+        (
+          kind: 'leaf',
+          at: front + const ui.Offset(-4, 2),
+          look: 0,
+          flip: false,
+        ),
+        (kind: 'twig', at: front + const ui.Offset(4, 4), look: 1, flip: false),
+        (kind: 'frond', at: front, look: 0, flip: true),
       ],
       next: planted.add(const Duration(days: 1)),
     ),
@@ -522,8 +542,8 @@ void main() {
   );
   for (var wait = 0; wait < 600; wait += 50) {
     testWithGame<TerrariumGame>(
-      'a fling from the back terrace $wait frames after the balloon comes',
-      backJar,
+      'a fling from the shooting line $wait frames after the balloon comes',
+      frontJar,
       (game) async {
         await game.ready();
         var hit = false;
@@ -543,14 +563,79 @@ void main() {
         for (var i = 0; i < 200; i++) {
           game.update(1 / 60);
         }
-        backHits.add(hit);
+        lineHits.add(hit);
       },
     );
   }
-  test('flung at random from the back terrace, it takes some aim', () {
-    expect(backHits, hasLength(12));
-    final hits = backHits.where((h) => h).length;
+  test('flung at random from the shooting line, it takes some aim', () {
+    expect(lineHits, hasLength(12));
+    final hits = lineHits.where((h) => h).length;
     expect(hits, greaterThan(0), reason: 'a well-timed fling lands');
     expect(hits, lessThanOrEqualTo(4), reason: 'it takes some aim');
   });
+
+  // A pile already gathered on the middle terrace, behind the line.
+  final back = TerrariumMap.planter.bed.plot('r4c2').foot;
+  TerrariumGame backJar() => TerrariumGame(
+    content: testContent,
+    now: FakeClock(planted).call,
+    litter: LitterState(
+      pieces: [
+        (kind: 'leaf', at: back + const ui.Offset(-3, 0), look: 0, flip: false),
+        (kind: 'twig', at: back + const ui.Offset(3, 0), look: 1, flip: false),
+      ],
+      next: planted.add(const Duration(days: 1)),
+    ),
+    random: math.Random(2),
+  );
+
+  testWithGame<TerrariumGame>(
+    'a pile behind the shooting line is dragged, not flung, till it crosses',
+    backJar,
+    (game) async {
+      await game.ready();
+      game.startRaking();
+      game.update(1 / 60);
+      expect(game.litter.pile, isNotNull);
+      expect(game.litter.ready, isNull, reason: 'behind the line');
+      expect(game.shootingLine.showing, isTrue);
+      expect(game.balloon.showing, isFalse);
+      expect(game.pileGlow.whole, isFalse);
+      // Pulled down over the line: still on the moss, now ready.
+      final steps = drag(
+        game,
+        back - const ui.Offset(0, 6),
+        ui.Offset(back.dx, Litter.frontLine + 30),
+      );
+      expect(steps.any((s) => s.swept.isNotEmpty), isFalse);
+      expect(game.litter.pieces, hasLength(2));
+      expect(game.litter.ready, isNotNull, reason: 'pulled past the line');
+      expect(game.shootingLine.showing, isFalse);
+      expect(game.balloon.phase, BalloonPhase.rising);
+      expect(game.pileGlow.whole, isTrue);
+      // The next stroke flings it.
+      final mid = Litter.pileMiddle(game.litter.pieces);
+      final fling = drag(
+        game,
+        mid + const ui.Offset(0, 6),
+        mid - const ui.Offset(0, 80),
+        frames: 20,
+      );
+      expect(fling.any((s) => s.swept.isNotEmpty), isTrue);
+      expect(game.litter.pieces, isEmpty);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'with Reduce Motion there is no line: a pile anywhere can be flung',
+    backJar,
+    (game) async {
+      await game.ready();
+      game.reduceMotion = true;
+      game.startRaking();
+      game.update(1 / 60);
+      expect(game.litter.ready, isNotNull);
+      expect(game.shootingLine.showing, isFalse);
+    },
+  );
 }

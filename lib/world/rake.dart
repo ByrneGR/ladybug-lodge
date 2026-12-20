@@ -327,8 +327,9 @@ class Rake {
   final _slides = <int, Offset>{};
 
   /// Whether this stroke sweeps off the pile it comes to: it was a pile
-  /// ([Litter.pile]) as the finger touched down. A stroke that gathers the
-  /// last piece in doesn't; the next one does.
+  /// past the shooting line ([Litter.ready]) as the finger touched down. A
+  /// stroke that gathers the last piece in, or pulls the pile over the
+  /// line, doesn't; the next one does.
   bool _sweeps = false;
 
   /// How much of a held piece's distance from the middle of the head,
@@ -345,7 +346,7 @@ class Rake {
     _held.clear();
     _facingSet = false;
     _back = _sinceTick = _speed = _drag = 0;
-    _sweeps = litter.pile != null;
+    _sweeps = litter.ready != null;
     _unset = Offset.zero;
     _motion = Offset.zero;
     _off = Offset.zero;

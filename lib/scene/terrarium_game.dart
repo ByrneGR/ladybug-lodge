@@ -73,6 +73,7 @@ import 'bounce_combo.dart';
 import 'found_burst.dart';
 import 'misting.dart';
 import 'layers/balloon_basket.dart';
+import 'shooting_line.dart';
 import 'pile_bundle.dart';
 import 'celebration_rain.dart';
 import 'layers/birds.dart';
@@ -701,6 +702,7 @@ class TerrariumGame extends FlameGame {
   void rakeStart(ui.Offset screenPoint) {
     final f = fit;
     if (!_raking || f == null) return;
+    _drawShootLine();
     rake.start(f.toArt(screenPoint), _clockSeconds);
   }
 
@@ -740,6 +742,23 @@ class TerrariumGame extends FlameGame {
   /// Called when the glowing pile is swept off: the screen's haptic, and
   /// the rake put away.
   void Function()? onPileSwept;
+
+  /// Called when the litter's all in one pile but behind the shooting
+  /// line ([Litter.shootLine]), so it can't be flung yet: the screen's
+  /// hint says to pull it past ([ShootingLine]).
+  void Function()? onPileBehindLine;
+
+  /// The line a pile must be pulled past to fling at the balloon.
+  late final ShootingLine shootingLine;
+
+  /// Sets the litter's shooting line: the front wall's ([Litter.frontLine]),
+  /// or none with Reduce Motion, where no balloon comes to aim at.
+  void _drawShootLine() =>
+      litter.shootLine = reduceMotion ? null : Litter.frontLine;
+
+  /// Whether the whole litter lay in one pile behind the shooting line at
+  /// the last look.
+  bool _behindLine = false;
 
   /// The glow round the litter once it's all in one pile.
   late final PileGlow pileGlow;
@@ -870,7 +889,8 @@ class TerrariumGame extends FlameGame {
   void _glowPile() {
     final pieces = litter.pieces.toList();
     final joined = gathering.update(pieces);
-    final pile = litter.pile;
+    final pile = litter.ready;
+    final behind = pile == null && litter.pile != null;
     final members = gathering.members;
     pileGlow
       ..whole = pile != null
@@ -891,7 +911,13 @@ class TerrariumGame extends FlameGame {
         ..beckoning =
             pile == null && gathering.forming && !members.contains(id);
     }
-    if (pile != null && !_piled) _wholePile(pile);
+    shootingLine.showing = behind;
+    if (behind && !_behindLine) onPileBehindLine?.call();
+    if (pile != null && !_piled) {
+      if (_behindLine) shootingLine.crossed();
+      _wholePile(pile);
+    }
+    _behindLine = behind;
     if (pile == null && _piled) {
       for (final sprite in debrisSprites.values) {
         sprite.readyDown();
@@ -1444,6 +1470,7 @@ class TerrariumGame extends FlameGame {
       RakeSprite(),
       rakeFlecks = RakeFlecks(random: random),
       pileGlow = PileGlow(),
+      shootingLine = ShootingLine(),
       cutGuide = CutGuide(),
       mistCloud = MistCloud(random: ambientRandom(31)),
     ]);
@@ -1777,6 +1804,7 @@ class TerrariumGame extends FlameGame {
   /// Lays a drift that's come due ([_drift]), falling in, then shows the
   /// debris as it lies now, if anything moved it.
   void _updateLitter(double dt) {
+    _drawShootLine();
     _drift(animate: true);
     _raked(rake.update(dt));
     if (litter.changes != _litterSeen) _syncDebris();

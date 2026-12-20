@@ -946,6 +946,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   static const rakeHint = 'Pull the leaves into a pile';
   static const sweepHint = 'All piled up! Fling it away';
 
+  /// What the hint says when the pile's behind the shooting line.
+  static const lineHint = 'Pull the pile past the line to aim';
+
   /// What the hint says once a pile has started.
   static const gatherHint = 'Bring the rest to the pile';
 
@@ -961,8 +964,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     _noteReset?.cancel();
     setState(() {
       _note = null;
-      _hint = game.litter.pile != null
+      _hint = game.litter.ready != null
           ? sweepHint
+          : game.litter.pile != null
+          ? lineHint
           : game.gathering.forming
           ? gatherHint
           : rakeHint;
@@ -1003,6 +1008,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       HapticFeedback.mediumImpact,
     );
     if (mounted && _raking) setState(() => _hint = sweepHint);
+  }
+
+  /// The pile's together but behind the shooting line: a light tap, and
+  /// the hint says to pull it past.
+  void _pileBehindLine() {
+    HapticFeedback.lightImpact();
+    if (mounted && _raking) setState(() => _hint = lineHint);
   }
 
   /// The glowing pile was swept off: a heavy thump, and the rake is put
@@ -2264,6 +2276,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       ..onPileGrew = _pileGrew
       ..onPiled = _piled
       ..onPileSwept = _pileSwept
+      ..onPileBehindLine = _pileBehindLine
       ..onBasketHit = _basketHit
       ..onBasketFirework = HapticFeedback.lightImpact
       ..onSnipped = _snipped

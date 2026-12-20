@@ -231,6 +231,29 @@ class Litter {
     return all;
   }
 
+  /// The shooting line: the row just in front of the front pebble wall's
+  /// foot (the front terrace's back), which a pile must be pulled past to
+  /// be flung ([ready]). Flung from behind it, the window's too near for
+  /// the balloon to be a challenge. Keep it in front of every wall's
+  /// `baseY` and behind every front-terrace plot (a test checks).
+  static const frontLine = 436.0;
+
+  /// The line a pile must be past to fling ([ready]), or null for none:
+  /// the game sets it ([frontLine], none with Reduce Motion, where no
+  /// balloon comes).
+  double? shootLine;
+
+  /// Whether a pile with its middle at [mid] is past the shooting line.
+  bool pastLine(Offset mid) => shootLine == null || mid.dy >= shootLine!;
+
+  /// The [pile], if it's past the shooting line ([shootLine]), ready to
+  /// fling. Behind it, a stroke drags it like any pieces.
+  List<Debris>? get ready {
+    final all = pile;
+    if (all == null || !pastLine(pileMiddle(all))) return null;
+    return all;
+  }
+
   /// The middle of [pieces].
   static Offset pileMiddle(Iterable<Debris> pieces) {
     var sum = Offset.zero;
@@ -240,10 +263,11 @@ class Litter {
     return sum / pieces.length.toDouble();
   }
 
-  /// Sweeps the whole [pile] off the moss at once. Returns the pieces, or
-  /// an empty list if they aren't in one pile.
+  /// Sweeps the whole [pile] off the moss at once, if it's past the
+  /// shooting line ([ready]). Returns the pieces, or an empty list if they
+  /// aren't in one pile there.
   List<Debris> sweep() {
-    final swept = pile;
+    final swept = ready;
     if (swept == null) return const [];
     _pieces.clear();
     _changes++;
