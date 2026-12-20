@@ -548,6 +548,13 @@ class TerrariumGame extends FlameGame {
   /// each still glowing with dew.
   final _dewChain = <PlantSprite>[];
 
+  /// The plants of the dew chain going now, oldest first, each still
+  /// glowing.
+  List<PlantSprite> get dewChain {
+    _dewChain.removeWhere((s) => !s.dewBright || !s.isMounted);
+    return List.unmodifiable(_dewChain);
+  }
+
   /// How long the dew chain going now is: the plants in it still glowing.
   int get dewChainLength {
     _dewChain.removeWhere((s) => !s.dewBright || !s.isMounted);
@@ -556,7 +563,8 @@ class TerrariumGame extends FlameGame {
 
   /// [sprite] was just misted: it joins the dew chain (one already in it
   /// moves to its end), glows as its link, and with others still glowing a
-  /// thread of dew leaps to it from the last one misted, the glow ripples
+  /// bolt of dew lightning strikes it from the last one misted
+  /// ([DewLightning]), the glow ripples
   /// back through the rest and a chain [DewChain.cheerAt] long has the
   /// nearest bugs cheer. Returns its link (1 alone).
   int _linkDewChain(PlantSprite sprite) {
@@ -568,19 +576,13 @@ class TerrariumGame extends FlameGame {
     sprite.glowWithDew(link: link);
     if (link < 2) return link;
     final last = _dewChain[link - 2];
-    final thread = DewThread(
-      topOf(last),
-      topOf(sprite),
-      link: link,
-      random: ambientRandom(41 + link),
-    );
-    if (!reduceMotion) world.add(thread);
-    // The last one flares as the thread leaves it, the rest in turn back
-    // along the chain once it's landed.
+    dewLightning.strike(last, sprite, link: link);
+    // The last one flares as the bolt leaves it, the rest in turn back
+    // along the chain once it's struck, each bolt surging as they do.
     last.chainFlare(0);
     for (var k = link - 3; k >= 0; k--) {
       _dewChain[k].chainFlare(
-        thread.travel + DewChain.rippleStagger * (link - 2 - k),
+        DewLightning.strikeTime + DewChain.rippleStagger * (link - 2 - k),
       );
     }
     if (link == DewChain.cheerAt) {
@@ -700,6 +702,9 @@ class TerrariumGame extends FlameGame {
   /// The mist zones of the plants wanting mist, drawn while the mister's
   /// out.
   late final MistZoneGuide mistZoneGuide;
+
+  /// The dew chain's lightning between its plants ([DewChain]).
+  late final DewLightning dewLightning;
 
   /// How far in front of a plant's foot a piece sawn off it lands, in art
   /// pixels: clear of its soil patch.
@@ -1602,6 +1607,7 @@ class TerrariumGame extends FlameGame {
       shootingLine = ShootingLine(),
       cutGuide = CutGuide(),
       mistZoneGuide = MistZoneGuide(),
+      dewLightning = DewLightning(random: ambientRandom(41)),
       mistCloud = MistCloud(random: ambientRandom(31)),
     ]);
     if (withLitter) {

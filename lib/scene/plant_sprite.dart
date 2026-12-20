@@ -929,6 +929,14 @@ class PlantSprite extends PositionComponent
     _dryTime = 0;
   }
 
+  /// How much of [dewGlow] is a chain flare's ([chainFlare]) just now.
+  double get chainFlareGlow => _dewTime == null
+      ? 0
+      : switch (_flareTime) {
+          final f? => DewChain.flareAt(f),
+          null => 0.0,
+        };
+
   /// How strong its dew glow is now, 0 to 1 (a little past 1 at the flare).
   double get dewGlow {
     final t = _dewTime;

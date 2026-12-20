@@ -10,9 +10,11 @@ import 'plant_sprite.dart';
 import 'terrarium_game.dart';
 
 /// A dew chain: misting a plant while others are still glowing with dew
-/// (`PlantSprite.dewBright`) links it to them. Each link is a step up: a thread
-/// of dew leaps from the last plant misted to the new one and bursts on
-/// it, bigger the longer the chain; the glow ripples back through every
+/// (`PlantSprite.dewBright`) links it to them. Each link is a step up: a bolt
+/// of dew lightning strikes from the last plant misted to the new one and
+/// bursts on it, then stays, crackling between them while both glow
+/// ([DewLightning]), every bolt in the chain thicker, wilder and more
+/// forked the longer it grows; the glow ripples back through every
 /// plant in the chain, newest to oldest, each flaring and starting its
 /// hold over (`PlantSprite.chainFlare`), so a quick run keeps the whole
 /// chain glowing; the new one's glow blooms brighter ([bloomScale]); the
@@ -66,73 +68,54 @@ abstract final class DewChain {
   static String? noteOf(int link) => link < 2 ? null : 'Dew chain ×$link';
 }
 
-/// A thread of dew leaping from [from] to [to] (the tops of the last plant
-/// misted and the new one, art pixels) as a link of a [DewChain] joins:
-/// a bright bead arcs over, trailing dew and shedding sparkles that drift
-/// down, then bursts on [to] in a ring and a spray of sparks, more of them
-/// the longer the chain ([link]). Whole coarse pixels in the dew glow's
-/// blues with cream glints, over the ground ([Depth.guide]); gone once
-/// played. None with Reduce Motion.
-class DewThread extends Component with HasGameReference<TerrariumGame> {
-  DewThread(
-    this.from,
-    this.to, {
-    required this.link,
-    required math.Random random,
-  }) : travel = travelOf((to - from).distance),
-       _sparks = [
-         for (var i = 0; i < DewChain.sparks(link); i++)
-           (
-             way:
-                 2 *
-                 math.pi *
-                 (i + random.nextDouble() * 0.6) /
-                 DewChain.sparks(link),
-             speed:
-                 DewChain.sparkSpeed(link) *
-                 (0.45 + 0.55 * random.nextDouble()),
-             color: burstColors[i % burstColors.length],
-           ),
-       ],
-       _shed = [
-         for (var i = 0; i < shedCount; i++)
-           (
-             along: (i + random.nextDouble()) / shedCount,
-             drift: (random.nextDouble() - 0.5) * 10,
-             color: burstColors[(i * 2 + 1) % burstColors.length],
-           ),
-       ],
-       super(priority: Depth.guide + 1);
+/// The dew chain's lightning ([DewChain]): a bolt crackling between each
+/// plant of the chain and the next (`TerrariumGame.dewChain`), whole
+/// coarse pixels in the dew glow's blues, flashing cream as it strikes, re-forking
+/// every [flickerEvery] seconds, over the ground ([Depth.guide]). A link
+/// joining [strike]s: its bolt shoots from the last plant to the new one
+/// over [strikeTime], flashes cream, and bursts on it in a ring and a
+/// spray of sparks. The whole chain's bolts grow with it ([levelOf]): one
+/// pixel wide at first, then edged, then forking, with a soft glow and
+/// sparks spitting off them, then twin strands. Each fades with its ends'
+/// glow and surges as the glow ripples back through it (their
+/// `PlantSprite.chainFlareGlow`). None with Reduce Motion.
+class DewLightning extends Component with HasGameReference<TerrariumGame> {
+  DewLightning({required this.random}) : super(priority: Depth.guide + 1);
 
-  final ui.Offset from, to;
+  /// Where its seeds and sparks come from.
+  final math.Random random;
 
-  /// Which link of the chain it makes (2 the first thread).
-  final int link;
+  /// Seconds between re-forkings of every bolt; a surging one twice as
+  /// often.
+  static const flickerEvery = 0.07;
 
-  /// Seconds the bead takes to arc over.
-  final double travel;
+  /// Seconds a struck bolt takes to reach the new plant, and how long it
+  /// flashes once there.
+  static const strikeTime = 0.14, flashFor = 0.22;
 
-  final List<({double way, double speed, ui.Color color})> _sparks;
-  final List<({double along, double drift, ui.Color color})> _shed;
+  /// How far a bolt's kinks stray from its straight line (art pixels): at
+  /// level 2, and more each level after, up to [jagMost].
+  static const jagBase = 4.0, jagStep = 1.2, jagMost = 10.0;
 
-  /// How long the bead's arc takes for [distance] art pixels.
-  static double travelOf(double distance) =>
-      (0.28 + distance / 520).clamp(0.28, 0.6);
+  /// About how long each of a bolt's straight stretches is (art pixels).
+  static const kinkEvery = 7.0;
 
-  /// How high it arcs over the straight line: a share of the distance, at
-  /// least [arcLeast].
-  static const arcShare = 0.35, arcLeast = 14.0;
+  /// The level a chain [length] long draws its bolts at (2 the first
+  /// link, at most [levelMost]): from [edgedFrom] edged, from [forkFrom]
+  /// forking with sparks, from [glowFrom] glowing, from [twinFrom] twin.
+  static int levelOf(int length) => math.min(length, levelMost);
+  static const levelMost = 8;
+  static const edgedFrom = 3, forkFrom = 4, glowFrom = 5, twinFrom = 6;
 
-  /// The trail: how far back along its arc (a share of the way) it reaches,
-  /// in how many beads.
-  static const trailShare = 0.32, trailBeads = 9;
+  /// Forks a bolt grows at [level].
+  static int forksAt(int level) => level < forkFrom ? 0 : level - forkFrom + 1;
 
-  /// Sparkles shed along the arc: how many, how long each lingers and how
-  /// fast it sinks.
-  static const shedCount = 8, shedLife = 0.55, shedSink = 14.0;
+  /// Where a bolt meets a plant: down its top a share of the way to its
+  /// foot, in its leaves.
+  static const meetShare = 0.3;
 
-  /// The burst on [to]: how long its sparks last, how hard they fall, and
-  /// its ring's reach and life.
+  /// The burst on the plant struck: how long its sparks last, how hard
+  /// they fall, and its ring's reach and life.
   static const sparkLife = 0.7, gravity = 70.0;
   static const ringReach = 20.0, ringLife = 0.45;
 
@@ -143,115 +126,324 @@ class DewThread extends Component with HasGameReference<TerrariumGame> {
     Palette.cream3,
   ];
 
-  /// When the whole of it is done.
-  double get lasts => travel + math.max(sparkLife, ringLife) + 0.05;
-
   double _time = 0;
+
+  /// When each link's bolt was struck (the pair, oldest end first), and
+  /// its own seed, so its kinks are its own.
+  final _struck = <(PlantSprite, PlantSprite), ({double at, int seed})>{};
+
+  final _bursts = <_Burst>[];
+
+  /// The links crackling now: each plant of the chain and the next.
+  List<(PlantSprite, PlantSprite)> get links {
+    final chain = game.dewChain;
+    return [for (var i = 1; i < chain.length; i++) (chain[i - 1], chain[i])];
+  }
+
+  /// A bolt strikes from [from] to [to], [link] of the chain.
+  void strike(PlantSprite from, PlantSprite to, {required int link}) {
+    _struck[(from, to)] = (at: _time, seed: random.nextInt(1 << 20));
+    final n = DewChain.sparks(link);
+    _bursts.add(
+      _Burst(
+        at: _meet(to),
+        start: _time + strikeTime,
+        sparks: [
+          for (var i = 0; i < n; i++)
+            (
+              way: 2 * math.pi * (i + random.nextDouble() * 0.6) / n,
+              speed:
+                  DewChain.sparkSpeed(link) *
+                  (0.45 + 0.55 * random.nextDouble()),
+              color: burstColors[i % burstColors.length],
+            ),
+        ],
+      ),
+    );
+  }
+
+  ui.Offset _meet(PlantSprite s) =>
+      ui.Offset.lerp(game.topOf(s), s.foot, meetShare)!;
 
   @override
   void update(double dt) {
     _time += dt;
-    if (_time >= lasts) removeFromParent();
-  }
-
-  /// Seconds since it set off.
-  double get time => _time;
-
-  /// Whether the bead has landed on [to].
-  bool get landed => _time >= travel;
-
-  /// The point [k] (0 to 1) of the way along its arc.
-  ui.Offset arcAt(double k) {
-    final d = to - from;
-    final lift = math.max(arcLeast, d.distance * arcShare);
-    return ui.Offset(
-      from.dx + d.dx * k,
-      from.dy + d.dy * k - lift * 4 * k * (1 - k),
+    final now = links.toSet();
+    _struck.removeWhere((pair, _) => !now.contains(pair));
+    _bursts.removeWhere(
+      (b) => _time - b.start >= math.max(sparkLife, ringLife),
     );
   }
 
   static ui.Offset _snap(ui.Offset p) =>
       ui.Offset(TerrariumArt.snapCoarse(p.dx), TerrariumArt.snapCoarse(p.dy));
 
-  /// Every coarse pixel drawn now: its top-left, color and how opaque.
-  List<(ui.Offset, ui.Color, double)> get pixelsNow {
-    final out = <(ui.Offset, ui.Color, double)>[];
-    final t = _time;
-    if (t < travel) {
-      // Eased: quick off, quicker in.
-      final k = t / travel;
-      final head = k * k * (3 - 2 * k) * 0.4 + k * 0.6;
-      for (var i = trailBeads; i >= 1; i--) {
-        final back = head - trailShare * i / trailBeads;
-        if (back <= 0) continue;
-        final fade = 1 - i / (trailBeads + 1);
-        out.add((
-          _snap(arcAt(back)),
-          i.isEven ? PlantSprite.dewColors.middle : PlantSprite.dewColors.inner,
-          fade * 0.85,
-        ));
-      }
-      final p = _snap(arcAt(head));
-      const px = TerrariumArt.coarse * 1.0;
-      out
-        ..add((p, Palette.cream3, 1))
-        ..add((p.translate(-px, 0), PlantSprite.dewColors.inner, 0.9))
-        ..add((p.translate(px, 0), PlantSprite.dewColors.inner, 0.9))
-        ..add((p.translate(0, -px), PlantSprite.dewColors.inner, 0.9))
-        ..add((p.translate(0, px), PlantSprite.dewColors.inner, 0.9));
-      // Sparkles shed where it's been.
-      for (final s in _shed) {
-        if (s.along > head) continue;
-        final age = (head - s.along) * travel;
-        if (age >= shedLife) continue;
-        final at = arcAt(s.along).translate(s.drift * age, shedSink * age);
-        out.add((_snap(at), s.color, 1 - age / shedLife));
-      }
-      return out;
-    }
-    final since = t - travel;
-    // Sparkles shed late along the arc still fading.
-    for (final s in _shed) {
-      final age = since + (1 - s.along) * travel;
-      if (age >= shedLife) continue;
-      final at = arcAt(s.along).translate(s.drift * age, shedSink * age);
-      out.add((_snap(at), s.color, 1 - age / shedLife));
-    }
-    // The ring.
-    if (since < ringLife) {
-      final k = since / ringLife;
-      final r = 4 + (ringReach - 4) * (1 - (1 - k) * (1 - k));
-      final n = (2 * math.pi * r / (TerrariumArt.coarse * 1.5)).ceil();
-      final seen = <ui.Offset>{};
-      for (var i = 0; i < n; i++) {
-        final a = 2 * math.pi * i / n;
-        final p = _snap(to.translate(math.cos(a) * r, math.sin(a) * r * 0.6));
-        if (seen.add(p)) {
-          out.add((p, PlantSprite.dewColors.inner, (1 - k) * 0.9));
-        }
-      }
-    }
-    // The sparks.
-    if (since < sparkLife) {
-      final fade = 1 - since / sparkLife;
-      for (final s in _sparks) {
-        final at = to.translate(
-          math.cos(s.way) * s.speed * since,
-          math.sin(s.way) * s.speed * since + gravity * since * since / 2,
+  /// A bolt's kinks from [from] to [to]: a jagged line straying up to
+  /// [jag] either side, the middle most, the same for one [seed].
+  static List<ui.Offset> kinksOf(
+    ui.Offset from,
+    ui.Offset to, {
+    required double jag,
+    required int seed,
+  }) {
+    final d = to - from;
+    final length = d.distance;
+    if (length < 1) return [from, to];
+    final across = ui.Offset(-d.dy / length, d.dx / length);
+    final r = math.Random(seed);
+    final n = math.max(2, (length / kinkEvery).round());
+    return [
+      for (var i = 0; i <= n; i++)
+        if (i == 0 || i == n)
+          i == 0 ? from : to
+        else
+          from +
+              d * ((i + (r.nextDouble() - 0.5) * 0.6) / n) +
+              across *
+                  (jag *
+                      (r.nextDouble() * 2 - 1) *
+                      math.sin(math.pi * i / n).clamp(0.35, 1.0)),
+    ];
+  }
+
+  /// The coarse pixels along [line] (top-lefts), in order, none twice.
+  static List<ui.Offset> pixelsAlong(List<ui.Offset> line) {
+    const px = TerrariumArt.coarse * 1.0;
+    final out = <ui.Offset>[];
+    final seen = <ui.Offset>{};
+    for (var i = 1; i < line.length; i++) {
+      final a = _snap(line[i - 1]), b = _snap(line[i]);
+      final steps = math
+          .max(((b.dx - a.dx) / px).abs(), ((b.dy - a.dy) / px).abs())
+          .round();
+      for (var k = 0; k <= steps; k++) {
+        final p = _snap(
+          ui.Offset.lerp(a, b, steps == 0 ? 0 : k / steps)! +
+              const ui.Offset(px / 2, px / 2),
         );
-        out.add((_snap(at), s.color, fade));
+        if (seen.add(p)) out.add(p);
       }
     }
     return out;
   }
 
+  /// A whole bolt from [from] to [to] at [level] (see [levelOf]), the
+  /// share [reach] of it drawn so far: each coarse pixel, its color and
+  /// how opaque. [surge] (0 to 1) thickens and brightens it a level's
+  /// worth; [flash] turns it all cream.
+  static List<(ui.Offset, ui.Color, double)> boltPixels(
+    ui.Offset from,
+    ui.Offset to, {
+    required int level,
+    required int seed,
+    double reach = 1,
+    double surge = 0,
+    bool flash = false,
+  }) {
+    const px = TerrariumArt.coarse * 1.0;
+    final lv = level + (surge > 0.4 ? 1 : 0);
+    final jag = math.min(jagMost, jagBase + jagStep * (lv - 2));
+    final dew = PlantSprite.dewColors;
+    final out = <(ui.Offset, ui.Color, double)>[];
+    final r = math.Random(seed * 31 + 7);
+
+    void strand(List<ui.Offset> line, {required double alpha}) {
+      final all = pixelsAlong(line);
+      final shown = all.take((all.length * reach).ceil()).toList();
+      final d = line.last - line.first;
+      // Edges go across its way: beside it if it runs up and down.
+      final side = d.dx.abs() >= d.dy.abs()
+          ? const ui.Offset(0, px)
+          : const ui.Offset(px, 0);
+      for (final p in shown) {
+        if (lv >= edgedFrom) {
+          out
+            ..add((p - side, flash ? Palette.cream3 : dew.middle, alpha * 0.85))
+            ..add((
+              p + side,
+              flash ? Palette.cream3 : dew.middle,
+              alpha * 0.85,
+            ));
+        }
+        out.add((p, flash ? Palette.cream3 : dew.inner, alpha));
+      }
+      // The tip, while it strikes, a bright cross.
+      if (reach < 1 && shown.isNotEmpty) {
+        final tip = shown.last;
+        for (final o in const [
+          ui.Offset(px, 0),
+          ui.Offset(-px, 0),
+          ui.Offset(0, px),
+          ui.Offset(0, -px),
+        ]) {
+          out.add((tip + o, Palette.cream3, 0.9));
+        }
+      }
+    }
+
+    final main = kinksOf(from, to, jag: jag, seed: seed);
+    strand(main, alpha: 1);
+    if (lv >= twinFrom) {
+      strand(kinksOf(from, to, jag: jag * 1.4, seed: seed + 101), alpha: 0.8);
+    }
+    // Forks off its kinks, reaching out and dying away.
+    for (var f = 0; f < forksAt(lv); f++) {
+      final k = 1 + r.nextInt(math.max(1, main.length - 2));
+      if (k / main.length > reach) continue;
+      final at = main[k];
+      final way = (main[math.min(k + 1, main.length - 1)] - main[k - 1]);
+      final turn = (r.nextBool() ? 1 : -1) * (0.5 + r.nextDouble() * 0.6);
+      final c = math.cos(turn), s = math.sin(turn);
+      final dir = ui.Offset(way.dx * c - way.dy * s, way.dx * s + way.dy * c);
+      final length = 6 + r.nextDouble() * (4 + 2.0 * lv);
+      final end = at + dir / math.max(dir.distance, 0.01) * length;
+      final fork = pixelsAlong(kinksOf(at, end, jag: 2.5, seed: seed + f + 7));
+      for (var i = 1; i < fork.length; i++) {
+        out.add((fork[i], dew.inner, 1 - 0.7 * i / fork.length));
+      }
+    }
+    // Sparks spitting off it.
+    if (lv >= forkFrom && reach >= 1) {
+      for (var i = 0; i < lv - forkFrom + 2; i++) {
+        final along = ui.Offset.lerp(from, to, r.nextDouble())!;
+        out.add((
+          _snap(
+            along +
+                ui.Offset(
+                  (r.nextDouble() - 0.5) * 4 * jag,
+                  (r.nextDouble() - 0.5) * 4 * jag,
+                ),
+          ),
+          i.isEven ? Palette.cream3 : dew.inner,
+          0.5 + 0.5 * r.nextDouble(),
+        ));
+      }
+    }
+    return out;
+  }
+
+  /// Every coarse pixel drawn now, bolts and bursts: its top-left, color
+  /// and how opaque; and each bolt's kinks, for its glow.
+  ({
+    List<(ui.Offset, ui.Color, double)> pixels,
+    List<(List<ui.Offset>, double)> glows,
+  })
+  get drawnNow {
+    final pixels = <(ui.Offset, ui.Color, double)>[];
+    final glows = <(List<ui.Offset>, double)>[];
+    final all = links;
+    final level = levelOf(all.length + 1);
+    for (final (a, b) in all) {
+      final struck = _struck[(a, b)] ??= (
+        at: _time - strikeTime - flashFor,
+        seed: random.nextInt(1 << 20),
+      );
+      final since = _time - struck.at;
+      final strength = math
+          .min(a.dewGlow - a.chainFlareGlow, b.dewGlow - b.chainFlareGlow)
+          .clamp(0.0, 1.0);
+      final surge =
+          math.max(a.chainFlareGlow, b.chainFlareGlow) / DewChain.flareHigh;
+      final alpha = math.min(1.0, strength / PlantSprite.dewLow) + 0.3 * surge;
+      if (alpha <= 0.02) continue;
+      final tick = (_time / (flickerEvery / (surge > 0.2 ? 2 : 1))).floor();
+      final from = _meet(a), to = _meet(b);
+      final reach = (since / strikeTime).clamp(0.0, 1.0);
+      final flash = since >= strikeTime && since < strikeTime + flashFor;
+      final seed = struck.seed + tick * 977;
+      for (final (p, c, o) in boltPixels(
+        from,
+        to,
+        level: level,
+        seed: seed,
+        reach: reach,
+        surge: surge,
+        flash: flash,
+      )) {
+        pixels.add((p, c, (o * alpha).clamp(0.0, 1.0)));
+      }
+      if (level >= glowFrom || flash || surge > 0.2) {
+        final jag = math.min(jagMost, jagBase + jagStep * (level - 2));
+        glows.add((
+          kinksOf(from, to, jag: jag, seed: seed),
+          (alpha * (flash ? 1 : 0.6 + 0.4 * surge)).clamp(0.0, 1.0),
+        ));
+      }
+    }
+    for (final b in _bursts) {
+      final since = _time - b.start;
+      if (since < 0) continue;
+      if (since < ringLife) {
+        final k = since / ringLife;
+        final r = 4 + (ringReach - 4) * (1 - (1 - k) * (1 - k));
+        final n = (2 * math.pi * r / (TerrariumArt.coarse * 1.5)).ceil();
+        final seen = <ui.Offset>{};
+        for (var i = 0; i < n; i++) {
+          final a = 2 * math.pi * i / n;
+          final p = _snap(
+            b.at.translate(math.cos(a) * r, math.sin(a) * r * 0.6),
+          );
+          if (seen.add(p)) {
+            pixels.add((p, PlantSprite.dewColors.inner, (1 - k) * 0.9));
+          }
+        }
+      }
+      if (since < sparkLife) {
+        final fade = 1 - since / sparkLife;
+        for (final s in b.sparks) {
+          final at = b.at.translate(
+            math.cos(s.way) * s.speed * since,
+            math.sin(s.way) * s.speed * since + gravity * since * since / 2,
+          );
+          pixels.add((_snap(at), s.color, fade));
+        }
+      }
+    }
+    return (pixels: pixels, glows: glows);
+  }
+
+  /// The soft glow behind a bolt: wider the longer the chain (soft light,
+  /// so smooth).
+  static double glowWidth(int level) => 3.0 + 1.5 * (level - glowFrom + 1);
+
+  final _paint = ui.Paint();
+  final _glowPaint = ui.Paint()
+    ..style = ui.PaintingStyle.stroke
+    ..strokeJoin = ui.StrokeJoin.round
+    ..strokeCap = ui.StrokeCap.round
+    ..blendMode = ui.BlendMode.screen
+    ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 3);
+
   @override
   void render(ui.Canvas canvas) {
+    if (game.reduceMotion) return;
     const px = TerrariumArt.coarse * 1.0;
-    final paint = ui.Paint();
-    for (final (p, color, alpha) in pixelsNow) {
-      paint.color = color.withValues(alpha: alpha.clamp(0.0, 1.0));
-      canvas.drawRect(p & const ui.Size(px, px), paint);
+    final (:pixels, :glows) = drawnNow;
+    if (glows.isNotEmpty) {
+      final level = levelOf(links.length + 1);
+      _glowPaint.strokeWidth = glowWidth(math.max(level, glowFrom));
+      for (final (line, alpha) in glows) {
+        _glowPaint.color = PlantSprite.dewColors.middle.withValues(
+          alpha: 0.45 * alpha,
+        );
+        final path = ui.Path()..moveTo(line.first.dx, line.first.dy);
+        for (final p in line.skip(1)) {
+          path.lineTo(p.dx, p.dy);
+        }
+        canvas.drawPath(path, _glowPaint);
+      }
+    }
+    for (final (p, color, alpha) in pixels) {
+      _paint.color = color.withValues(alpha: alpha.clamp(0.0, 1.0));
+      canvas.drawRect(p & const ui.Size(px, px), _paint);
     }
   }
+}
+
+class _Burst {
+  _Burst({required this.at, required this.start, required this.sparks});
+
+  final ui.Offset at;
+  final double start;
+  final List<({double way, double speed, ui.Color color})> sparks;
 }

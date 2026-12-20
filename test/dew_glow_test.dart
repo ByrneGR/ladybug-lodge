@@ -283,11 +283,14 @@ void main() {
         game.onMisted = (_, {required refreshed, link = 1}) => links.add(link);
         final [a, b, c] = game.plantSprites;
         game.mist(a);
-        expect(game.world.children.whereType<DewThread>(), isEmpty);
+        expect(game.dewLightning.links, isEmpty);
         game.update(1);
         game.mist(b);
         game.update(0);
-        expect(game.world.children.whereType<DewThread>(), hasLength(1));
+        // Lightning links them, crackling once it's struck.
+        expect(game.dewLightning.links, [(a, b)]);
+        game.update(DewLightning.strikeTime + DewLightning.flashFor);
+        expect(game.dewLightning.drawnNow.pixels, isNotEmpty);
         expect(b.dewLink, 2);
         // Near the end of the first one's hold, a third link starts its
         // hold over once the glow has rippled back to it.
@@ -298,6 +301,7 @@ void main() {
         expect(links, [1, 2, 3]);
         expect(game.dewChainLength, 3);
         expect(c.dewLink, 3);
+        expect(game.dewLightning.links, [(a, b), (b, c)]);
         game.update(1);
         for (var t = 0.0; t < PlantSprite.dewHold - 2; t += 0.5) {
           game.update(0.5);
@@ -313,10 +317,40 @@ void main() {
         }
         expect(game.dewChainLength, 0);
         expect(a.dewy, isTrue, reason: 'still lingering');
+        expect(game.dewLightning.links, isEmpty);
+        expect(game.dewLightning.drawnNow.pixels, isEmpty);
         game.mist(a);
         expect(links.last, 1);
       },
     );
+
+    test('the lightning grows wilder the longer the chain', () {
+      const from = ui.Offset(40, 300), to = ui.Offset(120, 290);
+      int count(int level) =>
+          DewLightning.boltPixels(from, to, level: level, seed: 3).length;
+      expect(count(DewLightning.edgedFrom), greaterThan(count(2)));
+      expect(
+        count(DewLightning.twinFrom),
+        greaterThan(count(DewLightning.forkFrom)),
+      );
+      expect(DewLightning.forksAt(2), 0);
+      expect(
+        DewLightning.forksAt(6),
+        greaterThan(DewLightning.forksAt(DewLightning.forkFrom)),
+      );
+      // Striking, it reaches only part of the way.
+      final half = DewLightning.boltPixels(
+        from,
+        to,
+        level: 2,
+        seed: 3,
+        reach: 0.5,
+      );
+      expect(half.map((p) => p.$1.dx).reduce(math.max), lessThan(100));
+      // Its ends are where they're meant to be.
+      final line = DewLightning.kinksOf(from, to, jag: 6, seed: 1);
+      expect((line.first, line.last), (from, to));
+    });
 
     test('a chain says how long it is and steps up', () {
       expect(DewChain.noteOf(3), 'Dew chain ×3');
