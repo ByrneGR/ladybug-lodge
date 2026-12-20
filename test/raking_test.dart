@@ -316,8 +316,9 @@ void main() {
     () => jar(wallet: const Wallet(0)),
     (game) async {
       await game.ready();
-      var hits = 0;
+      var hits = 0, pops = 0;
       game.onBasketHit = () => hits++;
+      game.onBasketFirework = () => pops++;
       pileUp(game);
       for (var i = 0; i < 120; i++) {
         game.update(1 / 60);
@@ -345,11 +346,18 @@ void main() {
       expect(game.balloon.caught, 3, reason: 'the whole bundle dropped in');
       expect(game.balloon.full, isTrue, reason: 'heaped with leaves');
       expect(game.balloon.bigFlame, isTrue, reason: 'its burner roars');
+      expect(game.balloon.fireworks, isTrue, reason: 'fireworks go up');
       expect(game.wallet!.dew, Earning.raked.dew + Earning.basket.dew);
       for (var i = 0; i < 240; i++) {
         game.update(1 / 60);
       }
       expect(game.balloon.showing, isFalse, reason: 'it lifted off');
+      expect(pops, greaterThanOrEqualTo(5), reason: 'each firework pops');
+      expect(
+        Earning.basket.dew,
+        greaterThan(Earning.raked.dew * 3),
+        reason: 'a bonus worth aiming for',
+      );
     },
   );
 

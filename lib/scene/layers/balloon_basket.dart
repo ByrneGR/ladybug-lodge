@@ -204,6 +204,35 @@ class BalloonBasket extends Component with HasGameReference<TerrariumGame> {
         ),
       );
     }
+    // Dewdrops pop up out of the basket: the bonus, off to the bank.
+    for (var i = 0; i < dewCount; i++) {
+      final a = -math.pi / 2 + (i / (dewCount - 1) - 0.5) * 1.9;
+      _dew.add(
+        _Ember(
+          at: mouth + const ui.Offset(0, -4),
+          v: ui.Offset(math.cos(a), math.sin(a)) * (80 + 25 * (i % 3)),
+          life: 1.1 + 0.1 * (i % 4),
+          color: Palette.dusk2,
+        ),
+      );
+    }
+    // Fireworks go up round it, one after another.
+    final m = mouth;
+    for (final (i, (dx, dy)) in _shellSpots.indexed) {
+      final to = ui.Offset(
+        (m.dx + dx).clamp(opening.left + 16, opening.right - 16),
+        (m.dy + dy).clamp(opening.top + 14, opening.bottom - 30),
+      );
+      _shells.add(
+        _Shell(
+          from: ui.Offset(to.dx + (i.isEven ? -10 : 10), opening.bottom),
+          to: to,
+          t: -_shellDelays[i],
+          colors: _shellColors[i % _shellColors.length],
+        ),
+      );
+    }
+    _hold = holdFor;
     _sinceFling = null;
     _cheerFor = bigCheerFor;
     _flare = bigCheerFor + liftTime;
@@ -211,12 +240,61 @@ class BalloonBasket extends Component with HasGameReference<TerrariumGame> {
     game.basketHit(mouth, big: true);
   }
 
+  /// How long everything holds still as it drops in (a hitstop, so the
+  /// hit lands), and how long after it the bonus dew sets off for the
+  /// bank (the screen's flight).
+  static const holdFor = 0.14;
+  static const bonusAfter = Duration(milliseconds: 650);
+
+  /// How many dewdrops pop up out of the basket.
+  static const dewCount = 9;
+
+  /// Where each firework bursts, from the basket's mouth, and when it
+  /// goes up after the catch.
+  static const _shellSpots = [
+    (-62.0, -54.0),
+    (58.0, -64.0),
+    (-24.0, -88.0),
+    (74.0, -26.0),
+    (-78.0, -18.0),
+    (12.0, -100.0),
+  ];
+  static const _shellDelays = [0.12, 0.38, 0.6, 0.86, 1.1, 1.4];
+
+  /// Each firework's colors: its sparks' and their glints'.
+  static const _shellColors = [
+    (Palette.bark15, Palette.cream3),
+    (Palette.coral1, Palette.blush1),
+    (Palette.lacquer3, Palette.cream3),
+    (Palette.dusk2, Palette.cream2),
+    (Palette.glow3, Palette.bark15),
+  ];
+
+  /// How long a firework takes to go up, how many sparks it bursts into
+  /// and how fast, and how long they last.
+  static const shellRise = 0.42, shellSparks = 28;
+  static const shellSpeed = 85.0, emberLife = 1.1;
+
+  /// The sunburst behind it while it cheers: its reach and rays.
+  static const raysReach = 110.0, rayCount = 10;
+
+  /// Called as each firework bursts (the screen's haptic pop).
+  void Function()? onFirework;
+
+  double _hold = 0;
+  final _shells = <_Shell>[];
+  final _embers = <_Ember>[];
+  final _dew = <_Ember>[];
+
+  /// Whether fireworks are going up or still falling.
+  bool get fireworks => _shells.isNotEmpty || _embers.isNotEmpty;
+
   /// How long it cheers after a bundle drops in, and how long the window
   /// flashes.
   static const bigCheerFor = 1.8, flashFor = 0.35;
 
   /// How much confetti a bundle's catch throws, and how long it flutters.
-  static const confettiCount = 26, confettiLife = 1.9;
+  static const confettiCount = 44, confettiLife = 2.1;
 
   /// How fast its rings rush out (art pixels a second) and how far.
   static const ringSpeed = 90.0, ringReach = 46.0;
@@ -262,9 +340,19 @@ class BalloonBasket extends Component with HasGameReference<TerrariumGame> {
       _phase = BalloonPhase.away;
       _sparks.clear();
       _confetti.clear();
+      _shells.clear();
+      _embers.clear();
+      _dew.clear();
       _sinceCatch = null;
+      _hold = 0;
+    }
+    // A hitstop as the bundle drops in: everything holds a beat.
+    if (_hold > 0) {
+      _hold -= dt;
+      return;
     }
     _stepSparks(dt);
+    _stepFireworks(dt);
     _flash = math.max(0, _flash - dt);
     if (_sinceCatch case final t?) _sinceCatch = t + dt;
     if (_phase == BalloonPhase.away) return;
@@ -451,7 +539,11 @@ class BalloonBasket extends Component with HasGameReference<TerrariumGame> {
 
   @override
   void render(ui.Canvas canvas) {
-    if (_phase == BalloonPhase.away && _sparks.isEmpty && _confetti.isEmpty) {
+    if (_phase == BalloonPhase.away &&
+        _sparks.isEmpty &&
+        _confetti.isEmpty &&
+        !fireworks &&
+        _dew.isEmpty) {
       return;
     }
     const c = TerrariumArt.coarse * 1.0;
@@ -466,6 +558,10 @@ class BalloonBasket extends Component with HasGameReference<TerrariumGame> {
           ..color = Palette.cream3.withValues(alpha: 0.4 * _flash / flashFor),
       );
     }
+    if (_sinceCatch case final t? when _phase != BalloonPhase.away) {
+      _renderRays(canvas, t);
+    }
+    _renderFireworks(canvas, paint);
     if (_sinceCatch case final t?) _renderRings(canvas, paint, t);
     if (_phase != BalloonPhase.away) {
       final m = mouth;
@@ -519,6 +615,121 @@ class BalloonBasket extends Component with HasGameReference<TerrariumGame> {
     canvas.restore();
   }
 
+  void _stepFireworks(double dt) {
+    for (final sh in _shells) {
+      sh.t += dt;
+      if (sh.t >= shellRise && !sh.burst) {
+        sh.burst = true;
+        for (var k = 0; k < shellSparks; k++) {
+          final a = k / shellSparks * 2 * math.pi + _random.nextDouble() * 0.2;
+          final v = shellSpeed * (0.8 + 0.4 * _random.nextDouble());
+          _embers.add(
+            _Ember(
+              at: sh.to,
+              v: ui.Offset(math.cos(a), math.sin(a)) * v,
+              life: emberLife * (0.8 + 0.4 * _random.nextDouble()),
+              color: k.isEven ? sh.colors.$1 : sh.colors.$2,
+            ),
+          );
+        }
+        onFirework?.call();
+      }
+    }
+    _shells.removeWhere((sh) => sh.burst);
+    for (final e in [..._embers, ..._dew]) {
+      e.t += dt;
+      e.v = e.v * math.exp(-1.8 * dt) + const ui.Offset(0, 38) * dt;
+      e.at += e.v * dt;
+    }
+    _embers.removeWhere((e) => e.t >= e.life);
+    _dew.removeWhere((e) => e.t >= e.life);
+  }
+
+  /// A dewdrop's coarse pixels, from its middle: a point, then round.
+  static const _dewDrop = [
+    (0, -1, Palette.dusk2),
+    (-1, 0, Palette.dusk0),
+    (0, 0, Palette.cream3),
+    (1, 0, Palette.dusk3),
+    (-1, 1, Palette.dusk0),
+    (0, 1, Palette.dusk2),
+    (1, 1, Palette.dusk0),
+  ];
+
+  /// The fireworks going up (a spark with a short tail) and bursting
+  /// (sparks falling and twinkling out), and the dewdrops popping up out
+  /// of the basket, on whole coarse pixels.
+  void _renderFireworks(ui.Canvas canvas, ui.Paint paint) {
+    const c = TerrariumArt.coarse * 1.0;
+    void cell(ui.Offset at, ui.Color color, double alpha) {
+      paint.color = color.withValues(alpha: alpha.clamp(0.0, 1.0));
+      canvas.drawRect(
+        ui.Rect.fromLTWH(
+          TerrariumArt.snapCoarse(at.dx),
+          TerrariumArt.snapCoarse(at.dy),
+          c,
+          c,
+        ),
+        paint,
+      );
+    }
+
+    for (final sh in _shells) {
+      if (sh.t < 0) continue;
+      final k = 1 - math.pow(1 - sh.t / shellRise, 2).toDouble();
+      final at = ui.Offset.lerp(sh.from, sh.to, k)!;
+      for (var i = 1; i <= 3; i++) {
+        final back = ui.Offset.lerp(sh.from, sh.to, math.max(0, k - i * 0.08))!;
+        cell(back, Palette.bark15, 0.8 - i * 0.22);
+      }
+      cell(at, Palette.cream3, 1);
+    }
+    for (final e in _embers) {
+      final k = e.t / e.life;
+      // Twinkling out over its second half.
+      if (k > 0.5 && ((e.t * 20).floor() + e.at.dx.floor()).isOdd) continue;
+      cell(e.at, e.color, 1.4 - k);
+    }
+    for (final d in _dew) {
+      final k = d.t / d.life;
+      final x = TerrariumArt.snapCoarse(d.at.dx);
+      final y = TerrariumArt.snapCoarse(d.at.dy);
+      for (final (dx, dy, color) in _dewDrop) {
+        paint.color = color.withValues(alpha: (1.5 - k).clamp(0.0, 1.0));
+        canvas.drawRect(ui.Rect.fromLTWH(x + dx * c, y + dy * c, c, c), paint);
+      }
+    }
+  }
+
+  /// A slow-turning sunburst of soft gold behind it while it cheers.
+  void _renderRays(ui.Canvas canvas, double t) {
+    final fade = t < 0.2
+        ? t / 0.2
+        : (1 - (t - 0.2) / (bigCheerFor + 0.4)).clamp(0.0, 1.0);
+    if (fade <= 0) return;
+    final m = mouth + const ui.Offset(0, -20);
+    final paint = ui.Paint()
+      ..blendMode = ui.BlendMode.screen
+      ..color = Palette.glow3.withValues(alpha: 0.45 * fade);
+    final path = ui.Path();
+    for (var i = 0; i < rayCount; i++) {
+      final a = i / rayCount * 2 * math.pi + t * 0.6;
+      const half = math.pi / rayCount * 0.45;
+      path
+        ..moveTo(m.dx, m.dy)
+        ..lineTo(
+          m.dx + raysReach * math.cos(a - half),
+          m.dy + raysReach * math.sin(a - half),
+        )
+        ..lineTo(
+          m.dx + raysReach * math.cos(a + half),
+          m.dy + raysReach * math.sin(a + half),
+        )
+        ..close();
+    }
+    canvas.drawPath(path, paint);
+  }
+
   /// Two rings rushing out from the basket, cream then gold, on whole
   /// coarse pixels.
   void _renderRings(ui.Canvas canvas, ui.Paint paint, double t) {
@@ -563,6 +774,34 @@ class BalloonBasket extends Component with HasGameReference<TerrariumGame> {
       }
     }
   }
+}
+
+class _Shell {
+  _Shell({
+    required this.from,
+    required this.to,
+    required this.t,
+    required this.colors,
+  });
+
+  final ui.Offset from, to;
+  final (ui.Color, ui.Color) colors;
+  double t;
+  bool burst = false;
+}
+
+class _Ember {
+  _Ember({
+    required this.at,
+    required this.v,
+    required this.life,
+    required this.color,
+  });
+
+  ui.Offset at, v;
+  final double life;
+  final ui.Color color;
+  double t = 0;
 }
 
 class _Confetti {

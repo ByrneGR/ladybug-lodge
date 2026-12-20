@@ -73,6 +73,7 @@ import 'found_burst.dart';
 import 'misting.dart';
 import 'layers/balloon_basket.dart';
 import 'pile_bundle.dart';
+import 'celebration_rain.dart';
 import 'layers/birds.dart';
 import 'layers/after_rain.dart';
 import 'layers/snowfall.dart';
@@ -805,12 +806,40 @@ class TerrariumGame extends FlameGame {
   /// ([basketHit]): the screen's haptic, note and exp.
   void Function()? onBasketHit;
 
+  /// Called as each firework over the balloon bursts after a hit: the
+  /// screen's haptic pop.
+  void Function()? onBasketFirework;
+
+  /// The confetti raining over the planter after the last hit.
+  CelebrationRain? celebration;
+
+  /// How many fireworks have burst since the hit; at [cheerAgainAt] the
+  /// critters cheer toward the window again.
+  int _fireworksPopped = 0;
+  static const cheerAgainAt = 3;
+
+  void _basketFirework() {
+    _fireworksPopped++;
+    if (_fireworksPopped == cheerAgainAt) {
+      for (final c in critterSprites) {
+        c.tap(balloon.mouth);
+      }
+    }
+    onBasketFirework?.call();
+  }
+
   /// The flung pile dropped into the balloon's basket at [at] ([big]: as
   /// one bundle, the big moment): the view thumps, critters cheer toward
   /// it, it pays ([Earning.basket], on top of the rake's) and the screen
   /// gives its exp ([onBasketHit]).
   void basketHit(ui.Offset at, {bool big = false}) {
-    thump(pixels: big ? 3 : 2);
+    thump(pixels: big ? 4 : 2);
+    if (big) {
+      _fireworksPopped = 0;
+      world.add(
+        celebration = CelebrationRain(seed: ambientRandom(31).nextInt(1 << 20)),
+      );
+    }
     for (final c in critterSprites) {
       c.tap(at);
     }
@@ -1272,7 +1301,8 @@ class TerrariumGame extends FlameGame {
         dissolve: dissolve,
       ),
       birds = BirdLayer(sky: sky, random: random),
-      balloon = BalloonBasket(random: ambientRandom(29)),
+      balloon = BalloonBasket(random: ambientRandom(29))
+        ..onFirework = _basketFirework,
       snowfall = Snowfall(random: ambientRandom(17)),
       afterRain = AfterRain(random: ambientRandom(19)),
     ]);
@@ -6971,6 +7001,7 @@ class TerrariumGame extends FlameGame {
     1: [1, 0, -1],
     2: [2, -1, 1],
     3: [3, -2, 1],
+    4: [4, -3, 2, -1],
   };
   static const thumpFrame = 0.035;
 

@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'art/palette.dart';
 import 'bank.dart';
+import 'bullseye_banner.dart';
 import 'leaf_hands.dart';
 import 'level_badge.dart';
 import 'dew_flight.dart';
@@ -228,13 +229,20 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       return;
     }
     HapticFeedback.lightImpact();
+    _flyDew(from.center, to, dew, () => _milestoneLanded(levelled, exp));
+  }
+
+  /// [dew] already banked flies from [from] into the bank at [to]
+  /// ([DewFlight]), the bank counting each drop in as it lands and
+  /// bumping, the "+3" floating up once the last is in, then [then].
+  void _flyDew(Offset from, Offset to, int dew, [VoidCallback? then]) {
     final drops = DewFlight.dropsFor(dew);
     var left = dew;
     setState(() => _dewInFlight += dew);
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => DewFlight(
-        from: from.center,
+        from: from,
         to: to,
         drops: drops,
         onLand: (i) {
@@ -252,12 +260,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
           _flights.remove(entry);
           if (!mounted) return;
           setState(() => _gains[_gainKey++] = dew);
-          _milestoneLanded(levelled, exp);
+          then?.call();
         },
       ),
     );
     _flights.add(entry);
     Overlay.of(context).insert(entry);
+  }
+
+  /// The jar's own area, to find where something in it is on the screen.
+  final _jarKey = GlobalKey();
+
+  /// Where [art] (art pixels) is on the screen, or null if it can't say.
+  Offset? _screenOfArt(Offset art) {
+    final fit = game.fit;
+    final r = _jarKey.currentContext?.findRenderObject();
+    if (fit == null || r is! RenderBox || !r.attached) return null;
+    return r.localToGlobal(fit.toScreen(art));
   }
 
   /// A collected milestone's dew is all in the bank: its [exp] goes to
@@ -1003,13 +1022,34 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       HapticFeedback.lightImpact,
     );
     if (!mounted) return;
-    _showNote(BalloonBasket.hitNote);
+    _showBullseye();
     if (!_keepsMilestones) return;
     final level = _milestones.level;
     final got = _milestones.gained(BalloonBasket.exp);
     setState(() => _milestones = got);
     _saveMilestones();
     if (got.level > level) _milestoneLanded(true, 0);
+  }
+
+  /// "Bullseye!" bursts up over the window's sill with the bonus it pays
+  /// ([BullseyeBanner]), or, if it can't say where, the note.
+  void _showBullseye() {
+    final o = BalloonBasket.opening;
+    final at = _screenOfArt(Offset(o.center.dx, o.bottom + 34));
+    if (at == null) return _showNote(BalloonBasket.hitNote);
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => BullseyeBanner(
+        at: at,
+        dew: Earning.basket.dew,
+        onDone: () {
+          entry.remove();
+          _flights.remove(entry);
+        },
+      ),
+    );
+    _flights.add(entry);
+    Overlay.of(context).insert(entry);
   }
 
   /// The finger lifts off the rake.
@@ -1360,7 +1400,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// Something paid ([Earning]): it floats up into the bank.
   void _earned(Earning earning, int dew, Offset at) {
     if (!mounted) return;
-    // A milestone's shows as its drops land (_collectMilestone).
+    // A milestone's shows as its drops land (_collectMilestone), and the
+    // balloon's bonus flies in from it.
+    if (earning == Earning.basket) {
+      final from = _screenOfArt(at), to = _centerOf(_bankDewKey);
+      if (from != null && to != null) {
+        // Off the bank's count now; it flies in once the balloon's
+        // burst of joy has had a moment.
+        setState(() => _dewInFlight += dew);
+        Future.delayed(BalloonBasket.bonusAfter, () {
+          if (!mounted) return;
+          _dewInFlight -= dew;
+          _flyDew(from, to, dew);
+        });
+        if (Milestone.forEarning(earning) case final m?) _did([m]);
+        return;
+      }
+    }
     if (earning != Earning.milestone) setState(() => _gains[_gainKey++] = dew);
     if (Milestone.forEarning(earning) case final m?) _did([m]);
   }
@@ -2141,6 +2197,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onPiled = _piled
       ..onPileSwept = _pileSwept
       ..onBasketHit = _basketHit
+      ..onBasketFirework = HapticFeedback.lightImpact
       ..onSnipped = _snipped
       ..onMistPuff = _mistPuff
       ..onMisted = _misted
@@ -2412,7 +2469,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                     : _noDragTool
                     ? game.tuckEnd
                     : null,
-                child: GameWidget(key: ObjectKey(game), game: game),
+                child: KeyedSubtree(
+                  key: _jarKey,
+                  child: GameWidget(key: ObjectKey(game), game: game),
+                ),
               ),
             ),
             // The field book sits in the top right corner, the debug
