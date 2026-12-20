@@ -73,6 +73,7 @@ import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
 import 'grown_finale.dart';
 import 'first_flight_sparks.dart';
+import 'flight_spotlight.dart';
 import 'bounce_combo.dart';
 import 'found_burst.dart';
 import 'misting.dart';
@@ -2619,7 +2620,9 @@ class TerrariumGame extends FlameGame {
       }
       if (!c.wander.firstFlight()) continue;
       _firstFlightsDue.remove(c);
-      world.add(FirstFlightSparks(critter: c));
+      world
+        ..add(FlightSpotlight(critter: c))
+        ..add(FirstFlightSparks(critter: c));
       onFirstFlight?.call(c);
     }
   }

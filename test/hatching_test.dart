@@ -4,6 +4,7 @@ import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/critter_sprite.dart';
 import 'package:little_critters/scene/first_flight_sparks.dart';
+import 'package:little_critters/scene/flight_spotlight.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/warm_ring.dart';
 import 'package:little_critters/world/critters.dart';
@@ -529,10 +530,17 @@ void main() {
           game.world.children.whereType<FirstFlightSparks>(),
           hasLength(1),
         );
+        final spot = game.world.children.whereType<FlightSpotlight>().single;
         for (var i = 0; i < 40 && !c.wander.flying; i++) {
           game.update(0.1);
         }
         expect(c.wander.onFirstFlight, isTrue);
+        // The spot's full on it in the air, and follows it round.
+        for (var i = 0; i < 20; i++) {
+          game.update(0.1);
+        }
+        expect(spot.strength, 1);
+        expect((spot.at - spot.heart).distance, lessThan(30));
         // It lands, and that was its only first flight.
         for (var i = 0; i < 400 && c.wander.flying; i++) {
           game.update(0.1);
@@ -543,6 +551,7 @@ void main() {
           ..update(1)
           ..update(0.1);
         expect(game.world.children.whereType<FirstFlightSparks>(), isEmpty);
+        expect(game.world.children.whereType<FlightSpotlight>(), isEmpty);
         expect(noted, 1);
       },
     );
