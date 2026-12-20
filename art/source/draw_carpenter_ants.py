@@ -540,10 +540,13 @@ class Pose:
     extras: tuple[tuple[str, int, int], ...] = ()
     # What's in its near hand instead of its tool (`prop`), and where
     # (for the blueprint, held in both hands: its middle), and how far its
-    # knees bend crouching (Chip; Randy just bobs down).
+    # knees bend crouching (Chip; Randy just bobs down), or, [knelt], Chip
+    # down on one knee: his back knee on the moss, its boot's toe tucked
+    # under behind him, his front shin upright under a level thigh.
     prop: str | None = None
     prop_at: tuple[float, float] | None = None
     kneel: float = 0
+    knelt: bool = False
     # Its tool put away, empty-handed (walking, running): Randy's mallet
     # hanging from his belt, Chip's saw slung on his back, swinging [stowed]
     # (across a pixel down its length) with the step.
@@ -1128,10 +1131,10 @@ CHIP = {
     # Face to face in the middle: a bead of sweat.
     "sweat": Pose(near=((23, 48), (27, 50)), far=HANG, far_front=False, prop="tape", face="sheepish", extras=(("sweat", 25, 19),)),
     # Crouched, hooking the tape on a pebble; reading it; a small proud nod.
-    "hook": Pose(near=((24, 56), (28, 62)), far=HANG, far_front=False, prop="tab", bob=8, kneel=9, head_dx=2, face="focus"),
+    "hook": Pose(near=((24, 56), (28, 62)), far=HANG, far_front=False, prop="tab", bob=8, knelt=True, head_dx=2, face="focus"),
     "read": Pose(near=((22, 46), (24, 42)), far=HANG, far_front=False, prop="tape", head_dx=1, face="focus"),
     "prouder": Pose(near=((21, 49), (22, 54)), far=HANG, far_front=False, bob=-1, head_dx=-1, face="happy", antennae=-1),
-    # Crouched holding a leg steady; flinching away from the mallet.
+    # Down on one knee holding a leg steady; flinching away from the mallet.
     # Moving a thing with Randy: stooped, his long arms down in front
     # under its end, his tongue out (`lug1` to `lug4`), then kneeling to
     # set it down (`lugdown`).
@@ -1139,14 +1142,14 @@ CHIP = {
     "lug2": Pose(near=((22, 50), (26, 56)), far=((12, 52), (24, 57)), bob=5, kneel=2, feet=((0, 2), (0, 0)), head_dx=1, face="focus"),
     "lug3": Pose(near=((22, 50), (26, 56)), far=((12, 52), (24, 57)), bob=4, kneel=2, feet=((-3, 0), (3, 0)), head_dx=1, face="focus", antennae=-1),
     "lug4": Pose(near=((22, 50), (26, 56)), far=((12, 52), (24, 57)), bob=5, kneel=2, feet=((0, 0), (0, 2)), head_dx=1, face="focus"),
-    "lugdown": Pose(near=((24, 56), (28, 61)), far=((14, 58), (26, 62)), bob=8, kneel=9, head_dx=1, face="happy"),
-    "hold": Pose(near=((24, 56), (28, 62)), far=((14, 58), (25, 63)), bob=8, kneel=9, head_dx=1, face="rest"),
-    "flinch": Pose(near=((24, 56), (28, 62)), far=((14, 58), (25, 63)), bob=8, kneel=9, head_dx=-3, face="bonk", antennae=-2),
+    "lugdown": Pose(near=((24, 56), (28, 61)), far=((14, 58), (26, 62)), bob=8, knelt=True, head_dx=1, face="happy"),
+    "hold": Pose(near=((26, 52), (31, 58)), far=((18, 56), (30, 64)), bob=8, knelt=True, head_dx=1, face="rest"),
+    "flinch": Pose(near=((26, 52), (31, 58)), far=((18, 56), (30, 64)), bob=8, knelt=True, head_dx=-3, face="bonk", antennae=-2),
     # Pulling the leaf over; it slips out of his hands.
     "pull": Pose(near=((24, 54), (28, 59)), far=((14, 56), (26, 60)), bob=6, kneel=7, feet=((-3, 0), (2, 0)), head_dx=-2, face="focus"),
     "slip": Pose(near=((23, 46), (27, 43)), far=((5, 46), (3, 42)), head_dx=-1, face="sheepish", extras=(("sweat", 26, 18),)),
     # One finger on the leaf, timidly.
-    "poke": Pose(near=((24, 55), (28, 62)), far=HANG, far_front=False, prop="finger", bob=8, kneel=9, head_dx=2, face="shy"),
+    "poke": Pose(near=((24, 55), (28, 62)), far=HANG, far_front=False, prop="finger", bob=8, knelt=True, head_dx=2, face="shy"),
     # Shy: tugging his hat brim down.
     "shy": Pose(near=((21, 49), (22, 54)), far=((2, 36), (6, 18)), face="shy", head_dx=-1),
 }
@@ -1173,6 +1176,18 @@ def draw_chip(f: Figure, frame: str) -> None:
     for (dx, up), x, back in ((pose.feet[0], 10.0, True), (pose.feet[1], 17.5, False)):
         knee = (x + dx * 0.4 + pose.kneel, 67 - up * 0.5 + b * 0.5 - pose.kneel * 0.4)
         foot = (x + dx, 77.5 - up)
+        if pose.knelt and back:
+            # The back knee down on the moss, the shin lying back along it
+            # to a boot standing on its toe.
+            knee, foot = (12.5, 76.5), (3.5, 77.0)
+            f.capsule([(x, 56 + b), knee, foot], 2.6, SAGE, "leg", soft=0.6)
+            f.capsule([(foot[0] - 0.5, foot[1] - 2.0), (foot[0] - 0.5, foot[1] + 1.0)], 1.3, CUFF, "leg")
+            f.blob(foot[0] - 2.5, foot[1] + 1.0, 2.0, 2.6, BOOT, "leg", p=2.4)
+            continue
+        if pose.knelt:
+            # The front thigh level out to the knee, the shin straight down.
+            knee = (25.0, 57.5 + b)
+            foot = (25.5, 77.5)
         f.capsule([(x, 56 + b), knee, foot], 2.6, SAGE, "leg", soft=0.6)
         if back:
             for y in range(61 + b, 65 + b):

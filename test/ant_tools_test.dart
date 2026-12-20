@@ -88,4 +88,18 @@ void main() {
     }
     expect(await _count('ant_randy', 'rest', gold, 40, 63, 27, 43), isPositive);
   });
+
+  test('Chip holds a leg steady down on one knee, not squatting', () async {
+    const boot = [Palette.wood4, Palette.wood8, Palette.wood13, Palette.wood15];
+    // Behind him on the moss, facing right: his back boot, standing on its
+    // toe, with his knee down beside it. Standing, both boots are under him.
+    for (final frame in ['hold', 'flinch']) {
+      expect(
+        await _count('ant_chip', frame, boot, 14, 24, 76, 87),
+        isPositive,
+        reason: frame,
+      );
+    }
+    expect(await _count('ant_chip', 'rest', boot, 14, 24, 76, 87), 0);
+  });
 }
