@@ -950,8 +950,8 @@ class TerrariumGame extends FlameGame {
   List<ui.Offset> plantFeet = const [];
 
   /// The critters in the jar, each standing on a path node: the nursery's
-  /// (the first on [startingCritters]' node, any more on the map's other
-  /// nodes in turn) if the jar was given one,
+  /// (the first on [firstNode], any more on the map's other nodes in
+  /// turn, an egg only on an open terrace) if the jar was given one,
   /// else the ones it was given. Set at load.
   List<Critter> get critters => _critters ?? _givenCritters;
   List<Critter>? _critters;
@@ -983,9 +983,13 @@ class TerrariumGame extends FlameGame {
   math.Random ambientRandom(int seed) =>
       random == null ? math.Random() : math.Random(seed);
 
-  /// Who lives in the jar before there are rules for raising critters: a
+  /// Who lives in a jar given no nursery (the stress test, most tests): a
   /// ladybug on the path by the first plant.
   static const startingCritters = [Critter('ladybug', node: 'middleWest')];
+
+  /// Where a nursery's first critter starts (a first jar's egg): the middle
+  /// of the front terrace, the one open from the start.
+  static const firstNode = 'lowLane';
 
   /// The light: the painting's midday in the room, with the view's colors
   /// the day's through the window ([windowDay]).
@@ -1321,13 +1325,26 @@ class TerrariumGame extends FlameGame {
       final settled = given.settled(
         (id) => content.critters.where((c) => c.id == id).firstOrNull,
       );
-      // The first on the starting node, any more on the map's other nodes.
-      final first = startingCritters.map((c) => c.node).toList();
+      // The first on the starting node, any more on the map's other nodes;
+      // an egg only on an open terrace ([eggMayRestOn]).
       final nodes = [
-        ...first,
+        firstNode,
         for (final n in map.nodes)
-          if (!first.contains(n.id)) n.id,
+          if (n.id != firstNode) n.id,
       ];
+      final used = <String>{};
+      String nodeFor(bool egg) {
+        final free = nodes.where((n) => !used.contains(n));
+        final node =
+            (egg ? free.where((n) => eggMayRestOn(map.node(n))) : free)
+                .firstOrNull ??
+            (egg ? nodes.where((n) => eggMayRestOn(map.node(n))) : nodes)
+                .firstOrNull ??
+            nodes.first;
+        used.add(node);
+        return node;
+      }
+
       // While the jar was closed, a bug with a trampoline kept having goes
       // on it (`Nursling.playedAway`), if it was out of its egg.
       // Only from when it was built, if it's built yet.
@@ -1393,10 +1410,10 @@ class TerrariumGame extends FlameGame {
         }
       }
       _critters = [
-        for (final (i, n) in raised.indexed)
+        for (final n in raised)
           Critter(
             n.kind,
-            node: nodes[i % nodes.length],
+            node: nodeFor(n.isEggIn(content.critter(n.kind))),
             stage: content.critter(n.kind).stages[n.stage].name,
           ),
       ];
@@ -4376,7 +4393,8 @@ class TerrariumGame extends FlameGame {
       isLoaded && _givenNursery != null && critterSprites.length < mostCritters;
 
   /// Buys an egg of [type] (its kind's `price`): it arrives on the free
-  /// path node furthest from every other critter, waiting to hatch like
+  /// path node on an open terrace ([eggMayRestOn]) furthest from every
+  /// other critter, waiting to hatch like
   /// the first, and the nursery and bank are saved. Null when it's bought;
   /// otherwise a few words for the player on why not.
   Future<String?> buyEgg(CritterType type) async {
@@ -4391,9 +4409,9 @@ class TerrariumGame extends FlameGame {
       double.infinity,
       (d, c) => math.min(d, (c.at - n.at).distance),
     );
-    final node = map.nodes.reduce(
-      (a, b) => clearance(b) > clearance(a) ? b : a,
-    );
+    final node = map.nodes
+        .where(eggMayRestOn)
+        .reduce((a, b) => clearance(b) > clearance(a) ? b : a);
     final critter = Critter(
       type.id,
       node: node.id,
@@ -4562,6 +4580,10 @@ class TerrariumGame extends FlameGame {
   /// place things on ([Terraces]): the screen sets it from the caretaker
   /// level. All of them unless it's told (the stress test, tests).
   int openTerraces = Terraces.count;
+
+  /// Whether an egg may be set on [node]: only on an open terrace, where
+  /// the player can tend it. (Bugs out of their eggs roam every terrace.)
+  bool eggMayRestOn(PathNode node) => map.terraceOf(node.at) < openTerraces;
 
   /// The plots a [type] of plant (or thing) could go on now, on the open
   /// terraces, or on every terrace with [all].

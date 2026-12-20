@@ -5,6 +5,7 @@ import 'package:little_critters/scene/planting_guide.dart';
 import 'package:little_critters/scene/terrace_opening.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/moss_bed.dart';
+import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terraces.dart';
 import 'package:little_critters/world/terrarium_map.dart';
@@ -184,4 +185,40 @@ void main() {
     await card(200); // level 4: all open
     expect(find.textContaining('terrace'), findsNothing);
   });
+
+  test('every node is on the terrace of the plots it walks among', () {
+    final map = TerrariumMap.planter;
+    int at(String id) => map.terraceOf(map.node(id).at);
+    expect([at('lowLane'), at('front'), at('lowerStairsFoot')], [0, 0, 0]);
+    expect([at('middle'), at('lowerStairsTop')], [1, 1]);
+    expect([at('back'), at('upperStairsTop')], [2, 2]);
+    expect(at(TerrariumGame.firstNode), 0);
+  });
+
+  testWithGame<TerrariumGame>(
+    'eggs are only set on the open terraces',
+    () => TerrariumGame(
+      content: testContent,
+      plants: const [],
+      nursery: Nursery([
+        for (var i = 0; i < 3; i++)
+          Nursling('ladybug', checkedAt: planted, arrivedAt: planted),
+      ]),
+      now: FakeClock(planted).call,
+      withLitter: false,
+    )..openTerraces = 1,
+    (game) async {
+      await game.ready();
+      final map = game.map;
+      expect(
+        game.critters.map((c) => map.terraceOf(map.node(c.node).at)),
+        everyElement(0),
+      );
+      expect(game.critters.map((c) => c.node).toSet(), hasLength(3));
+      expect(game.critters.first.node, TerrariumGame.firstNode);
+      await game.buyEgg(game.content.critter('ladybug'));
+      final bought = game.critters.last;
+      expect(map.terraceOf(map.node(bought.node).at), 0);
+    },
+  );
 }

@@ -155,6 +155,28 @@ class TerrariumMap {
 
   Occluder occluder(String id) => occluders.firstWhere((o) => o.id == id);
 
+  /// The terrace [p] is on (0 the front, as `Plot.terrace`): the one whose
+  /// plots' rows come nearest it, so a stair's foot is the terrace below.
+  int terraceOf(Offset p) {
+    var best = 0;
+    var nearest = double.infinity;
+    final terraces = {for (final plot in plots) plot.terrace};
+    for (final t in terraces) {
+      final rows = [
+        for (final plot in plots)
+          if (plot.terrace == t) plot.foot.dy,
+      ];
+      final top = rows.reduce(math.min), bottom = rows.reduce(math.max);
+      final off = p.dy < top
+          ? top - p.dy
+          : p.dy > bottom
+          ? p.dy - bottom
+          : 0.0;
+      if (off < nearest) (best, nearest) = (t, off);
+    }
+    return best;
+  }
+
   /// The id of the node a critter stands on to eat the plant on [plot] from
   /// [side] (at [Plot.eatAt]).
   static String spotId(String plot, PlantSide side) =>
