@@ -4,17 +4,18 @@ import 'dart:ui' as ui;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/dew_chain.dart';
-import 'package:little_critters/scene/misting.dart';
 import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/watering.dart';
 import 'package:little_critters/terrarium_screen.dart';
 import 'package:little_critters/world/milestones.dart';
+import 'package:little_critters/world/mist_zones.dart';
 import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/shelf.dart';
 import 'package:little_critters/world/wallet.dart';
 
 import 'content_helper.dart';
+import 'mist_helper.dart';
 import 'garden_test.dart' show FakeClock, planted;
 
 /// Misting with nectar shelved: every grown plant takes a misting, which
@@ -78,15 +79,7 @@ void main() {
       random: math.Random(3),
     );
 
-    void spray(TerrariumGame game) {
-      final s = game.plantSprites.single;
-      final at = ui.Offset.lerp(s.foot, game.topOf(s), 0.5)! - Mister.target;
-      game.mistStart(game.fit!.artOrigin + at * game.fit!.zoom);
-      for (var i = 0; i < 30; i++) {
-        game.update(1 / 60);
-      }
-      game.mistEnd();
-    }
+    void spray(TerrariumGame game) => sprayZones(game, game.plantSprites);
 
     testWithGame<TerrariumGame>(
       'a spritz pays a dewdrop and leaves it glowing with dew a while',
@@ -118,25 +111,47 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'held over a plant, it glows again once its glow wears off, paying '
-      'once',
+      'its drops fill one by one, it glows once all are full, and once '
+      'that wears off it wants them again, even in one press, paying once',
       () => jar([grown(fern)]),
       (game) async {
         await game.ready();
         final s = game.plantSprites.single;
+        final zones = game.mistZones(s.type);
+        expect(zones.length, inInclusiveRange(MistZones.fewest, 4));
+        final filled = <int>[];
         var misted = 0;
+        game.onMistZone = (_, n, count) {
+          expect(count, zones.length);
+          filled.add(n);
+        };
         game.onMisted = (_, {required refreshed, link = 1}) => misted++;
         expect(game.startMisting(), isTrue);
-        final at = ui.Offset.lerp(s.foot, game.topOf(s), 0.5)! - Mister.target;
-        game.mistStart(game.fit!.artOrigin + at * game.fit!.zoom);
-        for (var i = 0; i < 30; i++) {
+        expect(game.wantsMistZones(s), isTrue);
+        // One drop alone: it fills, but no glow yet.
+        game.mistStart(fingerFor(game, game.mistZoneAt(s, 0)));
+        for (var i = 0; i < 12; i++) {
           game.update(1 / 60);
         }
+        expect(filled, [1]);
+        expect(game.mistFill[s.plant.plot]!.filled, {0});
+        expect(misted, 0);
+        expect(s.dewy, isFalse);
+        // Held there longer fills nothing more.
+        game.update(0.5);
+        expect(filled, [1]);
+        // The rest, in the same press: it glows.
+        sprayZones(game, [s], lift: false);
+        expect(filled, [for (var n = 1; n <= zones.length; n++) n]);
         expect(misted, 1);
-        // Still held while it glows: no second misting.
-        game.update(1);
-        expect(misted, 1);
-        // Held on till the glow wears off: it's misted and glows again.
+        expect(s.dewy, isTrue);
+        expect(game.wantsMistZones(s), isFalse);
+        expect(game.mistFill, isEmpty);
+        expect(game.mistZoneGuide.bursting, isTrue);
+        // Still held while it glows: nothing fills.
+        sprayZones(game, [s], lift: false);
+        expect(filled.length, zones.length);
+        // Held on till the glow wears off: its drops want filling again.
         for (
           var t = 0.0;
           t < PlantSprite.dewHold + PlantSprite.dewFade + 1;
@@ -144,10 +159,54 @@ void main() {
         ) {
           game.update(0.25);
         }
+        expect(game.wantsMistZones(s), isTrue);
+        sprayZones(game, [s]);
         expect(misted, 2);
         expect(s.dewy, isTrue);
         expect(game.wallet!.dew, Earning.misted.dew);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'putting the mister away empties the drops',
+      () => jar([grown(fittonia)]),
+      (game) async {
+        await game.ready();
+        final s = game.plantSprites.single;
+        game.startMisting();
+        game.mistStart(fingerFor(game, game.mistZoneAt(s, 0)));
+        for (var i = 0; i < 12; i++) {
+          game.update(1 / 60);
+        }
+        expect(game.mistFill, isNotEmpty);
+        game.stopMisting();
+        expect(game.mistFill, isEmpty);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'mist over a plant still growing says so, once a press',
+      () => jar([
+        grown(fern, plot: 'r3c1'),
+        Plant('fittonia', plot: 'r3c2', plantedAt: planted, wateredAt: planted),
+      ]),
+      (game) async {
+        await game.ready();
+        final growing = <String>[];
+        game.onMistGrowing = (s) => growing.add(s.plant.plot);
+        game.startMisting();
+        final young = game.plantSprites.last;
+        final at = fingerFor(
+          game,
+          ui.Offset.lerp(young.foot, game.topOf(young), 0.5)!,
+        );
+        game.mistStart(at);
+        for (var i = 0; i < 30; i++) {
+          game.update(1 / 60);
+        }
         game.mistEnd();
+        expect(growing, ['r3c2']);
+        expect(game.wantsMistZones(young), isFalse);
       },
     );
 

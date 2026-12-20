@@ -19,10 +19,6 @@ abstract final class Mister {
   /// reach it.
   static const reach = 9.0;
 
-  /// Seconds of mist a plant takes to be misted, so a quick sweep across
-  /// one still does it but a finger flicked past the side doesn't.
-  static const mistAfter = 0.14;
-
   /// Where the mist settles from the finger: just over its tip, so the
   /// finger never hides it.
   static const target = ui.Offset(0, -22);

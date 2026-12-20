@@ -31,6 +31,7 @@ import '../world/rake.dart';
 import '../world/saw.dart';
 import '../world/garden.dart';
 import '../world/moss_bed.dart';
+import '../world/mist_zones.dart';
 import '../world/terraces.dart';
 import '../world/grazing.dart';
 import '../world/hide_and_seek.dart';
@@ -74,6 +75,7 @@ import 'first_flight_sparks.dart';
 import 'bounce_combo.dart';
 import 'found_burst.dart';
 import 'misting.dart';
+import 'mist_zone_guide.dart';
 import 'layers/balloon_basket.dart';
 import 'shooting_line.dart';
 import 'pile_bundle.dart';
@@ -372,16 +374,42 @@ class TerrariumGame extends FlameGame {
   void stopMisting() {
     mistEnd();
     _misting = false;
+    mistFill.clear();
   }
+
+  /// A zone of a plant's filled with mist: [filled] of its [count] are
+  /// (the screen plays a plink and a light tap).
+  void Function(PlantSprite plant, int filled, int count)? onMistZone;
+
+  /// The mist passed over a plant still growing, which takes none yet.
+  void Function(PlantSprite plant)? onMistGrowing;
+
+  /// The mist zones of a grown [type], canvas pixels ([MistZones.of]).
+  List<ui.Offset> mistZones(PlantType type) => _mistZones[type.id] ?? const [];
+  final _mistZones = <String, List<ui.Offset>>{};
+
+  /// Where zone [zone] of [plant] is in the jar, art pixels.
+  ui.Offset mistZoneAt(PlantSprite plant, int zone) =>
+      plant.foot - plant.type.foot + mistZones(plant.type)[zone];
+
+  /// Whether [plant] shows its mist zones: grown, and not glowing with
+  /// dew (once its glow wears off it wants mist again).
+  bool wantsMistZones(PlantSprite plant) =>
+      !plant.dewy &&
+      mistZones(plant.type).isNotEmpty &&
+      plant.plant.canMist(plant.type, gardenTime);
 
   /// Where the finger is while it sprays, art pixels, and where it was the
   /// frame before.
   ui.Offset? _mistAt, _mistWas;
 
-  /// Seconds of mist each plant's had this press, by plot, and those
-  /// misted this press (each once while its dew glow lasts).
-  final _soaked = <String, double>{};
-  final mistedThisPress = <String>{};
+  /// How far each grown plant's mist zones are filled while the mister's
+  /// out, by plot ([MistFill]); a plant's goes once it glows.
+  final mistFill = <String, MistFill>{};
+
+  /// The plants still growing the mist passed over this press, by plot
+  /// (each said once a press, [onMistGrowing]).
+  final _mistGrowing = <String>{};
 
   /// Seconds since the press began, and how many squeezes so far.
   double _mistTime = 0;
@@ -393,8 +421,7 @@ class TerrariumGame extends FlameGame {
     final f = fit;
     if (!_misting || f == null) return;
     _mistAt = _mistWas = f.toArt(screenPoint);
-    _soaked.clear();
-    mistedThisPress.clear();
+    _mistGrowing.clear();
     _mistTime = 0;
     _puffs = 0;
     mistCloud.finger = _mistAt;
@@ -458,22 +485,31 @@ class TerrariumGame extends FlameGame {
 
   /// [dt] seconds of mist settling at [at] going [way]: each plant
   /// it reaches glistens and sways ([PlantSprite.mistOver]; droplets only
-  /// on a grown one), and one grown that's had [Mister.mistAfter] of it
-  /// this press is misted ([mist]), again once its glow has worn off.
+  /// on a grown one); on one grown that isn't glowing, each mist zone
+  /// it settles near fills ([MistZones], [MistFill]), and once all are
+  /// it's misted ([mist]).
   void sprayOn(ui.Offset at, double dt, {double way = 0}) {
     final now = gardenTime;
     for (final s in mistReaches(at)) {
       final grown = s.plant.canMist(s.type, now);
       s.mistOver(dt, way: way, spots: grown ? mistSpots(s.type) : const []);
-      if (!grown) continue;
-      // Misted this press and its glow worn off: it can be misted again.
-      if (!s.dewy && mistedThisPress.remove(s.plant.plot)) {
-        _soaked.remove(s.plant.plot);
+      if (!grown) {
+        if (_mistGrowing.add(s.plant.plot)) onMistGrowing?.call(s);
+        continue;
       }
-      if (mistedThisPress.contains(s.plant.plot)) continue;
-      final soaked = (_soaked[s.plant.plot] ?? 0) + dt;
-      _soaked[s.plant.plot] = soaked;
-      if (soaked >= Mister.mistAfter) mist(s);
+      if (!wantsMistZones(s)) continue;
+      final zones = mistZones(s.type);
+      final fill = mistFill.putIfAbsent(
+        s.plant.plot,
+        () => MistFill(zones.length),
+      );
+      for (var i = 0; i < zones.length; i++) {
+        if ((mistZoneAt(s, i) - at).distance > MistZones.reach) continue;
+        if (!fill.soak(i, dt)) continue;
+        mistZoneGuide.filled(s, i);
+        onMistZone?.call(s, fill.filled.length, fill.count);
+      }
+      if (fill.done) mist(s);
     }
   }
 
@@ -485,7 +521,8 @@ class TerrariumGame extends FlameGame {
     final now = gardenTime;
     final refreshed = sprite.plant.isMisted(now);
     sprite.becomes(sprite.plant.misted(sprite.type, now));
-    mistedThisPress.add(sprite.plant.plot);
+    mistFill.remove(sprite.plant.plot);
+    mistZoneGuide.burst(sprite);
     final link = _linkDewChain(sprite);
     for (final c in critterSprites) {
       if ((c.at - sprite.foot).distance <= Wander.noticeRange / 2) {
@@ -649,6 +686,10 @@ class TerrariumGame extends FlameGame {
 
   /// The shears' cut lines, drawn while they're out.
   late final CutGuide cutGuide;
+
+  /// The mist zones of the plants wanting mist, drawn while the mister's
+  /// out.
+  late final MistZoneGuide mistZoneGuide;
 
   /// How far in front of a plant's foot a piece sawn off it lands, in art
   /// pixels: clear of its soil patch.
@@ -1549,6 +1590,7 @@ class TerrariumGame extends FlameGame {
       pileGlow = PileGlow(),
       shootingLine = ShootingLine(),
       cutGuide = CutGuide(),
+      mistZoneGuide = MistZoneGuide(),
       mistCloud = MistCloud(random: ambientRandom(31)),
     ]);
     if (withLitter) {
@@ -1995,6 +2037,11 @@ class TerrariumGame extends FlameGame {
         for (final b in [Bitten.none, ...?type.bites?.looks])
           rectOf(type.lookOf(type.stages.length - 1, b)),
       ]);
+      final last = type.lookOf(type.stages.length - 1, Bitten.none);
+      _mistZones[type.id] = MistZones.of(
+        _mistSpots[type.id]!,
+        _stageBounds[type.id]![last],
+      );
       final colors = colorCount == 1
           ? painted
           : everyColor([

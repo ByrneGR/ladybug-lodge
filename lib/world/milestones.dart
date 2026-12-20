@@ -204,7 +204,7 @@ enum Milestone {
     nap => 'Get a bed, then swipe its covers',
     seek => 'Play hide and seek',
     feed => 'Tap Feed, then ${bug ?? 'your bug'}',
-    mist => 'Tap Mist, then spray a grown plant',
+    mist => 'Tap Mist, then spray every drop',
     nectar => 'Tap the gold drop over a grown plant',
     growUp => 'When it glows, tap it and help it grow',
     paint => 'Tap Paint, then a plant',
@@ -333,7 +333,7 @@ enum Milestone {
       ],
       mist => [
         'Grow a plant all the way up first.',
-        'Tap Mist, then hold your finger over a grown plant.',
+        'Tap Mist, then spray each drop on a grown plant till it glows.',
         if (Shelf.nectar)
           'It glows with dew, and pays a dewdrop once a day.'
         else

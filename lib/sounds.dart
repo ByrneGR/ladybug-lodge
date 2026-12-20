@@ -23,6 +23,10 @@ class Sounds {
 
   final _mist = <AudioPool>[];
   AudioPool? _shimmer;
+  final _drops = <AudioPool>[];
+
+  /// The plinks of a plant's mist zones filling, each a step higher.
+  static const dropTakes = 4;
   Future<void>? _loading;
   final _random = math.Random();
   int _lastTake = -1;
@@ -60,6 +64,14 @@ class Sounds {
         path: 'sounds/mist_shimmer.wav',
         maxPlayers: 3,
       );
+      for (var i = 0; i < dropTakes; i++) {
+        _drops.add(
+          await AudioPool.createFromAsset(
+            path: 'sounds/mist_drop_$i.wav',
+            maxPlayers: 2,
+          ),
+        );
+      }
     } catch (e) {
       debugPrint('[sounds] not loaded: $e');
     }
@@ -81,6 +93,13 @@ class Sounds {
     final s = _shimmer;
     if (!enabled || s == null) return;
     _play(s, volume.clamp(0.0, 1.0));
+  }
+
+  /// A drop of mist filling: a watery plink, [step] steps up the scale
+  /// (the last step for any past it).
+  void drop(int step) {
+    if (!enabled || _drops.isEmpty) return;
+    _play(_drops[step.clamp(0, _drops.length - 1)], 0.8);
   }
 
   AudioPlayer? _song;

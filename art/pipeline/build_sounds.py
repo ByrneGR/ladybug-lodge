@@ -10,6 +10,10 @@ Writes `assets/sounds/`:
   softly either side) under a quick swell and a long gentle tail, with a
   faint breathy puff at its start. Each from its own seed and a little
   longer or shorter, so a run of squeezes never sounds machine-made.
+- `mist_drop_<n>.wav` (`DROP_NOTES`): a plant's mist zone filling, a
+  watery plink: a sine chirping up an octave in a few milliseconds and
+  ringing off quickly, with a soft overtone, each a step up the scale, so
+  filling a plant's drops climbs.
 - `mist_shimmer.wav`: a soft glassy sparkle as a plant is misted: three
   high bell notes (C, E, G, two octaves up) a moment apart, quickly fading.
 
@@ -66,6 +70,21 @@ def mist(seed: int) -> np.ndarray:
     env = swell * (0.55 * tail + 0.45 * np.exp(-np.clip(t - attack, 0, None) / 0.025))
     out = 0.22 * hiss * env + 0.06 * puff * swell * np.exp(-t / 0.03)
     # A tiny fade at the very end, so it never clicks.
+    out[-200:] *= np.linspace(1, 0, 200)
+    return out
+
+
+DROP_NOTES = (1318.5, 1568.0, 1760.0, 2093.0)  # E6, G6, A6, C7
+
+
+def drop(freq: float) -> np.ndarray:
+    n = int(RATE * 0.22)
+    t = np.arange(n) / RATE
+    glide = freq * (0.55 + 0.45 * np.clip(t / 0.012, 0, 1))
+    phase = 2 * np.pi * np.cumsum(glide) / RATE
+    ring = np.sin(phase) + 0.18 * np.sin(2 * phase)
+    env = np.clip(t / 0.002, 0, 1) * np.exp(-t / 0.05)
+    out = 0.09 * ring * env
     out[-200:] *= np.linspace(1, 0, 200)
     return out
 
@@ -318,6 +337,8 @@ def main() -> None:
     for i in range(MIST_VARIANTS):
         write(f"mist_{i}.wav", mist(100 + i))
     write("mist_shimmer.wav", shimmer())
+    for i, freq in enumerate(DROP_NOTES):
+        write(f"mist_drop_{i}.wav", drop(freq))
     for path in sorted(CDS.glob("*.json")):
         cd = json.loads(path.read_text())
         write(f"cd_{cd['id']}.wav", song(cd), SONG_RATE)

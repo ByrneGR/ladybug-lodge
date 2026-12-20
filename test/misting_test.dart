@@ -14,6 +14,7 @@ import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/wallet.dart';
 
 import 'content_helper.dart';
+import 'mist_helper.dart';
 import 'garden_test.dart' show FakeClock, planted;
 
 void main() {
@@ -205,16 +206,6 @@ void main() {
       );
     }
 
-    ui.Offset screen(TerrariumGame game, ui.Offset art) =>
-        game.fit!.artOrigin + art * game.fit!.zoom;
-
-    /// Where a finger mists the middle of [plant]'s foliage, art pixels:
-    /// under it by [Mister.target].
-    ui.Offset middleOf(TerrariumGame game, int plant) {
-      final s = game.plantSprites[plant];
-      return ui.Offset.lerp(s.foot, game.topOf(s), 0.5)! - Mister.target;
-    }
-
     testWithGame<TerrariumGame>(
       'one drag across two grown plants mists both, with droplets that '
       'glisten a while after',
@@ -231,13 +222,10 @@ void main() {
           misted.add(s.plant.plot);
         };
         expect(game.startMisting(), isTrue);
-        final from = middleOf(game, 0), to = middleOf(game, 1);
-        game.mistStart(screen(game, from));
+        final [a, b] = game.plantSprites;
+        game.mistStart(fingerFor(game, game.mistZoneAt(a, 0)));
         expect(puffs, 1, reason: 'it squeezes as the finger touches');
-        for (var i = 1; i <= 60; i++) {
-          game.mistMove(screen(game, ui.Offset.lerp(from, to, i / 60)!));
-          game.update(1 / 60);
-        }
+        sprayZones(game, [a, b], lift: false);
         game.mistEnd();
         expect(misted, ['r3c1', 'r3c2']);
         expect(puffs, greaterThan(3));
@@ -278,11 +266,7 @@ void main() {
         game.onMisted = (_, {required refreshed, link = 1}) =>
             refreshes.add(refreshed);
         game.startMisting();
-        game.mistStart(screen(game, middleOf(game, 0)));
-        for (var i = 0; i < 20; i++) {
-          game.update(1 / 60);
-        }
-        game.mistEnd();
+        sprayZones(game, game.plantSprites);
         expect(refreshes, [true]);
         expect(game.plantSprites.single.plant.mistedAt, planted);
         expect(game.wallet!.dew, 0);

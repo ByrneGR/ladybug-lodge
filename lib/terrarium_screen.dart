@@ -1129,7 +1129,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   bool get _misting => game.misting;
 
   /// What the hint says while the mister's out.
-  static const mistHint = 'Sweep the mist over grown plants';
+  static const mistHint = 'Mist every drop on a grown plant';
 
   /// What the Mist button says with nothing grown to mist.
   static const nothingToMist = 'Mist grown plants · None yet';
@@ -1195,6 +1195,36 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       if (mounted && _misting) setState(() => _hint = mistHint);
     });
   }
+
+  /// A drop of a plant's mist zones filled: a plink a step higher each
+  /// drop, a light tap, and "Fern · 2 of 3" in the hint for a moment.
+  void _mistZone(PlantSprite plant, int filled, int count) {
+    Sounds.instance.drop(filled - 1);
+    if (filled < count) HapticFeedback.lightImpact();
+    if (!mounted || filled >= count) return;
+    _hintReset?.cancel();
+    setState(() => _hint = zoneNote(plant.type.name, filled, count));
+    _hintReset = Timer(const Duration(milliseconds: 1800), () {
+      if (mounted && _misting) setState(() => _hint = mistHint);
+    });
+  }
+
+  /// What the hint says as [filled] of a plant's [count] drops are full.
+  static String zoneNote(String name, int filled, int count) =>
+      '$name · $filled of $count';
+
+  /// The mist passed over a plant still growing: the hint says so.
+  void _mistGrowing(PlantSprite plant) {
+    if (!mounted) return;
+    _hintReset?.cancel();
+    setState(() => _hint = growingNote(plant.type.name));
+    _hintReset = Timer(const Duration(milliseconds: 1800), () {
+      if (mounted && _misting) setState(() => _hint = mistHint);
+    });
+  }
+
+  /// What the hint says as the mist passes over a plant still growing.
+  static String growingNote(String name) => '$name · Still growing';
 
   /// What the hint says as [name] is misted.
   /// [link] is its link of a dew chain ([DewChain]), said from the second.
@@ -2368,6 +2398,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       ..onSnipped = _snipped
       ..onMistPuff = _mistPuff
       ..onMisted = _misted
+      ..onMistZone = _mistZone
+      ..onMistGrowing = _mistGrowing
       ..onSowStrike = _sowStruck
       ..onSowDone = _sowDone
       ..onSprout = HapticFeedback.mediumImpact
