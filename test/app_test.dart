@@ -99,6 +99,39 @@ void main() {
     }
   });
 
+  test('every tool in play has one slot, Plant first in the bottom row', () {
+    final slots = [for (final row in JarTool.rows) ...row];
+    expect(slots.toSet(), {...JarTool.values.where((t) => !t.shelved)});
+    expect(slots.length, slots.toSet().length, reason: 'one slot each');
+    for (final row in JarTool.rows) {
+      expect(row.length, lessThanOrEqualTo(JarTool.rowMost));
+    }
+    expect(JarTool.rows.first.first, JarTool.plant);
+  });
+
+  testWidgets('a tool keeps its place on the bar as others come up', (
+    tester,
+  ) async {
+    Future<Map<JarTool, Offset>> placesWith(List<JarTool> tools) async {
+      await _openJar(tester, tools: tools);
+      await tester.pump(const Duration(seconds: 1));
+      return {
+        for (final t in tools)
+          if (find.byTooltip(t.label).evaluate().isNotEmpty)
+            t: tester.getCenter(find.byTooltip(t.label)),
+      };
+    }
+
+    final alone = await placesWith([JarTool.plant]);
+    final some = await placesWith([JarTool.plant, JarTool.rake]);
+    final all = await placesWith(JarTool.values);
+    expect(alone[JarTool.plant], some[JarTool.plant]);
+    expect(alone[JarTool.plant], all[JarTool.plant]);
+    expect(some[JarTool.rake], all[JarTool.rake]);
+    // The top row comes up over the bottom one, never beside it.
+    expect(all[JarTool.mist]!.dy, lessThan(all[JarTool.plant]!.dy));
+  });
+
   testWidgets('the bank shows the saved dewdrops, a first jar its starting '
       'ones', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -234,19 +267,26 @@ void main() {
 }
 
 /// Opens the app; [allTools] as a save from before the tool bar's tools
-/// came up one by one (a first jar has Plant alone).
-Future<void> _openJar(WidgetTester tester, {bool allTools = true}) async {
+/// came up one by one (a first jar has Plant alone), or with just [tools]
+/// come up.
+Future<void> _openJar(
+  WidgetTester tester, {
+  bool allTools = true,
+  List<JarTool>? tools,
+}) async {
+  final shown = tools ?? (allTools ? JarTool.values : null);
   SharedPreferences.setMockInitialValues({
-    if (allTools)
+    if (shown != null)
       'critters_v2': jsonEncode({
         'settings': {
-          'toolsShown': [for (final t in JarTool.values) t.name],
+          'toolsShown': [for (final t in shown) t.name],
         },
       }),
   });
   final prefs = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
+      key: UniqueKey(),
       overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
       child: const LittleCrittersApp(),
     ),

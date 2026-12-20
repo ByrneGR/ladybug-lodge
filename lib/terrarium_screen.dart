@@ -5048,6 +5048,27 @@ enum JarTool {
   /// Whether it's shelved for now ([Shelf.nectar]: feeding), so it's never
   /// on the bar.
   bool get shelved => Shelf.nectar && this == feed;
+
+  /// The bar's slots, its rows bottom first (`docs/tool-bar-slots-plan.md`):
+  /// every tool has one place for good, so a tool coming up never moves
+  /// another and a player learns where each lives. The bottom row is the
+  /// first tools in the order they come up; a row on top appearing never
+  /// moves the one under it. Shelved tools have no slot.
+  static List<List<JarTool>> get rows => [
+    for (final row in _rows)
+      [
+        for (final t in row)
+          if (!t.shelved) t,
+      ],
+  ];
+
+  static const _rows = [
+    [plant, water, rake, paint, move],
+    [terrain, shears, mist, feed],
+  ];
+
+  /// The most slots a row has room for: five fit an iPhone SE's width.
+  static const rowMost = 5;
 }
 
 /// The jar's tools as a row of round icon buttons, after v1's: no words,
@@ -5056,7 +5077,9 @@ enum JarTool {
 /// hint over the bar says what to do. Tap it again to put it away, or
 /// another to swap. A tool with nothing to do just now ([ready] false:
 /// no plant wants water, nobody has room for nectar) is dimmed; a tap
-/// still says why.
+/// still says why. Each tool has a slot of its own ([JarTool.rows]), so
+/// one coming up never moves another: a slot whose tool isn't up yet is a
+/// faint socket, and a row with none up isn't drawn.
 class _ToolBar extends StatelessWidget {
   const _ToolBar({
     required this.lit,
@@ -5085,27 +5108,85 @@ class _ToolBar extends StatelessWidget {
   final bool Function(JarTool) ready;
   final void Function(JarTool) onTap;
 
+  /// The space between slots, across and between rows.
+  static const spacing = 14.0;
+  static const rowSpacing = 10.0;
+
+  /// How wide the bar's widest row is, so a narrower screen scales the
+  /// whole bar down rather than wrapping it (the slots never reflow).
+  static double get width =>
+      JarTool.rowMost * _ToolButton.size + (JarTool.rowMost - 1) * spacing;
+
   @override
-  Widget build(BuildContext context) => Wrap(
-    alignment: WrapAlignment.center,
-    spacing: 14,
-    runSpacing: 10,
-    children: [
-      for (final tool in JarTool.values)
-        if (shown(tool) || tool == lit)
-          _PopIn(
-            key: ValueKey(tool),
-            on: popping(tool),
-            child: _ToolButton(
-              tool: tool,
-              lit: tool == lit,
-              nudged: tool == nudge,
-              ready: ready(tool),
-              count: count?.call(tool) ?? 0,
-              onTap: () => onTap(tool),
-            ),
+  Widget build(BuildContext context) {
+    bool up(JarTool t) => shown(t) || t == lit;
+    // Bottom row last, so the bar grows upward from it.
+    final rows = [
+      for (final row in JarTool.rows.reversed)
+        if (row.any(up)) row,
+    ];
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SizedBox(
+        width: width,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, row) in rows.indexed) ...[
+              if (i > 0) const SizedBox(height: rowSpacing),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final (j, tool) in row.indexed) ...[
+                    if (j > 0) const SizedBox(width: spacing),
+                    if (up(tool))
+                      _PopIn(
+                        key: ValueKey(tool),
+                        on: popping(tool),
+                        child: _ToolButton(
+                          tool: tool,
+                          lit: tool == lit,
+                          nudged: tool == nudge,
+                          ready: ready(tool),
+                          count: count?.call(tool) ?? 0,
+                          onTap: () => onTap(tool),
+                        ),
+                      )
+                    else
+                      _EmptySlot(key: ValueKey('slot:${tool.name}')),
+                  ],
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A slot on the bar whose tool hasn't come up yet: a faint socket, so the
+/// gap reads as a rack waiting to be filled. Not tappable, and screen
+/// readers skip it.
+class _EmptySlot extends StatelessWidget {
+  const _EmptySlot({super.key});
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: IgnorePointer(
+      child: Container(
+        width: _ToolButton.size,
+        height: _ToolButton.size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: _Cozy.panel.withValues(alpha: 0.22),
+          border: Border.all(
+            color: _Cozy.edge.withValues(alpha: 0.35),
+            width: 2,
           ),
-    ],
+        ),
+      ),
+    ),
   );
 }
 
