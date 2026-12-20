@@ -72,7 +72,7 @@ class PileBundle extends Component {
   static const halfAt = 0.42, speckAt = 1.0, life = 2.6;
 
   /// Near the basket: drawn in from [pullReach], in at [catchReach].
-  static const pullReach = 44.0, catchReach = 11.0;
+  static const pullReach = 30.0, catchReach = 9.0;
 
   /// Its tail's length (points), and how often it sheds a spark.
   static const tailLength = 12, sparkEvery = 0.03;

@@ -503,4 +503,54 @@ void main() {
       expect(leaf.at.dy, greaterThan(470));
     },
   );
+
+  // Flung straight up at a spread of moments from the back terrace, the
+  // nearest the window: the basket's hit only now and then.
+  final backHits = <bool>[];
+  TerrariumGame backJar() => TerrariumGame(
+    content: testContent,
+    now: FakeClock(planted).call,
+    litter: LitterState(
+      pieces: [
+        (kind: 'leaf', at: const ui.Offset(170, 232), look: 0, flip: false),
+        (kind: 'twig', at: const ui.Offset(178, 234), look: 1, flip: false),
+        (kind: 'frond', at: const ui.Offset(174, 230), look: 0, flip: true),
+      ],
+      next: planted.add(const Duration(days: 1)),
+    ),
+    random: math.Random(2),
+  );
+  for (var wait = 0; wait < 600; wait += 50) {
+    testWithGame<TerrariumGame>(
+      'a fling from the back terrace $wait frames after the balloon comes',
+      backJar,
+      (game) async {
+        await game.ready();
+        var hit = false;
+        game.onBasketHit = () => hit = true;
+        game.startRaking();
+        for (var i = 0; i < 120 + wait; i++) {
+          game.update(1 / 60);
+        }
+        final mid = game.pileGlow.at!;
+        drag(
+          game,
+          mid + const ui.Offset(8, 30 + Rake.lift),
+          mid - const ui.Offset(-8, 20),
+          frames: 30,
+        );
+        expect(game.litter.pieces, isEmpty, reason: 'flung');
+        for (var i = 0; i < 200; i++) {
+          game.update(1 / 60);
+        }
+        backHits.add(hit);
+      },
+    );
+  }
+  test('flung at random from the back terrace, it takes some aim', () {
+    expect(backHits, hasLength(12));
+    final hits = backHits.where((h) => h).length;
+    expect(hits, greaterThan(0), reason: 'a well-timed fling lands');
+    expect(hits, lessThanOrEqualTo(4), reason: 'it takes some aim');
+  });
 }
