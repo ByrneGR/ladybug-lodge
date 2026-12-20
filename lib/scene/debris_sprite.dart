@@ -557,7 +557,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   ui.Offset? _flying;
   final _trail = <ui.Offset>[];
 
-  /// Whether it dropped into the balloon's basket ([PileBundle]).
+  /// Whether it dropped into the basket ([PileBundle]).
   bool get caught => _caught;
   bool _caught = false;
 
@@ -760,7 +760,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     _follow();
   }
 
-  /// Its bundle dropped into the balloon's basket.
+  /// Its bundle dropped into the basket.
   void dropIn() {
     _caught = true;
     removeFromParent();

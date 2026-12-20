@@ -77,7 +77,7 @@ import 'bounce_combo.dart';
 import 'found_burst.dart';
 import 'misting.dart';
 import 'mist_zone_guide.dart';
-import 'layers/balloon_basket.dart';
+import 'layers/rope_basket.dart';
 import 'shooting_line.dart';
 import 'pile_bundle.dart';
 import 'celebration_rain.dart';
@@ -856,11 +856,11 @@ class TerrariumGame extends FlameGame {
   /// hint says to pull it past ([ShootingLine]).
   void Function()? onPileBehindLine;
 
-  /// The line a pile must be pulled past to fling at the balloon.
+  /// The line a pile must be pulled past to fling at the basket.
   late final ShootingLine shootingLine;
 
   /// Sets the litter's shooting line: the front wall's ([Litter.frontLine]),
-  /// or none with Reduce Motion, where no balloon comes to aim at.
+  /// or none with Reduce Motion, where no basket comes to aim at.
   void _drawShootLine() =>
       litter.shootLine = reduceMotion ? null : Litter.frontLine;
 
@@ -885,7 +885,7 @@ class TerrariumGame extends FlameGame {
   /// The glowing pile [pieces] was swept off the moss its [way]: each
   /// piece whooshes off the jar one just after another
   /// ([DebrisSprite.sweepOff]), or, flung up, out the window at the
-  /// balloon, they go as one bundle ([PileBundle], [flungPile]); the glow
+  /// basket, they go as one bundle ([PileBundle], [flungPile]); the glow
   /// bursts, the view thumps, critters near cheer, it pays
   /// ([Earning.raked]) and the garden is saved. With Reduce Motion the
   /// pieces are just gone.
@@ -893,14 +893,14 @@ class TerrariumGame extends FlameGame {
     final mid = Litter.pileMiddle(pieces);
     final gate = reduceMotion ? null : DebrisSprite.windowGate(mid, way);
     if (gate != null) {
-      // Out the window, at the balloon: the pile goes as one bundle.
+      // Out the window, at the basket: the pile goes as one bundle.
       final riders = [for (final d in pieces) ?debrisSprites.remove(d.id)];
       world.add(
         flungPile = PileBundle(
           from: mid,
           gate: gate,
           pieces: riders,
-          basket: balloon,
+          basket: basket,
         ),
       );
     }
@@ -917,7 +917,7 @@ class TerrariumGame extends FlameGame {
       ..at = null
       ..burst(mid);
     _piled = false;
-    if (!reduceMotion) balloon.flung();
+    if (!reduceMotion) basket.flung();
     thump(pixels: 3);
     for (final c in critterSprites) {
       if ((c.at - mid).distance <= Wander.noticeRange) c.tap(mid);
@@ -933,11 +933,11 @@ class TerrariumGame extends FlameGame {
   /// (or its sparks fade).
   PileBundle? flungPile;
 
-  /// Called when the flung pile drops into the balloon's basket
+  /// Called when the flung pile drops into the basket
   /// ([basketHit]): the screen's haptic, note and exp.
   void Function()? onBasketHit;
 
-  /// Called as each firework over the balloon bursts after a hit: the
+  /// Called as each firework over the basket bursts after a hit: the
   /// screen's haptic pop.
   void Function()? onBasketFirework;
 
@@ -953,13 +953,13 @@ class TerrariumGame extends FlameGame {
     _fireworksPopped++;
     if (_fireworksPopped == cheerAgainAt) {
       for (final c in critterSprites) {
-        c.tap(balloon.mouth);
+        c.tap(basket.mouth);
       }
     }
     onBasketFirework?.call();
   }
 
-  /// The flung pile dropped into the balloon's basket at [at] ([big]: as
+  /// The flung pile dropped into the basket at [at] ([big]: as
   /// one bundle, the big moment): the view thumps, critters cheer toward
   /// it, it pays ([Earning.basket], on top of the rake's) and the screen
   /// gives its exp ([onBasketHit]).
@@ -1030,7 +1030,7 @@ class TerrariumGame extends FlameGame {
       for (final sprite in debrisSprites.values) {
         sprite.readyDown();
       }
-      balloon.leave();
+      basket.leave();
     }
     _piled = pile != null;
   }
@@ -1053,7 +1053,7 @@ class TerrariumGame extends FlameGame {
     for (final c in critterSprites) {
       c.wander.notice(mid);
     }
-    if (!reduceMotion) balloon.arrive();
+    if (!reduceMotion) basket.arrive();
     onPiled?.call();
   }
 
@@ -1330,9 +1330,9 @@ class TerrariumGame extends FlameGame {
   /// Far birds now and then crossing the window.
   late final BirdLayer birds;
 
-  /// The balloon whose basket the raked pile is flung at
-  /// (`docs/balloon-basket-plan.md`).
-  late final BalloonBasket balloon;
+  /// The basket the raked pile is flung at
+  /// (`docs/rope-basket-plan.md`).
+  late final RopeBasket basket;
 
   /// What moves on the sea through the window: foam lapping the shore,
   /// sun glints and now and then a sailboat.
@@ -1497,7 +1497,7 @@ class TerrariumGame extends FlameGame {
         dissolve: dissolve,
       ),
       birds = BirdLayer(sky: sky, random: random),
-      balloon = BalloonBasket(random: ambientRandom(29))
+      basket = RopeBasket(random: ambientRandom(29))
         ..onFirework = _basketFirework,
       snowfall = Snowfall(random: ambientRandom(17)),
       afterRain = AfterRain(random: ambientRandom(19)),
