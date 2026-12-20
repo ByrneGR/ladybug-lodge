@@ -250,6 +250,74 @@ class CritterSprite extends PositionComponent
   /// its mouth its chin is, in art pixels.
   static const headReach = 20.0, chinBelow = 4.0;
 
+  /// Its body lying in bed, on its canvas facing right: from its chin
+  /// down to its feet ([feetPart]), [bodyReach] either side of its mouth.
+  /// Lying back, it's drawn foreshortened, squashed into the mattress
+  /// from its chin to the mattress's front ([TuckIn.climbOn]).
+  ui.Rect get bodyPart {
+    final m = stage.mouthFacing(Facing.right);
+    final f = stage.footFacing(Facing.right);
+    return ui.Rect.fromLTRB(
+      (m.dx - bodyReach).clamp(0, stage.size.width),
+      (m.dy + chinBelow).clamp(0, stage.size.height),
+      (m.dx + bodyReach).clamp(0, stage.size.width),
+      (f.dy - feetRows).clamp(m.dy + chinBelow, stage.size.height),
+    );
+  }
+
+  /// Its feet, on its canvas facing right: its bottom [feetRows] rows,
+  /// [feetReach] either side of its foot.
+  ui.Rect get feetPart {
+    final f = stage.footFacing(Facing.right);
+    return ui.Rect.fromLTRB(
+      (f.dx - feetReach).clamp(0, stage.size.width),
+      (f.dy - feetRows).clamp(0, stage.size.height),
+      (f.dx + feetReach).clamp(0, stage.size.width),
+      f.dy.clamp(0, stage.size.height),
+    );
+  }
+
+  /// How far either side of its mouth its body is drawn lying in bed, how
+  /// many rows its feet are and how far either side of its foot they
+  /// reach, and how far past the mattress's front they poke out, in art
+  /// pixels.
+  static const bodyReach = 18.0,
+      feetRows = 5.0,
+      feetReach = 12.0,
+      feetPast = 2.0;
+
+  /// Lying in bed, where on its own canvas the mattress's front is.
+  double get _mattressFront => (wander.tuck?.climbOn.dy ?? y) - y;
+
+  /// Lying in bed, its feet poking out at the foot of the bed, over the
+  /// covers ([BedCovers] draws them, on its own canvas, after the quilt),
+  /// under its middle as its head is.
+  void renderLyingFeet(ui.Canvas canvas) =>
+      slot.batch.renderPart(canvas, slot, feetPart, lyingFeet);
+
+  /// Lying in bed, where its body is drawn on its own canvas: from its chin
+  /// to the mattress's front.
+  ui.Rect get lyingBody {
+    final b = bodyPart;
+    return ui.Rect.fromLTRB(
+      b.left,
+      b.top,
+      b.right,
+      math.max(_mattressFront, b.top + 1),
+    );
+  }
+
+  /// Lying in bed, where its feet are drawn on its own canvas: [feetPast]
+  /// past the mattress's front, under its mouth.
+  ui.Rect get lyingFeet {
+    final part = feetPart;
+    final m = stage.mouthFacing(Facing.right);
+    final f = stage.footFacing(Facing.right);
+    return part.shift(
+      ui.Offset(m.dx - f.dx, _mattressFront + feetPast - part.top),
+    );
+  }
+
   /// Whether it can grow into its next stage now: on the ground, not
   /// beaming or trying its wings (it'd change shape mid-move).
   bool get canGrow =>
@@ -570,8 +638,10 @@ class CritterSprite extends PositionComponent
     final t = _popTime;
     final throb = reduceMotion ? 0.0 : (egg?.warmth.throb ?? 0);
     if (wander.tuck?.lyingDown ?? false) {
-      // Lying in bed: its head on the pillow, the rest of it under the
-      // covers (`BedCovers`).
+      // Lying in bed: its head on the pillow, its body foreshortened down
+      // the mattress under where the covers go (`BedCovers`), which draws
+      // its feet poking out at the foot.
+      slot.batch.renderPart(canvas, slot, bodyPart, lyingBody);
       final part = headPart;
       slot.batch.renderPart(canvas, slot, part, part);
       return;

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/bed_covers.dart';
 import 'package:little_critters/scene/thing_sprite.dart';
 import 'package:little_critters/scene/bug_note.dart';
+import 'package:little_critters/scene/critter_sprite.dart';
 import 'package:little_critters/scene/nap_effects.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/critters.dart';
@@ -374,6 +375,19 @@ void main() {
           ..release();
         until(game, () => t.phase == TuckPhase.inBed);
         expect(c.wander.tuck!.lyingDown, isTrue);
+        // Lying, its body runs from its chin down the mattress, and its
+        // feet poke out past the mattress's front.
+        final front = t.climbOn.dy - c.y;
+        expect(c.lyingBody.top, c.headPart.bottom);
+        expect(c.lyingBody.bottom, front);
+        expect(c.lyingFeet.top, front + CritterSprite.feetPast);
+        expect(c.feetPart.bottom, c.stage.footFacing(Facing.right).dy);
+        final bedLeft = game.bed!.topLeft.dx - c.x;
+        expect(c.lyingFeet.left, greaterThanOrEqualTo(bedLeft));
+        expect(
+          c.lyingFeet.right,
+          lessThanOrEqualTo(bedLeft + game.bed!.kind.size.width),
+        );
         expect(game.bed!.beckoning, isTrue, reason: 'calls for the swipe up');
         expect(t.grab(), isTrue);
         t
