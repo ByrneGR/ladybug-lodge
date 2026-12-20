@@ -69,6 +69,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "art/pipeline"))
 from content import bitten_looks, grow_frames  # noqa: E402
 from overgrowth import creeping, dried, safe  # noqa: E402
+from regrowth import regrowing  # noqa: E402
 
 SOURCE = ROOT / "art/source"
 MANIFEST = json.loads((ROOT / "assets/content/plants/fern.json").read_text())
@@ -617,6 +618,9 @@ def main() -> None:
     for l, r in bitten_looks(MANIFEST):
         stages[f"grown_bitten_{l}_{r}"] = bitten(place(grown), l, r)
     stages |= overgrowth(place(grown))
+    frames = MANIFEST.get("bites", {}).get("regrowFrames", 0)
+    for name, px in regrowing(place(grown), carve, SITES, frames, rgb(FERN[0])).items():
+        stages[f"grown_regrow_{name}"] = px
     between = {
         "curl": rising,
         "fiddlehead": crook,

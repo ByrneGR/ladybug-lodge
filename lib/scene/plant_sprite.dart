@@ -49,7 +49,8 @@ import 'terrarium_game.dart';
 ///
 /// Grown, it shows the bites out of it ([bitten]): its kind's bitten look
 /// ([PlantType.lookOf]). Bitten ([eat]) or growing one back ([showBites]),
-/// it pops too.
+/// it pops too; a watering's bite grows back in its kind's frames first,
+/// its leaf growing back out from the plant ([regrowing]).
 ///
 /// Grown, it shows its overgrowth ([showOvergrowth], `Overgrowing`): each
 /// dried piece is a slot of its own in its kind's batch, drawn over it
@@ -175,9 +176,13 @@ class PlantSprite extends PositionComponent
   }
 
   /// Shows [now] (the bites out of it, as `Plant.bittenAt` says), popping
-  /// if [animate] and it changed. Returns whether it changed.
+  /// if [animate] and it changed. Returns whether it changed. A bite
+  /// already on its way back to [now] ([showBitesAfter], [regrowing])
+  /// carries on.
   bool showBites(Bitten now, {bool animate = true}) {
+    if (_regrow?.to == now || _pendingBites == now) return false;
     _pendingBites = null;
+    _endRegrow();
     if (now == _bitten) return false;
     _bitten = now;
     _show();
@@ -186,12 +191,15 @@ class PlantSprite extends PositionComponent
   }
 
   /// Shows [now] as [showBites] does, but after [delay] seconds (a
-  /// watering's bite growing back once the water has soaked in).
+  /// watering's bite growing back once the water has soaked in); if
+  /// [animate] and it's one bite back, it grows back in its kind's frames
+  /// ([regrowing]).
   void showBitesAfter(Bitten now, double delay, {bool animate = true}) {
     if (delay <= 0) {
-      showBites(now, animate: animate);
+      _regrowTo(now, animate: animate);
       return;
     }
+    _endRegrow();
     _pendingBites = now;
     _bitesWait = delay;
     _bitesAnimate = animate;
@@ -202,10 +210,81 @@ class PlantSprite extends PositionComponent
   bool _bitesAnimate = true;
 
   void _updateBites(double dt) {
+    _updateRegrow(dt);
     final pending = _pendingBites;
     if (pending == null) return;
     _bitesWait -= dt;
-    if (_bitesWait <= 0) showBites(pending, animate: _bitesAnimate);
+    if (_bitesWait > 0) return;
+    _pendingBites = null;
+    _regrowTo(pending, animate: _bitesAnimate);
+  }
+
+  /// A bite growing back: the bites it'll show once it's back, which side
+  /// and bite it is (1, the first eaten), seconds in, and the slot its
+  /// overlay is lit in (`PlantType.regrowCellOf`), drawn over its bitten
+  /// look.
+  ({Bitten to, bool left, int bite, double t, SpriteSlot slot})? _regrow;
+
+  /// Whether a bite is growing back in frames: its leaf grows back out
+  /// from the plant a frame at a time ([framesPerSecond], as it grows),
+  /// then it shows the bite back and pops.
+  bool get regrowing => _regrow != null;
+
+  /// Grows back to [now], one bite fewer on a side, in its kind's frames
+  /// if [animate] and it has them; else as [showBites].
+  void _regrowTo(Bitten now, {required bool animate}) {
+    _endRegrow();
+    final frames = type.bites?.regrowFrames ?? 0;
+    final from = _bitten;
+    final left = from.left - now.left == 1 && from.right == now.right;
+    final right = from.right - now.right == 1 && from.left == now.left;
+    if (!animate || frames < 2 || game.reduceMotion || !(left || right)) {
+      showBites(now, animate: animate);
+      return;
+    }
+    _regrow = (
+      to: now,
+      left: left,
+      bite: left ? from.left : from.right,
+      t: 0,
+      slot: slot.batch.add(),
+    );
+    _showRegrow();
+    _place();
+  }
+
+  void _showRegrow() {
+    final r = _regrow;
+    if (r == null) return;
+    final cell = type.regrowCellOf(
+      left: r.left,
+      bite: r.bite,
+      k: (r.t * framesPerSecond).floor() + 1,
+      color: color,
+    );
+    if (cell != null) r.slot.cell = cell;
+  }
+
+  void _updateRegrow(double dt) {
+    final r = _regrow;
+    if (r == null) return;
+    final t = r.t + dt;
+    final frames = type.bites?.regrowFrames ?? 0;
+    if (t * framesPerSecond >= frames - 1 || game.reduceMotion) {
+      _endRegrow();
+      _bitten = r.to;
+      _show();
+      _pop(!game.reduceMotion);
+      return;
+    }
+    _regrow = (to: r.to, left: r.left, bite: r.bite, t: t, slot: r.slot);
+    _showRegrow();
+  }
+
+  /// Stops a bite growing back where it is (its overlay's slot goes).
+  void _endRegrow() {
+    _regrow?.slot.remove();
+    _regrow = null;
   }
 
   /// It's eaten: it shows [eaten] (the same plant with a bite out of it,
@@ -257,7 +336,7 @@ class PlantSprite extends PositionComponent
   void _place() {
     final topLeft = _foot - type.foot;
     position = Vector2(topLeft.dx, topLeft.dy);
-    for (final s in [slot, ..._pieces.values]) {
+    for (final s in [slot, ?_regrow?.slot, ..._pieces.values]) {
       s
         ..offset = topLeft
         ..depth = hazeDepth;
@@ -1130,6 +1209,7 @@ class PlantSprite extends PositionComponent
         (slot, shift) => _renderLeaning(canvas, slot, shift + tremble),
       );
       _renderLeaning(canvas, slot, tremble);
+      if (_regrow case final r?) _renderLeaning(canvas, r.slot, tremble);
       _renderPieces(
         canvas,
         (slot, shift) => _renderLeaning(canvas, slot, shift + tremble),
@@ -1156,6 +1236,7 @@ class PlantSprite extends PositionComponent
       canvas.restore();
     });
     slot.render(canvas);
+    _regrow?.slot.render(canvas);
     _renderPieces(canvas, (slot, shift) {
       canvas
         ..save()
@@ -1228,6 +1309,7 @@ class PlantSprite extends PositionComponent
   @override
   void onRemove() {
     slot.remove();
+    _endRegrow();
     for (final s in _pieces.values) {
       s.remove();
     }

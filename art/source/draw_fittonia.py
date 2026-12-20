@@ -70,6 +70,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "art/pipeline"))
 from content import bitten_looks, grow_frames  # noqa: E402
 from overgrowth import creeping, dried, safe  # noqa: E402
+from regrowth import regrowing  # noqa: E402
 
 PALETTE = ROOT / "art/palette/palette.json"
 REFERENCE = HERE / "fittonia_reference.webp"
@@ -544,6 +545,9 @@ def main() -> None:
     for l, r in bitten_looks(MANIFEST):
         stages[f"grown_bitten_{l}_{r}"] = bitten(grown, l, r, pal)
     stages |= overgrowth(grown, pal)
+    frames = MANIFEST.get("bites", {}).get("regrowFrames", 0)
+    for name, px in regrowing(grown, lambda img, c: carve(img, c, pal), SITES, frames, pal[OUTLINE]).items():
+        stages[f"grown_regrow_{name}"] = px
     between = {
         "sprout": lambda t: young_plant(pal, t),
         "pair": lambda t: mounding(pair, mound, t, pal),

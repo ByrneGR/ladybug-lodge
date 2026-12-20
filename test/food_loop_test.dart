@@ -97,7 +97,8 @@ void main() {
 
     late FakeClock clock;
     testWithGame<TerrariumGame>(
-      'watered in the jar, a nibbled one shows a bite back as it soaks in',
+      'watered in the jar, a nibbled one grows a bite back in frames as it '
+      'soaks in, then pops',
       () {
         clock = FakeClock(arrived);
         return TerrariumGame(
@@ -122,8 +123,81 @@ void main() {
         for (var t = 0.0; t < PlantSprite.soakDelay + 0.1; t += dt) {
           game.update(dt);
         }
-        expect(sprite.bitten.total, 1);
+        expect(sprite.regrowing, isTrue, reason: 'its leaf grows back');
+        expect(sprite.bitten, const Bitten(1, 1), reason: 'not at once');
+        // The jar's grow check meanwhile doesn't skip it.
+        await game.grow();
+        expect(sprite.regrowing, isTrue);
+        final frames = fittonia.bites!.regrowFrames;
+        final takes = (frames - 1) / PlantSprite.framesPerSecond;
+        expect(takes, inInclusiveRange(1.5, 4.0), reason: 'as growing is');
+        for (var t = 0.0; t < takes; t += dt) {
+          game.update(dt);
+        }
+        expect(sprite.regrowing, isFalse);
+        expect(sprite.bitten, const Bitten(0, 1));
         expect(sprite.popping, isTrue);
+      },
+    );
+
+    test('each bite growing back is a frame of overlays after its other '
+        'looks', () {
+      for (final kind in [fittonia, testContent.plant('fern')]) {
+        final b = kind.bites!;
+        expect(b.regrowFrames, greaterThan(1), reason: kind.id);
+        expect(kind.looks, hasLength(kind.lookCount));
+        for (final (left, side) in [(true, 'left'), (false, 'right')]) {
+          for (var bite = 1; bite <= b.perSide; bite++) {
+            for (final k in [1, b.regrowFrames - 1]) {
+              final cell = kind.regrowCellOf(
+                left: left,
+                bite: bite,
+                k: k,
+                color: 0,
+              )!;
+              expect(
+                kind.looks[cell].sprite,
+                endsWith('_grown_regrow_${side}_${bite}_$k.png'),
+              );
+            }
+          }
+        }
+      }
+      expect(
+        testContent
+            .plant('mushroom')
+            .regrowCellOf(left: true, bite: 1, k: 1, color: 0),
+        isNull,
+        reason: 'no frames: it just pops back',
+      );
+    });
+
+    testWithGame<TerrariumGame>(
+      'a bite eaten while one grows back stops it and shows what\'s left',
+      () {
+        clock = FakeClock(arrived);
+        return TerrariumGame(
+          content: testContent,
+          plants: [nibbled(const Bitten(1, 0))],
+          now: clock.call,
+          random: math.Random(3),
+        );
+      },
+      (game) async {
+        await game.ready();
+        final sprite = game.plantSprites.single;
+        game.startWatering();
+        game.wateringTapAt(sprite.foot.translate(0, -2));
+        for (var t = 0.0; t < PlantSprite.soakDelay + 0.3; t += dt) {
+          game.update(dt);
+        }
+        expect(sprite.regrowing, isTrue);
+        sprite.eat(
+          sprite.plant.eaten(fittonia, arrived, PlantSide.right),
+          arrived,
+        );
+        expect(sprite.regrowing, isFalse);
+        expect(sprite.bitten, const Bitten(0, 1));
       },
     );
 

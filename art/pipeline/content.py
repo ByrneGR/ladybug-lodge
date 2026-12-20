@@ -26,6 +26,24 @@ def bitten_looks(plant: dict) -> list[tuple[int, int]]:
     return [(l, r) for l in range(per + 1) for r in range(per + 1) if (l, r) != (0, 0)]
 
 
+def regrow_looks(plant: dict) -> list[tuple[str, int, int]]:
+    """A plant's bites growing back (`art/pipeline/regrowth.py`), as
+    (side, bite, k), in the order its sheet holds them after its
+    overgrowth (`PlantType.looks`): left then right, each bite from 1 to
+    its `bites.perSide`, k from 1 to its `bites.regrowFrames` less one.
+    None if it has no regrow frames."""
+    bites = plant.get("bites", {})
+    frames = int(bites.get("regrowFrames", 0))
+    if frames < 2:
+        return []
+    return [
+        (side, b, k)
+        for side in ("left", "right")
+        for b in range(1, bites["perSide"] + 1)
+        for k in range(1, frames)
+    ]
+
+
 def grow_frames(plant: dict) -> int:
     """How many frames each stage but the last is drawn in as it grows
     toward the next (`growFrames`; 1, just the stage, if none)."""
@@ -40,7 +58,9 @@ def plant_looks() -> list[dict]:
     the next (`grow_frames`), `<stage>_g<k>` with the stage's tones, then
     each piece of its overgrowth (`overgrowth_looks`), `<last>_over_<piece>_<k>`
     with the last stage's tones and its source as `under` (an overlay,
-    lit as part of the grown plant). Each also carries its kind's `shape` (how
+    lit as part of the grown plant), then each of its bites growing back
+    (`regrow_looks`), `<last>_regrow_<side>_<bite>_<k>`, overlays the same
+    way. Each also carries its kind's `shape` (how
     `build_plants.py` reads its parts: "toadstool", the default, or
     "foliage") and `foot`."""
     out = []
@@ -71,6 +91,14 @@ def plant_looks() -> list[dict]:
             out.append({
                 "name": f"{last['name']}_over_{piece}_{k}",
                 "source": f"{stem}_over_{piece}_{k}.png",
+                "tones": last.get("tones", {}),
+                "under": last["source"],
+                **kind,
+            })
+        for side, b, k in regrow_looks(m):
+            out.append({
+                "name": f"{last['name']}_regrow_{side}_{b}_{k}",
+                "source": f"{stem}_regrow_{side}_{b}_{k}.png",
                 "tones": last.get("tones", {}),
                 "under": last["source"],
                 **kind,

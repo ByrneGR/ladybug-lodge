@@ -69,9 +69,10 @@
     "refillHours": 0.75
   },
   "bites": {
-    "about": "Grown, a ladybug eats it: perSide bites a side, each a few circles (x, y, radius in the canvas's pixels) notched out of its outer fronds' tips on the left at a grown ladybug's mouth height, mirrored for the right, eaten in order. They grow back one per regrowHours of wet soil. Each look is its own sprite, fern_grown_bitten_<left>_<right>.",
+    "about": "Grown, a ladybug eats it: perSide bites a side, each a few circles (x, y, radius in the canvas's pixels) notched out of its outer fronds' tips on the left at a grown ladybug's mouth height, mirrored for the right, eaten in order. They grow back one per regrowHours of wet soil, each growing back in regrowFrames frames, the notch closing up (art/pipeline/regrowth.py: overlays over the bitten look, <last>_regrow_<side>_<bite>_<k>). Each look is its own sprite, fern_grown_bitten_<left>_<right>.",
     "perSide": 2,
     "regrowHours": 1,
+    "regrowFrames": 24,
     "sites": [
       [[6, 34, 11], [15, 27, 4], [17, 34, 4], [15, 41, 4]],
       [[13, 21, 9], [20, 16, 3.5], [22, 22, 3.5], [20, 27.5, 3]]

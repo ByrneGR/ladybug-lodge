@@ -299,13 +299,19 @@ class Bitten {
 /// it can look bitten ([looks]) is its own sprite and maps, drawn by its
 /// draw script (`draw_mushroom.py`) from the manifest's `sites`.
 class PlantBites {
-  const PlantBites({required this.perSide, required this.regrowTime});
+  const PlantBites({
+    required this.perSide,
+    required this.regrowTime,
+    this.regrowFrames = 0,
+  });
 
-  /// From a manifest's `bites`: `perSide` (at least 1) and `regrowHours`.
+  /// From a manifest's `bites`: `perSide` (at least 1), `regrowHours` and
+  /// `regrowFrames` (none if it hasn't any).
   factory PlantBites.fromJson(Map<String, Object?> map) {
     final json = Json(map);
     final per = json.number('perSide').round();
     final hours = json.number('regrowHours');
+    final frames = (map['regrowFrames'] as num?)?.round() ?? 0;
     if (per < 1) throw const FormatException('bites: perSide under 1');
     if (hours <= 0) {
       throw const FormatException('bites: regrowHours not over 0');
@@ -313,11 +319,24 @@ class PlantBites {
     return PlantBites(
       perSide: per,
       regrowTime: Duration(seconds: (hours * Duration.secondsPerHour).round()),
+      regrowFrames: frames < 2 ? 0 : frames,
     );
   }
 
   final int perSide;
   final Duration regrowTime;
+
+  /// How many frames a bite takes to grow back in (`art/pipeline/
+  /// regrowth.py`): its bitten look is frame 0, the look with it back
+  /// [regrowFrames], and between them overlays drawn over the bitten look,
+  /// `<last>_regrow_<side>_<bite>_<k>`, its leaf growing back out from the
+  /// plant. 0: none, it just pops back.
+  final int regrowFrames;
+
+  /// How many regrowth overlays its sheet holds a color: each side's
+  /// every bite, [regrowFrames] less one each.
+  int get regrowLooks =>
+      regrowFrames < 2 ? 0 : 2 * perSide * (regrowFrames - 1);
 
   /// Bites a whole one has.
   int get total => perSide * 2;
@@ -465,7 +484,9 @@ class PlantType implements Placeable {
   /// stage bitten ([PlantBites.looks]), each `<last>_bitten_<left>_<right>`,
   /// then each stage but the last part way grown ([growFrames]), each
   /// `<stage>_g<frame>`, then each piece of its [overgrowth] drying in,
-  /// `<last>_over_<piece>_<k>` (`content.plant_looks`).
+  /// `<last>_over_<piece>_<k>`, then each of its bites growing back
+  /// ([PlantBites.regrowFrames]), `<last>_regrow_<side>_<bite>_<k>`
+  /// (`content.plant_looks`).
   List<PlantStage> get looks {
     final last = stages.last;
     final file = last.sprite;
@@ -487,6 +508,11 @@ class PlantType implements Placeable {
       for (final piece in overgrowth?.pieces ?? const <OvergrowthPiece>[])
         for (var k = 1; k <= overgrowth!.frames; k++)
           PlantStage.named('${name}_over_${piece.name}_$k'),
+      if (bites case final b? when b.regrowLooks > 0)
+        for (final side in const ['left', 'right'])
+          for (var bite = 1; bite <= b.perSide; bite++)
+            for (var k = 1; k < b.regrowFrames; k++)
+              PlantStage.named('${name}_regrow_${side}_${bite}_$k'),
     ];
   }
 
@@ -498,8 +524,33 @@ class PlantType implements Placeable {
   int get _bittenCount => bites?.looks.length ?? 0;
 
   /// How many looks its sheet holds a color ([looks]).
-  int get lookCount =>
+  int get lookCount => _regrowAt + (bites?.regrowLooks ?? 0);
+
+  /// Where its bites' regrowth looks start in a color's row.
+  int get _regrowAt =>
       _overgrowthAt + (overgrowth?.pieces.length ?? 0) * _overFrames;
+
+  /// Its batch's cell for bite [bite] (1, the first eaten, to
+  /// `perSide`) on its [left] side or its right growing back, frame [k]
+  /// (1 to `regrowFrames` less one) of its [PlantBites.regrowFrames], in
+  /// [color]: an overlay drawn over its bitten look. Null if its kind has
+  /// no regrow frames.
+  int? regrowCellOf({
+    required bool left,
+    required int bite,
+    required int k,
+    required int color,
+  }) {
+    final b = bites;
+    if (b == null || b.regrowLooks == 0) return null;
+    final per = b.regrowFrames - 1;
+    final side = left ? 0 : 1;
+    return colorIndex(color) * lookCount +
+        _regrowAt +
+        (side * b.perSide + bite.clamp(1, b.perSide) - 1) * per +
+        k.clamp(1, per) -
+        1;
+  }
 
   /// Where its overgrowth's looks start in a color's row.
   int get _overgrowthAt =>
