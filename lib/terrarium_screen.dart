@@ -557,8 +557,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   String get _steadyHint => game.droppingBall
       ? (game.plantingPick == null ? ballSpotHint : ballPickedHint)
       : game.plantingPick == null
-      ? (game.placing != null ? placeHint : plantHint)
+      ? (game.placing != null ? _placeHint : plantHint)
       : (game.placing != null ? placedHint : pickedHint);
+
+  /// What it says while placing: whose bed it is, for a bed.
+  String get _placeHint => switch (game.placingFor) {
+    final bug? => bedHint(game.nameOf(bug)),
+    null => placeHint,
+  };
+
+  /// What it says while placing [name]'s bed.
+  static String bedHint(String name) => "Pick a spot for $name's bed";
 
   /// What it says while placing a thing, and once a spot is picked.
   static const placeHint = 'Pick a spot for it';
@@ -749,9 +758,19 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// The bug card's Get one: closes the card and opens the shop on its
   /// Items, which have what the bug wants.
   void _getThingFromCard() {
+    final bug = _cardBug;
     _closeCard();
     _openShop(tab: ShopTab.items);
+    _bedFor = bug;
   }
+
+  /// The bug a bed bought now is for, if the shop was opened from its
+  /// card; null otherwise.
+  CritterSprite? _bedFor;
+
+  /// The bed being bought while the shop asks whose it is ([_pick]), or
+  /// null.
+  ThingKind? _bedPick;
 
   /// Opens the seed tray, where [food] is tagged as a bug's food.
   void _openSeedsFor(PlantType food) {
@@ -1192,11 +1211,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// thing or it's time for the ball ([_wantsBall]), else on Plants.
   void _openTray() => setState(() {
     _trayOpen = true;
+    _bedPick = null;
+    _bedFor = null;
     _shopTab = game.isLoaded && (game.wantsAThing || _wantsBall)
         ? ShopTab.items
         : ShopTab.plants;
   });
-  void _closeTray() => setState(() => _trayOpen = false);
+  void _closeTray() => setState(() {
+    _trayOpen = false;
+    _bedPick = null;
+    _bedFor = null;
+  });
 
   /// Opens the shop (from the bank, or the bug card's Get one) on [tab].
   void _openShop({ShopTab tab = ShopTab.plants}) {
@@ -1377,11 +1402,41 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   }
 
   /// Picks a [kind] from the tray: the jar shows where it can go.
+  ///
+  /// A bed is one bug's: it's for the bug whose card opened the shop, or
+  /// the only one without a bed, or the shop asks whose it is
+  /// ([_bedPick], then [_pickBedFor]).
   void _pick(Placeable kind) {
+    if (kind is ThingKind && kind.isBed) {
+      final bugs = game.bugsWithoutABed;
+      final owner = bugs.contains(_bedFor)
+          ? _bedFor
+          : bugs.length == 1
+          ? bugs.single
+          : null;
+      if (owner == null) {
+        setState(() => _bedPick = kind);
+        return;
+      }
+      _pickBedFor(kind, owner);
+      return;
+    }
     game.startPlanting(kind.id);
     setState(() {
       _trayOpen = false;
+      _bedPick = null;
       _hint = kind is ThingKind ? placeHint : plantHint;
+    });
+  }
+
+  /// Buys [kind], a bed, for [owner]: the jar shows where it can go.
+  void _pickBedFor(ThingKind kind, CritterSprite owner) {
+    game.startPlanting(kind.id, owner: owner);
+    setState(() {
+      _trayOpen = false;
+      _bedPick = null;
+      _bedFor = null;
+      _hint = _steadyHint;
     });
   }
 
@@ -2305,8 +2360,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                 child: _Shop(
                   game: game,
                   tab: _shopTab,
-                  onTab: (t) => setState(() => _shopTab = t),
                   onPick: _pick,
+                  bedPick: _bedPick,
+                  onBedFor: _pickBedFor,
+                  onTab: (t) => setState(() {
+                    _shopTab = t;
+                    _bedPick = null;
+                  }),
                   onBuyBall: _buyBall,
                   ballFor: _wantsBall ? (_firstBugName ?? 'Your bug') : null,
                   onClose: _closeTray,
@@ -2361,17 +2421,24 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   things: game.content.things,
                   have: [
                     for (final t in game.thingSprites)
-                      if (t.building == null) t.kind,
+                      if (t.building == null && !t.kind.isBed) t.kind,
                   ],
-                  building: game.beingBuilt?.kind,
-                  bed: game.bed?.kind,
+                  building: switch (game.beingBuilt) {
+                    final t? when !t.kind.isBed => t.kind,
+                    final t?
+                        when t.thing.owner ==
+                            game.critterSprites.indexOf(bug) =>
+                      t.kind,
+                    _ => null,
+                  },
+                  bed: game.bedOf(bug)?.kind,
                   napping: bug.wander.tuck?.phase,
                   canFeed: game.canEat(bug) && game.hasNectar,
                   canGrow: game.readyToGrow(bug),
                   onGrow: () => _growFromCard(bug),
                   foodReady: !game.nothingToEat(bug),
                   onFeed: () => _feedFromCard(bug),
-                  onGetThing: identical(game.bugWantingAThing, bug)
+                  onGetThing: game.wantsAThingNow(bug)
                       ? _getThingFromCard
                       : null,
                   onClose: _closeCard,
@@ -3665,7 +3732,9 @@ class _Shop extends StatelessWidget {
     required this.onPick,
     required this.onBuyBall,
     required this.onClose,
+    required this.onBedFor,
     this.ballFor,
+    this.bedPick,
   });
   final TerrariumGame game;
   final ShopTab tab;
@@ -3680,9 +3749,15 @@ class _Shop extends StatelessWidget {
   final String? ballFor;
   final VoidCallback onClose;
 
+  /// The bed being bought while it asks whose it is, or null: it shows
+  /// the bugs without a bed of their own to pick from ([onBedFor]).
+  final ThingKind? bedPick;
+  final void Function(ThingKind bed, CritterSprite owner) onBedFor;
+
   @override
   Widget build(BuildContext context) {
     final loaded = game.isLoaded;
+    final bed = bedPick;
     final kinds = loaded
         ? game.content.plants
               .where((p) => p.price != null || game.wallet == null)
@@ -3723,6 +3798,24 @@ class _Shop extends StatelessWidget {
         : 'A plant';
 
     final tiles = switch (tab) {
+      _ when bed != null => [
+        for (final bug in game.bugsWithoutABed)
+          _ShopTile(
+            name: game.nameOf(bug),
+            about: "${game.nameOf(bug)}'s own bed",
+            price: bed.price,
+            tag: identical(game.bugWanting(bed), bug)
+                ? '${game.nameOf(bug)} wants one'
+                : null,
+            why: whyNot(bed.price),
+            picture: PixelSprite(
+              asset: 'assets/images/${bug.stage.look.sprite}',
+              size: bug.stage.size,
+              frames: bug.stage.poses.length,
+            ),
+            onTap: () => onBedFor(bed, bug),
+          ),
+      ],
       ShopTab.plants => [
         for (final kind in kinds)
           _ShopTile(
@@ -3765,7 +3858,9 @@ class _Shop extends StatelessWidget {
               final who? => '$who wants one',
               null => null,
             },
-            why: owned.contains(kind.id)
+            why: kind.isBed && loaded && game.whyNoBed != null
+                ? game.whyNoBed
+                : !kind.isBed && owned.contains(kind.id)
                 ? 'In the jar'
                 : game.openSpotsFor(kind).isEmpty
                 ? game.moreRoomLater(kind) ?? 'No room left'
@@ -3798,9 +3893,9 @@ class _Shop extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Shop',
+                  bed == null ? 'Shop' : 'Whose bed is it?',
                   style: TextStyle(
                     color: _Cozy.text,
                     fontSize: 17,

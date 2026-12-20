@@ -216,13 +216,22 @@ class BedNap {
 /// at [placedAt] (in the garden's time; null, built long ago, as things
 /// saved before building were), as saved in the garden's `things`. The
 /// carpenter ants build it over its kind's [ThingKind.buildTime] from
-/// then; till it's [builtAt], no bug can use it.
+/// then; till it's [builtAt], no bug can use it. A bed is one bug's
+/// ([owner]): picked as it's bought, only that bug naps in it.
 class Thing {
-  const Thing(this.kind, {required this.plot, this.placedAt});
+  const Thing(this.kind, {required this.plot, this.placedAt, this.owner});
 
   final String kind;
   final String plot;
   final DateTime? placedAt;
+
+  /// Whose it is, a bed: its bug's place in the nursery
+  /// (`Nursery.critters`); null for a thing every bug shares.
+  final int? owner;
+
+  /// It, now [owner]'s.
+  Thing ownedBy(int? owner) =>
+      Thing(kind, plot: plot, placedAt: placedAt, owner: owner);
 
   /// When it's built: [placedAt] plus [kind]'s build time.
   DateTime? readyAt(ThingKind kind) => placedAt?.add(kind.buildTime);
@@ -259,13 +268,18 @@ class Thing {
       final String s => DateTime.tryParse(s)?.toUtc(),
       _ => null,
     };
-    return Thing(kind, plot: plot, placedAt: placed);
+    final owner = switch (json['owner']) {
+      final int i when i >= 0 => i,
+      _ => null,
+    };
+    return Thing(kind, plot: plot, placedAt: placed, owner: owner);
   }
 
   Map<String, Object?> toJson() => {
     'kind': kind,
     'plot': plot,
     if (placedAt case final at?) 'placedAt': at.toUtc().toIso8601String(),
+    'owner': ?owner,
   };
 }
 

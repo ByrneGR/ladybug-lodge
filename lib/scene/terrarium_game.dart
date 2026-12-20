@@ -1120,7 +1120,7 @@ class TerrariumGame extends FlameGame {
     final opened = gardenTime;
     // When the jar was last open: the bank's trickle is paid up to then.
     final lastOpen = _wallet?.paidUntil;
-    final garden = _settle(opened);
+    final garden = _ownBeds(_settle(opened));
     // Each at the stage the player last saw: what it grew since plays once
     // the jar is open ([_reveal]).
     final plants = garden.plants;
@@ -1340,10 +1340,10 @@ class TerrariumGame extends FlameGame {
         thing = k;
         ready = t.readyAt(k);
       }
-      // And napped in a bed, the same way.
-      final bedPlaced = garden.things
+      // And napped in its own bed, the same way.
+      (Thing, ThingKind?)? bedOf(int i) => garden.things
           .map((t) => (t, content.thing(t.kind)))
-          .where((p) => p.$2?.isBed ?? false)
+          .where((p) => (p.$2?.isBed ?? false) && p.$1.owner == i)
           .firstOrNull;
       DateTime? since(Nursling n, DateTime? ready) {
         if (ready != null && !ready.isBefore(opened)) return null;
@@ -1353,7 +1353,7 @@ class TerrariumGame extends FlameGame {
       }
 
       final played = <String>[], napped = <String>[];
-      Nursling away(Nursling n) {
+      Nursling away(Nursling n, int i) {
         final type = content.critter(n.kind);
         if (n.isEggIn(type)) return n;
         final name = n.name ?? type.name;
@@ -1364,7 +1364,7 @@ class TerrariumGame extends FlameGame {
             if (n.stats.of(thing.fills) > before) played.add(name);
           }
         }
-        if (bedPlaced case (final t, final k?)) {
+        if (bedOf(i) case (final t, final k?)) {
           if (since(n, t.readyAt(k)) case final from?) {
             final before = n.stats.of(k.fills);
             n = n.nappedAway(from, opened, k.fills, k.rest);
@@ -1376,7 +1376,8 @@ class TerrariumGame extends FlameGame {
 
       // A bug ready to grow up while the jar was closed waits for a tap.
       final raised = [
-        for (final n in settled.critters) away(n).checked(opened),
+        for (final (i, n) in settled.critters.indexed)
+          away(n, i).checked(opened),
       ];
       if (played.isNotEmpty && thing != null) {
         _away.add(AwayReport.played(played, thing.name));
@@ -1934,6 +1935,37 @@ class TerrariumGame extends FlameGame {
     return Garden.starting.settled(map.bed, kindOf, thingOf: content.thing);
   }
 
+  /// [garden] with each bed whose bug it is that has none (saved before
+  /// beds were one bug's, or by a test) given to the first bug being
+  /// raised without one, and a bed of a bug the nursery hasn't left as
+  /// is (it's no one's).
+  Garden _ownBeds(Garden garden) {
+    final bugs = _givenNursery?.critters.length ?? 0;
+    final owned = {
+      for (final t in garden.things)
+        if (t.owner case final o? when o < bugs) o,
+    };
+    var next = 0;
+    final things = <Thing>[];
+    for (final t in garden.things) {
+      if (t.owner != null || !(content.thing(t.kind)?.isBed ?? false)) {
+        things.add(t);
+        continue;
+      }
+      while (owned.contains(next)) {
+        next++;
+      }
+      things.add(t.ownedBy(next < bugs ? next : null));
+      owned.add(next);
+    }
+    return Garden(
+      garden.plants,
+      litter: garden.litter,
+      things: things,
+      ball: garden.ball,
+    );
+  }
+
   /// The art's occlusion map as painted (raw RGBA, [_groundWidth] wide):
   /// the plants' shadows are drawn over a copy of it.
   late final Uint8List _ground;
@@ -2370,17 +2402,30 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The first bug being raised that needs the stat [kind] fills, if the
-  /// jar has none of it yet and has room and dew for one.
+  /// jar has none of it yet and has room and dew for one. A bed is one
+  /// bug's, so one with no bed of its own wants one.
   CritterSprite? bugWanting(ThingKind kind) {
-    if (!isLoaded || hasThing(kind)) return null;
-    if (!canAfford(kind.price) || openSpotsFor(kind).isEmpty) return null;
-    for (final (i, n) in _nurslings.indexed) {
-      if (n == null || n.isEggIn(critterSprites[i].type)) continue;
-      if (n.needsIn(critterSprites[i].type).containsKey(kind.fills)) {
-        return critterSprites[i];
-      }
+    for (var i = 0; i < _nurslings.length; i++) {
+      if (_wants(i, kind)) return critterSprites[i];
     }
     return null;
+  }
+
+  /// Whether [critter] wants a thing it could have now ([bugWanting]),
+  /// for its card's Get one.
+  bool wantsAThingNow(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    return i >= 0 && content.things.any((k) => _wants(i, k));
+  }
+
+  /// Whether the bug at [i] needs the stat [kind] fills and could have one.
+  bool _wants(int i, ThingKind kind) {
+    if (!isLoaded || (!kind.isBed && hasThing(kind))) return false;
+    if (!canAfford(kind.price) || openSpotsFor(kind).isEmpty) return false;
+    final n = _nurslings[i], c = critterSprites[i];
+    if (n == null || n.isEggIn(c.type)) return false;
+    if (kind.isBed && hasBed(c)) return false;
+    return n.needsIn(c.type).containsKey(kind.fills);
   }
 
   /// Where the idle nudge's finger taps ([TapHint]), set by the screen;
@@ -2480,10 +2525,52 @@ class TerrariumGame extends FlameGame {
     onNurseryChanged?.call(nursery!);
   }
 
-  /// The bed bugs nap in: a built thing that's a bed ([ThingKind.isBed]),
-  /// or null if the jar has none built yet.
-  ThingSprite? get bed =>
-      thingSprites.where((t) => t.building == null && t.kind.isBed).firstOrNull;
+  /// The bed of the bug napping in or by one ([sleeper]), or null if none
+  /// is. A bed is one bug's ([Thing.owner]): picked as it's bought, only
+  /// that bug naps in it ([bedOf]).
+  ThingSprite? get bed => switch (sleeper) {
+    final c? => bedOf(c),
+    null => null,
+  };
+
+  /// [critter]'s own bed, built, or null if it has none built yet.
+  ThingSprite? bedOf(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    return i < 0 ? null : _bedAt(i);
+  }
+
+  /// The built bed of the bug at [i] in the nursery, or null.
+  ThingSprite? _bedAt(int i) => thingSprites
+      .where((t) => t.building == null && t.kind.isBed && t.thing.owner == i)
+      .firstOrNull;
+
+  /// Whether [critter] has a bed of its own, built or not.
+  bool hasBed(CritterSprite critter) {
+    final i = critterSprites.indexOf(critter);
+    return thingSprites.any((t) => t.kind.isBed && t.thing.owner == i);
+  }
+
+  /// The bugs a bed could be bought for: out of their egg, being raised,
+  /// with no bed of their own yet.
+  List<CritterSprite> get bugsWithoutABed => [
+    for (final (i, n) in _nurslings.indexed)
+      if (n != null &&
+          critterSprites[i].egg == null &&
+          !n.isEggIn(critterSprites[i].type) &&
+          !hasBed(critterSprites[i]))
+        critterSprites[i],
+  ];
+
+  /// Why no bed can be bought now, for the shop: every bug has one, or
+  /// none is out of its egg yet; null if one can.
+  String? get whyNoBed {
+    if (!isLoaded || bugsWithoutABed.isNotEmpty) return null;
+    final hatched = [
+      for (final (i, n) in _nurslings.indexed)
+        if (n != null && !n.isEggIn(critterSprites[i].type)) n,
+    ];
+    return hatched.isEmpty ? 'No bugs yet' : 'Everyone has one';
+  }
 
   /// The bed's covers while a bug naps in it ([BedCovers]).
   BedCovers? _covers;
@@ -2502,7 +2589,7 @@ class TerrariumGame extends FlameGame {
   /// its egg, fed, rested since its last nap ([ThingKind.rest]) and with
   /// room in the stat the bed fills.
   bool _wantsANap(int i, DateTime at) {
-    final b = bed, n = _nurslings[i];
+    final b = _bedAt(i), n = _nurslings[i];
     if (b == null || n == null) return false;
     final sprite = critterSprites[i];
     return sprite.egg == null &&
@@ -2516,14 +2603,14 @@ class TerrariumGame extends FlameGame {
   /// tucked in (`Wander.tuckIn`), one at a time, and not while a tool's
   /// out that wants them still (feeding, sowing).
   void _sendSleepers(DateTime at) {
-    final b = bed;
-    if (b == null || _feeding || sowing != null || sleeper != null) return;
-    final spots = [
-      for (final side in PlantSide.values)
-        ?map.spotNode(b.thing.plot, side)?.id,
-    ];
+    if (_feeding || sowing != null || sleeper != null) return;
     for (var i = 0; i < critterSprites.length; i++) {
       if (!_wantsANap(i, at)) continue;
+      final b = _bedAt(i)!;
+      final spots = [
+        for (final side in PlantSide.values)
+          ?map.spotNode(b.thing.plot, side)?.id,
+      ];
       final c = critterSprites[i];
       if (_firstFlightsDue.contains(c)) continue;
       if (c.wander.tuckIn(
@@ -2559,6 +2646,18 @@ class TerrariumGame extends FlameGame {
   /// happens in it is paid ([_napped]) and told ([onTuck]).
   void _updateNapping() {
     final b = bed, c = sleeper, t = c?.wander.tuck;
+    for (final other in thingSprites) {
+      if (other == b || !other.kind.isBed) continue;
+      other
+        ..covered = false
+        ..beckoning = false;
+    }
+    if (_covers case final old? when b == null) {
+      old.removeFromParent();
+      _napEffects?.removeFromParent();
+      _covers = null;
+      _napEffects = null;
+    }
     if (b != null) {
       b
         ..covered = t != null
@@ -4426,9 +4525,11 @@ class TerrariumGame extends FlameGame {
   /// Starts planting a [kind] of plant, or placing a kind of thing: the
   /// jar shows where it could go ([PlantingGuide]) until it's planted
   /// ([plantAt]) or placed, or [stopPlanting].
-  void startPlanting(String kind) {
+  void startPlanting(String kind, {CritterSprite? owner}) {
     if (!isLoaded) return;
     final Placeable type = content.thing(kind) ?? content.plant(kind);
+    final i = owner == null ? -1 : critterSprites.indexOf(owner);
+    placingFor = i < 0 ? null : owner;
     if (_guide?.type == type) return;
     _guide?.removeFromParent();
     world.add(_guide = PlantingGuide(type));
@@ -4438,7 +4539,12 @@ class TerrariumGame extends FlameGame {
   void stopPlanting() {
     _guide?.removeFromParent();
     _guide = null;
+    placingFor = null;
   }
+
+  /// The bug the bed being placed is for ([startPlanting]'s `owner`), or
+  /// null.
+  CritterSprite? placingFor;
 
   /// How many terraces, from the front, the player may plant on and
   /// place things on ([Terraces]): the screen sets it from the caretaker
@@ -4773,6 +4879,12 @@ class TerrariumGame extends FlameGame {
       open: openTerraces,
     );
     if (why != null) return why;
+    final owner =
+        placingFor ?? (kind.isBed ? bugsWithoutABed.firstOrNull : null);
+    final ownerAt = owner == null ? -1 : critterSprites.indexOf(owner);
+    if (kind.isBed && (ownerAt < 0 || hasBed(owner!))) {
+      return 'Pick whose bed it is';
+    }
     if (!_spend(kind.price)) {
       return Wallet.needMore(_wallet!.shortOf(kind.price!));
     }
@@ -4780,7 +4892,12 @@ class TerrariumGame extends FlameGame {
     if (map.bed.plotOrNull(plot) case final p?) litter.plantedOn(p.patch);
     _syncDebris();
     await _addThing(
-      Thing(kind.id, plot: plot, placedAt: gardenTime),
+      Thing(
+        kind.id,
+        plot: plot,
+        placedAt: gardenTime,
+        owner: kind.isBed ? ownerAt : null,
+      ),
       animate: !reduceMotion,
       arrive: true,
     );

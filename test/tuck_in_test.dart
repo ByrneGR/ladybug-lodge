@@ -383,9 +383,12 @@ void main() {
         game.onTuck = (_, e) => events.add(e);
         Stat? filled;
         game.onStatFilled = (_, s) => filled = s;
-        expect(game.bed!.kind, bed);
+        expect(game.bed, isNull, reason: 'no one napping yet');
+        expect(game.bedOf(c)!.kind, bed);
+        expect(game.bedOf(c)!.thing.owner, 0, reason: 'given to the bug');
         await game.grow();
         expect(game.sleeper, c);
+        expect(game.bed, game.bedOf(c));
         until(game, () => game.tuckIn != null);
         final t = game.tuckIn!;
         game.update(1 / 30);
@@ -422,8 +425,9 @@ void main() {
         t.wake();
         until(game, () => game.sleeper == null);
         game.update(1 / 30);
-        expect(game.bed!.covered, isFalse);
-        expect(game.bed!.beckoning, isFalse);
+        expect(game.bed, isNull);
+        expect(game.bedOf(c)!.covered, isFalse);
+        expect(game.bedOf(c)!.beckoning, isFalse);
         expect(game.world.children.whereType<BedCovers>(), isEmpty);
         expect(game.world.children.whereType<NapEffects>(), isEmpty);
         // Rested, it won't come back for a while.

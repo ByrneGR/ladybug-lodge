@@ -61,6 +61,16 @@ void main() {
     );
   });
 
+  test('a bed is saved with whose it is', () {
+    final t = Thing('bed', plot: 'r3c1', owner: 1);
+    expect(Thing.fromJson(t.toJson())!.owner, 1);
+    expect(Thing.fromJson(Thing('bed', plot: 'r3c1').toJson())!.owner, isNull);
+    expect(
+      Thing.fromJson({'kind': 'bed', 'plot': 'r3c1', 'owner': -2})!.owner,
+      isNull,
+    );
+  });
+
   group('in the jar', () {
     late FakeClock clock;
 
@@ -139,6 +149,72 @@ void main() {
         game.update(1 / 30);
         expect(game.beingBuilt, isNull);
         expect(game.trampoline, isNull);
+      },
+    );
+
+    TerrariumGame twoBugs(List<Thing> things) {
+      clock = FakeClock(arrived);
+      return TerrariumGame(
+        content: testContent,
+        plants: grownMushroom,
+        things: things,
+        nursery: Nursery([baby(), baby()]),
+        now: clock.call,
+        random: math.Random(3),
+      );
+    }
+
+    testWithGame<TerrariumGame>(
+      "a bed is one bug's: only its bug naps in it",
+      () => twoBugs([Thing('bed', plot: 'r3c1', owner: 1)]),
+      (game) async {
+        await game.ready();
+        final [first, second] = game.critterSprites;
+        expect(game.bedOf(first), isNull);
+        expect(game.bedOf(second)!.thing.plot, 'r3c1');
+        expect(game.hasBed(first), isFalse);
+        expect(game.bugsWithoutABed, [first]);
+        for (var i = 0; i < 5 && game.sleeper == null; i++) {
+          await game.grow();
+        }
+        expect(game.sleeper, second);
+        expect(first.wander.tucking, isFalse);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a bed is bought for a bug, till every bug has one',
+      () => twoBugs(const []),
+      (game) async {
+        await game.ready();
+        final [first, second] = game.critterSprites;
+        expect(game.bugsWithoutABed, [first, second]);
+        expect(game.whyNoBed, isNull);
+        game.startPlanting('bed', owner: second);
+        expect(game.placingFor, second);
+        expect(await game.placeOn(bed, game.openSpotsFor(bed).first), isNull);
+        expect(game.placingFor, isNull);
+        expect(game.thingSprites.single.thing.owner, 1);
+        expect(game.hasBed(second), isTrue);
+        expect(game.bugsWithoutABed, [first]);
+        game.startPlanting('bed', owner: first);
+        expect(await game.placeOn(bed, game.openSpotsFor(bed).first), isNull);
+        expect(game.bugsWithoutABed, isEmpty);
+        expect(game.whyNoBed, 'Everyone has one');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      "a bed saved with no bug is the first bug's without one",
+      () => twoBugs([
+        Thing('bed', plot: 'r3c1', owner: 0),
+        Thing('bed', plot: 'r3c3'),
+      ]),
+      (game) async {
+        await game.ready();
+        final [_, second] = game.critterSprites;
+        expect(game.bedOf(second)!.thing.plot, 'r3c3');
+        expect(game.whyNoBed, 'Everyone has one');
       },
     );
   });
