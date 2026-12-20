@@ -13,10 +13,13 @@ import 'critters.dart';
 /// rising and falling and beaming at the top. A tap ([tap]) while it's
 /// coming down or on the leaf ([goodTap]) sends the next bounce higher
 /// ([boostHeight]); [streakForFlip] good taps in a row send it higher still
-/// with a spin in the air ([flipHeight], [spinning]). Taps make it more
-/// fun, not more of anything: a go fills the same block however it's
-/// tapped. With Reduce Motion ([gentle]) it bounces low, taps don't send
-/// it higher and there's no spin.
+/// with a spin in the air ([flipHeight], [spinning]). A tap a moment late,
+/// just after it's left the leaf ([lateGrace]), still counts: the bounce
+/// it's already on eases up into the higher one. Each good tap and each
+/// streak lost is a [BounceEvent] ([takeEvents]), for the scene's combo
+/// effects. Taps make it more fun, not more of anything: a go fills the
+/// same block however it's tapped. With Reduce Motion ([gentle]) it
+/// bounces low, taps don't send it higher and there's no spin.
 class Bounce {
   Bounce({
     required this.from,
@@ -48,14 +51,15 @@ class Bounce {
   static const contactTime = 0.16, airTime = 0.7;
 
   /// How high a bounce goes: plain, gentle (Reduce Motion), after a good
-  /// tap, and after [streakForFlip] in a row.
+  /// tap, after two in a row, and after [streakForFlip] in a row.
   static const height = 10.0,
       gentleHeight = 3.0,
-      boostHeight = 20.0,
+      boostHeight = 18.0,
+      superHeight = 23.0,
       flipHeight = 28.0;
 
   /// How much longer a boosted bounce stays up, for its height.
-  static const boostAir = 1.35, flipAir = 1.6;
+  static const boostAir = 1.3, superAir = 1.45, flipAir = 1.6;
 
   /// Good taps in a row for a flip.
   static const streakForFlip = 3;
@@ -63,6 +67,12 @@ class Bounce {
   /// A tap is good from this share of the way down a bounce, or on the
   /// leaf.
   static const goodFrom = 0.5;
+
+  /// A tap this many seconds after it leaves the leaf still counts for
+  /// that landing (if it wasn't tapped already): a finger reacting to the
+  /// landing comes a little after it. A bounce caught that late eases into
+  /// its new height over [blendTime].
+  static const lateGrace = 0.14, blendTime = 0.18;
 
   /// How many half turns a flip spins.
   static const spinHalves = 4;
@@ -75,13 +85,48 @@ class Bounce {
   int _bounce = 0;
   _Phase _phase = _Phase.hopOn;
 
-  /// The next bounce's kind, and the one in the air now.
-  _Kind _next = _Kind.plain, _now = _Kind.plain;
+  /// The next bounce's level, and the one in the air now (0 plain, then
+  /// the good taps in a row that sent it up: [streakForFlip] a flip).
+  int _next = 0, _now = 0;
+
+  /// The level the bounce in the air was at before a late tap raised it,
+  /// and when (seconds into the air), easing between them.
+  int _was = 0;
+  double? _raisedAt;
+
   int _streak = 0;
-  bool _tappedThis = false;
+
+  /// Whether this bounce has been tapped (from leaving the leaf to leaving
+  /// it again), whether that tap was a late one for the landing before,
+  /// and whether the landing it just left was tapped in time.
+  bool _tappedThis = false, _tappedLate = false, _landingTapped = false;
+
+  /// Whether the next bounce after a flip winks at its top.
+  bool _winks = false;
+
+  final List<BounceEvent> _events = [];
 
   /// Good taps in a row ([streakForFlip] makes a flip).
   int get streak => _streak;
+
+  /// How many of the combo's pips are lit: the good taps in a row, or all
+  /// of them from the tap that makes a flip till it lands.
+  int get combo => flipComing ? streakForFlip : _streak;
+
+  /// Whether a flip is on its way: the last good tap made one, or it's
+  /// flipping now.
+  bool get flipComing =>
+      _next == streakForFlip || (_phase == _Phase.air && _now == streakForFlip);
+
+  /// The bounce in the air's level (0 plain, [streakForFlip] a flip).
+  int get level => _phase == _Phase.air ? _now : 0;
+
+  /// What's happened since last asked: good taps, streaks lost, flips.
+  List<BounceEvent> takeEvents() {
+    final events = List.of(_events);
+    _events.clear();
+    return events;
+  }
 
   /// Whether it's done and back beside the trampoline.
   bool get done => _phase == _Phase.done;
@@ -95,19 +140,34 @@ class Bounce {
   /// How many bounces it has landed.
   int get landed => _bounce;
 
-  double get _airTime => switch (_now) {
-    _Kind.plain => airTime,
-    _Kind.boost => airTime * boostAir,
-    _Kind.flip => airTime * flipAir,
+  static double _airOf(int level) => switch (level) {
+    0 => airTime,
+    1 => airTime * boostAir,
+    2 => airTime * superAir,
+    _ => airTime * flipAir,
   };
 
-  double get _height => gentle
+  double _heightOf(int level) => gentle
       ? gentleHeight
-      : switch (_now) {
-          _Kind.plain => height,
-          _Kind.boost => boostHeight,
-          _Kind.flip => flipHeight,
+      : switch (level) {
+          0 => height,
+          1 => boostHeight,
+          2 => superHeight,
+          _ => flipHeight,
         };
+
+  /// How far a late tap's raise has eased in, 0 to 1.
+  double get _blend {
+    final at = _raisedAt;
+    if (at == null) return 1;
+    final k = ((_time - at) / blendTime).clamp(0.0, 1.0);
+    return k * k * (3 - 2 * k);
+  }
+
+  double _lerp(double a, double b) => a + (b - a) * _blend;
+
+  double get _airTime => _lerp(_airOf(_was), _airOf(_now));
+  double get _height => _lerp(_heightOf(_was), _heightOf(_now));
 
   /// How far through the phase it's in, 0 to 1.
   double get _share => switch (_phase) {
@@ -116,6 +176,9 @@ class Bounce {
     _Phase.air => _time / _airTime,
     _Phase.done => 1.0,
   }.clamp(0.0, 1.0);
+
+  /// How far through the bounce in the air it is, 0 to 1 (0 off it).
+  double get airShare => _phase == _Phase.air ? _share : 0;
 
   /// The point on the ground it's over (it sorts by this).
   Offset get at {
@@ -141,8 +204,17 @@ class Bounce {
   }
 
   /// Whether it's mid-flip, and how many half turns it has spun.
-  bool get spinning => _phase == _Phase.air && _now == _Kind.flip && !gentle;
-  int get spun => spinning ? (_share * spinHalves).floor() : 0;
+  bool get spinning => _phase == _Phase.air && _now == streakForFlip && !gentle;
+  int get spun => spinning ? (_spinShare * spinHalves).floor() : 0;
+
+  /// How far through its spin a flip is: a flip raised late spins in the
+  /// time it has left.
+  double get _spinShare {
+    final at = _raisedAt;
+    if (at == null) return _share;
+    final from = at / _airTime;
+    return ((_share - from) / (1 - from)).clamp(0.0, 1.0);
+  }
 
   /// The frame it shows.
   CritterPose get pose {
@@ -155,41 +227,64 @@ class Bounce {
       case _Phase.air:
         if (spinning) {
           // Facing straight out on each half turn's middle.
-          final half = (k * spinHalves) % 1;
+          final half = (_spinShare * spinHalves) % 1;
           return half > 0.25 && half < 0.75
               ? CritterPose.front
               : CritterPose.happy;
         }
         if (k < 0.3 || k > 0.75) return CritterPose.stretch;
-        return _now == _Kind.plain ? CritterPose.happy : CritterPose.surprised;
+        if (_winks) return CritterPose.wink;
+        return _now == 0 ? CritterPose.happy : CritterPose.surprised;
       case _Phase.done:
         return CritterPose.rest;
     }
   }
 
-  /// A tap on it: good ([goodFrom] of the way down, or on the leaf) sends
-  /// the next bounce higher, a flip after [streakForFlip] in a row; early
-  /// (going up) ends the streak. One counts a bounce. Returns whether it
+  /// A tap on it: good ([goodFrom] of the way down, on the leaf, or within
+  /// [lateGrace] of leaving a landing that wasn't tapped) sends the next
+  /// bounce higher (or a late one, this one), a flip after [streakForFlip]
+  /// in a row; early (going up) ends the streak. One counts a bounce, and
+  /// a second tap for a landing just tapped is ignored. Returns whether it
   /// was good.
   bool tap() {
     if (!onIt || _tappedThis || gentle) return false;
-    _tappedThis = true;
+    final air = _phase == _Phase.air;
+    final soon = air && _bounce > 0 && _time < lateGrace;
+    // A landing tapped in time and tapped again just after: one tap.
+    if (soon && _landingTapped) return false;
+    final late = soon && _raisedAt == null;
     final good =
-        _phase == _Phase.contact ||
-        (_phase == _Phase.air && _share >= goodFrom);
+        _phase == _Phase.contact || (air && _share >= goodFrom) || late;
+    _tappedThis = true;
     if (!good) {
-      _streak = 0;
-      _next = _Kind.plain;
+      _lose();
+      _next = 0;
       return false;
     }
     _streak++;
-    _next = _streak >= streakForFlip ? _Kind.flip : _Kind.boost;
-    if (_next == _Kind.flip) _streak = 0;
+    final level = math.min(_streak, streakForFlip);
+    if (level == streakForFlip) _streak = 0;
+    if (late) {
+      _tappedLate = true;
+      _was = _now;
+      _now = level;
+      _raisedAt = _time;
+    } else {
+      _next = level;
+    }
+    _events.add(BounceEvent(BounceEventKind.good, level));
     return true;
   }
 
+  void _lose() {
+    if (_streak > 0) {
+      _events.add(BounceEvent(BounceEventKind.lost, _streak));
+    }
+    _streak = 0;
+  }
+
   /// Whether its next bounce is a flip: the last good tap made a streak.
-  bool get flipsNext => _next == _Kind.flip;
+  bool get flipsNext => _next == streakForFlip;
 
   /// Moves on by [dt] seconds.
   void update(double dt) {
@@ -203,19 +298,37 @@ class Bounce {
           _time -= contactTime;
           if (_bounce >= bounces) {
             _phase = _Phase.hopOff;
+            _streak = 0;
           } else {
             // A bounce with no tap on its way down or landing ends the
-            // streak.
-            if (!_tappedThis && _bounce > 0) _streak = 0;
+            // streak, unless a late one may still come.
+            _landingTapped = _tappedThis && !_tappedLate;
+            if (!_tappedThis && _bounce > 0 && _streak > 0) {
+              _pendingLoss = true;
+            }
             _tappedThis = false;
+            _tappedLate = false;
             _phase = _Phase.air;
+            _was = _next;
             _now = _next;
-            _next = _Kind.plain;
+            _raisedAt = null;
+            _next = 0;
           }
+        case _Phase.air
+            when _pendingLoss && (_time >= lateGrace || _tappedThis):
+          // The landing went untapped and no late tap came for it.
+          _pendingLoss = false;
+          if (!_tappedLate) _lose();
         case _Phase.air when _time >= _airTime:
           _time -= _airTime;
           _bounce++;
           _phase = _Phase.contact;
+          _winks = false;
+          if (_now == streakForFlip) {
+            _events.add(const BounceEvent(BounceEventKind.landed, 3));
+            _winks = true;
+          }
+          _raisedAt = null;
         case _Phase.hopOff when _time >= hopTime:
           _time = 0;
           _phase = _Phase.done;
@@ -225,8 +338,25 @@ class Bounce {
       }
     }
   }
+
+  /// A landing went untapped: the streak's lost unless a late tap comes
+  /// within [lateGrace].
+  bool _pendingLoss = false;
 }
 
-enum _Phase { hopOn, contact, air, hopOff, done }
+/// What happened on a [Bounce]: a good tap (its [level], 1 up to
+/// [Bounce.streakForFlip], the flip), a streak of [level] lost, or a flip
+/// landed.
+class BounceEvent {
+  const BounceEvent(this.kind, this.level);
 
-enum _Kind { plain, boost, flip }
+  final BounceEventKind kind;
+  final int level;
+
+  @override
+  String toString() => 'BounceEvent(${kind.name}, $level)';
+}
+
+enum BounceEventKind { good, lost, landed }
+
+enum _Phase { hopOn, contact, air, hopOff, done }

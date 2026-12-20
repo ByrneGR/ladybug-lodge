@@ -37,6 +37,7 @@ import 'scene/sowing_sprite.dart';
 import 'scene/stress.dart';
 import 'scene/tap_hint.dart';
 import 'scene/terrarium_game.dart';
+import 'world/bounce.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/ball.dart';
@@ -1477,6 +1478,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (_warmPointer != null || _ballPointer != null) return;
     _heldEgg = null;
     if (_activeTool != null) return;
+    // A bug on the trampoline: a tap counts as the finger comes down, so
+    // its timing is the finger's, not its lifting's.
+    if (game.hideAndSeek == null && !_planting) {
+      if (game.bounceTap(e.localPosition) case final good?) {
+        _bounceTappedAt = DateTime.now();
+        if (!good) HapticFeedback.selectionClick();
+        return;
+      }
+    }
     // On the ball, a finger held charges a throw; let go, it flies.
     if (game.ballHold(e.localPosition)) {
       _ballPointer = e.pointer;
@@ -1496,6 +1506,39 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   void _pointerMove(PointerMoveEvent e) {
     if (e.pointer == _mistPointer) game.mistMove(e.localPosition);
     if (e.pointer == _warmPointer) game.warmMove(e.localPosition);
+  }
+
+  /// When a finger last came down on a bouncing bug ([_pointerDown]), so
+  /// the tap as it lifts doesn't land on whatever's under it.
+  DateTime? _bounceTappedAt;
+  static const bounceTapGrace = Duration(milliseconds: 600);
+
+  /// A bouncing bug's combo moved on: each good tap bumps firmer, the
+  /// flip's rolls heavy into lighter ones, as does landing it.
+  void _bounceCombo(CritterSprite bug, BounceEvent e) {
+    switch (e.kind) {
+      case BounceEventKind.good when e.level >= Bounce.streakForFlip:
+        _rollHaptics();
+      case BounceEventKind.good:
+        e.level >= 2
+            ? HapticFeedback.heavyImpact()
+            : HapticFeedback.mediumImpact();
+      case BounceEventKind.lost:
+        break;
+      case BounceEventKind.landed:
+        _rollHaptics();
+    }
+  }
+
+  /// A heavy haptic rolling into a medium and a light one.
+  void _rollHaptics() {
+    HapticFeedback.heavyImpact();
+    Future.delayed(const Duration(milliseconds: 120), () {
+      if (mounted) HapticFeedback.mediumImpact();
+    });
+    Future.delayed(const Duration(milliseconds: 240), () {
+      if (mounted) HapticFeedback.lightImpact();
+    });
   }
 
   /// The finger charging the ball ([TerrariumGame.ballHold]), or null.
@@ -2029,9 +2072,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         _tuckHint();
         return;
       }
-      // A tap on a bug on the trampoline sends it higher.
-      if (game.bounceTap(at) case final good?) {
-        good ? HapticFeedback.mediumImpact() : HapticFeedback.selectionClick();
+      // A tap on a bug on the trampoline was counted as the finger came
+      // down (`_pointerDown`).
+      if (_bounceTappedAt case final t?
+          when DateTime.now().difference(t) < bounceTapGrace) {
+        _bounceTappedAt = null;
         return;
       }
       // The boombox: playing, it stops; else its CDs come up to pick from.
@@ -2242,6 +2287,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       })
       ..onBallCaught = (() => _did(const [Milestone.catchBall]))
       ..onFlip = ((_) => _did(const [Milestone.flip]))
+      ..onBounceCombo = _bounceCombo
       ..onMoved = ((_) => _did(const [Milestone.move]))
       ..onThingMoved = ((_) => _did(const [Milestone.move]))
       ..onBallCharging = ((charge) => charge < 0.5

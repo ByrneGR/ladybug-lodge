@@ -69,6 +69,7 @@ import 'foot_shadows.dart';
 import 'glow_and_grade.dart';
 import 'grown_finale.dart';
 import 'first_flight_sparks.dart';
+import 'bounce_combo.dart';
 import 'found_burst.dart';
 import 'misting.dart';
 import 'layers/balloon_basket.dart';
@@ -1588,6 +1589,7 @@ class TerrariumGame extends FlameGame {
     world.add(WateringGuide());
     world.add(_nectarGuide = NectarGuide());
     world.add(TapHint());
+    world.add(bounceCombo);
     world.addAll([
       SunGlow(),
       _beams = LightBeams(),
@@ -2835,10 +2837,60 @@ class TerrariumGame extends FlameGame {
     final t = trampoline;
     if (t == null) return;
     t.sag = critterSprites.any((c) => c.wander.bouncing?.sag ?? false);
+    _updateCombo(t);
     for (var i = 0; i < critterSprites.length; i++) {
       if (critterSprites[i].wander.takeJumped()) _jumped(i, t.kind);
     }
   }
+
+  /// The trampoline's combo ([BounceCombo]): it follows the bug on the
+  /// leaf and plays what its bounce reports. The flip's tap thumps the
+  /// view; landing it, the bugs nearby cheer. The screen hears of each
+  /// ([onBounceCombo]) for its haptics.
+  void _updateCombo(ThingSprite t) {
+    final bouncer = critterSprites
+        .where((c) => c.wander.bouncing?.onIt ?? false)
+        .firstOrNull;
+    bounceCombo
+      ..bouncer = bouncer
+      ..leaf = t.foot - ui.Offset(0, t.kind.bounceHeight);
+    for (final c in critterSprites) {
+      final bounce = c.wander.bouncing;
+      if (bounce == null) continue;
+      for (final e in bounce.takeEvents()) {
+        if (!reduceMotion) bounceCombo.play(e);
+        onBounceCombo?.call(c, e);
+        if (e.kind == BounceEventKind.good && e.level >= Bounce.streakForFlip) {
+          thump(pixels: 3);
+        }
+        if (e.kind == BounceEventKind.landed) {
+          thump();
+          final near =
+              critterSprites
+                  .where((o) => !identical(o, c) && o.egg == null)
+                  .where((o) => (o.at - c.at).distance < flipCheerReach)
+                  .toList()
+                ..sort(
+                  (a, b) =>
+                      (a.at - c.at).distance.compareTo((b.at - c.at).distance),
+                );
+          for (final o in near.take(flipCheerers)) {
+            o.tap(c.at);
+          }
+        }
+      }
+    }
+  }
+
+  /// The trampoline's combo effects.
+  late final bounceCombo = BounceCombo(ambientRandom(29));
+
+  /// How many bugs nearby cheer a flip landed, and how near.
+  static const flipCheerers = 3, flipCheerReach = 140.0;
+
+  /// Called as a bouncing bug's combo moves on: a good tap, a streak
+  /// lost, a flip landed ([BounceEvent]).
+  void Function(CritterSprite bug, BounceEvent event)? onBounceCombo;
 
   /// The critter at [i] has had its go on [kind]: the stat it fills goes
   /// up a block, it hops for joy, the screen hears of it ([onStatFilled])
@@ -3113,7 +3165,7 @@ class TerrariumGame extends FlameGame {
     if (!over.contains(at) && critterAt(at) != bouncer) return null;
     final bounce = bouncer.wander.bouncing!;
     final good = bounce.tap();
-    if (good && bounce.flipsNext) onFlip?.call(bouncer);
+    if (good && bounce.flipComing) onFlip?.call(bouncer);
     return good;
   }
 

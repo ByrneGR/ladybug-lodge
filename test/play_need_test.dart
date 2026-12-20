@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/bounce_combo.dart';
 import 'package:little_critters/scene/bug_note.dart';
 import 'package:little_critters/scene/tap_hint.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
@@ -209,6 +210,139 @@ void main() {
       }
       expect(good, greaterThanOrEqualTo(Bounce.streakForFlip));
       expect(spun, isTrue);
+    });
+
+    /// Runs [b] through, tapping [late] seconds after each landing ends
+    /// (just off the leaf), or on the leaf if null. Returns its events.
+    List<BounceEvent> tapEach(Bounce b, {double? late}) {
+      final events = <BounceEvent>[];
+      var wasSag = false;
+      double? offAt;
+      var t = 0.0;
+      for (; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        if (late == null && b.sag && !wasSag) b.tap();
+        if (late != null) {
+          if (wasSag && !b.sag) offAt = t;
+          if (offAt != null && t - offAt >= late) {
+            b.tap();
+            offAt = null;
+          }
+        }
+        wasSag = b.sag;
+        events.addAll(b.takeEvents());
+      }
+      return events;
+    }
+
+    test('a tap a moment late still counts, and three flip it', () {
+      final b = go();
+      var spun = false;
+      var top = 0.0, was = 0.0, jump = 0.0;
+      var wasSag = false;
+      double? offAt;
+      final events = <BounceEvent>[];
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        spun |= b.spinning;
+        top = math.max(top, b.lift);
+        if (b.onIt && !b.sag && !wasSag) {
+          jump = math.max(jump, (b.lift - was).abs());
+        }
+        if (wasSag && !b.sag) offAt = t;
+        if (offAt != null && t - offAt >= 0.08) {
+          // (Not once it's hopping off after its last landing.)
+          if (b.onIt) {
+            expect(b.tap(), isTrue, reason: 'late, but within its grace');
+          }
+          offAt = null;
+        }
+        wasSag = b.sag;
+        was = b.lift;
+        events.addAll(b.takeEvents());
+      }
+      expect(spun, isTrue);
+      expect(top, greaterThan(10 + Bounce.superHeight));
+      expect(events.where((e) => e.kind == BounceEventKind.lost), isEmpty);
+      // Raised mid-air, it eases up: no jump between frames.
+      expect(jump, lessThan(2.5));
+    });
+
+    test('too late is too early: going up ends the streak', () {
+      final events = tapEach(go(), late: Bounce.lateGrace + 0.1);
+      expect(events.where((e) => e.kind == BounceEventKind.good), isEmpty);
+    });
+
+    test('a tap just after one on the leaf is one tap, not a miss', () {
+      final b = go();
+      var wasSag = false;
+      double? tappedAt;
+      final events = <BounceEvent>[];
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        if (b.sag && !wasSag) {
+          b.tap();
+          tappedAt = t;
+        }
+        if (tappedAt != null && !b.sag && t - tappedAt > 0.2) {
+          b.tap();
+          tappedAt = null;
+        }
+        wasSag = b.sag;
+        events.addAll(b.takeEvents());
+      }
+      expect(events.where((e) => e.kind == BounceEventKind.lost), isEmpty);
+      expect(events.where((e) => e.kind == BounceEventKind.landed), isNotEmpty);
+    });
+
+    test('the combo counts up, flips, lands, and a missed bounce loses it', () {
+      final b = go();
+      final events = tapEach(b);
+      final goods = [
+        for (final e in events)
+          if (e.kind == BounceEventKind.good) e.level,
+      ];
+      expect(goods.take(3), [1, 2, 3]);
+      expect(events.any((e) => e.kind == BounceEventKind.landed), isTrue);
+
+      // Two in a row, then a bounce let go by: the streak's lost.
+      final c = go();
+      var taps = 0;
+      var wasSag = false;
+      final seen = <BounceEvent>[];
+      for (var t = 0.0; !c.done && t < 60; t += dt) {
+        c.update(dt);
+        if (c.sag && !wasSag && taps < 2 && c.landed > 0) {
+          c.tap();
+          taps++;
+        }
+        wasSag = c.sag;
+        seen.addAll(c.takeEvents());
+      }
+      expect(
+        seen.where((e) => e.kind == BounceEventKind.lost).map((e) => e.level),
+        [2],
+      );
+    });
+
+    test('the combo effects light a pip a good tap and put them out', () {
+      final combo = BounceCombo(math.Random(1));
+      combo.good(1);
+      expect(combo.lit, 1);
+      combo.good(2);
+      expect(combo.lit, 2);
+      expect(combo.busy, isTrue);
+      combo.lose();
+      expect(combo.lit, 0);
+      combo.good(1);
+      combo.good(2);
+      combo.good(3);
+      combo.landed();
+      expect(combo.lit, 0);
+      for (var i = 0; i < 200; i++) {
+        combo.update(1 / 60);
+      }
+      expect(combo.busy, isFalse, reason: 'it all fades away');
     });
 
     test('a tap going up is too early and ends the streak', () {
