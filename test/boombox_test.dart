@@ -9,6 +9,7 @@ import 'package:little_critters/world/cds.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/dance.dart';
 import 'package:little_critters/world/garden.dart';
+import 'package:little_critters/world/move_in.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/stats.dart';
 import 'package:little_critters/world/things.dart';
@@ -287,15 +288,60 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a boombox still being built plays nothing',
+      'placed, the ants carry it in like movers, set it down and scamper off',
+      jar,
+      (game) async {
+        await game.ready();
+        final built = <String>[];
+        game.onThingBuilt = (k) => built.add(k.id);
+        final plot = game.openSpotsFor(boombox).first;
+        expect(await game.placeOn(boombox, plot), isNull);
+        // Not built: it's ready-made.
+        expect(game.beingBuilt, isNull);
+        expect(game.carpenterAnts, isEmpty);
+        expect(game.ladder, isNull);
+        final thing = game.beingDelivered!;
+        expect(game.movers, hasLength(2));
+        // On its way in it can't be played, picked or moved.
+        expect(game.boombox, isNull);
+        expect(game.playCd(bundled), isFalse);
+        expect(game.thingAt(thing.foot.translate(0, -10)), isNull);
+        final move = game.moveIns.single.move;
+        var carried = false;
+        for (var i = 0; i < 60 * 40 && !move.gone; i++) {
+          game.update(1 / 60);
+          if (move.phase == MovePhase.carry) {
+            carried = true;
+            // Carried between them, Randy in front facing it.
+            final (randy, chip) = (move.pose(0), move.pose(1));
+            final mid = (randy.at + chip.at) / 2;
+            // (Easing onto its plot round the last corner, a little off it.)
+            expect((thing.carried!.at - mid).distance, lessThan(20));
+            expect((randy.at - chip.at).distance, lessThanOrEqualTo(79));
+            expect(randy.frame, startsWith('lug'));
+          }
+          if (!move.delivered) expect(game.boombox, isNull);
+        }
+        expect(carried, isTrue);
+        expect(move.gone, isTrue);
+        expect(game.movers, isEmpty);
+        expect(game.moveIns, isEmpty);
+        expect(built, ['boombox']);
+        expect(game.boombox, same(thing));
+        expect(thing.carried, isNull);
+        expect(game.playCd(bundled), isTrue);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'at load a boombox is just there',
       () => jar(
         things: [Thing('boombox', plot: 'r3c1', placedAt: arrived)],
       ),
       (game) async {
         await game.ready();
-        expect(game.hasBoombox, isTrue);
-        expect(game.boombox, isNull);
-        expect(game.playCd(bundled), isFalse);
+        expect(game.movers, isEmpty);
+        expect(game.boombox, isNotNull);
       },
     );
   });

@@ -5,6 +5,7 @@ import 'package:flame/components.dart';
 
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
+import '../world/move_in.dart';
 import '../world/things.dart';
 import 'depth.dart';
 import 'plant_sprite.dart';
@@ -44,13 +45,40 @@ class ThingSprite extends PositionComponent
   ui.Offset _foot;
 
   void _place() {
-    final p = topLeft + ui.Offset(_wobble.toDouble(), 0);
+    final load = _carried;
+    final ui.Offset p;
+    if (load != null) {
+      final q = load.at.translate(0, -load.lift) - kind.foot;
+      p = ui.Offset(q.dx.roundToDouble(), q.dy.roundToDouble());
+    } else {
+      p = topLeft + ui.Offset(_wobble.toDouble(), 0);
+    }
     position = Vector2(p.dx, p.dy);
     slot
       ..offset = p
-      ..depth = SceneLight.depthOfRow(_foot.dy);
+      ..depth = SceneLight.depthOfRow(load?.at.dy ?? _foot.dy);
     updateDepth();
   }
+
+  /// Where the movers have it while they carry it in (a thing that's
+  /// `ThingKind.delivered`: `MoveIn.load`), on whole art pixels; null
+  /// once it's set down on its plot, or if it was never carried. Set
+  /// each frame by the game.
+  LoadPose? get carried => _carried;
+  LoadPose? _carried;
+  set carried(LoadPose? to) {
+    if (to == null && _carried == null) return;
+    _carried = to;
+    _place();
+  }
+
+  /// Whether it's still on its way in: carried, or waiting for the
+  /// movers to bring it, till they've set it down. It isn't drawn on its
+  /// plot, can't be picked or played and casts no shadow there till then.
+  bool arriving = false;
+
+  /// Whether it's built and here: not being built nor on its way in.
+  bool get ready => building == null && !arriving;
 
   /// Moves it to the plot called [plot], whose foot is [foot] (the Move
   /// tool, `TerrariumGame.moveTo`), popping there if [animate]. It's put
@@ -178,10 +206,11 @@ class ThingSprite extends PositionComponent
   }
 
   @override
-  double get footY => foot.dy;
+  double get footY => _carried?.sortY ?? foot.dy;
 
   @override
   void render(ui.Canvas canvas) {
+    if (arriving && _carried == null) return;
     if (!lifted) return _render(canvas);
     canvas.saveLayer(
       null,

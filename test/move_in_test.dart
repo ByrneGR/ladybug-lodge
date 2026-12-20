@@ -1,0 +1,78 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/world/move_in.dart';
+
+/// The carpenter ants moving a light thing in, like movers.
+void main() {
+  MoveIn move({bool fromLeft = true}) {
+    final (floor, rim) = fromLeft
+        ? (const Offset(-13, 640), const Offset(13, 552))
+        : (const Offset(365, 640), const Offset(339, 552));
+    return MoveIn(
+      way: [rim, Offset(fromLeft ? 60 : 292, 540), const Offset(176, 500)],
+      floor: floor,
+      rim: rim,
+      offRow: 1000,
+      fromLeft: fromLeft,
+    );
+  }
+
+  test('they run in, hop up, carry it over, set it down and scamper off', () {
+    for (final fromLeft in [true, false]) {
+      final m = move(fromLeft: fromLeft);
+      final seen = <MovePhase>[];
+      double? lastLift;
+      while (!m.gone) {
+        if (seen.isEmpty || seen.last != m.phase) seen.add(m.phase);
+        final load = m.load;
+        expect(load == null, m.delivered);
+        if (m.phase == MovePhase.setDown) {
+          // Lowered, never raised again.
+          expect(load!.lift, lessThanOrEqualTo(lastLift ?? double.infinity));
+          lastLift = load.lift;
+        }
+        m.update(1 / 30);
+      }
+      seen.add(m.phase);
+      expect(seen, MovePhase.values);
+      // Set down with its foot on its plot.
+      final down = move(fromLeft: fromLeft);
+      while (down.phase != MovePhase.cheer) {
+        down.update(1 / 60);
+      }
+      expect(down.delivered, isTrue);
+      // Off the screen's bottom when they set off and when they're gone.
+      expect(move(fromLeft: fromLeft).pose(1).at.dy, 1000);
+      expect(m.pose(0).at.dy, 1000);
+      expect(m.pose(1).at.dy, 1000);
+    }
+  });
+
+  test('it reaches its plot, between them', () {
+    final m = move();
+    while (m.phase != MovePhase.setDown) {
+      m.update(1 / 60);
+    }
+    final load = m.load!;
+    expect((load.at - const Offset(176, 500)).distance, lessThan(1.5));
+    final (randy, chip) = (m.pose(0), m.pose(1));
+    expect(randy.at.dx, greaterThan(load.at.dx));
+    expect(chip.at.dx, lessThan(load.at.dx));
+    // It sorts behind them both, so their hands hold its bottom.
+    expect(load.sortY, lessThan(randy.sortY));
+    expect(load.sortY, lessThan(chip.sortY));
+  });
+
+  test('scampering off is quicker than carrying it in', () {
+    final m = move();
+    while (m.phase != MovePhase.cheer) {
+      m.update(1 / 60);
+    }
+    final setDown = m.deliveredIn;
+    var after = 0.0;
+    while (!m.gone) {
+      m.update(1 / 60);
+      after += 1 / 60;
+    }
+    expect(after, lessThan(setDown * 0.7));
+  });
+}

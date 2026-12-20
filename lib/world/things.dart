@@ -27,6 +27,7 @@ class ThingKind implements Placeable {
     required this.fills,
     required this.rest,
     this.buildTime = Duration.zero,
+    this.delivered = false,
     this.price,
     this.story,
     this.nap,
@@ -54,6 +55,7 @@ class ThingKind implements Placeable {
       buildTime: Duration(
         seconds: (json.number('buildMinutes', 0) * 60).round(),
       ),
+      delivered: map['delivered'] == true,
       price: switch (map['price']) {
         final num p => p.round(),
         _ => null,
@@ -129,6 +131,12 @@ class ThingKind implements Placeable {
   /// How long the carpenter ants take to build it, in the garden's time
   /// (its manifest's `buildMinutes`; none, it's ready at once).
   final Duration buildTime;
+
+  /// Whether the carpenter ants bring it in ready-made, as movers, rather
+  /// than building it (its manifest's `delivered`: a light thing, the
+  /// boombox): placed, it's ready at once, and they carry it in to its
+  /// plot, set it down and scamper off (`MoveIn`).
+  final bool delivered;
 
   /// Its frames while it's being built, first to last (`build0`, ...):
   /// its makings in a pile, then more and more of it.

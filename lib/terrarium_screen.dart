@@ -723,6 +723,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
   /// What it says as a thing's placed and the carpenter ants come.
   static const builderHint = 'The carpenter ants are coming to build it';
 
+  /// What it says as a light thing's placed and the ants bring it in.
+  static const moverHint = 'Randy and Chip are bringing it over';
+
   /// A bug grew up a stage: its intro ([GrowUpIntro]), which has its own
   /// haptics; with Reduce Motion, a heavy tap and a note.
   void _grewUp(CritterSprite bug) {
@@ -2050,6 +2053,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         if (built != null) {
           if (built.kind.bounces) _did(const [Milestone.trampoline]);
           _showNote(builderHint);
+        } else if (!_sowing && game.beingDelivered != null) {
+          _showNote(moverHint);
         }
       case PlantingTapKind.picked:
       case PlantingTapKind.missed:
@@ -2647,7 +2652,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
                   things: game.content.things,
                   have: [
                     for (final t in game.thingSprites)
-                      if (t.building == null && !t.kind.isBed) t.kind,
+                      if (t.ready && !t.kind.isBed) t.kind,
                   ],
                   building: switch (game.beingBuilt) {
                     final t? when !t.kind.isBed => t.kind,

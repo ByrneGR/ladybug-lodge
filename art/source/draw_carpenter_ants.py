@@ -833,6 +833,14 @@ RANDY = {
         face="surprised", antennae=-2,
     ),
     # Pressing the leaf proudly; it springs his hands up.
+    # Moving a thing with Chip, like a couch: both hands out in front
+    # under its end, gritting his teeth, shuffling (`lug1` to `lug4`),
+    # then crouched setting it down (`lugdown`).
+    "lug1": Pose(near=((30, 41), (35, 41)), far=((13, 41), (31, 42)), feet=((2, 0), (-2, 0)), face="grit", antennae=1),
+    "lug2": Pose(near=((30, 41), (35, 41)), far=((13, 41), (31, 42)), feet=((0, 1), (0, 0)), bob=1, face="grit"),
+    "lug3": Pose(near=((30, 41), (35, 41)), far=((13, 41), (31, 42)), feet=((-2, 0), (2, 0)), face="grit", antennae=-1),
+    "lug4": Pose(near=((30, 41), (35, 41)), far=((13, 41), (31, 42)), feet=((0, 0), (0, 1)), bob=1, face="grit"),
+    "lugdown": Pose(near=((31, 45), (35, 47)), far=((14, 45), (31, 48)), bob=4, feet=((-2, 0), (3, 0)), head_dx=1, face="hup"),
     "press": Pose(near=((32, 46), (37, 51)), far=((24, 48), (34, 52)), head_dx=2, bob=1, face="content"),
     "sprung": Pose(
         near=((30, 34), (33, 27)), far=((6, 36), (4, 29)), head_dx=-1, bob=-1, face="surprised", antennae=2
@@ -1039,6 +1047,14 @@ CHIP = {
     "read": Pose(near=((22, 46), (24, 42)), far=HANG, far_front=False, prop="tape", head_dx=1, face="focus"),
     "prouder": Pose(near=((21, 49), (22, 54)), far=HANG, far_front=False, bob=-1, head_dx=-1, face="happy", antennae=-1),
     # Crouched holding a leg steady; flinching away from the mallet.
+    # Moving a thing with Randy: stooped, his long arms down in front
+    # under its end, his tongue out (`lug1` to `lug4`), then kneeling to
+    # set it down (`lugdown`).
+    "lug1": Pose(near=((22, 50), (26, 56)), far=((12, 52), (24, 57)), bob=4, kneel=2, feet=((3, 0), (-3, 0)), head_dx=1, face="focus", antennae=1),
+    "lug2": Pose(near=((22, 50), (26, 56)), far=((12, 52), (24, 57)), bob=5, kneel=2, feet=((0, 2), (0, 0)), head_dx=1, face="focus"),
+    "lug3": Pose(near=((22, 50), (26, 56)), far=((12, 52), (24, 57)), bob=4, kneel=2, feet=((-3, 0), (3, 0)), head_dx=1, face="focus", antennae=-1),
+    "lug4": Pose(near=((22, 50), (26, 56)), far=((12, 52), (24, 57)), bob=5, kneel=2, feet=((0, 0), (0, 2)), head_dx=1, face="focus"),
+    "lugdown": Pose(near=((24, 56), (28, 61)), far=((14, 58), (26, 62)), bob=8, kneel=9, head_dx=1, face="happy"),
     "hold": Pose(near=((24, 56), (28, 62)), far=((14, 58), (25, 63)), bob=8, kneel=9, head_dx=1, face="rest"),
     "flinch": Pose(near=((24, 56), (28, 62)), far=((14, 58), (25, 63)), bob=8, kneel=9, head_dx=-3, face="bonk", antennae=-2),
     # Pulling the leaf over; it slips out of his hands.

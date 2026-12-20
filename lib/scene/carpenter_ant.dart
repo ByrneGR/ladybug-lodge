@@ -22,7 +22,8 @@ import 'terrarium_game.dart';
 /// [shadow] goes on the ground under it (none on the ladder). Gone once
 /// its visit is done and its trip's over.
 class CarpenterAnt extends PositionComponent
-    with DepthSorted, HasGameReference<TerrariumGame> {
+    with DepthSorted, HasGameReference<TerrariumGame>
+    implements ShadowedVisitor {
   CarpenterAnt({
     required this.kind,
     required this.visit,
@@ -35,6 +36,7 @@ class CarpenterAnt extends PositionComponent
     _place();
   }
 
+  @override
   final VisitorKind kind;
   final BuildVisit visit;
 
@@ -48,10 +50,21 @@ class CarpenterAnt extends PositionComponent
       trip?.hold(index, waiting: visit.waiting, done: visit.done);
 
   /// Its feet now.
+  @override
   ui.Offset get at => held?.at ?? visit.at;
 
   /// Whether it faces left.
+  @override
   bool get left => held?.left ?? visit.left;
+
+  /// How much its shadow shows: none while it's on the ladder, off the
+  /// ground.
+  @override
+  double get shadowShare => climbing || (held == null && visit.overRim)
+      ? 0
+      : held != null
+      ? 1
+      : visit.opacity;
 
   /// Whether it's on the ladder, climbing.
   bool get climbing => held == null && visit.climbing;
@@ -131,6 +144,19 @@ class CarpenterAnt extends PositionComponent
   }
 }
 
+/// A visitor that casts a [VisitorShadow]: a carpenter ant building or
+/// moving a thing in.
+abstract interface class ShadowedVisitor {
+  VisitorKind get kind;
+
+  /// Its feet on the ground.
+  ui.Offset get at;
+  bool get left;
+
+  /// How much of its shadow shows, 0 to 1.
+  double get shadowShare;
+}
+
 /// A carpenter ant's shadow: an oval on the ground under it, like a
 /// critter's (`CritterShadow`), drawn into the art's contact shadows, on
 /// the coarse grid, fading with it.
@@ -139,7 +165,7 @@ class VisitorShadow extends PositionComponent
     implements GroundMark {
   VisitorShadow(this.ant);
 
-  final CarpenterAnt ant;
+  final ShadowedVisitor ant;
 
   FootShadow get _shadow {
     final s = ant.kind.shadow;
@@ -151,12 +177,7 @@ class VisitorShadow extends PositionComponent
     );
   }
 
-  /// How much of it shows: none while it's on the ladder, off the ground.
-  double get _fade => ant.climbing || (ant.held == null && ant.visit.overRim)
-      ? 0
-      : ant.held != null
-      ? 1
-      : ant.visit.opacity;
+  double get _fade => ant.shadowShare;
 
   ui.Offset get feet => ui.Offset(
     TerrariumArt.snapCoarse(ant.at.dx),

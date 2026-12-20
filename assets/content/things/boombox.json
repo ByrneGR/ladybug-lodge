@@ -1,7 +1,7 @@
 {
   "id": "boombox",
   "name": "Boombox",
-  "about": "A chunky little teal boombox with a cream handle and two big speakers. It stands on a plot; tapped, it plays a CD (assets/content/cds/) and the bugs come over and dance to it, each CD its own song and dance (docs/boombox-plan.md). A dance with a friend fills a block of Friends (fills) once a bug's rested (restMinutes). It comes with the CDs that have no price. Drawn by art/source/draw_boombox.py, built by art/pipeline/build_things.py. frames: at rest, on a beat (cones out, level lights lit), then build0 to build2, the carpenter ants building it (its makings in a pile, its case hollow, its speakers in). music.notes is where the music's notes float up from, on its canvas. buildMinutes is how long the carpenter ants take to build it, in the garden's time.",
+  "about": "A chunky little teal boombox with a cream handle and two big speakers. It stands on a plot; tapped, it plays a CD (assets/content/cds/) and the bugs come over and dance to it, each CD its own song and dance (docs/boombox-plan.md). A dance with a friend fills a block of Friends (fills) once a bug's rested (restMinutes). It comes with the CDs that have no price. Drawn by art/source/draw_boombox.py, built by art/pipeline/build_things.py. frames: at rest, on a beat (cones out, level lights lit), then build0 to build2 (its makings in a pile, its case hollow, its speakers in), from when the carpenter ants built it, unused now. delivered: it isn't built: the carpenter ants carry it in ready-made, like movers, set it down on its plot and scamper off. music.notes is where the music's notes float up from, on its canvas.",
   "size": [56, 38],
   "foot": [28, 37],
   "shadow": {
@@ -13,7 +13,7 @@
   "fills": "friends",
   "restMinutes": 3,
   "price": 30,
-  "buildMinutes": 0.5,
+  "delivered": true,
   "music": {
     "notes": [28, 4]
   }

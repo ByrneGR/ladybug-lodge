@@ -15,6 +15,7 @@ import '../art/terrarium_art.dart';
 import '../world/bounce.dart';
 import '../world/build_story.dart';
 import '../world/build_visit.dart';
+import '../world/move_in.dart';
 import '../world/critter_names.dart';
 import '../world/critters.dart';
 import '../world/debris.dart';
@@ -54,6 +55,7 @@ import 'debris_sprite.dart';
 import 'build_show.dart';
 import 'carpenter_ant.dart';
 import 'ladder.dart';
+import 'mover_ant.dart';
 import 'depth.dart';
 import 'ball_drop_guide.dart';
 import 'ball_sprite.dart';
@@ -1151,6 +1153,17 @@ class TerrariumGame extends FlameGame {
   /// ([BuildVisit]).
   final carpenterAnts = <CarpenterAnt>[];
 
+  /// The carpenter ants moving light things in ([_sendMovers]): each
+  /// move and the thing it brings.
+  final moveIns = <({MoveIn move, ThingSprite thing})>[];
+
+  /// The ants on them.
+  final movers = <MoverAnt>[];
+
+  /// A thing the carpenter ants are moving in, still on its way, or null.
+  ThingSprite? get beingDelivered =>
+      thingSprites.where((t) => t.arriving).firstOrNull;
+
   /// The ladder the carpenter ants climb in and out by, while they're
   /// here.
   LadderSprite? ladder;
@@ -2058,7 +2071,8 @@ class TerrariumGame extends FlameGame {
       for (var i = 0; i < plantSprites.length; i++)
         if (!plantSprites[i].plant.isSeed)
           (plantSprites[i].type.shadowAt(plantSprites[i].stage), plantFeet[i]),
-      for (final t in thingSprites) (t.kind.shadow, t.foot),
+      for (final t in thingSprites)
+        if (!t.arriving) (t.kind.shadow, t.foot),
     ]);
     if (draw != _groundDraws || !litArt.isMounted) {
       image.dispose();
@@ -2404,14 +2418,12 @@ class TerrariumGame extends FlameGame {
 
   /// The thing a bug jumps on (the trampoline), or null if the jar has
   /// none built yet.
-  ThingSprite? get trampoline => thingSprites
-      .where((t) => t.building == null && t.kind.bounces)
-      .firstOrNull;
+  ThingSprite? get trampoline =>
+      thingSprites.where((t) => t.ready && t.kind.bounces).firstOrNull;
 
   /// The jar's boombox, built, or null if it has none built yet.
-  ThingSprite? get boombox => thingSprites
-      .where((t) => t.building == null && t.kind.isBoombox)
-      .firstOrNull;
+  ThingSprite? get boombox =>
+      thingSprites.where((t) => t.ready && t.kind.isBoombox).firstOrNull;
 
   /// Whether the jar has a boombox, built or not.
   bool get hasBoombox => thingSprites.any((t) => t.kind.isBoombox);
@@ -2830,7 +2842,7 @@ class TerrariumGame extends FlameGame {
 
   /// The built bed of the bug at [i] in the nursery, or null.
   ThingSprite? _bedAt(int i) => thingSprites
-      .where((t) => t.building == null && t.kind.isBed && t.thing.owner == i)
+      .where((t) => t.ready && t.kind.isBed && t.thing.owner == i)
       .firstOrNull;
 
   /// Whether [critter] has a bed of its own, built or not.
@@ -4225,7 +4237,7 @@ class TerrariumGame extends FlameGame {
       out.add(Cover(mask, p.foot - type.foot, p.foot.dy, owner: p));
     }
     for (final t in thingSprites) {
-      if (t.building != null) continue;
+      if (!t.ready) continue;
       final k = t.kind, i = math.max(0, k.frames.indexOf('rest'));
       final mask = await _maskOf(
         k.sheet,
@@ -5499,6 +5511,7 @@ class TerrariumGame extends FlameGame {
   /// in (or sleepy by, or on its way to) to its nap.
   String? whyNotLiftThing(ThingSprite thing) {
     if (thing.building != null) return 'Let the ants finish it';
+    if (thing.arriving) return 'Let the ants set it down';
     if (thing.kind.bounces &&
         identical(thing, trampoline) &&
         critterSprites.any((c) => c.wander.jumping)) {
@@ -5514,6 +5527,7 @@ class TerrariumGame extends FlameGame {
     final least = PlantSprite.minTapSize / (fit?.zoom ?? 1);
     ThingSprite? on;
     for (final t in thingSprites) {
+      if (t.arriving) continue;
       final box = t.topLeft & t.kind.size;
       final reach = ui.Rect.fromCenter(
         center: box.center,
@@ -5782,9 +5796,12 @@ class TerrariumGame extends FlameGame {
     if (!thing.builtAt(kind, at)) {
       sprite.building = kind.buildFrameAt(thing.buildShare(kind, at));
     }
+    final movedIn = kind.delivered && arrive && !reduceMotion;
+    sprite.arriving = movedIn;
     thingSprites.add(sprite);
     world.add(sprite);
     if (sprite.building != null) await _sendAnts(sprite, arrive: arrive);
+    if (movedIn) await _sendMovers(sprite);
     if (animate) {
       for (final c in critterSprites) {
         c.wander.notice(foot);
@@ -5955,6 +5972,97 @@ class TerrariumGame extends FlameGame {
       world.add(ant);
     }
     world.add(carried);
+  }
+
+  /// How far past the room's bottom the movers run in from and off to,
+  /// art pixels: with the thing held up overhead, far enough that none of
+  /// it shows.
+  static const moveOffBy = 130.0;
+
+  /// Sends the carpenter ants ([builderIds]) to move [thing] in, a light
+  /// one that's `ThingKind.delivered` and just placed, like movers: they
+  /// run up the floor beside the planter's nearer side with it held up
+  /// between them, hop up onto the rim, carry it across to its plot along
+  /// the paths, set it down, cheer and scamper back off ([MoveIn]). It's
+  /// there once they've set it down ([_moveThingsIn]).
+  Future<void> _sendMovers(ThingSprite thing) async {
+    final site = thing.foot;
+    final front = map.nodes.map((n) => n.at.dy).reduce(math.max);
+    final row = map.nodes.where((n) => n.at.dy >= front - cornerReach).toList()
+      ..sort((a, b) => a.at.dx.compareTo(b.at.dx));
+    final fromLeft =
+        (site.dx - row.first.at.dx).abs() <= (row.last.at.dx - site.dx).abs();
+    final entry = fromLeft ? row.first : row.last;
+    final (side, other) = fromLeft
+        ? (PlantSide.left, PlantSide.right)
+        : (PlantSide.right, PlantSide.left);
+    final spot =
+        map.spotNode(thing.thing.plot, side) ??
+        map.spotNode(thing.thing.plot, other);
+    final route = spot == null ? null : map.route(entry.id, spot.id);
+    final rim = Ladder.sideOf(Ladder.top + Ladder.stepOver, left: fromLeft);
+    final kinds = [for (final id in builderIds) content.visitor(id)];
+    if (kinds.any((k) => k == null)) {
+      thing.arriving = false;
+      await _redrawGround();
+      return;
+    }
+    final move = MoveIn(
+      way: [
+        rim,
+        ...route == null ? [entry.at] : map.pathOf(route),
+        site,
+      ],
+      floor: Ladder.sideOf(Ladder.foot, left: fromLeft),
+      rim: rim,
+      offRow: TerrariumArt.roomRect.bottom + moveOffBy,
+      fromLeft: fromLeft,
+      strides: [for (final k in kinds) k!.stride],
+    );
+    final ants = [
+      for (final (i, k) in kinds.indexed)
+        MoverAnt(
+          kind: k!,
+          move: move,
+          index: i,
+          slot: (await _visitorBatch(k)).add(),
+        ),
+    ];
+    moveIns.add((move: move, thing: thing));
+    thing.carried = move.load;
+    for (final a in ants) {
+      movers.add(a);
+      world.add(a);
+    }
+  }
+
+  /// Each frame: each move goes on, its thing carried where it has it;
+  /// set down, the thing's there on its plot: it pops (not with Reduce
+  /// Motion), casts its shadow, critters near it turn to look and the
+  /// screen hears of it ([onThingBuilt]). The movers go once they've
+  /// scampered off.
+  void _moveThingsIn(double dt) {
+    for (final m in [...moveIns]) {
+      m.move
+        ..still = reduceMotion
+        ..update(dt);
+      final t = m.thing;
+      if (t.arriving && m.move.delivered) {
+        t
+          ..arriving = false
+          ..carried = null;
+        if (!reduceMotion) t.pop();
+        for (final c in critterSprites) {
+          c.wander.notice(t.foot);
+        }
+        async.unawaited(_redrawGround());
+        onThingBuilt?.call(t.kind);
+      } else if (t.arriving) {
+        t.carried = m.move.load;
+      }
+      if (m.move.gone) moveIns.remove(m);
+    }
+    movers.removeWhere((a) => a.move.gone);
   }
 
   /// Plays each [BuildShow]: each ant at the thing does what its story
@@ -6935,6 +7043,7 @@ class TerrariumGame extends FlameGame {
       b.step(dt);
       if (b.isRemoving || b.isRemoved) flungPile = null;
     }
+    if (isLoaded) _moveThingsIn(dt);
     if (isLoaded) _actStories();
     super.update(dt);
     if (_feeding) _updateFeeding();
@@ -6979,6 +7088,8 @@ class TerrariumGame extends FlameGame {
       casts: [
         ...critterShadows,
         for (final a in carpenterAnts)
+          if (a.shadow.isMounted) a.shadow,
+        for (final a in movers)
           if (a.shadow.isMounted) a.shadow,
         if (ladder case final l?) l.shadow,
         if (litter.pieces.isNotEmpty) debrisShadows,
