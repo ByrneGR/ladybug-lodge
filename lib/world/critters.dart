@@ -211,6 +211,11 @@ enum CritterPose {
   coverEyes0,
   coverEyes1,
 
+  /// Lying in bed on its back (`TuckIn`): only its body, from its chin
+  /// ([CritterStage.chinRow]) down the mattress, foreshortened, seen from
+  /// above; its head is drawn from the face it's making.
+  lying,
+
   /// An egg rocked onto its left side, about the point it stands on.
   wobbleLeft,
 
@@ -433,6 +438,7 @@ class CritterStage {
     this.mouth,
     this.front,
     this.head,
+    this.chin,
     required this.shadow,
     this.poses = CritterPose.values,
     this.flight = CritterFlight.fly,
@@ -560,6 +566,7 @@ class CritterStage {
       mouth: map['mouth'] == null ? null : json.offset('mouth'),
       front: map['front'] == null ? null : json.number('front'),
       head: map['head'] == null ? null : json.offset('head'),
+      chin: map['chin'] == null ? null : json.number('chin'),
       shadow: FootShadow.fromJson(json.object('shadow').map),
       poses: poses,
       flight: flight,
@@ -614,6 +621,14 @@ class CritterStage {
   /// heads meets it. The manifest's `head`; by default over its feet, four
   /// fifths of the canvas up.
   final Offset? head;
+
+  /// The row under its chin, on its canvas: where its head is cut off
+  /// lying in bed ([CritterPose.lying]). The manifest's `chin`; by default
+  /// four rows under its [mouth].
+  final double? chin;
+
+  /// [chin], or its default.
+  double get chinRow => chin ?? mouthFacing(Facing.right).dy + 4;
 
   /// [head] (or its default) from its feet, facing [facing]: how far
   /// ahead and how far up.

@@ -399,12 +399,19 @@ void main() {
           ..release();
         until(game, () => t.phase == TuckPhase.inBed);
         expect(c.wander.tuck!.lyingDown, isTrue);
-        // Lying, its body runs from its chin down the mattress, and its
-        // feet poke out past the mattress's front.
+        // Lying, its body (its lying frame, lit beside its face) runs from
+        // its chin down the mattress, and its feet poke out past the
+        // mattress's front, a row from it at most (under the folded quilt).
         final front = t.climbOn.dy - c.y;
+        expect(c.lyingSlot, isNotNull);
+        expect(
+          c.lyingSlot!.cell,
+          c.stage.cellOf(Facing.right, CritterPose.lying),
+        );
         expect(c.lyingBody.top, c.headPart.bottom);
-        expect(c.lyingBody.bottom, front);
+        expect(c.lyingBody.height, CritterSprite.lyingRows);
         expect(c.lyingFeet.top, front + CritterSprite.feetPast);
+        expect(c.lyingFeet.top, lessThanOrEqualTo(c.lyingBody.bottom + 1));
         expect(c.feetPart.bottom, c.stage.footFacing(Facing.right).dy);
         final bedLeft = game.bed!.topLeft.dx - c.x;
         expect(c.lyingFeet.left, greaterThanOrEqualTo(bedLeft));
@@ -434,6 +441,7 @@ void main() {
         expect(game.bedOf(c)!.beckoning, isFalse);
         expect(game.world.children.whereType<BedCovers>(), isEmpty);
         expect(game.world.children.whereType<NapEffects>(), isEmpty);
+        expect(c.lyingSlot, isNull, reason: 'up, it shows one frame');
         // Rested, it won't come back for a while.
         await game.grow();
         expect(game.sleeper, isNull);

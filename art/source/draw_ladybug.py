@@ -854,6 +854,7 @@ def frames():
         # back; swung out as the wings sweep down; carried on up, beaming
         *[frame(open_=OPEN, settle=UP, **k) for k in AIR_KICK],
         *seek_frames(),
+        lying(),
     ]
 
 
@@ -895,6 +896,91 @@ def seek_frames():
         paws(frame(face_name="cover", settle=1, sway=(-1, 1)), 1, 1),
     ]
 
+
+# Lying in bed on its back (`CritterPose.lying`), its head on the pillow
+# and its shell running down the mattress toward the foot of the bed, seen
+# from above it: the shell foreshortened into a low mound [LYING_ROWS]
+# tall from its chin (the game draws its head from whatever face it's
+# making, down to the chin, and this under it). Its two halves are domes
+# lit from the upper left either side of its seam, with spots squashed
+# with it, outlined all round; the bottom of its hood and chin (the
+# [CHIN_ROWS] rows from [top], from the standing frame) are drawn over
+# the mound's top, so its head is closed off and its shoulders show
+# either side. The feet the game takes from the standing frame.
+LYING_ROWS = 12
+CHIN_ROWS = 3
+LYING_TOP = 40  # the manifest's mouth row plus the game's `chinBelow`
+LYING_MIDDLE = 38  # the mouth's column
+LYING_HALF = 17.5
+# Its spots: (across from the middle, down from the top, size).
+LYING_SPOTS = [(-10.0, 4.6, 1.0), (-4.5, 8.4, 0.9), (-13.5, 8.2, 0.75),
+               (7.5, 4.4, 1.0), (12.5, 7.6, 0.85), (4.0, 9.0, 0.8)]
+LYING_SPOT = (2.6, 1.7)
+LYING_RAMP = "rsSR"
+
+
+def lying(top=LYING_TOP, middle=LYING_MIDDLE, half=LYING_HALF, spot_share=1.0,
+          spot_color=None):
+    """Its body lying in bed on its back ([LYING_ROWS]): only rows from
+    [top] down are drawn; [half] is the mound's half width, its spots at
+    [spot_share] of their size, in [spot_color] (else lit like the grown
+    one's, `h` on the lit half, `k` on the other)."""
+    stand = frame()
+    g = [[None] * CW for _ in range(CH)]
+    bottom = top + LYING_ROWS
+    cy, ry = top + 3.6, LYING_ROWS - 3.6 + 0.2
+    inside = set()
+    for y in range(top, bottom):
+        for x in range(CW):
+            dx, dy = (x + 0.5 - middle) / half, (y + 0.5 - cy) / ry
+            if dx * dx + dy * dy <= 1:
+                inside.add((x, y))
+
+    def seam(y):
+        return round(middle + 0.6 - (y - top) * 0.15)
+
+    for side in (-1, 1):
+        px = [(x, y) for x, y in inside if (x - seam(y)) * side > 0]
+        xs = [x for x, _ in px]
+        x0, x1, y0, y1 = min(xs), max(xs) + 1, top - 4, bottom
+        hx, hy = (x0 + x1) / 2, (y0 + y1) / 2
+        rx, rr = (x1 - x0) / 2 + 0.5, (y1 - y0) / 2 + 0.5
+        for x, y in px:
+            nx, ny = (x + 0.5 - hx) / rx, (y + 0.5 - hy) / rr
+            nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
+            d = nx * -0.55 + ny * -0.65 + nz * 0.52
+            if d >= 0.9:
+                ch = "L"
+            else:
+                i = int((d + 0.55) / 1.3 * len(LYING_RAMP))
+                ch = LYING_RAMP[max(0, min(len(LYING_RAMP) - 1, i))]
+            g[y][x] = (ch, "dome", False)
+    for ox, oy, size in LYING_SPOTS:
+        sx, sy = middle + ox, top + oy
+        rx, rr = LYING_SPOT[0] * size * spot_share, LYING_SPOT[1] * size * spot_share
+        for y in range(top, bottom):
+            for x in range(CW):
+                if (x, y) not in inside or x == seam(y):
+                    continue
+                dx, dy = (x + 0.5 - sx) / max(rx, 0.6), (y + 0.5 - sy) / max(rr, 0.6)
+                if dx * dx + dy * dy <= 1 and (x - seam(y)) * ox > 0:
+                    ch = spot_color or ("h" if ox < 0 else "k")
+                    g[y][x] = (ch, "dome", True)
+    for y in range(top, bottom):
+        x = seam(y)
+        if (x, y) in inside:
+            g[y][x] = ("k", "dome", True)
+    for x, y in inside:
+        if any((x + ox, y + oy) not in inside for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            g[y][x] = ("K", "outline", False)
+    # the bottom of its hood and chin, over the mound's top
+    for y in range(top, top + CHIN_ROWS):
+        for step in (-1, 1):
+            x = middle if step > 0 else middle - 1
+            while 0 <= x < CW and stand[y][x] and stand[y][x][0] not in SHELL_COLORS:
+                g[y][x] = stand[y][x]
+                x += step
+    return g
 
 KEYS = {"dome": (255, 0, 0), "round_dome": (255, 128, 0), "small_dome": (255, 255, 0),
         "flat": (0, 255, 0), "wing": (0, 0, 255), "outline": (0, 0, 0)}

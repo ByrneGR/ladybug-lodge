@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/palette.dart';
+import 'package:little_critters/scene/critter_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/wander.dart';
@@ -266,6 +267,40 @@ void main() {
     }
     // Resting, it stands on both.
     expect(sole(CritterPose.rest).length, greaterThan(6));
+  });
+
+  test('every stage out of its egg has a body to lie in bed with, under '
+      'its chin, a shell of its own colors', () async {
+    for (final s in ladybug.stages.where((s) => !s.isEgg)) {
+      expect(s.has(CritterPose.lying), isTrue, reason: s.name);
+      final px = await bytesOf(await decode(s.look.sprite));
+      final w = s.size.width.toInt(), h = s.size.height.toInt();
+      final sheet = w * s.poses.length;
+      final left = s.frameLeft(CritterPose.lying).toInt();
+      final mouth = s.mouthFacing(Facing.right).dx;
+      final top = s.chinRow, bottom = top + CritterSprite.lyingRows;
+      var inside = 0, outside = 0;
+      final rows = <int>{};
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          if (px[(y * sheet + left + x) * 4 + 3] == 0) continue;
+          final within =
+              y >= top &&
+              y < bottom &&
+              (x - mouth).abs() <= CritterSprite.bodyReach;
+          within ? inside++ : outside++;
+          rows.add(y);
+        }
+      }
+      // All of it is what the game draws, and it runs all the way down.
+      expect(outside, 0, reason: s.name);
+      expect(inside, greaterThan(150), reason: s.name);
+      expect(rows.length, CritterSprite.lyingRows, reason: s.name);
+    }
+    // The baby's head is cut above its tail's first segment, which pokes
+    // up beside its chin standing.
+    expect(ladybug.stages[1].chinRow, 37);
+    expect(stage.chinRow, stage.mouthFacing(Facing.right).dy + 4);
   });
 
   test('the baby has a pacifier, and takes it out to eat', () async {

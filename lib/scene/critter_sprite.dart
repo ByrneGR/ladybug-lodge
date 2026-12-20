@@ -235,33 +235,43 @@ class CritterSprite extends PositionComponent
   }
 
   /// Its head, on its canvas facing right: what shows of it lying in bed
-  /// ([TuckIn.lyingDown]), down to its chin.
+  /// ([TuckIn.lyingDown]), down to its chin ([CritterStage.chinRow]).
   ui.Rect get headPart {
     final m = stage.mouthFacing(Facing.right);
     return ui.Rect.fromLTRB(
       (m.dx - headReach).clamp(0, stage.size.width),
       0,
       (m.dx + headReach).clamp(0, stage.size.width),
-      (m.dy + chinBelow).clamp(0, stage.size.height),
+      _chin,
     );
   }
 
-  /// How far either side of its mouth its head reaches, and how far below
-  /// its mouth its chin is, in art pixels.
-  static const headReach = 20.0, chinBelow = 4.0;
+  /// How far either side of its mouth its head reaches, in art pixels.
+  static const headReach = 20.0;
 
-  /// Its body lying in bed, on its canvas facing right: from its chin
-  /// down to its feet ([feetPart]), [bodyReach] either side of its mouth.
-  /// Lying back, it's drawn foreshortened, squashed into the mattress
-  /// from its chin to the mattress's front ([TuckIn.climbOn]).
+  double get _chin => stage.chinRow.clamp(0, stage.size.height).toDouble();
+
+  /// Whether its sheet has a frame of it lying in bed ([CritterPose.lying]).
+  bool get _hasLying => stage.has(CritterPose.lying);
+
+  /// How many rows its [CritterPose.lying] frame's body runs down from its
+  /// chin (the draw scripts' `LYING_ROWS`).
+  static const lyingRows = 12.0;
+
+  /// Its body lying in bed, on its canvas facing right, [bodyReach] either
+  /// side of its mouth: its [CritterPose.lying] frame's [lyingRows] under
+  /// its chin; a sheet without one, its standing body from its chin down
+  /// to its feet ([feetPart]), squashed.
   ui.Rect get bodyPart {
     final m = stage.mouthFacing(Facing.right);
     final f = stage.footFacing(Facing.right);
     return ui.Rect.fromLTRB(
       (m.dx - bodyReach).clamp(0, stage.size.width),
-      (m.dy + chinBelow).clamp(0, stage.size.height),
+      _chin,
       (m.dx + bodyReach).clamp(0, stage.size.width),
-      (f.dy - feetRows).clamp(m.dy + chinBelow, stage.size.height),
+      _hasLying
+          ? (_chin + lyingRows).clamp(_chin, stage.size.height)
+          : (f.dy - feetRows).clamp(_chin, stage.size.height),
     );
   }
 
@@ -295,10 +305,12 @@ class CritterSprite extends PositionComponent
   void renderLyingFeet(ui.Canvas canvas) =>
       slot.batch.renderPart(canvas, slot, feetPart, lyingFeet);
 
-  /// Lying in bed, where its body is drawn on its own canvas: from its chin
-  /// to the mattress's front.
+  /// Lying in bed, where its body is drawn on its own canvas: its lying
+  /// frame as it is ([bodyPart]); without one, from its chin to the
+  /// mattress's front, foreshortened.
   ui.Rect get lyingBody {
     final b = bodyPart;
+    if (_hasLying) return b;
     return ui.Rect.fromLTRB(
       b.left,
       b.top,
@@ -341,6 +353,7 @@ class CritterSprite extends PositionComponent
   /// is given up, it takes the new stage's size, and flies or flutters as
   /// that stage does. It pops if [animate] (not with Reduce Motion).
   void growTo(CritterStage next, SpriteSlot nextSlot, {bool animate = true}) {
+    _dropLyingSlot();
     slot.remove();
     slot = nextSlot;
     stage = next;
@@ -380,12 +393,33 @@ class CritterSprite extends PositionComponent
     updateDepth();
   }
 
-  /// Tells its slot what it's showing, where, and how far back.
+  /// Tells its slot what it's showing, where, and how far back; lying in
+  /// bed, its second slot ([_lyingSlot]) shows its body lying there.
   void _light() {
     slot
       ..cell = cell
       ..offset = topLeft
       ..depth = hazeDepth;
+    if ((wander.tuck?.lyingDown ?? false) && _hasLying) {
+      (_lyingSlot ??= slot.batch.add())
+        ..cell = stage.cellOf(Facing.right, CritterPose.lying)
+        ..offset = topLeft
+        ..depth = hazeDepth;
+    } else {
+      _dropLyingSlot();
+    }
+  }
+
+  /// Lying in bed, its body's frame ([CritterPose.lying]), lit in its
+  /// stage's batch beside [slot], which shows its head's face.
+  SpriteSlot? _lyingSlot;
+
+  /// Its lying slot, if it has one now (tests).
+  SpriteSlot? get lyingSlot => _lyingSlot;
+
+  void _dropLyingSlot() {
+    _lyingSlot?.remove();
+    _lyingSlot = null;
   }
 
   @override
@@ -641,7 +675,8 @@ class CritterSprite extends PositionComponent
       // Lying in bed: its head on the pillow, its body foreshortened down
       // the mattress under where the covers go (`BedCovers`), which draws
       // its feet poking out at the foot.
-      slot.batch.renderPart(canvas, slot, bodyPart, lyingBody);
+      final body = _lyingSlot ?? slot;
+      body.batch.renderPart(canvas, body, bodyPart, lyingBody);
       final part = headPart;
       slot.batch.renderPart(canvas, slot, part, part);
       return;
@@ -677,6 +712,7 @@ class CritterSprite extends PositionComponent
 
   @override
   void onRemove() {
+    _dropLyingSlot();
     slot.remove();
     super.onRemove();
   }

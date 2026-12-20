@@ -74,7 +74,8 @@ void main() {
           expect(image.height, h, reason: file);
         }
         // In every frame on the ground its feet are on the canvas's bottom
-        // row; flying, they're tucked up off it.
+        // row; flying, they're tucked up off it, and lying in bed it's just
+        // its body (the game takes its feet from its standing frame).
         expect(stage.foot.dy, stage.size.height);
         final px = await bytesOf(await decode(look.sprite));
         for (final pose in stage.poses) {
@@ -84,7 +85,7 @@ void main() {
               for (var x = left; x < left + w; x++)
                 px[((h - 1) * sheet + x) * 4 + 3],
             ].contains(255),
-            !pose.airborne,
+            !pose.airborne && pose != CritterPose.lying,
             reason: '${stage.name} $pose',
           );
         }

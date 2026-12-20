@@ -352,8 +352,59 @@ def frames():
         frame(face_name="peek", tail="windup", settle=1, sway=(-1, 3)),
         frame(face_name="giggle", settle=2, sway=(2, -2)),
         frame(face_name="giggle", settle=1, sway=(-1, 1)),
+        lying(),
     ]
 
+
+# Lying in bed on its back (`CritterPose.lying`), its head on the pillow:
+# its segments run down the mattress toward the foot of the bed, seen from
+# above it, each nearer one smaller and drawn over the one before, with
+# their spots ([LYING_SEGMENTS]: middle x, middle y, half width, half
+# height). Only its rows from [LYING_TOP] (its manifest's `chin`, where the
+# game stops drawing its head: above its tail's first segment, which pokes
+# up beside its chin standing) for `draw_ladybug.py`'s [LYING_ROWS]; the
+# bottom of its head (its chin and pacifier's ring) is drawn over them.
+LYING_TOP = 37
+LYING_SEGMENTS = [(54.0, 39.0, 10.5, 5.6), (54.0, 43.4, 8.6, 3.6),
+                  (54.0, 46.4, 6.6, 2.5), (54.0, 48.2, 4.4, 1.4)]
+
+
+def lying():
+    out, taken = {}, {}
+    bottom = LYING_TOP + dl.LYING_ROWS
+    for i, (cx, cy, rx, ry) in enumerate(LYING_SEGMENTS):
+        part = "dome" if i % 2 == 0 else "small_dome"
+        for y in range(LYING_TOP, min(bottom, CH)):
+            for x in range(CW):
+                dx, dy = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+                if dx * dx + dy * dy <= 1:
+                    taken[(x, y)] = i
+                    out[(x, y)] = (shade(dx * 0.8, dy * 0.8, BODY_RAMP), part, False)
+        if i < len(LYING_SEGMENTS) - 1:
+            for side in (-1, 1):
+                sx, sy = cx + side * rx * 0.45, cy - ry * 0.15
+                r = 1.7 - i * 0.3
+                for y in range(int(sy - 3), int(sy + 4)):
+                    for x in range(int(sx - 3), int(sx + 4)):
+                        dx, dy = (x + 0.5 - sx) / r, (y + 0.5 - sy) / (r * 0.8)
+                        if dx * dx + dy * dy <= 1 and taken.get((x, y)) == i:
+                            out[(x, y)] = (shade(dx * 0.7, dy * 0.7, SPOT_RAMP), part, False)
+    # the outline: every body pixel touching the outside, or a nearer
+    # segment drawn over it (the creases); its top row runs on under its
+    # chin, so it's left open
+    for (x, y) in list(out):
+        i = taken[(x, y)]
+        for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = (x + ox, y + oy)
+            if n[1] < LYING_TOP:
+                continue
+            if n not in out or taken[n] > i:
+                out[(x, y)] = ("K", "outline", False)
+                break
+    for (x, y), v in head("rest", (0, 0)).items():
+        if y >= LYING_TOP:
+            out[(x, y)] = v
+    return out
 
 def main():
     out = frames()

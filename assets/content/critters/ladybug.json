@@ -66,6 +66,7 @@
       "size": [76, 52],
       "foot": [46, 52],
       "mouth": [54, 35],
+      "chin": 37,
       "front": 24,
       "head": [56, 12],
       "shadow": { "halfWidth": 22, "halfHeight": 4, "offset": [-8, 0] },
@@ -75,7 +76,7 @@
         "happy", "crouch", "curious", "wink", "surprised",
         "gulp", "munch", "munchDown", "yum",
         "kickWindup", "kick", "kickFollow", "tailWindup", "tailSwipe", "tailFollow",
-        "hide", "peek", "giggle0", "giggle1"
+        "hide", "peek", "giggle0", "giggle1", "lying"
       ],
       "ball": [
         {
@@ -121,7 +122,7 @@
         "gulp", "munch", "munchDown", "yum",
         "reach", "chomp", "tug",
         "kickWindup", "kick", "kickFollow",
-        "hide", "peek", "giggle0", "giggle1", "coverEyes0", "coverEyes1"
+        "hide", "peek", "giggle0", "giggle1", "coverEyes0", "coverEyes1", "lying"
       ],
       "ball": [
         {
@@ -160,7 +161,7 @@
         "reach", "chomp", "tug",
         "kickWindup", "kick", "kickFollow",
         "airKickWindup", "airKick", "airKickFollow",
-        "hide", "peek", "giggle0", "giggle1", "coverEyes0", "coverEyes1"
+        "hide", "peek", "giggle0", "giggle1", "coverEyes0", "coverEyes1", "lying"
       ],
       "ball": [
         {

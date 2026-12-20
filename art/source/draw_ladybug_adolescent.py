@@ -302,10 +302,13 @@ def frames():
     stand, liftoff, beat = grown[:16], grown[16:20], grown[22:28]
     seek = dl.seek_frames()
     # happy .. kickFollow (it can't fly), then hide and seek's
-    faces = grown[46:-len(dl.AIR_KICK) - len(seek)]
+    faces = grown[46:-len(dl.AIR_KICK) - len(seek) - 1]
     land = dl.frame(wings=dl.TOUCHDOWN, open_=dl.OPEN, settle=1, sway=(1, -1))
+    # lying in bed: its narrower shell, lower down, its spots coming in
+    lie = dl.lying(top=dl.LYING_TOP + LIFT, half=dl.LYING_HALF - 1,
+                   spot_share=SPOT_SHARE, spot_color=SPOT_COLOR)
     return [*stand, *liftoff, *beat, land,
-            dl.frame(**STUMBLE), dl.frame(**STEADY), *faces, *seek]
+            dl.frame(**STUMBLE), dl.frame(**STEADY), *faces, *seek, lie]
 
 
 if __name__ == "__main__":
