@@ -77,11 +77,21 @@ void main() {
       random: math.Random(3),
     );
 
+    /// Mists once round the plant.
     void spray(TerrariumGame game) {
-      final s = game.plantSprites.single;
-      final at = ui.Offset.lerp(s.foot, game.topOf(s), 0.5)! - Mister.target;
-      game.mistStart(game.fit!.artOrigin + at * game.fit!.zoom);
-      for (var i = 0; i < 30; i++) {
+      final b = game.mistBounds(game.plantSprites.single);
+      ui.Offset on(int i) {
+        final a = 2 * math.pi * i / 40;
+        final mist = b.center.translate(
+          math.sin(a) * b.width / 2 * 1.05,
+          -math.cos(a) * b.height / 2 * 1.05,
+        );
+        return game.fit!.artOrigin + (mist - Mister.target) * game.fit!.zoom;
+      }
+
+      game.mistStart(on(0));
+      for (var i = 1; i <= 40; i++) {
+        game.mistMove(on(i));
         game.update(1 / 60);
       }
       game.mistEnd();

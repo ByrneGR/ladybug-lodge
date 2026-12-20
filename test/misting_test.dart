@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/misting.dart';
+import 'package:little_critters/scene/plant_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/watering.dart';
 import 'package:little_critters/terrarium_screen.dart';
@@ -215,8 +216,128 @@ void main() {
       return ui.Offset.lerp(s.foot, game.topOf(s), 0.5)! - Mister.target;
     }
 
+    /// Mists round [plant] a [share] of a lap, from its top clockwise,
+    /// over [frames] frames, the finger down and lifting after.
+    void round(
+      TerrariumGame game,
+      int plant, {
+      double share = 1,
+      int frames = 60,
+      bool lift = true,
+    }) {
+      final s = game.plantSprites[plant];
+      final b = game.mistBounds(s);
+      ui.Offset on(double t) {
+        final a = 2 * math.pi * share * t;
+        final mist = b.center.translate(
+          math.sin(a) * b.width / 2 * 1.05,
+          -math.cos(a) * b.height / 2 * 1.05,
+        );
+        return screen(game, mist - Mister.target);
+      }
+
+      game.mistStart(on(0));
+      for (var i = 1; i <= frames; i++) {
+        game.mistMove(on(i / frames));
+        game.update(1 / 60);
+      }
+      if (lift) game.mistEnd();
+    }
+
+    test('a plant\'s sides go round it from its top, clockwise, and its '
+        'middle is no side', () {
+      const b = ui.Rect.fromLTWH(0, 0, 80, 40);
+      expect(Mister.sideOf(b, const ui.Offset(40, -2)), 0);
+      expect(Mister.sideOf(b, const ui.Offset(82, 20)), isIn([1, 2]));
+      expect(Mister.sideOf(b, const ui.Offset(40, 42)), 3);
+      expect(Mister.sideOf(b, const ui.Offset(-2, 20)), isIn([4, 5]));
+      expect(Mister.sideOf(b, const ui.Offset(42, 21)), isNull);
+      // Every side is reached going round.
+      final sides = {
+        for (var i = 0; i < 36; i++)
+          Mister.sideOf(
+            b,
+            b.center.translate(
+              math.sin(i / 36 * 2 * math.pi) * 41,
+              -math.cos(i / 36 * 2 * math.pi) * 21,
+            ),
+          ),
+      };
+      expect(sides, {0, 1, 2, 3, 4, 5});
+    });
+
     testWithGame<TerrariumGame>(
-      'one drag across two grown plants mists both, with droplets that '
+      'a pass across a plant or holding on it doesn\'t mist it; a lap '
+      'round it does, and the glow fills in round it as it goes',
+      () => jar([grown()]),
+      (game) async {
+        await game.ready();
+        final misted = <String>[];
+        game.onMisted = (s, {required refreshed}) => misted.add(s.plant.plot);
+        game.startMisting();
+        final s = game.plantSprites.single;
+        // Held on its middle.
+        game.mistStart(screen(game, middleOf(game, 0)));
+        for (var i = 0; i < 60; i++) {
+          game.update(1 / 60);
+        }
+        game.mistEnd();
+        expect(misted, isEmpty);
+        expect(s.mistSidesReached, 0);
+        // Half way round: some sides glow, not misted yet.
+        round(game, 0, share: 0.45);
+        expect(misted, isEmpty);
+        expect(s.mistSidesReached, inInclusiveRange(2, 4));
+        expect(s.dewy, isFalse);
+        // Its part-glow draws.
+        game.update(PlantSprite.sideIn);
+        final recorder = ui.PictureRecorder();
+        s.render(ui.Canvas(recorder));
+        recorder.endRecording().dispose();
+        // Left too long, it forgets them.
+        game.update(Mister.forgetAfter + 0.1);
+        expect(s.mistSidesReached, 0);
+        // A whole lap mists it.
+        round(game, 0);
+        expect(misted, ['r3c2']);
+        expect(s.dewy, isTrue);
+        expect(s.mistSidesReached, 0);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a lap may take two presses',
+      () => jar([grown()]),
+      (game) async {
+        await game.ready();
+        var misted = 0;
+        game.onMisted = (_, {required refreshed}) => misted++;
+        game.startMisting();
+        round(game, 0, share: 0.5, frames: 30);
+        expect(misted, 0);
+        game.update(0.5);
+        final s = game.plantSprites.single;
+        final b = game.mistBounds(s);
+        // Then on round its other half.
+        final rest = [
+          for (var i = 0; i <= 30; i++)
+            b.center.translate(
+              math.sin(math.pi * (1 + i / 30)) * b.width / 2 * 1.05,
+              -math.cos(math.pi * (1 + i / 30)) * b.height / 2 * 1.05,
+            ),
+        ];
+        game.mistStart(screen(game, rest.first - Mister.target));
+        for (final p in rest.skip(1)) {
+          game.mistMove(screen(game, p - Mister.target));
+          game.update(1 / 60);
+        }
+        game.mistEnd();
+        expect(misted, 1);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'misting round two grown plants mists both, with droplets that '
       'glisten a while after',
       () => jar([grown(plot: 'r3c1'), grown(plot: 'r3c2')]),
       (game) async {
@@ -231,16 +352,11 @@ void main() {
           misted.add(s.plant.plot);
         };
         expect(game.startMisting(), isTrue);
-        final from = middleOf(game, 0), to = middleOf(game, 1);
-        game.mistStart(screen(game, from));
-        expect(puffs, 1, reason: 'it squeezes as the finger touches');
-        for (var i = 1; i <= 60; i++) {
-          game.mistMove(screen(game, ui.Offset.lerp(from, to, i / 60)!));
-          game.update(1 / 60);
-        }
-        game.mistEnd();
-        expect(misted, ['r3c1', 'r3c2']);
+        round(game, 0, lift: false);
         expect(puffs, greaterThan(3));
+        game.mistEnd();
+        round(game, 1);
+        expect(misted, ['r3c1', 'r3c2']);
         expect(game.anyWantsMisting, isFalse);
         expect(game.wallet!.dew, 2 * Earning.misted.dew);
         expect(saved.last.plants.every((p) => p.mistedAt == planted), isTrue);
@@ -272,11 +388,7 @@ void main() {
         final refreshes = <bool>[];
         game.onMisted = (_, {required refreshed}) => refreshes.add(refreshed);
         game.startMisting();
-        game.mistStart(screen(game, middleOf(game, 0)));
-        for (var i = 0; i < 20; i++) {
-          game.update(1 / 60);
-        }
-        game.mistEnd();
+        round(game, 0);
         expect(refreshes, [true]);
         expect(game.plantSprites.single.plant.mistedAt, planted);
         expect(game.wallet!.dew, 0);

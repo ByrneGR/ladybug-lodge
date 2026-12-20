@@ -1079,7 +1079,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   bool get _misting => game.misting;
 
   /// What the hint says while the mister's out.
-  static const mistHint = 'Sweep the mist over grown plants';
+  static const mistHint = 'Mist all the way round a plant';
 
   /// What the Mist button says with nothing grown to mist.
   static const nothingToMist = 'Mist grown plants · None yet';

@@ -758,6 +758,76 @@ class PlantSprite extends PositionComponent
     if (way != 0) _mistWay = way.clamp(-1.0, 1.0);
   }
 
+  // --- misting all the way round ---
+
+  /// The sides of it the mist has reached ([Mister.sides]), a bit each,
+  /// toward being misted ([Mister.sidesToMist]); and where its painted
+  /// pixels are on its canvas, which the sides are measured round.
+  int _mistSides = 0;
+  ui.Rect _sidesRound = ui.Rect.zero;
+
+  /// Seconds since the mist last reached a side of it.
+  double _sidesIdle = 0;
+
+  /// When each side was reached, for its glow's bloom in.
+  final _sideTime = List.filled(Mister.sides, 0.0);
+
+  /// How many of its sides the mist has reached.
+  int get mistSidesReached {
+    var n = 0;
+    for (var m = _mistSides; m != 0; m &= m - 1) {
+      n++;
+    }
+    return n;
+  }
+
+  /// Whether the mist has reached [side].
+  bool hasMistSide(int side) => _mistSides & (1 << side) != 0;
+
+  /// The mist reached [side] of it, painted in [bounds] (canvas pixels):
+  /// that side glows a little with dew. Whether it's a side it hadn't had.
+  bool mistSide(int side, ui.Rect bounds) {
+    _sidesIdle = 0;
+    _sidesRound = bounds;
+    if (hasMistSide(side)) return false;
+    _mistSides |= 1 << side;
+    _sideTime[side] = 0;
+    return true;
+  }
+
+  /// Forgets the sides it's had: it was misted, or left too long.
+  void forgetMistSides() => _mistSides = 0;
+
+  /// How strong the glow on a side reached is, a share of [dewHigh], and
+  /// how quickly it blooms in.
+  static const sideGlow = 0.55, sideIn = 0.2;
+
+  void _updateMistSides(double dt) {
+    if (_mistSides == 0) return;
+    for (var i = 0; i < Mister.sides; i++) {
+      _sideTime[i] += dt;
+    }
+    _sidesIdle += dt;
+    if (_sidesIdle >= Mister.forgetAfter) forgetMistSides();
+  }
+
+  /// The wedge of [side] round [_sidesRound], canvas pixels, reaching
+  /// well past its outline.
+  ui.Path _wedgeOf(int side) {
+    final r = _sidesRound;
+    final c = r.center;
+    final w = math.max(1.0, r.width / 2) * 4,
+        h = math.max(1.0, r.height / 2) * 4;
+    const step = 2 * math.pi / Mister.sides;
+    final path = ui.Path()..moveTo(c.dx, c.dy);
+    for (var k = 0; k <= 4; k++) {
+      // 0 straight up, clockwise, as [Mister.sideOf] counts.
+      final a = (side - 0.5 + k / 4) * step;
+      path.lineTo(c.dx + math.sin(a) * w, c.dy - math.cos(a) * h);
+    }
+    return path..close();
+  }
+
   // --- the dew glow ---
 
   /// Seconds since it was last misted ([dewGlow]), or null if it isn't
@@ -830,7 +900,10 @@ class PlantSprite extends PositionComponent
     void Function(SpriteSlot slot, ui.Offset shift) draw,
   ) {
     final a = dewGlow;
-    if (a <= 0) return;
+    if (a <= 0) {
+      _renderSides(canvas, draw);
+      return;
+    }
     const blur = dewBlur;
     canvas.saveLayer(
       (ui.Offset.zero & type.size).inflate(dewBlur * 4),
@@ -860,6 +933,43 @@ class PlantSprite extends PositionComponent
       );
       for (final d in ring) {
         draw(slot, d);
+      }
+      canvas.restore();
+    }
+  }
+
+  /// The dew glow on the sides the mist has reached so far, before it's
+  /// misted all the way round: its halo's rings cut to those sides'
+  /// wedges, each blooming in over [sideIn].
+  void _renderSides(
+    ui.Canvas canvas,
+    void Function(SpriteSlot slot, ui.Offset shift) draw,
+  ) {
+    if (_mistSides == 0) return;
+    final still = game.reduceMotion;
+    for (var side = 0; side < Mister.sides; side++) {
+      if (!hasMistSide(side)) continue;
+      final k = still ? 1.0 : (_sideTime[side] / sideIn).clamp(0.0, 1.0);
+      final a = dewHigh * sideGlow * k;
+      canvas
+        ..save()
+        ..clipPath(_wedgeOf(side), doAntiAlias: false);
+      for (final (ring, color, share) in [
+        (_further, dewColors.middle, dewShares.middle),
+        (_around, dewColors.inner, dewShares.inner),
+      ]) {
+        canvas.saveLayer(
+          (ui.Offset.zero & type.size).inflate(4),
+          ui.Paint()
+            ..colorFilter = ui.ColorFilter.mode(
+              color.withValues(alpha: (a * share).clamp(0.0, 1.0)),
+              ui.BlendMode.srcIn,
+            ),
+        );
+        for (final d in ring) {
+          draw(slot, d);
+        }
+        canvas.restore();
       }
       canvas.restore();
     }
@@ -1029,6 +1139,7 @@ class PlantSprite extends PositionComponent
     _sway(dt);
     mist?.update(dt);
     _updateDew(dt);
+    _updateMistSides(dt);
     _makeWay(dt);
     _updatePieces(dt);
     _updateBites(dt);

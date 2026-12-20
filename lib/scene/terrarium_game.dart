@@ -371,9 +371,7 @@ class TerrariumGame extends FlameGame {
   /// frame before.
   ui.Offset? _mistAt, _mistWas;
 
-  /// Seconds of mist each plant's had this press, by plot, and those
-  /// misted this press (each only once).
-  final _soaked = <String, double>{};
+  /// The plants misted this press (each only once).
   final mistedThisPress = <String>{};
 
   /// Seconds since the press began, and how many squeezes so far.
@@ -386,7 +384,6 @@ class TerrariumGame extends FlameGame {
     final f = fit;
     if (!_misting || f == null) return;
     _mistAt = _mistWas = f.toArt(screenPoint);
-    _soaked.clear();
     mistedThisPress.clear();
     _mistTime = 0;
     _puffs = 0;
@@ -438,6 +435,8 @@ class TerrariumGame extends FlameGame {
   ];
 
   /// Where [s]'s painted pixels are now, art pixels.
+  ui.Rect mistBounds(PlantSprite s) => _drawnRect(s);
+
   ui.Rect _drawnRect(PlantSprite s) =>
       (_stageBounds[s.type.id]?[s.stage] ?? ui.Offset.zero & s.type.size).shift(
         s.foot - s.type.foot,
@@ -451,17 +450,20 @@ class TerrariumGame extends FlameGame {
 
   /// [dt] seconds of mist settling at [at] going [way]: each plant
   /// it reaches glistens and sways ([PlantSprite.mistOver]; droplets only
-  /// on a grown one), and one grown that's had [Mister.mistAfter] of it
-  /// this press is misted ([mist]).
+  /// on a grown one); on a grown one it reaches a side
+  /// ([Mister.sideOf], [PlantSprite.mistSide]), and once it's reached
+  /// [Mister.sidesToMist] of them it's misted ([mist]).
   void sprayOn(ui.Offset at, double dt, {double way = 0}) {
     final now = gardenTime;
     for (final s in mistReaches(at)) {
       final grown = s.plant.canMist(s.type, now);
       s.mistOver(dt, way: way, spots: grown ? mistSpots(s.type) : const []);
       if (!grown || mistedThisPress.contains(s.plant.plot)) continue;
-      final soaked = (_soaked[s.plant.plot] ?? 0) + dt;
-      _soaked[s.plant.plot] = soaked;
-      if (soaked >= Mister.mistAfter) mist(s);
+      final bounds = _drawnRect(s);
+      final side = Mister.sideOf(bounds, at);
+      if (side == null) continue;
+      s.mistSide(side, bounds.shift(s.type.foot - s.foot));
+      if (s.mistSidesReached >= Mister.sidesToMist) mist(s);
     }
   }
 
@@ -473,6 +475,7 @@ class TerrariumGame extends FlameGame {
     final now = gardenTime;
     final refreshed = sprite.plant.isMisted(now);
     sprite.becomes(sprite.plant.misted(sprite.type, now));
+    sprite.forgetMistSides();
     mistedThisPress.add(sprite.plant.plot);
     sprite.glowWithDew();
     for (final c in critterSprites) {
