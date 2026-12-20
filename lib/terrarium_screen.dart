@@ -1917,7 +1917,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     if (!_planting) {
       // Zoomed in on the bed, a tap off it and its bug zooms back out.
       if (game.focused) {
-        final onBug = game.critterAtScreen(at) == game.sleeper;
+        final onBug =
+            game.focusedOnBed && game.critterAtScreen(at) == game.sleeper;
         if (!game.bedAtScreen(at) && !onBug) game.unfocus();
         return;
       }
@@ -2105,6 +2106,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onSowStrike = _sowStruck
       ..onSowDone = _sowDone
       ..onSprout = HapticFeedback.mediumImpact
+      ..zoomOnFirstSprout = !ref.read(settingsProvider).firstSproutSeen
+      ..onFirstSprout = ref.read(settingsProvider.notifier).firstSproutSeen
       ..onSowSurprise = _sowSurprised
       ..onEarned = _earned
       ..onNectarPicked = _nectarPicked

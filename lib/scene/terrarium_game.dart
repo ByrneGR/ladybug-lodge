@@ -2962,9 +2962,55 @@ class TerrariumGame extends FlameGame {
   double get focusShare => _focus;
   double _focus = 0;
 
-  /// Whether it's zoomed in on the bed, or zooming in.
+  /// Whether it's zoomed in (on the bed or a first sprout), or zooming in.
   bool get focused => _focusGoal;
   bool _focusGoal = false;
+
+  /// Whether it's zoomed in on the bed, not a sprout.
+  bool get focusedOnBed => _focusGoal && _sproutFocus == null;
+
+  /// **The first sprout's zoom**: the player's very first sprout ever is
+  /// watched up close, the same zoom as the bed's, held from the watering
+  /// for [sproutFocusFor] so the swell, the crack and the burst read, then
+  /// zooming back out (a tap off it skips). Only when nothing else wants
+  /// water just then, so the can is put away; never with Reduce Motion,
+  /// where the sprout just shows. The screen sets this from its settings
+  /// and clears it once it's played ([onFirstSprout]).
+  bool zoomOnFirstSprout = false;
+
+  /// Seconds from the watering that the first sprout's zoom holds:
+  /// through its rise and a beat after.
+  static const sproutFocusFor = Sprouting.risen + 0.9;
+
+  /// Called as the first sprout's zoom starts, for the screen to save that
+  /// it has.
+  void Function()? onFirstSprout;
+
+  /// The sprout zoomed in on, kept till the zoom's back out, and how long
+  /// since it was watered.
+  PlantSprite? _sproutFocus;
+  double _sproutFocusTime = 0;
+
+  /// Where the zoom centers, in art pixels: a sprout's middle, the bed's
+  /// [focusMiddle], or null with nothing to zoom on.
+  ui.Offset? get focusPoint {
+    if (_sproutFocus case final s?) {
+      final top = _stageBounds[s.type.id]?[0].top;
+      final tall = top == null ? 24.0 : s.type.foot.dy - top;
+      return s.foot - ui.Offset(0, tall / 2);
+    }
+    final b = bed;
+    return b == null ? null : b.topLeft + focusMiddle(b.kind);
+  }
+
+  /// Zooms in on [sprite]'s sprout, just watered.
+  void _focusOnSprout(PlantSprite sprite) {
+    _sproutFocus = sprite;
+    _sproutFocusTime = 0;
+    _focusGoal = false;
+    _setFocus(true);
+    onFirstSprout?.call();
+  }
 
   /// How much bigger the bed is zoomed in, and how long the zoom takes.
   static const focusScale = 2;
@@ -2987,6 +3033,7 @@ class TerrariumGame extends FlameGame {
   /// whether it is now.
   bool focusOnBed() {
     final t = tuckIn;
+    if (_sproutFocus != null) return false;
     if (bed == null || t == null || !_wantsFocus(t)) return false;
     _setFocus(true);
     return true;
@@ -3018,16 +3065,25 @@ class TerrariumGame extends FlameGame {
   /// nap's past where it's worth it.
   void _updateFocus(double dt) {
     final t = tuckIn;
-    if (_focusGoal && (t == null || bed == null || !_wantsFocus(t))) {
+    if (_sproutFocus case final s?) {
+      _sproutFocusTime += dt;
+      if (_focusGoal && (_sproutFocusTime >= sproutFocusFor || !s.isMounted)) {
+        _setFocus(false);
+      }
+    } else if (_focusGoal && (t == null || bed == null || !_wantsFocus(t))) {
       _setFocus(false);
     }
     final goal = _focusGoal ? 1.0 : 0.0;
-    if (_focus == goal) return;
+    if (_focus == goal) {
+      if (goal == 0) _sproutFocus = null;
+      return;
+    }
     final step = reduceMotion ? 1.0 : dt / focusTime;
     _focus = goal > _focus
         ? math.min(goal, _focus + step)
         : math.max(goal, _focus - step);
     _zoomFit();
+    if (_focus == 0) _sproutFocus = null;
   }
 
   /// How far round the bed a finger takes its covers, in art pixels:
@@ -3044,6 +3100,7 @@ class TerrariumGame extends FlameGame {
     // Zoomed in on the bed, a drag anywhere is on its covers.
     final at = f.toArt(screenPoint);
     final box = (b.topLeft & b.kind.size).inflate(tuckReach);
+    if (_sproutFocus != null) return false;
     if ((!_focusGoal && !box.contains(at)) || !t.grab()) return false;
     _tuckY = screenPoint.dy;
     focusOnBed();
@@ -6389,6 +6446,10 @@ class TerrariumGame extends FlameGame {
       }
     }
     _soilOf(sprite)?.wet = true;
+    if (sprouts && zoomOnFirstSprout && !reduceMotion && !anyToWater) {
+      zoomOnFirstSprout = false;
+      _focusOnSprout(sprite);
+    }
     if (_clockSeconds - _lastWatering > WateringRun.gap.inMicroseconds / 1e6) {
       _runWaterings = 0;
     }
@@ -6657,14 +6718,10 @@ class TerrariumGame extends FlameGame {
   void _zoomFit() {
     final base = _baseFit;
     if (base == null) return;
-    final b = bed, k = _ease(_focus);
-    final f = fit = b == null || k <= 0
+    final p = focusPoint, k = _ease(_focus);
+    final f = fit = p == null || k <= 0
         ? base
-        : base.zoomedOn(
-            b.topLeft + focusMiddle(b.kind),
-            scale: base.scale * focusScale,
-            share: k,
-          );
+        : base.zoomedOn(p, scale: base.scale * focusScale, share: k);
     camera.viewfinder.zoom = f.zoom;
     _placeView();
   }

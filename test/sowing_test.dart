@@ -334,6 +334,66 @@ void main() {
       timeout: const Timeout(Duration(minutes: 2)),
     );
 
+    /// Waters every plant but [seed] that wants it, so the seed's
+    /// watering leaves nothing else to water.
+    void waterTheRest(TerrariumGame game, PlantSprite seed) {
+      for (final s in [...game.plantSprites]) {
+        if (s != seed && s.plant.canWater(s.type, game.gardenTime)) {
+          game.water(s);
+        }
+      }
+    }
+
+    testWithGame<TerrariumGame>(
+      'the first sprout ever is watched up close, then the view zooms out',
+      jar,
+      (game) async {
+        var told = 0;
+        game
+          ..zoomOnFirstSprout = true
+          ..onFirstSprout = () => told++;
+        final seed = await sownSeed(game);
+        waterTheRest(game, seed);
+        expect(game.anyToWater, isTrue, reason: 'the seed still wants it');
+        final whole = game.fit!;
+        game.water(seed);
+        expect(game.focused, isTrue);
+        expect(game.focusedOnBed, isFalse);
+        expect(told, 1);
+        expect(game.zoomOnFirstSprout, isFalse, reason: 'only the once');
+        run(game, Sprouting.burstAt);
+        expect(game.focusShare, 1, reason: 'zoomed in before it bursts');
+        expect(game.fit!.scale, greaterThan(whole.scale));
+        final at = game.fit!.toScreen(seed.foot);
+        expect(
+          (at - game.fit!.screen.center(ui.Offset.zero)).distance,
+          lessThan(game.fit!.screen.shortestSide / 3),
+          reason: 'the sprout is in the middle of the screen',
+        );
+        run(game, TerrariumGame.sproutFocusFor - Sprouting.burstAt);
+        expect(game.focused, isFalse, reason: 'it zooms back out');
+        run(game, TerrariumGame.focusTime + 0.1);
+        expect(game.focusShare, 0);
+        expect(game.fit!.scale, whole.scale);
+        expect(game.focusPoint, isNull, reason: 'no bed, nothing to zoom on');
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    testWithGame<TerrariumGame>(
+      'no zoom on the first sprout with Reduce Motion',
+      () => jar(reduceMotion: true),
+      (game) async {
+        game.zoomOnFirstSprout = true;
+        final seed = await sownSeed(game);
+        waterTheRest(game, seed);
+        game.water(seed);
+        expect(game.focused, isFalse);
+        expect(game.zoomOnFirstSprout, isTrue, reason: 'still to come');
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
     testWithGame<TerrariumGame>('a tap away from the plot does nothing', jar, (
       game,
     ) async {

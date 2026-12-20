@@ -10,6 +10,7 @@ class Settings {
     this.awayHinted = false,
     this.toolsShown,
     this.introSeen = false,
+    this.firstSproutSeen = false,
   });
 
   factory Settings.fromJson(Map<String, Object?> json) => Settings(
@@ -27,6 +28,7 @@ class Settings {
       _ => null,
     },
     introSeen: json['introSeen'] == true,
+    firstSproutSeen: json['firstSproutSeen'] == true,
   );
 
   /// Debug: draw the walk paths, planting spots and hill fronts.
@@ -50,6 +52,10 @@ class Settings {
   /// (`IntroScreen`), so it plays only once.
   final bool introSeen;
 
+  /// Whether the player's first sprout ever has been watched up close
+  /// (`TerrariumGame.zoomOnFirstSprout`), so the zoom plays only once.
+  final bool firstSproutSeen;
+
   /// The play rates the debug button steps through.
   static const playRates = [1.0, 2.0, 4.0, 6.0, 10.0];
 
@@ -59,6 +65,7 @@ class Settings {
     if (awayHinted) 'awayHinted': true,
     if (toolsShown case final t?) 'toolsShown': [...t],
     if (introSeen) 'introSeen': true,
+    if (firstSproutSeen) 'firstSproutSeen': true,
   };
 
   Settings copyWith({
@@ -67,12 +74,14 @@ class Settings {
     bool? awayHinted,
     Set<String>? toolsShown,
     bool? introSeen,
+    bool? firstSproutSeen,
   }) => Settings(
     showMap: showMap ?? this.showMap,
     playRate: playRate ?? this.playRate,
     awayHinted: awayHinted ?? this.awayHinted,
     toolsShown: toolsShown ?? this.toolsShown,
     introSeen: introSeen ?? this.introSeen,
+    firstSproutSeen: firstSproutSeen ?? this.firstSproutSeen,
   );
 }
 
@@ -94,6 +103,9 @@ class SettingsNotifier extends Notifier<Settings> {
 
   /// The opening has played or been skipped ([Settings.introSeen]).
   void introSeen() => _set(state.copyWith(introSeen: true));
+
+  /// The first sprout's zoom has played ([Settings.firstSproutSeen]).
+  void firstSproutSeen() => _set(state.copyWith(firstSproutSeen: true));
 
   /// [tools] have come up on the tool bar ([Settings.toolsShown]).
   void showTools(Iterable<String> tools) =>

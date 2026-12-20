@@ -25,10 +25,9 @@ class FocusDim extends Component with HasGameReference<TerrariumGame> {
 
   @override
   void render(ui.Canvas canvas) {
-    final k = game.focusShare, f = game.fit, b = game.bed;
-    if (k <= 0 || f == null || b == null) return;
+    final k = game.focusShare, f = game.fit, middle = game.focusPoint;
+    if (k <= 0 || f == null || middle == null) return;
     final v = f.visible;
-    final middle = b.topLeft + TerrariumGame.focusMiddle(b.kind);
     final reach = [
       v.topLeft,
       v.topRight,
