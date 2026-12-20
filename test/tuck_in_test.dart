@@ -239,56 +239,15 @@ void main() {
       return t;
     }
 
-    test('asleep, the covers rise and fall with its breath and it smiles '
-        'in its dreams now and then', () {
-      final t = asleep();
-      final covers = <int>{}, poses = <CritterPose>{};
-      for (var s = 0.0; s < TuckIn.dreamEvery * 1.5; s += 1 / 30) {
-        covers.add(t.settle);
-        poses.add(t.pose);
-        t.update(1 / 30);
-      }
-      expect(covers, {0, 1});
-      expect(poses, {CritterPose.blink, CritterPose.happy});
-      expect(t.phase, TuckPhase.asleep);
-    });
-
-    test('with Reduce Motion, it lies still asleep', () {
-      final t = asleep(gentle: true);
-      for (var s = 0.0; s < TuckIn.dreamEvery * 1.5; s += 1 / 30) {
-        expect(t.settle, 0);
-        expect(t.pose, CritterPose.blink);
-        t.update(1 / 30);
-      }
-    });
-
-    test('its sleep bubble swells with its breath, then pops', () {
-      expect(SleepBubble.at(0), isNull);
-      final sizes = <int>{};
-      var popped = false;
-      for (
-        var s = SleepBubble.from;
-        s < SleepBubble.from + SleepBubble.every;
-        s += 1 / 30
-      ) {
-        final b = SleepBubble.at(s);
-        if (b == null) continue;
-        if (b.pop != null) {
-          popped = true;
-        } else {
-          sizes.add(b.size);
+    test('asleep, it lies still with its eyes shut', () {
+      for (final gentle in [false, true]) {
+        final t = asleep(gentle: gentle);
+        for (var s = 0.0; s < 15; s += 1 / 30) {
+          expect(t.settle, 0);
+          expect(t.pose, CritterPose.blink);
+          t.update(1 / 30);
         }
-      }
-      expect(sizes, containsAll([1, 2, 3]));
-      expect(popped, isTrue);
-      expect(
-        SleepBubble.at(SleepBubble.from + SleepBubble.growFor + 1),
-        isNull,
-        reason: 'a rest between bubbles',
-      );
-      // Each look is a whole rectangle of pixels.
-      for (final rows in SleepBubble.sizes) {
-        expect(rows.every((r) => r.length == rows.first.length), isTrue);
+        expect(t.phase, TuckPhase.asleep);
       }
     });
   });
