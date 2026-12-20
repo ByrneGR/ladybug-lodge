@@ -69,6 +69,7 @@ import 'grown_finale.dart';
 import 'first_flight_sparks.dart';
 import 'misting.dart';
 import 'layers/balloon_basket.dart';
+import 'pile_bundle.dart';
 import 'layers/birds.dart';
 import 'layers/after_rain.dart';
 import 'layers/snowfall.dart';
@@ -747,25 +748,34 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The glowing pile [pieces] was swept off the moss its [way]: each
-  /// piece whooshes off the jar (or, flung up, out the window) one just
-  /// after another ([DebrisSprite.sweepOff]), the glow bursts, the view thumps, critters
-  /// near cheer, it pays ([Earning.raked]) and the garden is saved. With
-  /// Reduce Motion the pieces are just gone.
+  /// piece whooshes off the jar one just after another
+  /// ([DebrisSprite.sweepOff]), or, flung up, out the window at the
+  /// balloon, they go as one bundle ([PileBundle], [flungPile]); the glow
+  /// bursts, the view thumps, critters near cheer, it pays
+  /// ([Earning.raked]) and the garden is saved. With Reduce Motion the
+  /// pieces are just gone.
   void _sweptPile(List<Debris> pieces, ui.Offset way) {
     final mid = Litter.pileMiddle(pieces);
+    final gate = reduceMotion ? null : DebrisSprite.windowGate(mid, way);
+    if (gate != null) {
+      // Out the window, at the balloon: the pile goes as one bundle.
+      final riders = [for (final d in pieces) ?debrisSprites.remove(d.id)];
+      world.add(
+        flungPile = PileBundle(
+          from: mid,
+          gate: gate,
+          pieces: riders,
+          basket: balloon,
+        ),
+      );
+    }
     for (final (i, d) in pieces.indexed) {
       final sprite = debrisSprites.remove(d.id);
       if (sprite == null) continue;
       if (reduceMotion) {
         sprite.removeFromParent();
       } else {
-        sprite.sweepOff(
-          way,
-          n: i,
-          of: pieces.length,
-          delay: i * sweepStagger,
-          basket: balloon,
-        );
+        sprite.sweepOff(way, n: i, of: pieces.length, delay: i * sweepStagger);
       }
     }
     pileGlow
@@ -784,16 +794,20 @@ class TerrariumGame extends FlameGame {
     onPileSwept?.call();
   }
 
+  /// The pile last flung out the window as one bundle, while it flies
+  /// (or its sparks fade).
+  PileBundle? flungPile;
+
   /// Called when the flung pile drops into the balloon's basket
   /// ([basketHit]): the screen's haptic, note and exp.
   void Function()? onBasketHit;
 
-  /// The flung pile's first piece dropped into the balloon's basket at
-  /// [at]: the view thumps, critters cheer toward it, it pays
-  /// ([Earning.basket], on top of the rake's) and the screen gives its exp
-  /// ([onBasketHit]).
-  void basketHit(ui.Offset at) {
-    thump();
+  /// The flung pile dropped into the balloon's basket at [at] ([big]: as
+  /// one bundle, the big moment): the view thumps, critters cheer toward
+  /// it, it pays ([Earning.basket], on top of the rake's) and the screen
+  /// gives its exp ([onBasketHit]).
+  void basketHit(ui.Offset at, {bool big = false}) {
+    thump(pixels: big ? 3 : 2);
     for (final c in critterSprites) {
       c.tap(at);
     }
@@ -6796,6 +6810,11 @@ class TerrariumGame extends FlameGame {
     // The ladder's trip moves on before anything is placed by it, so the
     // ants carrying it and it are drawn where the same moment has them.
     ladder?.trip.update(dt);
+    // So does a flung pile, carrying its pieces.
+    if (flungPile case final b?) {
+      b.step(dt);
+      if (b.isRemoving || b.isRemoved) flungPile = null;
+    }
     if (isLoaded) _actStories();
     super.update(dt);
     if (_feeding) _updateFeeding();

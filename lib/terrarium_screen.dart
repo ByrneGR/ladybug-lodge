@@ -985,10 +985,19 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
     _showNote(allRaked);
   }
 
-  /// The flung pile dropped into the balloon's basket: a heavy thump,
-  /// its exp toward the level (a level up says so) and a cheer.
+  /// The flung pile dropped into the balloon's basket: a heavy thump
+  /// rolling into a drumroll of lighter ones, its exp toward the level (a
+  /// level up says so) and a cheer.
   void _basketHit() {
     HapticFeedback.heavyImpact();
+    Future.delayed(
+      const Duration(milliseconds: 140),
+      HapticFeedback.mediumImpact,
+    );
+    Future.delayed(
+      const Duration(milliseconds: 260),
+      HapticFeedback.lightImpact,
+    );
     if (!mounted) return;
     _showNote(BalloonBasket.hitNote);
     if (!_keepsMilestones) return;

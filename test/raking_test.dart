@@ -7,6 +7,7 @@ import 'package:little_critters/world/terrarium_map.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/debris_sprite.dart';
 import 'package:little_critters/scene/layers/balloon_basket.dart';
+import 'package:little_critters/scene/pile_bundle.dart';
 import 'package:little_critters/world/wallet.dart';
 import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/pile_glow.dart';
@@ -257,10 +258,19 @@ void main() {
           .where((s) => s.launched)
           .toList();
       expect(flying, hasLength(3));
+      final bundle = game.flungPile;
+      expect(bundle, isNotNull, reason: 'flung at the window, it goes as one');
       final out = <DebrisSprite>{};
       for (var i = 0; i < 90; i++) {
         game.update(1 / 60);
         out.addAll(flying.where((s) => s.outside));
+        for (final s in flying.where((s) => s.isMounted && !s.outside)) {
+          expect(
+            (s.at - bundle!.at).distance,
+            lessThanOrEqualTo(PileBundle.spreadMost + 1),
+            reason: 'its pieces ride together in one clump',
+          );
+        }
       }
       expect(out, hasLength(3), reason: 'every piece went out the window');
       for (final s in out) {
@@ -331,8 +341,10 @@ void main() {
       for (var i = 0; i < 120; i++) {
         game.update(1 / 60);
       }
-      expect(hits, 1, reason: 'one hit for the pile, however many drop in');
-      expect(game.balloon.caught, greaterThan(0));
+      expect(hits, 1, reason: 'one hit for the pile');
+      expect(game.balloon.caught, 3, reason: 'the whole bundle dropped in');
+      expect(game.balloon.full, isTrue, reason: 'heaped with leaves');
+      expect(game.balloon.bigFlame, isTrue, reason: 'its burner roars');
       expect(game.wallet!.dew, Earning.raked.dew + Earning.basket.dew);
       for (var i = 0; i < 240; i++) {
         game.update(1 / 60);

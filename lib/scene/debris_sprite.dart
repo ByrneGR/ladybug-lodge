@@ -7,7 +7,7 @@ import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/debris.dart';
 import 'depth.dart';
-import 'layers/balloon_basket.dart';
+import 'pile_bundle.dart';
 import 'scene_light.dart';
 import 'pixel_glow.dart';
 import 'sprite_batch.dart';
@@ -557,11 +557,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   ui.Offset? _flying;
   final _trail = <ui.Offset>[];
 
-  /// The balloon whose basket it may drop into, out the window
-  /// ([BalloonBasket.pullOf]).
-  BalloonBasket? _basket;
-
-  /// Whether it dropped into the balloon's basket.
+  /// Whether it dropped into the balloon's basket ([PileBundle]).
   bool get caught => _caught;
   bool _caught = false;
 
@@ -637,6 +633,9 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     double t, {
     double phase = 0,
     double speed = outSpeed,
+    double half = halfAt,
+    double speck = speckAt,
+    double life = outLife,
   }) {
     final k = recedeOf(speed);
     final travel = speed / k * (1 - math.exp(-k * t));
@@ -648,12 +647,12 @@ class DebrisSprite extends PositionComponent with DepthSorted {
           breeze * t + outSway * swayK * math.sin(t * outSwayRate + phase),
           -rise * t,
         );
-    final scale = t < halfAt
+    final scale = t < half
         ? 1.0
-        : t < speckAt
+        : t < speck
         ? 0.5
         : 0.0;
-    final alpha = ((outLife - t) / outFade).clamp(0.0, 1.0);
+    final alpha = ((life - t) / outFade).clamp(0.0, 1.0);
     return (at: at, scale: scale, alpha: alpha);
   }
 
@@ -661,14 +660,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   /// step: it flies off ([windup], then whooshing off its way). [n] and
   /// [of] say which piece of the pile it is, to fan them out; [delay]
   /// staggers them.
-  void sweepOff(
-    ui.Offset way, {
-    int n = 0,
-    int of = 1,
-    double delay = 0,
-    BalloonBasket? basket,
-  }) {
-    _basket = basket;
+  void sweepOff(ui.Offset way, {int n = 0, int of = 1, double delay = 0}) {
     final r = math.Random(debris.id * 7919 + 31);
     final fan = of <= 1 ? 0.0 : (n / (of - 1) * 2 - 1) * sweepFan;
     final gate = windowGate(at, way, fan: fan);
@@ -684,6 +676,11 @@ class DebrisSprite extends PositionComponent with DepthSorted {
       pace: 1 + (r.nextDouble() * 2 - 1) * sweepVary,
       phase: r.nextDouble() * 2 * math.pi,
     );
+    _launch();
+  }
+
+  /// Clears what it was doing on the moss as it's flung.
+  void _launch() {
     _fall = null;
     _hopping = _ready = null;
     _drop = _sway = 0;
@@ -719,9 +716,59 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     return from - way * windupBack + v0 * f + a * (f * f / 2) + side * wobble;
   }
 
-  void _stepSweep(double dt) {
+  /// The bundle it rides in, flung out the window with the rest of the
+  /// pile ([PileBundle]), which moves it ([ride]).
+  PileBundle? _bundle;
+
+  /// It was flung out the window in [bundle] with the rest of the pile.
+  void rideIn(PileBundle bundle) {
+    _bundle = bundle;
+    _sweep = _Sweep(
+      from: at,
+      way: bundle.way,
+      fan: 0,
+      window: true,
+      t: 0,
+      pace: 1,
+      phase: 0,
+    );
+    _launch();
+  }
+
+  /// Its bundle has it at [to]: [outside] once through the window, drawn
+  /// at [scale] and [alpha] there, turned over if [flipped].
+  void ride(
+    ui.Offset to, {
+    required bool outside,
+    double scale = 1,
+    double alpha = 1,
+    bool flipped = false,
+  }) {
     final s = _sweep;
     if (s == null) return;
+    if (outside && s.out == null) {
+      s.out = _Out(from: to, way: s.way, speed: 0, spin: 0);
+      priority = Depth.outside;
+    }
+    if (s.out case final out?) {
+      out
+        ..scale = scale
+        ..alpha = alpha;
+    }
+    _flying = to;
+    _flipped = flipped;
+    _follow();
+  }
+
+  /// Its bundle dropped into the balloon's basket.
+  void dropIn() {
+    _caught = true;
+    removeFromParent();
+  }
+
+  void _stepSweep(double dt) {
+    final s = _sweep;
+    if (s == null || _bundle != null) return;
     s.t += dt;
     if (s.t <= 0) return;
     if (s.out case final out?) {
@@ -776,18 +823,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     while (_trail.length > keep) {
       _trail.removeAt(0);
     }
-    // Near the balloon's basket, it's drawn in, and drops in.
-    if (_basket case final b?) {
-      final near = b.pullOf(now.at + out.pull, dt);
-      if (near.inside) {
-        _caught = true;
-        b.take();
-        removeFromParent();
-        return;
-      }
-      out.pull += near.pull;
-    }
-    _flying = now.at + out.pull;
+    _flying = now.at;
     out
       ..scale = now.scale
       ..alpha = now.alpha;
@@ -958,7 +994,4 @@ class _Out {
   /// How many half turns it's tumbled, counting from its flight in.
   double spin;
   double t = 0, scale = 1, alpha = 1;
-
-  /// How far the balloon's basket has drawn it aside.
-  ui.Offset pull = ui.Offset.zero;
 }
