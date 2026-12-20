@@ -198,7 +198,12 @@ void main() {
         spun |= b.spinning;
         // Tap as it comes down, low over the leaf.
         if (b.onIt && b.lift < was && b.lift < 14) {
-          if (b.tap()) good++;
+          if (b.tap()) {
+            good++;
+            if (good == Bounce.streakForFlip) {
+              expect(b.flipsNext, isTrue, reason: 'the streak flips it');
+            }
+          }
         }
         was = b.lift;
       }

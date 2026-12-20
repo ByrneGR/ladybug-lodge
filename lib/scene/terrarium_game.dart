@@ -2855,8 +2855,14 @@ class TerrariumGame extends FlameGame {
       t.foot.dy + 4,
     );
     if (!over.contains(at) && critterAt(at) != bouncer) return null;
-    return bouncer.wander.bouncing!.tap();
+    final bounce = bouncer.wander.bouncing!;
+    final good = bounce.tap();
+    if (good && bounce.flipsNext) onFlip?.call(bouncer);
+    return good;
   }
+
+  /// Called as a streak of good taps sends a bouncing bug into a flip.
+  void Function(CritterSprite bug)? onFlip;
 
   /// Whether [critter] is an egg being raised that's ready to hatch now.
   bool readyToHatch(CritterSprite critter) {
@@ -3976,9 +3982,16 @@ class TerrariumGame extends FlameGame {
 
   bool ballHold(ui.Offset screenPoint) {
     if (!ballAtScreen(screenPoint)) return false;
-    if (_ball!.startCharge()) _chargeTick = 0;
+    final inAir = _ball!.flying;
+    if (_ball!.startCharge()) {
+      _chargeTick = 0;
+      if (inAir) onBallCaught?.call();
+    }
     return true;
   }
+
+  /// Called as a finger catches the ball on its way back from a bug.
+  void Function()? onBallCaught;
 
   /// The finger holding the ball lifted: it's thrown with the power it
   /// charged ([throwBall]). Nothing if it wasn't charging.

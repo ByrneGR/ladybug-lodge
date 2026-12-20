@@ -14,9 +14,11 @@ import 'wallet.dart';
 /// Then warming the egg once, planting its food, waking the seed, tidying
 /// the moss and hatching it (getting a home ready, `docs/onboarding-plan.md`);
 /// playing ball while its food grows, the food grown, the bug eating it and
-/// a nibbled plant watered so its bites grow back; then growing up, a
-/// trampoline, a color, a trim and a misting. [feed] and [nectar] are
-/// shelved with nectar ([Shelf.nectar]): left out of [inPlay].
+/// a nibbled plant watered so its bites grow back; a second kind of plant
+/// and moving one; then growing up, a full-power throw and a catch in the
+/// air, a trampoline and a flip on it, a nap in a bed, a color, a trim and
+/// a misting. [feed] and [nectar] are shelved with nectar ([Shelf.nectar]):
+/// left out of [inPlay].
 enum Milestone {
   letter(dew: 3, exp: 10),
   warm(dew: 5, exp: 10),
@@ -28,8 +30,14 @@ enum Milestone {
   grow(dew: 10, exp: 20),
   eat(dew: 5, exp: 10),
   regrow(dew: 5, exp: 10),
+  variety(dew: 5, exp: 15),
+  move(dew: 3, exp: 10),
   growUp(dew: 15, exp: 30),
+  power(dew: 3, exp: 10),
+  catchBall(dew: 5, exp: 10),
   trampoline(dew: 5, exp: 15),
+  flip(dew: 5, exp: 10),
+  nap(dew: 10, exp: 15),
   paint(dew: 3, exp: 10),
   trim(dew: 5, exp: 15),
   feed(dew: 3, exp: 10),
@@ -90,6 +98,7 @@ enum Milestone {
     final sown = plants.where(
       (p) => p.sowing == null || p.sowing! >= Sowing.total,
     );
+    final kinds = {for (final p in sown) p.type};
     final bugs = nursery?.critters ?? const <Nursling>[];
     bool past(Nursling n, int stage) {
       final kind = content.critter(n.kind);
@@ -103,6 +112,8 @@ enum Milestone {
       if (sown.isNotEmpty) sow,
       if (sprouted > 0) water,
       if (grownPlants.isNotEmpty) grow,
+      if (kinds.length >= 2) variety,
+      if (bugs.any((n) => n.nappedAt != null)) nap,
       if (bugs.any((n) => past(n, 0) && n.fedUntil != null)) eat,
       if (plants.any((p) => p.mistedAt != null)) mist,
       if (built) trampoline,
@@ -125,6 +136,12 @@ enum Milestone {
     grow => 'Grow a plant all the way up',
     eat => 'Watch ${bug ?? 'your bug'} eat',
     regrow => 'Water a nibbled plant',
+    variety => 'Plant a new kind',
+    move => 'Move a plant',
+    power => 'Throw a full-power ball',
+    catchBall => 'Catch the ball in the air',
+    flip => 'Flip on the trampoline',
+    nap => 'Tuck ${bug ?? 'your bug'} in',
     feed => 'Feed ${bug ?? 'your bug'} nectar',
     mist => 'Mist a grown plant',
     nectar => 'Pick nectar',
@@ -146,6 +163,12 @@ enum Milestone {
     grow => "Water it each time it's dry",
     eat => 'Grown plants feed hungry bugs',
     regrow => 'Water a plant with bites out of it',
+    variety => "Tap Plant and pick one you haven't planted",
+    move => 'Tap Move, then drag a plant',
+    power => 'Hold the ball till its ring is full',
+    catchBall => 'Hold the ball as it flies back',
+    flip => 'Tap as it comes down, three in a row',
+    nap => 'Get a bed, then swipe its covers',
     feed => 'Tap Feed, then ${bug ?? 'your bug'}',
     mist => 'Tap Mist, then sweep over it',
     nectar => 'Tap the gold drop over a grown plant',
@@ -223,6 +246,39 @@ enum Milestone {
         'A plant with bites out of it wants water.',
         'Tap Water, then the plant. Its bites grow back while its soil '
             'is wet.',
+      ],
+      variety => [
+        'Bugs like more than one plant, and a jar holds only two of a '
+            'kind.',
+        "Tap Plant and pick a kind you haven't planted yet.",
+        'Plant it, then water it to wake the seed.',
+      ],
+      move => [
+        'Tap Move, the four arrows on the tool bar.',
+        'Drag a plant to a glowing spot and let go to plant it there.',
+      ],
+      power => [
+        'Hold a finger on the ball. Its ring fills as it charges.',
+        'Keep holding till the ring is full and flashing, then let go. '
+            'It flies its farthest.',
+      ],
+      catchBall => [
+        'Throw the ball, and $who knocks it back.',
+        'While it flies back, hold a finger on it to catch it before it '
+            'lands.',
+      ],
+      flip => [
+        'Wait for $who to hop on the trampoline.',
+        'Tap the trampoline just as $who comes down, three bounces in '
+            'a row, and it flips.',
+      ],
+      nap => [
+        'Tap Plant (or the dewdrops up top) to open the shop, and get '
+            'a bed under Items.',
+        'Set it on a spot. The carpenter ants build it.',
+        'When $who is sleepy by the bed, swipe down on the bed to pull '
+            'the covers back.',
+        'Once $who lies down, swipe up to tuck it in.',
       ],
       feed => [
         'Tap Feed. Hungry babies glow.',

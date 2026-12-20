@@ -824,7 +824,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
         );
         _showNote('Sweet dreams, $name');
       case TuckEvent.asleep:
-        break;
+        _did(const [Milestone.nap]);
       case TuckEvent.dozed:
         _showNote('$name dozed off by the bed');
       case TuckEvent.woke:
@@ -1965,11 +1965,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen> {
       ..onEggBeat = _eggBeat
       ..onEggWarmed = _eggWarmed
       ..onEggStirred = _eggStirred
-      ..onBallThrown = ((power) => power > 0.85
-          ? HapticFeedback.heavyImpact()
-          : power > 0.4
-          ? HapticFeedback.mediumImpact()
-          : HapticFeedback.lightImpact())
+      ..onBallThrown = ((power) {
+        if (power >= 1) _did(const [Milestone.power]);
+        power > 0.85
+            ? HapticFeedback.heavyImpact()
+            : power > 0.4
+            ? HapticFeedback.mediumImpact()
+            : HapticFeedback.lightImpact();
+      })
+      ..onBallCaught = (() => _did(const [Milestone.catchBall]))
+      ..onFlip = ((_) => _did(const [Milestone.flip]))
+      ..onMoved = ((_) => _did(const [Milestone.move]))
       ..onBallCharging = ((charge) => charge < 0.5
           ? HapticFeedback.selectionClick()
           : HapticFeedback.lightImpact())
@@ -4278,7 +4284,9 @@ JarSpot? spotToNudge({
   if (letter) return JarSpot.letter;
   if (readyBug) return JarSpot.readyBug;
   if (ball && quest == Milestone.play) return JarSpot.ball;
-  if (quest == Milestone.trampoline && wantsThing && !cardSeen) {
+  if ((quest == Milestone.trampoline || quest == Milestone.nap) &&
+      wantsThing &&
+      !cardSeen) {
     return JarSpot.wantsBug;
   }
   if (nectar && (quest == Milestone.nectar || !toolNudged)) {
@@ -4316,7 +4324,7 @@ bool toolWanted(
     JarTool.mist => at(Milestone.mist) || toMist,
     JarTool.paint => reached == null ? sprouted > 0 : at(Milestone.paint),
     JarTool.shears => at(Milestone.trim) || toTrim,
-    JarTool.move => sprouted >= 2,
+    JarTool.move => sprouted >= 2 || (at(Milestone.move) && sprouted > 0),
   };
 }
 

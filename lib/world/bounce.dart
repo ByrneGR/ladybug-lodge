@@ -188,6 +188,9 @@ class Bounce {
     return true;
   }
 
+  /// Whether its next bounce is a flip: the last good tap made a streak.
+  bool get flipsNext => _next == _Kind.flip;
+
   /// Moves on by [dt] seconds.
   void update(double dt) {
     _time += dt;

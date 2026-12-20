@@ -89,7 +89,7 @@ void main() {
 
     test('Scout\'s letter, then a home ready, the egg hatches, its food '
         'grows and feeds it', () {
-      expect(Milestone.inPlay.take(11), [
+      expect(Milestone.inPlay.take(13), [
         Milestone.letter,
         Milestone.warm,
         Milestone.sow,
@@ -100,9 +100,27 @@ void main() {
         Milestone.grow,
         Milestone.eat,
         Milestone.regrow,
+        Milestone.variety,
+        Milestone.move,
         Milestone.growUp,
       ]);
       expect(Milestone.forEarning(Earning.sprout), Milestone.water);
+    });
+
+    test('then the ball, the trampoline and the bed, each shown how', () {
+      final rest = Milestone.inPlay.skipWhile((m) => m != Milestone.growUp);
+      expect(rest.take(6), [
+        Milestone.growUp,
+        Milestone.power,
+        Milestone.catchBall,
+        Milestone.trampoline,
+        Milestone.flip,
+        Milestone.nap,
+      ]);
+      for (final m in Milestone.inPlay) {
+        expect(m.stepsFor('Dotty'), isNotEmpty, reason: m.name);
+      }
+      expect(Milestone.nap.titleFor('Dotty'), 'Tuck Dotty in');
     });
 
     test('feeding and nectar are shelved; misting is in play', () {
@@ -236,6 +254,11 @@ void main() {
       expect(wanted(JarTool.shears, m, toTrim: true), isTrue);
       expect(wanted(JarTool.move, m, sprouted: 1), isFalse);
       expect(wanted(JarTool.move, m, sprouted: 2), isTrue);
+      expect(
+        wanted(JarTool.move, upTo(Milestone.move), sprouted: 1),
+        isTrue,
+        reason: 'its quest brings it up for one plant',
+      );
       expect(wanted(JarTool.paint, m, sprouted: 3), isFalse, reason: 'quest');
     });
   });
@@ -292,11 +315,31 @@ void main() {
           Milestone.sow,
           Milestone.water,
           Milestone.grow,
+          Milestone.variety,
           Milestone.trampoline,
           Milestone.growUp,
           Milestone.paint,
         },
       );
+    });
+
+    test('one kind twice is no new kind; a nap is a nap', () {
+      final now = DateTime.utc(2026, 12, 14);
+      final ferns = [Plant('fern', plot: 'bed1'), Plant('fern', plot: 'bed2')];
+      final napper = Nursling(
+        'ladybug',
+        stage: 2,
+        checkedAt: now,
+        nappedAt: now,
+      );
+      final done = Milestone.trueIn(
+        content: testContent,
+        plants: ferns,
+        nursery: Nursery([napper]),
+        built: false,
+      );
+      expect(done, isNot(contains(Milestone.variety)));
+      expect(done, contains(Milestone.nap));
     });
   });
 
