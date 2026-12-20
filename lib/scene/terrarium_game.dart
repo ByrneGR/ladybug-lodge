@@ -7327,10 +7327,11 @@ class TerrariumGame extends FlameGame {
   /// in the round, or null for the moss.
   List<int?> _tileTerrain = const [];
 
-  /// A tile mid-change: which, the terrain it was and the share of its
-  /// pixels showing the new one, which [_swapTime] steps up.
-  ({int tile, int? from, double share})? _swap;
-  double _swapTime = 0;
+  /// The tiles mid-change (by their place in [terrainTiles]): the
+  /// terrain each was, how long it's been changing and the share of its
+  /// pixels showing the new one, stepped up by [_updateTerrainSwap]. A
+  /// drag lays several at once.
+  final Map<int, ({int? from, double time, double share})> _swaps = {};
 
   /// How long a tile takes to change, seconds, in how many steps (each
   /// relays the ground), and how far its puff of specks reaches.
@@ -7389,8 +7390,8 @@ class TerrariumGame extends FlameGame {
   /// round), mid-change some of the old and some of the new.
   int? _terrainAt(int tile, int pixel) {
     final now = tile < _tileTerrain.length ? _tileTerrain[tile] : null;
-    final swap = _swap;
-    if (swap == null || swap.tile != tile) return now;
+    final swap = _swaps[tile];
+    if (swap == null) return now;
     final x = pixel % _groundWidth ~/ TerrariumArt.coarse;
     final y = pixel ~/ _groundWidth ~/ TerrariumArt.coarse;
     return _scatter(x, y) < swap.share ? now : swap.from;
@@ -7448,75 +7449,175 @@ class TerrariumGame extends FlameGame {
     }
   }
 
-  /// Steps the patch mid-change on, laying the ground at each step.
+  /// Steps the tiles mid-change on, laying the ground again when any of
+  /// them takes a step.
   void _updateTerrainSwap(double dt) {
-    final swap = _swap;
-    if (swap == null) return;
-    _swapTime += dt;
-    final steps = (_swapTime / terrainSwapTime * terrainSwapSteps).floor();
-    final share = (steps / terrainSwapSteps).clamp(0.0, 1.0);
-    if (share <= swap.share) return;
-    _swap = share >= 1
-        ? null
-        : (tile: swap.tile, from: swap.from, share: share);
-    _groundLaid = _layGround();
+    if (_swaps.isEmpty) return;
+    var stepped = false;
+    for (final MapEntry(key: tile, value: swap) in _swaps.entries.toList()) {
+      final time = swap.time + dt;
+      final steps = (time / terrainSwapTime * terrainSwapSteps).floor();
+      final share = (steps / terrainSwapSteps).clamp(0.0, 1.0);
+      if (share >= 1) {
+        _swaps.remove(tile);
+      } else {
+        _swaps[tile] = (from: swap.from, time: time, share: share);
+      }
+      if (share > swap.share) stepped = true;
+    }
+    if (stepped) _groundLaid = _layGround();
   }
 
-  /// A tap at [screenPoint] (logical pixels on the game's widget) with the
-  /// Terrain tool out: the tile of moss under it ([TerrainTile]) turns to
-  /// the next terrain in the round (moss, sand, pebbles, then moss again),
-  /// in a quick scattered dither a coarse pixel at a time (at once with
-  /// Reduce Motion), with a puff of its specks; critters near look, and
-  /// the garden is saved. A tap on a plant or a thing changes the tile its
-  /// foot stands on. Null off the moss or with no terrains; on a closed
-  /// terrace, why not.
-  TerrainTap? terrainTap(ui.Offset screenPoint) {
-    final f = fit;
+  /// The tile of ground under [at] (art pixels), whatever stands on it,
+  /// so a tile hidden behind a plant's leaves can still be reached: the
+  /// moss's own tile there, else (a plant's or thing's top sticking out
+  /// past the moss) the tile its foot stands on, else the nearest tile a
+  /// few pixels round.
+  TerrainTile? _groundTileAt(ui.Offset at) {
     final t = _terrainGround;
-    if (f == null || !isLoaded || t == null) return null;
-    final at = f.toArt(screenPoint);
-    // A plant or thing there: the tile its foot stands on.
-    final standing = plantAt(at)?.foot ?? thingAt(at)?.foot;
-    final tile = standing != null
-        ? terrainTileAt(standing)
-        : switch (t.patches.tileAt(at.dx.floor(), at.dy.floor())) {
-            final i? when i < terrainTiles.length => terrainTiles[i],
-            _ => null,
-          };
-    if (tile == null) return null;
-    if (tile.terrace >= openTerraces) {
-      return TerrainTap(why: Terraces.lockedNote(tile.terrace));
+    if (t == null) return null;
+    if (t.patches.tileAt(at.dx.floor(), at.dy.floor()) case final i?
+        when i < terrainTiles.length) {
+      return terrainTiles[i];
     }
-    final index = terrainTiles.indexOf(tile);
-    final round = content.terrains;
-    final next = nextTerrain(round, terrainOn(tile.id).id);
+    final standing = plantAt(at)?.foot ?? thingAt(at)?.foot;
+    if (standing != null) return terrainTileAt(standing);
+    for (final r in const [3, 6]) {
+      for (final (dx, dy) in [(0, r), (0, -r), (r, 0), (-r, 0)]) {
+        final i = t.patches.tileAt(at.dx.floor() + dx, at.dy.floor() + dy);
+        if (i != null && i < terrainTiles.length) return terrainTiles[i];
+      }
+    }
+    return null;
+  }
+
+  /// Turns [tile] to [kind] (its place in [terrainTiles]), dithering it
+  /// over (at once with Reduce Motion) with a puff of its specks at [at];
+  /// critters near look. Not saved: the caller does.
+  void _layTile(int index, TerrainKind kind, ui.Offset at) {
+    final tile = terrainTiles[index];
     final from = _tileTerrain[index];
-    if (next.base) {
+    if (kind.base) {
       _terrain.remove(tile.id);
     } else {
-      _terrain[tile.id] = next.id;
+      _terrain[tile.id] = kind.id;
     }
     _syncTileTerrain();
     _bareTufts();
     if (reduceMotion) {
-      _swap = null;
+      _swaps.clear();
       _groundLaid = _layGround();
     } else {
-      _swap = (tile: index, from: from, share: 0);
-      _swapTime = 0;
+      // Mid-change already, it carries on from what it was.
+      final was = _swaps[index]?.from ?? from;
+      _swaps[index] = (from: was, time: 0, share: 0);
       world.add(
         SeekPuff(
           at,
           random: _puffRandom,
-          colors: terrainSpecks[next.id] ?? SeekPuff.colors,
+          colors: terrainSpecks[kind.id] ?? SeekPuff.colors,
         ),
       );
     }
     for (final c in critterSprites) {
       c.wander.notice(tile.middle);
     }
+  }
+
+  /// A tap at [screenPoint] (logical pixels on the game's widget) with the
+  /// Terrain tool out: the tile of ground under it ([TerrainTile], even
+  /// behind a plant or thing) turns to the next terrain in the round
+  /// (moss, sand, pebbles, then moss again), in a quick scattered dither a
+  /// coarse pixel at a time (at once with Reduce Motion), with a puff of
+  /// its specks; critters near look, and the garden is saved. Null off the
+  /// moss or with no terrains; on a closed terrace, why not.
+  TerrainTap? terrainTap(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded || _terrainGround == null) return null;
+    final at = f.toArt(screenPoint);
+    final tile = _groundTileAt(at);
+    if (tile == null) return null;
+    if (tile.terrace >= openTerraces) {
+      return TerrainTap(why: Terraces.lockedNote(tile.terrace));
+    }
+    final next = nextTerrain(content.terrains, terrainOn(tile.id).id);
+    _layTile(terrainTiles.indexOf(tile), next, at);
     onGardenChanged?.call(gardenNow);
     return TerrainTap(kind: next, tile: tile.id);
+  }
+
+  /// The terrain a drag with the Terrain tool is laying, or null when
+  /// none is (`terrainStart`).
+  TerrainKind? _terrainBrush;
+
+  /// Where the drag was last, art pixels, so a quick swipe lays every tile
+  /// it crosses.
+  ui.Offset? _terrainLast;
+
+  /// Whether the drag has changed a tile, so it's saved as it ends.
+  bool _terrainDragged = false;
+
+  /// Whether a drag with the Terrain tool is laying ground.
+  bool get terrainDragging => _terrainBrush != null;
+
+  /// A drag starting at [screenPoint] with the Terrain tool out: the tile
+  /// under it turns to its next terrain, as a tap does, and the drag then
+  /// lays that same terrain on every tile it passes over (`terrainMove`),
+  /// so a path or a whole terrace is one swipe. Null off the moss; on a
+  /// closed terrace, why not (and the drag lays nothing till it reaches an
+  /// open one, then that tile's next).
+  TerrainTap? terrainStart(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded || _terrainGround == null) return null;
+    _terrainBrush = null;
+    _terrainDragged = false;
+    _terrainLast = f.toArt(screenPoint);
+    return _brushAt(_terrainLast!);
+  }
+
+  /// The drag with the Terrain tool moved on to [screenPoint]: every open
+  /// tile along the way not already the drag's terrain turns to it. Its
+  /// last change, or why a closed tile was passed, or null.
+  TerrainTap? terrainMove(ui.Offset screenPoint) {
+    final f = fit;
+    final last = _terrainLast;
+    if (f == null || last == null) return null;
+    final at = f.toArt(screenPoint);
+    _terrainLast = at;
+    // A step every couple of pixels, so no tile is skipped.
+    final steps = ((at - last).distance / 2).ceil().clamp(1, 400);
+    TerrainTap? result;
+    for (var k = 1; k <= steps; k++) {
+      final p = ui.Offset.lerp(last, at, k / steps)!;
+      result = _brushAt(p) ?? result;
+    }
+    return result;
+  }
+
+  /// The drag with the Terrain tool lifted: what it laid is saved.
+  void terrainEnd() {
+    if (_terrainDragged) onGardenChanged?.call(gardenNow);
+    _terrainBrush = null;
+    _terrainLast = null;
+    _terrainDragged = false;
+  }
+
+  /// Lays the drag's terrain on the tile at [at] (art pixels), picking it
+  /// from that tile if none's picked yet.
+  TerrainTap? _brushAt(ui.Offset at) {
+    final tile = _groundTileAt(at);
+    if (tile == null) return null;
+    if (tile.terrace >= openTerraces) {
+      return TerrainTap(why: Terraces.lockedNote(tile.terrace));
+    }
+    final brush = _terrainBrush ??= nextTerrain(
+      content.terrains,
+      terrainOn(tile.id).id,
+    );
+    if (terrainOn(tile.id).id == brush.id) return null;
+    _layTile(terrainTiles.indexOf(tile), brush, at);
+    _terrainDragged = true;
+    return TerrainTap(kind: brush, tile: tile.id);
   }
 
   /// The specks the ground at [at] kicks up (a rake's flecks, a missed

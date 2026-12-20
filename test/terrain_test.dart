@@ -11,6 +11,7 @@ import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/terrarium_screen.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/milestones.dart';
+import 'package:little_critters/world/plants.dart';
 import 'package:little_critters/world/terrain.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 
@@ -189,11 +190,14 @@ void main() {
   group('the tool', () {
     late List<Garden> saved;
 
-    TerrariumGame jar({Map<String, String> terrain = const {}}) {
+    TerrariumGame jar({
+      Map<String, String> terrain = const {},
+      List<Plant> plants = const [],
+    }) {
       saved = [];
       return TerrariumGame(
         content: testContent,
-        plants: const [],
+        plants: plants,
         terrain: terrain,
         onGardenChanged: saved.add,
       )..reduceMotion = true;
@@ -262,6 +266,64 @@ void main() {
           inFamily(await indexAt(game, at), Palette.ramps['turf']!),
           isTrue,
         );
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a swipe lays one terrain on every tile it crosses, saved once',
+      jar,
+      (game) async {
+        game.onGameResize(Vector2(402, 874));
+        await game.ready();
+        saved.clear();
+        final from = inPatch('t0r3c3'), to = inPatch('t0r3c7');
+        expect(game.terrainStart(onScreen(game, from))?.kind?.name, 'Sand');
+        // A quick swipe: one move all the way.
+        game.terrainMove(onScreen(game, to));
+        expect(saved, isEmpty, reason: 'saved as it lifts');
+        game.terrainEnd();
+        await game.groundLaid;
+        for (var c = 3; c <= 7; c++) {
+          expect(game.terrainOn('t0r3c$c').id, 'sand', reason: 'column $c');
+        }
+        expect(saved, hasLength(1));
+        expect(saved.last.terrain, hasLength(5));
+
+        // A swipe from sand lays pebbles, even over moss.
+        game.terrainStart(onScreen(game, from));
+        game.terrainMove(onScreen(game, inPatch('t0r3c2')));
+        game.terrainEnd();
+        expect(game.terrainOn('t0r3c3').id, 'pebbles');
+        expect(game.terrainOn('t0r3c2').id, 'pebbles');
+        expect(game.terrainOn('t0r3c5').id, 'sand');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a tap on a plant\'s leaves lays the ground behind them',
+      () => jar(plants: const [Plant('fern', plot: 'r7c2', stage: 4)]),
+      (game) async {
+        game.onGameResize(Vector2(402, 874));
+        await game.ready();
+        final fern = game.plantSprites.single;
+        final footTile = game.terrainTileAt(fern.foot)!;
+        // A point on the fern, over a tile of moss that isn't its foot's.
+        ui.Offset? over;
+        TerrainTile? behind;
+        for (var dy = 8; dy < 60 && over == null; dy += 2) {
+          final p = fern.foot.translate(0, -dy.toDouble());
+          final t = game.terrainTileAt(p);
+          if (identical(game.plantAt(p), fern) &&
+              t != null &&
+              t.id != footTile.id) {
+            over = p;
+            behind = t;
+          }
+        }
+        expect(over, isNotNull);
+        final tap = game.terrainTap(onScreen(game, over!));
+        expect(tap?.tile, behind!.id);
+        expect(game.terrainOn(footTile.id).id, 'moss');
       },
     );
 

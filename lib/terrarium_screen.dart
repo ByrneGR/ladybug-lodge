@@ -61,6 +61,7 @@ import 'world/rake.dart';
 import 'world/saw.dart';
 import 'sounds.dart';
 import 'world/sowing.dart';
+import 'world/terrain.dart';
 import 'world/stats.dart';
 import 'world/terraces.dart';
 import 'world/things.dart';
@@ -82,7 +83,7 @@ class TerrariumScreen extends ConsumerStatefulWidget {
 
   /// What the hint says with the Terrain tool out, until the ground is
   /// changed (its name shows at the top instead).
-  static const terrainHint = 'Tap the ground to change it';
+  static const terrainHint = 'Tap or swipe the ground to change it';
 
   @override
   ConsumerState<TerrariumScreen> createState() => _TerrariumScreenState();
@@ -678,16 +679,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   });
 
   void _stopTerrain() => setState(() {
+    game.terrainEnd();
     _terraining = false;
     _painted = null;
     _terrainWhy = null;
   });
 
-  void _terrainTap(Offset at) {
-    final tap = game.terrainTap(at);
+  void _terrainTap(Offset at) => _terrainLaid(game.terrainTap(at));
+
+  /// A drag with the Terrain tool out lays one terrain along it.
+  void _terrainStart(Offset at) => _terrainLaid(game.terrainStart(at));
+  void _terrainMove(Offset at) => _terrainLaid(game.terrainMove(at));
+
+  /// Says what a tap or a drag's step laid ([tap]), or why not.
+  void _terrainLaid(TerrainTap? tap) {
     if (tap == null) return;
     if (tap.why case final why?) {
-      HapticFeedback.selectionClick();
+      if (why != _terrainWhy) HapticFeedback.selectionClick();
       _terrainWhyReset?.cancel();
       setState(() => _terrainWhy = why);
       _terrainWhyReset = Timer(const Duration(seconds: 2), () {
@@ -901,9 +909,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     }
   }
 
-  /// Whether no tool that drags is out (the rake, the shears, Move), so a
-  /// drag on the bed can pull its covers.
-  bool get _noDragTool => !_raking && !_trimming && !_moving;
+  /// Whether no tool that drags is out (the rake, the shears, Move, the
+  /// Terrain tool), so a drag on the bed can pull its covers.
+  bool get _noDragTool => !_raking && !_trimming && !_moving && !_terraining;
 
   /// How to tuck the sleepy bug in, for a moment over the buttons.
   void _tuckHint() {
@@ -2688,6 +2696,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                     ? (d) => _sawStart(d.localPosition)
                     : _moving
                     ? (d) => _liftPlant(d.localPosition)
+                    : _terraining
+                    ? (d) => _terrainStart(d.localPosition)
                     // With no tool out, a drag on the bed pulls its covers.
                     : _noDragTool
                     ? (d) => game.tuckStart(d.localPosition)
@@ -2698,6 +2708,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                     ? (d) => _sawStep(game.sawMove(d.localPosition))
                     : _moving
                     ? (d) => _carryPlant(d.localPosition)
+                    : _terraining
+                    ? (d) => _terrainMove(d.localPosition)
                     : _noDragTool
                     ? (d) => game.tuckMove(d.localPosition)
                     : null,
@@ -2707,6 +2719,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                     ? (_) => _sawLifted()
                     : _moving
                     ? (_) => _dropPlant()
+                    : _terraining
+                    ? (_) => game.terrainEnd()
                     : _noDragTool
                     ? (_) => game.tuckEnd()
                     : null,
@@ -2716,6 +2730,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                     ? _sawLifted
                     : _moving
                     ? _cancelCarry
+                    : _terraining
+                    ? game.terrainEnd
                     : _noDragTool
                     ? game.tuckEnd
                     : null,
