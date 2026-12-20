@@ -66,7 +66,7 @@ that make them land. Times are a first pass for the storyboard.
 | 2 | **Survey** (1.4s) | a point at the spot, hands on hips | checks the blueprint, nods | |
 | 3 | **Measure** (3.5s) | crouches holding the tape's end, pencils an X | walks the tape out, reads it, sets a stake; it reels in | a tape ribbon between them, X marks and stakes |
 | 4 | **Legs** (6.5s) | hammers each side's legs in | crouches holding them steady, flinching a little | the legs go up (`build1`) |
-| 5 | **Hoop** (3.5s) | hammers the joints; it springs into place and he beams | saws the hoop to length | the hoop on (`build2`) |
+| 5 | **Hoop** (3.5s) | hammers the joints; it springs into place and he beams | saws the hoop to length, then drills its joints | the hoop on (`build2`) |
 | 6 | **Leaf** (1.6s) | pulls the leaf over from his side | pulls from his | the leaf on (`build3`) |
 | 7 | **Test** (1.9s) | presses the leaf, it springs his hands up; a smile | phew | built (`rest`) |
 | 8 | **Cheer, and off** | no hop: a wink and a thumbs up to Chip | hops for joy, wipes his brow | |

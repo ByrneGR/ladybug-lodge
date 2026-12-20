@@ -146,15 +146,18 @@ def write_story() -> None:
     h = hammer(max(b, c) + 0.1, 46, True, 2, 6, False, mark_loop=True)
     props.append({"t": h, "kind": "build", "frame": "build1"})
 
-    # The hoop: Chip saws it to length, Randy hammers the joints, and it
-    # springs into place.
+    # The hoop: Chip saws it to length, then drills its joints while
+    # Randy hammers them, and it springs into place.
     t = h + 0.2
-    beat(t, "Hoop", "Chip saws the hoop to length while Randy hammers the joints. It springs into place, and Randy beams at it.")
+    beat(t, "Hoop", "Chip saws the hoop to length, then swaps his saw for his drill and drills its joints while Randy hammers them. It springs into place, and Randy beams at it.")
     c = walk(CHIP, t, 6, -40, CHIP_WALK, y=2)
     key(CHIP, c, ["sawback", "sawpush"], -40, y=2, fps=5)
     b = walk(RANDY, t, 46, 42, RANDY_WALK)
     key(RANDY, b, "rest", 42, left=True)
     h = hammer(c + 0.3, 42, True, 2)
+    key(CHIP, c + 0.8, ["drill1", "drill2"], -40, y=2, fps=12)
+    key(CHIP, h - 0.45, "drillpush", -40, y=2)
+    key(CHIP, h - 0.15, "drillback", -40, y=2)
     props.append({"t": h, "kind": "build", "frame": "build2", "wobble": True})
     key(RANDY, h, "surprised", 42, left=True)
     key(RANDY, h + 0.35, "proud", 42, left=True)

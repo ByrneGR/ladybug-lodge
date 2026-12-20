@@ -415,6 +415,11 @@ EXTRAS = {
     "puff": (["..w", ".w.", "w.w"], False),
     # Sawdust spilling from the cut.
     "dust": (["G.g..", ".g..G", "g.G.g", ".G.g."], False),
+    # Wood curls flung off a drill bit, two ways as it turns.
+    "curls": (["g...G", ".G.g.", "..g..", "G...."], False),
+    "curls2": (["..G..", "g...g", ".G...", "...G."], False),
+    # The drill's whirr when it starts up again.
+    "whirr": (["K.K.K", ".....", "K.K.K"], True),
 }
 
 
@@ -543,6 +548,11 @@ class Pose:
     # hanging from his belt, Chip's saw slung on his back, swinging [stowed]
     # (across a pixel down its length) with the step.
     stowed: float | None = None
+    # Chip drilling instead of sawing: his drill in his near hand along
+    # [drill] (its saw slung on his back), its bit turning [spin] (0 or 1,
+    # its two phases; None: still, stalled).
+    drill: tuple[float, float] | None = None
+    spin: int | None = 0
 
 
 def antennae(f: Figure, roots, bob: int, sway: int) -> None:
@@ -678,6 +688,56 @@ def saw(f: Figure, hand, way, length=17, wobble=0) -> None:
     f.blob(gx, gy, 3.4, 3.4, GRIP, "hammer", p=2.2)
     f.capsule([(gx - ux * 2 + vx * 2.5, gy - uy * 2 + vy * 2.5), (gx - ux * 3.5 + vx * 3.5, gy - uy * 3.5 + vy * 3.5)], 1.0, GRIP, "hammer")
     f.put(int(gx + 0.3), int(gy + 0.3), "wood4", "hammer")
+
+
+DRILL = ["shell1", "shell2", "shell3", "shell4"]
+DARK = ["chitin0", "chitin1", "chitin2"]
+
+
+def drill(f: Figure, hand, way, spin=0) -> None:
+    """Chip's little red drill in his hand, pointing along [way]: its grip
+    down into his hand, its body over it, a dark battery under the grip,
+    a steel chuck and its bit, the bit's twist a stripe that turns with
+    [spin] (0 or 1; None: still)."""
+    n = math.hypot(*way)
+    ux, uy = way[0] / n, way[1] / n
+    # Across it, its up (as drawn facing right, the side away from the grip).
+    vx, vy = uy, -ux
+    if vy > 0:
+        vx, vy = -vx, -vy
+
+    def at(along, up):
+        return (hand[0] + ux * along + vx * up, hand[1] + uy * along + vy * up)
+
+    # The battery, the grip up from it through his hand, then the body.
+    bx, by = at(-0.5, -3.2)
+    f.blob(bx, by, 2.4, 1.6, DARK, "hammer", p=3)
+    f.capsule([at(-0.3, -2), at(0.6, 3.2)], 1.3, DARK, "hammer")
+    f.capsule([at(-3.5, 4.2), at(4.5, 4.2)], 2.3, DRILL, "hammer", soft=0.9)
+    # A cream stripe along its side and its trigger.
+    for k in range(-1, 3):
+        x, y = at(k, 3.6)
+        f.put(int(x), int(y), "cream2", "mark")
+    tx, ty = at(1.6, 1.6)
+    f.put(int(tx), int(ty), "chitin0", "outline")
+    # The chuck, then the bit: a pixel line, striped as it turns.
+    cx, cy = at(7.2, 4.2)
+    f.blob(cx, cy, 1.5, 1.6, STEEL, "hammer")
+    seen = set()
+    for i in range(14):
+        x, y = at(8.6 + i * 0.4, 4.2)
+        q = (int(x), int(y))
+        if q in seen:
+            continue
+        seen.add(q)
+        k = len(seen)
+        shine = spin is not None and (k + spin) % 2 == 0
+        f.put(*q, STEEL[3] if shine else STEEL[1], "hammer")
+    for q in list(seen):
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            r = (q[0] + dx, q[1] + dy)
+            if r not in seen and f.get(*r) not in ("hammer", "mark"):
+                f.put(*r, OUTLINE, "outline")
 
 
 TAPE = ["bark12", "bark13", "bark16"]
@@ -942,6 +1002,7 @@ HOLD = ((23, 47), (21, 51))
 STEADY = ((12, 50), (17, 58))
 DOWN = (0.3, 1)
 SAW = (1, 0.5)
+DRILL_WAY = (1, 0.12)
 CHIP = {
     # The saw hanging from his hand, teeth forward.
     "rest": Pose(near=HOLD, far=HANG, far_front=False, tool=DOWN),
@@ -965,6 +1026,30 @@ CHIP = {
         face="focus",
         antennae=1,
         extras=(("dust", 42, 68),),
+    ),
+    # Drilling, his saw slung on his back: the drill held level at the
+    # work, his far hand on its back, tongue out, the bit turning and wood
+    # curls flying, leaning in to push it through; pulling it back out.
+    "drill1": Pose(near=((23, 50), (27, 56)), far=((14, 49), (24, 51)), drill=DRILL_WAY, stowed=0, head_dx=1, face="focus"),
+    "drill2": Pose(
+        near=((23, 50), (27, 56)), far=((14, 49), (24, 51)), drill=DRILL_WAY, spin=1, stowed=0, head_dx=1, face="focus",
+        antennae=1, extras=(("curls", 41, 47),),
+    ),
+    "drillpush": Pose(
+        near=((25, 50), (30, 56)), far=((15, 49), (27, 51)), drill=DRILL_WAY, stowed=0, bob=1, head_dx=2, face="focus",
+        antennae=-1, extras=(("curls2", 43, 46),),
+    ),
+    "drillblink": Pose(near=((21, 50), (24, 55)), far=((13, 49), (21, 50)), drill=DRILL_WAY, spin=None, stowed=0, face="blink"),
+    "drillback": Pose(near=((21, 50), (24, 55)), far=((13, 49), (21, 50)), drill=DRILL_WAY, spin=None, stowed=0, face="happy"),
+    # It stalls: he lifts it to peer down its bit, puzzled; it whirrs back
+    # to life in his face.
+    "drillpeek": Pose(
+        near=((24, 48), (24, 42)), far=HANG, far_front=False, drill=(0.6, -1), spin=None, stowed=0, head_dx=-1,
+        face="puzzled", extras=(("question", 2, 9),),
+    ),
+    "drillwhirr": Pose(
+        near=((24, 48), (25, 42)), far=HANG, far_front=False, drill=(0.6, -1), spin=1, stowed=0, bob=-1, head_dx=-3,
+        face="surprised", antennae=3, extras=(("whirr", 30, 24), ("curls", 31, 30)),
     ),
     # Puzzled: a hand up scratching his head.
     "scratch": Pose(near=HOLD, far=((0, 36), (3.5, 30)), face="puzzled", tool=DOWN, extras=(("question", 27, 9),)),
@@ -1143,6 +1228,11 @@ def draw_chip(f: Figure, frame: str) -> None:
     hx, hy = pose.near[1]
     if pose.tool is not None:
         saw(f, (hx, hy + b), pose.tool, pose.reach, pose.wobble)
+    if pose.drill is not None:
+        drill(f, (hx, hy + b), pose.drill, pose.spin)
+        if pose.far_front:
+            fx, fy = pose.far[1]
+            f.blob(fx, fy + b, 1.8, 1.8, MAROON, "leg")
     sx, sy = CHIP_SHOULDERS[1]
     arm(f, (sx, sy + b), (pose.near[0][0], pose.near[0][1] + b), (hx, hy + b))
     if pose.prop:

@@ -353,25 +353,51 @@ class VisitorKind {
       frames: frames,
       speed: json.number('speed'),
       stride: json.number('stride', 3),
-      work: json['work'] == null
-          ? WorkLoop.hammer
-          : WorkLoop(
-              steps(json['work']),
-              beatFrame: json['beat'] as String?,
-              blinkEvery: json.number('blinkEvery', 0).round(),
-              fidgets: [
-                for (final f in (json['fidgets'] as List?) ?? const [])
-                  steps(f),
-                if (json['fidget'] case final String f)
-                  [(frame: f, seconds: WorkLoop.timeOf(steps(json['work'])))],
-              ],
-              fidgetEvery: json.number('fidgetEvery', 0).round(),
-            ),
+      work: _workOf(json, steps),
       cheer: json['cheer'] == null
           ? BuildVisit.defaultCheer
           : steps(json['cheer']),
       cheerHop: json['cheerHop'] != false,
       reach: json.number('reach', 30),
+    );
+  }
+
+  static WorkLoop _workOf(Json json, List<WorkStep> Function(Object?) steps) {
+    final jobs = json['jobs'] as List?;
+    if (json['work'] == null && jobs == null) return WorkLoop.hammer;
+    final fidgets = [
+      for (final f in (json['fidgets'] as List?) ?? const []) steps(f),
+      if (json['fidget'] case final String f)
+        if (json['work'] != null)
+          [(frame: f, seconds: WorkLoop.timeOf(steps(json['work'])))],
+    ];
+    final blinkEvery = json.number('blinkEvery', 0).round();
+    final fidgetEvery = json.number('fidgetEvery', 0).round();
+    if (jobs == null) {
+      return WorkLoop(
+        steps(json['work']),
+        beatFrame: json['beat'] as String?,
+        blinkEvery: blinkEvery,
+        fidgets: fidgets,
+        fidgetEvery: fidgetEvery,
+      );
+    }
+    return WorkLoop.jobs(
+      [
+        for (final j in jobs)
+          WorkJob(
+            steps((j! as Map)['work']),
+            beatFrame: j['beat'] as String?,
+            loops: ((j['loops'] as num?) ?? 1).round(),
+            fidgets: [
+              for (final f in (j['fidgets'] as List?) ?? const []) steps(f),
+            ],
+            blinkFrame: (j['blink'] as String?) ?? 'blink',
+          ),
+      ],
+      blinkEvery: blinkEvery,
+      fidgets: fidgets,
+      fidgetEvery: fidgetEvery,
     );
   }
 

@@ -44,45 +44,28 @@ enum BuildPhase {
 /// One frame of an ant's [WorkLoop] and how long it shows, seconds.
 typedef WorkStep = ({String frame, double seconds});
 
-/// What an ant does while it builds, over and over (its manifest's `work`):
-/// its [steps], one of them the [beat] (Randy's mallet landing, Chip's
-/// pencil mark; the second step if none is named); every [blinkEvery]
-/// loops its last step shows `blink`; and every [fidgetEvery] loops it
-/// plays one of its [fidgets] instead, in turn, with no beat: a little
-/// loop of its own (Randy whacking his thumb, Chip sneezing), as long as it
-/// takes. Each 0: never.
-class WorkLoop {
-  const WorkLoop(
+/// One job an ant takes turns at while it builds (its manifest's `jobs`):
+/// its [steps], one of them the [beatFrame] (the second step if none is
+/// named), done [loops] times in a row before the next job, and the
+/// [fidgets] only it has (Chip's saw sticking, his drill stalling), and
+/// the frame it blinks with ([blinkFrame], its tool still in hand).
+class WorkJob {
+  const WorkJob(
     this.steps, {
     this.beatFrame,
-    this.blinkEvery = 0,
+    this.loops = 1,
     this.fidgets = const [],
-    this.fidgetEvery = 0,
+    this.blinkFrame = 'blink',
   });
 
-  /// Swinging a hammer: up, down on the thing, a beat at rest.
-  static const hammer = WorkLoop([
-    (frame: 'raise', seconds: 0.24),
-    (frame: 'strike', seconds: 0.1),
-    (frame: 'rest', seconds: 0.18),
-  ]);
-
   final List<WorkStep> steps;
-
-  /// The frame that's its beat (none: its second step).
   final String? beatFrame;
-  final int blinkEvery;
+  final int loops;
   final List<List<WorkStep>> fidgets;
-  final int fidgetEvery;
+  final String blinkFrame;
 
-  static double _total(List<WorkStep> steps) => timeOf(steps);
-
-  /// How long [steps] take, seconds.
-  static double timeOf(List<WorkStep> steps) =>
-      steps.fold(0.0, (t, s) => t + s.seconds);
-
-  /// One whole loop of its work, seconds.
-  double get time => _total(steps);
+  /// One loop of it, seconds.
+  double get time => WorkLoop.timeOf(steps);
 
   /// The step that's its beat.
   int get beatIndex {
@@ -94,21 +77,110 @@ class WorkLoop {
   }
 
   /// How far into a loop its beat comes, seconds.
-  double get beat => _total(steps.take(beatIndex).toList());
+  double get beat => WorkLoop.timeOf(steps.take(beatIndex).toList());
+}
+
+/// What an ant does while it builds, over and over (its manifest's `work`,
+/// or its `jobs` in turn: Chip saws a while, then drills a while): each
+/// loop one of its job's steps, one of them the beat (Randy's mallet
+/// landing, Chip's saw's push); every [blinkEvery] loops its last step
+/// shows `blink`; and every [fidgetEvery] loops it plays one of its
+/// [fidgets] (or its job's own) instead, in turn, with no beat: a little
+/// loop of its own (Randy whacking his thumb, Chip sneezing), as long as it
+/// takes. Each 0: never.
+class WorkLoop {
+  const WorkLoop(
+    List<WorkStep> steps, {
+    String? beatFrame,
+    this.blinkEvery = 0,
+    this.fidgets = const [],
+    this.fidgetEvery = 0,
+  }) : _steps = steps,
+       // A named parameter can't be private.
+       // ignore: prefer_initializing_formals
+       _beatFrame = beatFrame,
+       _jobs = null;
+
+  /// Taking turns at [jobs], each its `loops` in a row.
+  const WorkLoop.jobs(
+    List<WorkJob> jobs, {
+    this.blinkEvery = 0,
+    this.fidgets = const [],
+    this.fidgetEvery = 0,
+  }) : _jobs = jobs,
+       _steps = const [],
+       _beatFrame = null;
+
+  /// Swinging a hammer: up, down on the thing, a beat at rest.
+  static const hammer = WorkLoop([
+    (frame: 'raise', seconds: 0.24),
+    (frame: 'strike', seconds: 0.1),
+    (frame: 'rest', seconds: 0.18),
+  ]);
+
+  final List<WorkStep> _steps;
+  final String? _beatFrame;
+  final List<WorkJob>? _jobs;
+  final int blinkEvery;
+  final List<List<WorkStep>> fidgets;
+  final int fidgetEvery;
+
+  /// Its jobs, in the order it takes them (one, if it has only its work).
+  List<WorkJob> get jobs => _jobs ?? [WorkJob(_steps, beatFrame: _beatFrame)];
+
+  /// Its first job's steps.
+  List<WorkStep> get steps => jobs.isEmpty ? const [] : jobs.first.steps;
+
+  /// Its first job's beat frame.
+  String? get beatFrame => jobs.isEmpty ? null : jobs.first.beatFrame;
+
+  /// How long [steps] take, seconds.
+  static double timeOf(List<WorkStep> steps) =>
+      steps.fold(0.0, (t, s) => t + s.seconds);
+
+  /// One whole loop of its first job, seconds.
+  double get time => jobs.isEmpty ? 0 : jobs.first.time;
+
+  /// The step of its first job that's its beat.
+  int get beatIndex => jobs.isEmpty ? 0 : jobs.first.beatIndex;
+
+  /// How far into a loop of its first job its beat comes, seconds.
+  double get beat => jobs.isEmpty ? 0 : jobs.first.beat;
 
   /// Every frame it shows at work, fidgets and blinks included.
   Set<String> get frames => {
-    for (final s in steps) s.frame,
+    for (final j in jobs) ...[
+      for (final s in j.steps) s.frame,
+      for (final f in j.fidgets)
+        for (final s in f) s.frame,
+      if (blinkEvery > 0) j.blinkFrame,
+    ],
     for (final f in fidgets)
       for (final s in f) s.frame,
-    if (blinkEvery > 0) 'blink',
   };
+
+  int get _jobLoops => jobs.fold(0, (n, j) => n + j.loops.clamp(1, 1 << 20));
+
+  /// The job loop [n] is in.
+  WorkJob _jobOn(int n) {
+    final js = jobs;
+    if (js.length == 1) return js.first;
+    var m = n % _jobLoops;
+    for (final j in js) {
+      final l = j.loops.clamp(1, 1 << 20);
+      if (m < l) return j;
+      m -= l;
+    }
+    return js.last;
+  }
 
   /// The fidget loop [n] plays, if it's one.
   List<WorkStep>? fidgetOn(int n) {
-    if (fidgets.isEmpty || fidgetEvery <= 0) return null;
+    if (fidgetEvery <= 0 || jobs.isEmpty) return null;
     if (n % fidgetEvery != fidgetEvery - 1) return null;
-    return fidgets[(n ~/ fidgetEvery) % fidgets.length];
+    final pool = [...fidgets, ..._jobOn(n).fidgets];
+    if (pool.isEmpty) return null;
+    return pool[(n ~/ fidgetEvery) % pool.length];
   }
 
   /// Whether loop [n] is a fidget.
@@ -117,18 +189,22 @@ class WorkLoop {
   /// How long loop [n] takes.
   double _timeOf(int n) {
     final f = fidgetOn(n);
-    return f == null ? time : _total(f);
+    return f == null ? _jobOn(n).time : timeOf(f);
   }
 
-  /// How many loops make up its whole pattern of blinks and fidgets, and
-  /// how long that takes.
+  /// How many loops make up its whole pattern of jobs, blinks and fidgets.
   int get _period {
     int gcd(int a, int b) => b == 0 ? a : gcd(b, a % b);
-    final a = fidgets.isEmpty || fidgetEvery <= 0
-        ? 1
-        : fidgetEvery * fidgets.length;
-    final b = blinkEvery > 0 ? blinkEvery : 1;
-    return a * b ~/ gcd(a, b);
+    int lcm(int a, int b) => a * b ~/ gcd(a, b);
+    var p = _jobLoops.clamp(1, 1 << 20);
+    if (blinkEvery > 0) p = lcm(p, blinkEvery);
+    if (fidgetEvery > 0) {
+      for (final j in jobs) {
+        final n = fidgets.length + j.fidgets.length;
+        if (n > 0) p = lcm(p, fidgetEvery * n);
+      }
+    }
+    return p;
   }
 
   double get _periodTime {
@@ -159,7 +235,8 @@ class WorkLoop {
     final (:n, :start) = _loopAt(t);
     final fidget = fidgetOn(n);
     var at = t - start;
-    final list = fidget ?? steps;
+    final job = _jobOn(n);
+    final list = fidget ?? job.steps;
     for (final (i, s) in list.indexed) {
       if (at < s.seconds) {
         final last = i == list.length - 1;
@@ -167,7 +244,7 @@ class WorkLoop {
             last &&
             blinkEvery > 0 &&
             n % blinkEvery == blinkEvery - 1) {
-          return 'blink';
+          return job.blinkFrame;
         }
         return s.frame;
       }
@@ -181,8 +258,8 @@ class WorkLoop {
     if (time <= 0 || to <= from) return 0;
     var (:n, :start) = _loopAt(from);
     var beats = 0;
-    while (start + beat < to) {
-      final at = start + beat;
+    while (start + _jobOn(n).beat < to) {
+      final at = start + _jobOn(n).beat;
       if (at >= from && !fidgetsOn(n)) beats++;
       start += _timeOf(n);
       n++;

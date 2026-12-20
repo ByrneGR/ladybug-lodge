@@ -349,6 +349,51 @@ void main() {
       expect(loop.beatsBetween(0, 2.3 * 10), 20);
     });
 
+    test('it takes turns at its jobs, each with its own beat and gags', () {
+      const loop = WorkLoop.jobs(
+        [
+          WorkJob([
+            (frame: 'sawback', seconds: 0.2),
+            (frame: 'sawpush', seconds: 0.2),
+          ], loops: 2),
+          WorkJob(
+            [
+              (frame: 'drill1', seconds: 0.1),
+              (frame: 'drillpush', seconds: 0.2),
+              (frame: 'drillback', seconds: 0.2),
+            ],
+            beatFrame: 'drillpush',
+            loops: 1,
+            fidgets: [
+              [(frame: 'drillpeek', seconds: 0.5)],
+            ],
+            blinkFrame: 'drillblink',
+          ),
+        ],
+        blinkEvery: 3,
+        fidgetEvery: 6,
+      );
+      // Saw, saw, drill (blinking with its drill), saw, saw, the drill's
+      // own gag, and round again.
+      expect(loop.frameAt(0.1), 'sawback');
+      expect(loop.frameAt(0.5), 'sawback');
+      expect(loop.frameAt(0.85), 'drill1');
+      expect(loop.frameAt(0.95), 'drillpush');
+      expect(loop.frameAt(1.2), 'drillblink');
+      expect(loop.frameAt(1.35), 'sawback');
+      expect(loop.frameAt(2.3), 'drillpeek');
+      expect(loop.frameAt(2.65), 'sawback', reason: 'round again');
+      expect(loop.beatsBetween(0, 2.6), 5, reason: 'no beat in a gag');
+      expect(loop.frames, containsAll(['blink', 'drillpeek', 'drillblink']));
+    });
+
+    test('Chip saws a while, then drills a while', () {
+      final chip = crew.firstWhere((a) => a.id == 'ant_chip');
+      expect(chip.work.jobs.length, greaterThanOrEqualTo(2));
+      final seen = {for (var t = 0.0; t < 30; t += 0.05) chip.work.frameAt(t)};
+      expect(seen, containsAll(['sawpush', 'drillpush']));
+    });
+
     test('once built, it plays its cheer and holds the last of it', () {
       final v = BuildVisit(
         way: way,
@@ -381,7 +426,11 @@ void main() {
           contains(w.steps[w.beatIndex].frame),
         );
         // Comic relief: more than one face at work, and a gag or two.
-        expect(w.fidgets.length, greaterThanOrEqualTo(2), reason: ant.id);
+        expect(
+          w.fidgets.length + w.jobs.fold(0, (n, j) => n + j.fidgets.length),
+          greaterThanOrEqualTo(2),
+          reason: ant.id,
+        );
         for (final f in [
           'rest',
           'walk1',
