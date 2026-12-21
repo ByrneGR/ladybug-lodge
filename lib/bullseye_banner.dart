@@ -6,7 +6,7 @@ import 'art/palette.dart';
 import 'bank.dart';
 
 /// "Bullseye!" bursting up over the window as the raked pile drops into
-/// the balloon's basket (`docs/balloon-basket-plan.md`), with the bonus
+/// the basket (`docs/rope-basket-plan.md`), with the bonus
 /// dew it pays under it: it springs in big and settles with a wobble,
 /// gold stars twinkling round it, holds, then floats up and fades.
 /// [onDone] once it's gone. Drawn over everything, ignoring touch.

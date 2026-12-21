@@ -7,17 +7,17 @@ import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import 'debris_sprite.dart';
 import 'depth.dart';
-import 'layers/balloon_basket.dart';
+import 'layers/rope_basket.dart';
 
-/// The raked pile flung out the window as one bundle, the balloon's
-/// target (`docs/balloon-basket-plan.md`): its pieces fly as one clump,
+/// The raked pile flung out the window as one bundle, the basket's
+/// target (`docs/rope-basket-plan.md`): its pieces fly as one clump,
 /// tumbling round each other ([offsets], turning [spinRate] a second),
 /// along one flight ([DebrisSprite.sweptAt] to the sill, then
 /// [DebrisSprite.outsideAt] off into the view, keeping its size longer
 /// than a lone piece, [halfAt], [speckAt]), trailing a wide comet's tail
 /// of glints and shedding gold sparks. Near the basket it's drawn in
-/// ([BalloonBasket.pullOf] with [pullReach]) and drops in whole
-/// ([BalloonBasket.catchBundle]): one hit, all or nothing.
+/// ([RopeBasket.pullOf] with [pullReach]) and drops in whole
+/// ([RopeBasket.catchBundle]): one hit, all or nothing.
 ///
 /// [TerrariumGame] steps it ([step]) before the scene moves, so its pieces
 /// are drawn where it is this frame. It draws only its tail and sparks.
@@ -53,8 +53,8 @@ class PileBundle extends Component {
   /// where it crosses the sill ([DebrisSprite.windowGate]).
   final ui.Offset from, way;
 
-  /// The balloon it may drop into.
-  final BalloonBasket? basket;
+  /// The basket it may drop into.
+  final RopeBasket? basket;
 
   final List<DebrisSprite> _pieces;
   final _offsets = <ui.Offset>[];
@@ -157,7 +157,7 @@ class PileBundle extends Component {
     } else {
       _at = DebrisSprite.sweptAt(from, way, _t);
       if (_t > DebrisSprite.windup) _spin += dt * spinRate;
-      if (_at.dy < BalloonBasket.opening.bottom) {
+      if (_at.dy < RopeBasket.opening.bottom) {
         final went = _at - was;
         _outFrom = _at;
         _outWay = went.distance == 0 ? way : went / went.distance;
@@ -197,7 +197,7 @@ class PileBundle extends Component {
     _place();
   }
 
-  void _dropIn(BalloonBasket b) {
+  void _dropIn(RopeBasket b) {
     _caught = _done = true;
     _tail.clear();
     for (final p in _pieces) {
@@ -245,7 +245,7 @@ class PileBundle extends Component {
     const c = TerrariumArt.coarse * 1.0;
     final paint = ui.Paint()..isAntiAlias = false;
     canvas.save();
-    if (outside) canvas.clipRect(BalloonBasket.opening);
+    if (outside) canvas.clipRect(RopeBasket.opening);
     // The tail: two coarse pixels wide, cream at its head fading to
     // gold, leaving its newest points to the clump.
     final n = _tail.length;

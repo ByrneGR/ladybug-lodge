@@ -25,7 +25,7 @@ import 'wallet.dart';
 /// its first daily misting, then the adolescent's trampoline and a flip on
 /// it, a nap in a bed (the adolescent needs Cozy), then a color and a new
 /// ground while it grows. Grown: its first flight, a header, a trim, a
-/// bullseye into the balloon, a dance party,
+/// bullseye into the basket, a dance party,
 /// hide and seek, and, last, Happy filled all the way. [feed] and
 /// [nectar] are shelved with nectar ([Shelf.nectar]): left out of
 /// [inPlay].
@@ -180,7 +180,7 @@ enum Milestone {
     terrace => 'Plant on the middle terrace',
     fly => 'Help ${bug ?? 'your bug'} take flight',
     header => 'Get a header',
-    bullseye => 'Fling leaves into the balloon',
+    bullseye => 'Fling leaves into the basket',
     dance => 'Throw a dance party',
     happy => 'Make ${bug ?? 'your bug'} as happy as can be',
   };
@@ -387,8 +387,8 @@ enum Milestone {
       bullseye => [
         'Tap Rake and pull all the leaves into one pile.',
         'Pull the pile past the dashed line on the front terrace. It '
-            'glows gold, and a balloon rises outside the window.',
-        'Fling the pile up, out the window, right into its basket.',
+            'glows gold, and a basket is lowered outside the window.',
+        'Fling the pile up, out the window, right into the basket.',
         "Missed? More leaves blow in soon. Try again.",
       ],
       dance => [
@@ -492,7 +492,7 @@ class Milestones {
       : Milestones(done: {...done, m}, claimed: claimed, exp: exp);
 
   /// With [n] more exp, from play rather than a milestone (a bullseye
-  /// into the balloon's basket).
+  /// into the basket).
   Milestones gained(int n) =>
       Milestones(done: done, claimed: claimed, exp: exp + n);
 
