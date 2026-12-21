@@ -1563,6 +1563,7 @@ class TerrariumGame extends FlameGame {
         sea: seaMask,
         sky: sky,
         cells: seaCellsOf(seaBytes, seaMask.width),
+        fine: seaCellsOf(seaBytes, seaMask.width, c: 1),
         random: ambientRandom(13),
       ),
       lamp = LighthouseLamp(sea: seaMask, sky: sky),

@@ -9,14 +9,18 @@ import '../depth.dart';
 import '../terrarium_game.dart';
 import '../window_days.dart';
 
-/// One coarse pixel of the sea: its top-left, and how far its nearest sea
-/// pixel is from the shore (art pixels).
+/// One pixel of the sea (coarse, or fine for the foam): its top-left, and
+/// how far its nearest sea pixel is from the shore (art pixels).
 typedef SeaCell = ({ui.Offset at, int shore});
 
-/// The sea's coarse pixels, read from [TerrariumArt.seaFile]'s bytes
-/// (RGBA, the art's size): every coarse pixel with any sea in it.
-List<SeaCell> seaCellsOf(Uint8List rgba, int width) {
-  const c = TerrariumArt.coarse;
+/// The sea's pixels, read from [TerrariumArt.seaFile]'s bytes (RGBA, the
+/// art's size): every [c]-pixel square with any sea in it, coarse ones
+/// unless asked for fine ones (`c: 1`, the foam's).
+List<SeaCell> seaCellsOf(
+  Uint8List rgba,
+  int width, {
+  int c = TerrariumArt.coarse,
+}) {
   final area = TerrariumArt.sea.area;
   final cells = <SeaCell>[];
   for (var y = area.top.toInt(); y < area.bottom; y += c) {
@@ -84,24 +88,38 @@ class ShoreLap {
     return most * (0.5 + 0.5 * math.cos(math.pi * back));
   }
 
-  /// A cell's ragged offset, so the foam's edge isn't a smooth line: the
-  /// same for a cell every wave.
+  /// The foam's ragged offset at [at], so its edge isn't a smooth line:
+  /// it wanders gently along the shore (smooth between knots
+  /// [_jitterEvery] pixels apart, so the fine line stays unbroken), the
+  /// same every wave.
   static double jitterOf(ui.Offset at) {
-    final h = (at.dx * 73856093).toInt() ^ (at.dy * 19349663).toInt();
-    return (h & 0xff) / 255 * 1.5;
+    double knot(int k) {
+      final h = (k * 73856093) ^ (at.dy.toInt() ~/ 4 * 19349663);
+      return (h & 0xff) / 255 * 1.5;
+    }
+
+    final u = at.dx / _jitterEvery;
+    final k = u.floor();
+    final f = u - k;
+    final ease = f * f * (3 - 2 * f);
+    return knot(k) + (knot(k + 1) - knot(k)) * ease;
   }
 
-  /// Whether [cell] is foam now, and whether it's the wave's leading
-  /// edge: a thin line of white out where the wave has reached, a pale
-  /// trail a pixel behind it, and the painted shore inside that.
+  static const _jitterEvery = 5.0;
+
+  /// Whether [cell] (a fine pixel) is foam now, and whether it's the
+  /// wave's leading edge: a fine line of white out where the wave has
+  /// reached, a pale trail [_trail] pixels behind it, and the painted
+  /// shore inside that.
   (bool foam, bool edge) foamAt(SeaCell cell) {
     final r = reachAt(cell.at.dx);
     if (r <= 0) return (false, false);
     final d = cell.shore + jitterOf(cell.at);
-    const c = TerrariumArt.coarse;
-    if (d > r || d <= r - 2 * c) return (false, false);
-    return (true, d > r - c);
+    if (d > r || d <= r - 1 - _trail) return (false, false);
+    return (true, d > r - 1);
   }
+
+  static const _trail = 2;
 }
 
 /// A sun glint on the water: a coarse pixel that twinkles up a paler blue
@@ -192,6 +210,7 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
     required this.sea,
     required this.sky,
     required this.cells,
+    required this.fine,
     math.Random? random,
   }) : _random = random ?? math.Random(),
        super(priority: Depth.sea) {
@@ -201,7 +220,7 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
         if (c.shore >= TerrariumArt.sea.glintFrom) c,
     ];
     _foamy = [
-      for (final c in cells)
+      for (final c in fine)
         if (c.shore <= TerrariumArt.sea.lapReach.$2 + 2 &&
             !TerrariumArt.sea.foamKeepOut.any((k) => k.contains(c.at)))
           c,
@@ -215,8 +234,10 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
   final ui.Image sea;
   final ui.Image sky;
 
-  /// The sea's coarse pixels.
+  /// The sea's coarse pixels (the glints'), and its fine ones (the
+  /// foam's, so the waves' edge is a crisp fine line).
   final List<SeaCell> cells;
+  final List<SeaCell> fine;
   late final List<SeaCell> _openWater;
   late final List<SeaCell> _foamy;
 
@@ -306,7 +327,7 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
     final foam = _fill(colors.foam), edge = _fill(colors.foamEdge);
     for (final c in _foamy) {
       final (on, lead) = lap.foamAt(c);
-      if (on) canvas.drawRect(c.at & _cell, lead ? edge : foam);
+      if (on) canvas.drawRect(c.at & const ui.Size(1, 1), lead ? edge : foam);
     }
     final dim = _fill(colors.glintDim), pale = _fill(colors.glint);
     final peak = _fill(colors.glintPeak);
