@@ -535,7 +535,11 @@ void main() {
         await game.ready();
         expect(game.windowDay, const DayShown(_night, _night, 1));
         expect(game.lighting.sea.foam, NightPalette.foam);
-        expect(game.lighting.scene, same(Lighting.day.scene), reason: 'room');
+        expect(
+          game.lighting.scene,
+          same(Lighting.night.scene),
+          reason: 'the room is moonlit',
+        );
         final drawn = await _render(game, Depth.view);
         final (view, w, _) = await _pixels('days/night_view.png');
         // The view, but for the stars twinkling over it.
@@ -601,6 +605,34 @@ void main() {
         picture.dispose();
         expect(inside, greaterThan(0), reason: 'it shows in the window');
         expect(outside, 0, reason: 'none of it on the wall');
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'the room\'s light eases into night with the view, a step at a time',
+      () => _on(_night),
+      (game) async {
+        await game.ready();
+        game.windowDay = const DayShown(0, _night, 0);
+        expect(game.lighting.scene, same(Lighting.day.scene));
+        game.windowDay = const DayShown(0, _night, 0.5);
+        final half = game.lighting;
+        expect(half.scene, isNot(same(Lighting.day.scene)));
+        expect(
+          half.scene.ambient.$2,
+          inExclusiveRange(
+            Lighting.night.scene.ambient.$2,
+            Lighting.day.scene.ambient.$2,
+          ),
+        );
+        expect(half.grade.exposure, inExclusiveRange(0.92, 1));
+        expect(half.sea.foam, NightPalette.foam, reason: 'view swaps halfway');
+        game.windowDay = const DayShown(0, _night, 0.501);
+        expect(game.lighting, same(half), reason: 'relit only as it steps');
+        game.windowDay = const DayShown(0, _night, 1);
+        expect(game.lighting.scene, same(Lighting.night.scene));
+        game.windowDay = const DayShown(_snow, _rainbow, 0.5);
+        expect(game.lighting.scene, same(Lighting.day.scene), reason: 'day');
       },
     );
 

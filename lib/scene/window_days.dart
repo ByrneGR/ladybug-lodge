@@ -37,9 +37,9 @@ class WindowDay {
   /// the art's own.
   final String? cloudsFile;
 
-  /// The light: the room's is the painting's midday whatever the day; what
-  /// moves in the view (the sea's foam and glints, the boat, the lamp, the
-  /// birds) takes the day's own colors.
+  /// The light: the room's is the painting's midday by day and moonlit at
+  /// night ([Lighting.night]); what moves in the view (the sea's foam and
+  /// glints, the boat, the lamp, the birds) takes the day's own colors.
   final Lighting lighting;
 
   /// Whether snow falls in it (`Snowfall`).
@@ -136,7 +136,7 @@ abstract final class WindowDays {
     starry: true,
     birds: false,
     beam: true,
-    lighting: Lighting.day.withView(
+    lighting: Lighting.night.withView(
       bird: NightPalette.bird,
       sea: const SeaColors(
         foam: NightPalette.foam,

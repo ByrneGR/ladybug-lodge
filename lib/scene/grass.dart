@@ -229,7 +229,7 @@ class GrassTuft extends PositionComponent
 
   void _relight() {
     _sinceLit = 0;
-    final light = SceneLight.day;
+    final light = game.isLoaded ? game.lighting.scene : SceneLight.day;
     final p = tuft.foot;
     final beam = game.isLoaded ? game.beams.intensityAt(p) : 0.0;
     final depth = SceneLight.depthOfRow(p.dy);

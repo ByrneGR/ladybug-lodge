@@ -8,7 +8,9 @@ import '../depth.dart';
 import '../terrarium_game.dart';
 
 /// The light in the air: a warm wash from the upper left that breathes
-/// slowly, and shade toward the room's edges.
+/// slowly, shade toward the room's edges and, at night, a cool wash over the
+/// room (not its window's view) and a lamp's warm glow
+/// spilling in from the side ([Lighting.lampStrength]).
 class SunGlow extends Component with HasGameReference<TerrariumGame> {
   SunGlow() : super(priority: Depth.sunGlow);
 
@@ -32,6 +34,19 @@ class SunGlow extends Component with HasGameReference<TerrariumGame> {
   void render(Canvas canvas) {
     final l = game.lighting;
     final room = TerrariumArt.roomRect;
+
+    if (l.washStrength > 0) {
+      canvas
+        ..save()
+        ..clipRect(TerrariumArt.view, clipOp: ClipOp.difference)
+        ..drawRect(
+          room,
+          Paint()
+            ..blendMode = BlendMode.multiply
+            ..color = l.washed,
+        )
+        ..restore();
+    }
 
     final shade = Color.lerp(_white, l.shade, l.shadeStrength)!;
     canvas.drawRect(
@@ -62,6 +77,25 @@ class SunGlow extends Component with HasGameReference<TerrariumGame> {
             l.glow.withValues(alpha: 0),
           ],
           [0, 0.35, 0.7, 1],
+        ),
+    );
+
+    if (l.lampStrength <= 0) return;
+    final lamp = (l.lampStrength * breathe).clamp(0.0, 1.0);
+    canvas.drawRect(
+      room,
+      Paint()
+        ..blendMode = BlendMode.screen
+        ..shader = Gradient.radial(
+          l.lampAt,
+          l.lampReach,
+          [
+            l.lamp.withValues(alpha: lamp),
+            l.lamp.withValues(alpha: lamp * 0.45),
+            l.lamp.withValues(alpha: lamp * 0.12),
+            l.lamp.withValues(alpha: 0),
+          ],
+          [0, 0.3, 0.65, 1],
         ),
     );
   }

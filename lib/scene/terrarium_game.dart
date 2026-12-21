@@ -1229,9 +1229,33 @@ class TerrariumGame extends FlameGame {
   /// of the front terrace, the one open from the start.
   static const firstNode = 'lowLane';
 
-  /// The light: the painting's midday in the room, with the view's colors
-  /// the day's through the window ([windowDay]).
-  Lighting get lighting => WindowDays.all[windowDay.shown].lighting;
+  /// The light: the day's through the window ([windowDay]), the room's
+  /// blended from one day's into the next's as it dissolves (by night's,
+  /// [Lighting.night]) in [lightSteps] steps, the same object within a step
+  /// so the shader relights only as it steps.
+  Lighting get lighting {
+    final shown = windowDay;
+    final from = WindowDays.all[shown.from].lighting;
+    final to = WindowDays.all[shown.to].lighting;
+    if (shown.from == shown.to || from.sameRoom(to)) {
+      return WindowDays.all[shown.shown].lighting;
+    }
+    final step = (shown.share * lightSteps).round();
+    if (step <= 0) return from;
+    if (step >= lightSteps) return to;
+    final key = (shown.from, shown.to, step);
+    if (key != _blendKey) {
+      _blendKey = key;
+      _blend = Lighting.lerp(from, to, step / lightSteps);
+    }
+    return _blend!;
+  }
+
+  /// How many steps the room's light takes from one day's to the next's.
+  static const lightSteps = 40;
+
+  (int, int, int)? _blendKey;
+  Lighting? _blend;
 
   /// The day through the window, and how far it's dissolved into the next
   /// ([WindowDays.at]: by the calendar, cut with Reduce Motion). Set each

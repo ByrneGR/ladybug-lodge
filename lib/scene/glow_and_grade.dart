@@ -91,6 +91,37 @@ class Grade {
   /// The painting's midday: as painted, a little crisper.
   static const day = Grade(saturation: 1.02, contrast: 1.02);
 
+  /// A clear night: darker, cooler, the shadows lifted toward a deep blue
+  /// so they stay soft and moody rather than black, and a little more
+  /// contrast so the lit windows and lamps pop.
+  static const night = Grade(
+    exposure: 0.92,
+    warmth: -0.04,
+    tint: -0.01,
+    saturation: 0.92,
+    contrast: 1.08,
+    pivot: 0.38,
+    lift: (0.025, 0.03, 0.075),
+  );
+
+  /// [a] blended toward [b] by [t] (0..1).
+  static Grade lerp(Grade a, Grade b, double t) {
+    double f(double x, double y) => x + (y - x) * t;
+    return Grade(
+      exposure: f(a.exposure, b.exposure),
+      warmth: f(a.warmth, b.warmth),
+      tint: f(a.tint, b.tint),
+      saturation: f(a.saturation, b.saturation),
+      contrast: f(a.contrast, b.contrast),
+      pivot: f(a.pivot, b.pivot),
+      lift: (
+        f(a.lift.$1, b.lift.$1),
+        f(a.lift.$2, b.lift.$2),
+        f(a.lift.$3, b.lift.$3),
+      ),
+    );
+  }
+
   ColorMatrix get matrix {
     final e = _scaleOffset(exposure, exposure, exposure);
     final wb = _scaleOffset(1 + warmth, 1 + tint, 1 - warmth);
@@ -145,6 +176,27 @@ class Bloom {
     radius: 4,
     strength: 0.35,
   );
+
+  /// Night: the lit windows, the lantern and the moon glow softly and wide.
+  static const night = Bloom(
+    threshold: 0.6,
+    gain: 2.6,
+    radius: 6,
+    strength: 0.5,
+    color: 0.5,
+  );
+
+  /// [a] blended toward [b] by [t] (0..1).
+  static Bloom lerp(Bloom a, Bloom b, double t) {
+    double f(double x, double y) => x + (y - x) * t;
+    return Bloom(
+      threshold: f(a.threshold, b.threshold),
+      gain: f(a.gain, b.gain),
+      radius: f(a.radius, b.radius),
+      strength: f(a.strength, b.strength),
+      color: f(a.color, b.color),
+    );
+  }
 
   /// Keeps only what's brighter than [threshold], times [gain]: each channel
   /// is mostly the luminance, with [color] of the channel itself.

@@ -234,6 +234,68 @@ class SceneLight {
     hazeFlatten: 2,
   );
 
+  /// A clear night: moonlight through the window, cool and soft, a dim
+  /// blue sky light, a cool rim along edges turned up toward the window and
+  /// pale moon pools on the moss. It's darker than [day] (the light is
+  /// relative to the day's [neutral]), so the room steps down its ramps,
+  /// and the far side sinks into a deep blue rather than lifting pale.
+  static const night = SceneLight(
+    sunPos: (-40, -60, 200),
+    sunColor: (0.70, 0.80, 1.0),
+    sunStrength: 0.42,
+    sunReach: 640,
+    ambient: (0.30, 0.36, 0.56),
+    rimColor: (0.66, 0.80, 1.0),
+    rimStrength: 0.5,
+    rimPower: 1.6,
+    beamColor: (0.68, 0.80, 1.0),
+    beamStrength: 0.55,
+    poolSteps: 1.4,
+    poolRimSteps: 1.8,
+    lightMin: 0.3,
+    tint: 0.45,
+    hazeColor: (0.62, 0.72, 1.2),
+    hazeStrength: 1,
+    hazeLift: 0.1,
+    hazeFlatten: 1.2,
+  );
+
+  /// [a] blended toward [b] by [t] (0..1), for a day dissolving into one
+  /// lit otherwise ([Lighting.lerp]).
+  static SceneLight lerp(SceneLight a, SceneLight b, double t) {
+    double f(double x, double y) => x + (y - x) * t;
+    (double, double, double) v(
+      (double, double, double) x,
+      (double, double, double) y,
+    ) => (f(x.$1, y.$1), f(x.$2, y.$2), f(x.$3, y.$3));
+    return SceneLight(
+      sunPos: v(a.sunPos, b.sunPos),
+      sunColor: v(a.sunColor, b.sunColor),
+      sunStrength: f(a.sunStrength, b.sunStrength),
+      sunReach: f(a.sunReach, b.sunReach),
+      ambient: v(a.ambient, b.ambient),
+      rimColor: v(a.rimColor, b.rimColor),
+      rimStrength: f(a.rimStrength, b.rimStrength),
+      rimPower: f(a.rimPower, b.rimPower),
+      beamColor: v(a.beamColor, b.beamColor),
+      beamStrength: f(a.beamStrength, b.beamStrength),
+      beamZ: f(a.beamZ, b.beamZ),
+      poolSteps: f(a.poolSteps, b.poolSteps),
+      poolRimSteps: f(a.poolRimSteps, b.poolRimSteps),
+      lightMin: f(a.lightMin, b.lightMin),
+      lightMax: f(a.lightMax, b.lightMax),
+      rampSpan: f(a.rampSpan, b.rampSpan),
+      tint: f(a.tint, b.tint),
+      shadeSteps: f(a.shadeSteps, b.shadeSteps),
+      hazeColor: v(a.hazeColor, b.hazeColor),
+      hazeStrength: f(a.hazeStrength, b.hazeStrength),
+      hazeLift: f(a.hazeLift, b.hazeLift),
+      hazeFlatten: f(a.hazeFlatten, b.hazeFlatten),
+      hazeSoften: f(a.hazeSoften, b.hazeSoften),
+      hazeTint: f(a.hazeTint, b.hazeTint),
+    );
+  }
+
   /// What a flat surface facing the viewer in the planter's middle gets by
   /// day, as the art was painted, so the painted colors there stay as
   /// painted then. Every light is divided by it.

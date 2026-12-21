@@ -7,8 +7,8 @@ import 'scene_light.dart';
 /// Everything the light layers read: how warm, how strong, which way.
 ///
 /// The layers never hard-code colors or strengths; they read the game's
-/// [Lighting] ([day], the painting's bright midday, the room's one light;
-/// each day through the window has it with its own view's colors,
+/// [Lighting] ([day], the painting's bright midday; [night], moonlit with a
+/// lamp on; each day through the window has one with its own view's colors,
 /// `WindowDays`).
 class Lighting {
   const Lighting({
@@ -25,6 +25,12 @@ class Lighting {
     required this.scene,
     required this.grade,
     required this.bloom,
+    this.lamp = Palette.glow3,
+    this.lampStrength = 0,
+    this.lampAt = const Offset(420, 560),
+    this.lampReach = 520,
+    this.wash = const Color(0xFFFFFFFF),
+    this.washStrength = 0,
   });
 
   /// The warm wash from the upper left.
@@ -58,6 +64,21 @@ class Lighting {
 
   /// The glow that spills past bright things.
   final Bloom bloom;
+
+  /// A lamp's warm glow on in the room, off the screen at [lampAt] (art
+  /// pixels), reaching [lampReach]: none by day, a cozy pool at night
+  /// against the moonlight's cool.
+  final Color lamp;
+  final double lampStrength;
+  final Offset lampAt;
+  final double lampReach;
+
+  /// A wash the whole room is multiplied by, but for the window's view (so
+  /// the night sky stays as painted): none by day; at night a cool moonlit
+  /// blue, since the moss's light barely steps (it's kept flat) and only a
+  /// wash makes the room read as night.
+  final Color wash;
+  final double washStrength;
 
   /// The painting's midday: a soft warm-white wash, pale beams through the
   /// window, light shade.
@@ -94,7 +115,76 @@ class Lighting {
     scene: scene,
     grade: grade,
     bloom: bloom,
+    lamp: lamp,
+    lampStrength: lampStrength,
+    lampAt: lampAt,
+    lampReach: lampReach,
+    wash: wash,
+    washStrength: washStrength,
   );
+
+  /// A clear night in the room: the moon through the window, cool and
+  /// soft, the room's edges sunk in a deep blue shade, pale beams and dust,
+  /// the frame darker and cooler with its shadows lifted blue, the lit
+  /// windows glowing, and a lamp's warm light spilling in from the side.
+  static const night = Lighting(
+    glow: Palette.room98,
+    glowStrength: 0.05,
+    beam: Color(0xFFCFDDFF),
+    beamStrength: 0.3,
+    dust: Color(0xFFDDE7FF),
+    dustStrength: 0.55,
+    shade: Color(0xFF0B1030),
+    shadeStrength: 0.62,
+    bird: Palette.dusk0,
+    sea: SeaColors.day,
+    scene: SceneLight.night,
+    grade: Grade.night,
+    bloom: Bloom.night,
+    lamp: Palette.glow3,
+    lampStrength: 0.34,
+    lampAt: Offset(400, 720),
+    lampReach: 560,
+    wash: Color(0xFF6A7CBC),
+    washStrength: 1,
+  );
+
+  /// The color the room is multiplied by: [wash] by [washStrength].
+  Color get washed =>
+      Color.lerp(const Color(0xFFFFFFFF), wash, washStrength.clamp(0.0, 1.0))!;
+
+  /// Whether this lights the room as [other] does (only the view's colors
+  /// may differ).
+  bool sameRoom(Lighting other) => identical(scene, other.scene);
+
+  /// The room's light blended from [a] toward [b] by [t] (0..1), the
+  /// view's colors (birds, sea) [a]'s till halfway, then [b]'s: a day
+  /// dissolving into one with another light.
+  static Lighting lerp(Lighting a, Lighting b, double t) {
+    double f(double x, double y) => x + (y - x) * t;
+    final view = t < 0.5 ? a : b;
+    return Lighting(
+      glow: Color.lerp(a.glow, b.glow, t)!,
+      glowStrength: f(a.glowStrength, b.glowStrength),
+      beam: Color.lerp(a.beam, b.beam, t)!,
+      beamStrength: f(a.beamStrength, b.beamStrength),
+      dust: Color.lerp(a.dust, b.dust, t)!,
+      dustStrength: f(a.dustStrength, b.dustStrength),
+      shade: Color.lerp(a.shade, b.shade, t)!,
+      shadeStrength: f(a.shadeStrength, b.shadeStrength),
+      bird: view.bird,
+      sea: view.sea,
+      scene: SceneLight.lerp(a.scene, b.scene, t),
+      grade: Grade.lerp(a.grade, b.grade, t),
+      bloom: Bloom.lerp(a.bloom, b.bloom, t),
+      lamp: Color.lerp(a.lamp, b.lamp, t)!,
+      lampStrength: f(a.lampStrength, b.lampStrength),
+      lampAt: Offset.lerp(a.lampAt, b.lampAt, t)!,
+      lampReach: f(a.lampReach, b.lampReach),
+      wash: Color.lerp(a.washed, b.washed, t)!,
+      washStrength: 1,
+    );
+  }
 }
 
 /// What moves in the window's view, in palette colors (the view is unlit,
