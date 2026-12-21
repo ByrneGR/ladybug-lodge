@@ -67,6 +67,7 @@ import 'world/stats.dart';
 import 'world/terraces.dart';
 import 'world/things.dart';
 import 'world/tuck_in.dart';
+import 'terrain_picker.dart';
 import 'welcome_back_card.dart';
 import 'world/wallet.dart';
 
@@ -82,9 +83,9 @@ class TerrariumScreen extends ConsumerStatefulWidget {
   static String? paintingHint({required bool painted}) =>
       painted ? null : paintHint;
 
-  /// What the hint says with the Terrain tool out, until the ground is
-  /// changed (its name shows at the top instead).
-  static const terrainHint = 'Tap or swipe the ground to change it';
+  /// What the hint says with the Terrain tool out, over its picker, until
+  /// some ground is laid.
+  static const terrainHint = 'Pick one, then tap or swipe the ground';
 
   @override
   ConsumerState<TerrariumScreen> createState() => _TerrariumScreenState();
@@ -664,10 +665,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     _painted = null;
   });
 
-  /// Whether the Terrain tool is out: each tap on the ground turns its
-  /// patch to the next terrain (`TerrariumGame.terrainTap`), named at the
-  /// top as a color is ([_painted], [ColorToast]).
+  /// Whether the Terrain tool is out: the terrain picked over the tool
+  /// bar ([TerrainPicker]) is laid on each tile of ground tapped or
+  /// swiped over (`TerrariumGame.terrainTap`, `terrainStart`).
   bool _terraining = false;
+
+  /// Whether ground's been laid since the Terrain tool came out, so its
+  /// hint goes.
+  bool _terrainLaidNow = false;
 
   /// While the Terrain tool is out, why the last tap changed nothing, for
   /// a moment, or null.
@@ -676,6 +681,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
 
   void _startTerrain() => setState(() {
     _terraining = true;
+    _terrainLaidNow = false;
     _painted = null;
   });
 
@@ -683,6 +689,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     game.terrainEnd();
     _terraining = false;
     _painted = null;
+    _terrainWhy = null;
+  });
+
+  /// Picks the terrain the tool lays.
+  void _pickTerrain(TerrainKind kind) => setState(() {
+    game.terrainPick = kind;
     _terrainWhy = null;
   });
 
@@ -709,8 +721,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     _terrainWhyReset?.cancel();
     setState(() {
       _terrainWhy = null;
-      _painted = tap.kind?.name;
-      _paintedCount++;
+      _terrainLaidNow = true;
     });
   }
 
@@ -1956,7 +1967,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     }
     if (_terraining) {
       return _terrainWhy ??
-          (_painted == null ? TerrariumScreen.terrainHint : null);
+          (_terrainLaidNow ? null : TerrariumScreen.terrainHint);
     }
     if (_raking) return _hint ?? rakeHint;
     if (_trimming) return _hint ?? trimHint;
@@ -2882,7 +2893,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                   ),
                 ),
               ),
-            if (_painting || _terraining)
+            if (_painting)
               if (_painted case final text?)
                 Positioned(
                   left: 16,
@@ -2907,6 +2918,14 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                   children: [
                     if (_toolHint case final text?) ...[
                       _Note(key: const ValueKey('toolHint'), text: text),
+                      const SizedBox(height: 10),
+                    ],
+                    if (_terraining && game.hideAndSeek == null) ...[
+                      TerrainPicker(
+                        kinds: game.content.terrains,
+                        picked: game.terrainPick,
+                        onPick: _pickTerrain,
+                      ),
                       const SizedBox(height: 10),
                     ],
                     if (game.hideAndSeek == null)

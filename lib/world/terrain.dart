@@ -75,19 +75,12 @@ class TerrainTile {
   static final _ids = {for (final t in terrainTiles) t.id};
 }
 
-/// The terrains in the tool's round, first to last, the base first.
+/// The terrains in the tool's picker, first to last, the base first.
 List<TerrainKind> terrainRound(Iterable<TerrainKind> kinds) =>
     kinds.toList()..sort((a, b) {
       if (a.base != b.base) return a.base ? -1 : 1;
       return a.order.compareTo(b.order);
     });
-
-/// The terrain after [id] in [round], back to the first after the last (an
-/// id it doesn't know is the base, so its next is the second).
-TerrainKind nextTerrain(List<TerrainKind> round, String id) {
-  final i = round.indexWhere((t) => t.id == id);
-  return round[(i < 0 ? 1 : i + 1) % round.length];
-}
 
 /// How the moss is split into tiles ([TerrainTile],
 /// `assets/images/terrain/patches.png`, `build_terrain.py`): each moss

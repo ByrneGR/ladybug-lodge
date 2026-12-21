@@ -36,15 +36,11 @@ void main() {
   const map = TerrariumMap.planter;
 
   group('the terrains', () {
-    test('go round moss, sand, pebbles, then moss again', () {
+    test('are picked from moss, sand, then pebbles', () {
       final round = testContent.terrains;
       expect(round.map((t) => t.id), ['moss', 'sand', 'pebbles']);
       expect(round.map((t) => t.name), ['Moss', 'Sand', 'Pebbles']);
       expect(round.first.base, isTrue);
-      expect(nextTerrain(round, 'moss').id, 'sand');
-      expect(nextTerrain(round, 'sand').id, 'pebbles');
-      expect(nextTerrain(round, 'pebbles').id, 'moss');
-      expect(nextTerrain(round, 'lava').id, 'sand', reason: 'unknown is moss');
     });
 
     test('a jar saves its ground, and settling drops what it can\'t lay', () {
@@ -220,12 +216,13 @@ void main() {
         family.contains(Palette.all[index]);
 
     testWithGame<TerrariumGame>(
-      'a tap turns a tile to sand, pebbles, then moss, saved each time',
+      'a tap lays the picked terrain, sand to begin, saved each time',
       jar,
       (game) async {
         game.onGameResize(Vector2(402, 874));
         await game.ready();
         expect(game.hasTerrain, isTrue);
+        expect(game.terrainPick.id, 'sand');
         final at = inPatch('t0r3c5');
         expect(
           inFamily(await indexAt(game, at), Palette.ramps['turf']!),
@@ -256,9 +253,15 @@ void main() {
           ),
           isTrue,
         );
+        // Again on sand, nothing changes, so a quick tapper can't undo it.
+        final count = saved.length;
+        expect(await tap(), isNull);
+        expect(saved, hasLength(count));
 
+        game.terrainPick = testContent.terrains[2];
         expect(await tap(), 'Pebbles');
         expect(saved.last.terrain, {'t0r3c5': 'pebbles'});
+        game.terrainPick = testContent.terrains.first;
         expect(await tap(), 'Moss');
         expect(saved.last.terrain, isEmpty);
         expect(game.specksAt(at), isNull);
@@ -270,7 +273,7 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a swipe lays one terrain on every tile it crosses, saved once',
+      'a swipe lays the picked terrain on every tile it crosses, saved once',
       jar,
       (game) async {
         game.onGameResize(Vector2(402, 874));
@@ -289,13 +292,21 @@ void main() {
         expect(saved, hasLength(1));
         expect(saved.last.terrain, hasLength(5));
 
-        // A swipe from sand lays pebbles, even over moss.
+        // Pebbles picked, a swipe from sand lays pebbles over sand and moss.
+        game.terrainPick = testContent.terrains[2];
         game.terrainStart(onScreen(game, from));
         game.terrainMove(onScreen(game, inPatch('t0r3c2')));
         game.terrainEnd();
         expect(game.terrainOn('t0r3c3').id, 'pebbles');
         expect(game.terrainOn('t0r3c2').id, 'pebbles');
         expect(game.terrainOn('t0r3c5').id, 'sand');
+        expect(saved, hasLength(2));
+
+        // A swipe over ground that's all the pick already saves nothing.
+        game.terrainStart(onScreen(game, from));
+        game.terrainMove(onScreen(game, inPatch('t0r3c2')));
+        game.terrainEnd();
+        expect(saved, hasLength(2));
       },
     );
 

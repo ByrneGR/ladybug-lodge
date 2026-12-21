@@ -7664,59 +7664,59 @@ class TerrariumGame extends FlameGame {
     }
   }
 
+  /// The terrain the Terrain tool lays, picked above the tool bar: sand,
+  /// the first after moss, till another is picked. Moss is a pick too, to
+  /// take ground back.
+  TerrainKind get terrainPick {
+    final round = content.terrains;
+    final picked = _terrainPick;
+    if (picked != null && round.any((t) => t.id == picked.id)) return picked;
+    return round.length > 1 ? round[1] : round.first;
+  }
+
+  set terrainPick(TerrainKind kind) => _terrainPick = kind;
+  TerrainKind? _terrainPick;
+
   /// A tap at [screenPoint] (logical pixels on the game's widget) with the
   /// Terrain tool out: the tile of ground under it ([TerrainTile], even
-  /// behind a plant or thing) turns to the next terrain in the round
-  /// (moss, sand, pebbles, then moss again), in a quick scattered dither a
-  /// coarse pixel at a time (at once with Reduce Motion), with a puff of
-  /// its specks; critters near look, and the garden is saved. Null off the
-  /// moss or with no terrains; on a closed terrace, why not.
+  /// behind a plant or thing) turns to the picked terrain ([terrainPick]),
+  /// in a quick scattered dither a coarse pixel at a time (at once with
+  /// Reduce Motion), with a puff of its specks; critters near look, and
+  /// the garden is saved. Null off the moss, with no terrains or where
+  /// it's that terrain already; on a closed terrace, why not.
   TerrainTap? terrainTap(ui.Offset screenPoint) {
     final f = fit;
     if (f == null || !isLoaded || _terrainGround == null) return null;
-    final at = f.toArt(screenPoint);
-    final tile = _groundTileAt(at);
-    if (tile == null) return null;
-    if (tile.terrace >= openTerraces) {
-      return TerrainTap(why: Terraces.lockedNote(tile.terrace));
-    }
-    final next = nextTerrain(content.terrains, terrainOn(tile.id).id);
-    _layTile(terrainTiles.indexOf(tile), next, at);
-    onGardenChanged?.call(gardenNow);
-    return TerrainTap(kind: next, tile: tile.id);
+    final tap = _brushAt(f.toArt(screenPoint));
+    if (tap?.kind != null) onGardenChanged?.call(gardenNow);
+    return tap;
   }
 
-  /// The terrain a drag with the Terrain tool is laying, or null when
-  /// none is (`terrainStart`).
-  TerrainKind? _terrainBrush;
-
-  /// Where the drag was last, art pixels, so a quick swipe lays every tile
-  /// it crosses.
+  /// Where a drag with the Terrain tool was last, art pixels, so a quick
+  /// swipe lays every tile it crosses; null when none is going.
   ui.Offset? _terrainLast;
 
   /// Whether the drag has changed a tile, so it's saved as it ends.
   bool _terrainDragged = false;
 
   /// Whether a drag with the Terrain tool is laying ground.
-  bool get terrainDragging => _terrainBrush != null;
+  bool get terrainDragging => _terrainLast != null;
 
-  /// A drag starting at [screenPoint] with the Terrain tool out: the tile
-  /// under it turns to its next terrain, as a tap does, and the drag then
-  /// lays that same terrain on every tile it passes over (`terrainMove`),
-  /// so a path or a whole terrace is one swipe. Null off the moss; on a
-  /// closed terrace, why not (and the drag lays nothing till it reaches an
-  /// open one, then that tile's next).
+  /// A drag starting at [screenPoint] with the Terrain tool out: the
+  /// picked terrain is laid on the tile under it, as a tap does, and on
+  /// every tile the drag passes over (`terrainMove`), so a path or a whole
+  /// terrace is one swipe. Null off the moss or where it's laid already;
+  /// on a closed terrace, why not (and the drag lays nothing there).
   TerrainTap? terrainStart(ui.Offset screenPoint) {
     final f = fit;
     if (f == null || !isLoaded || _terrainGround == null) return null;
-    _terrainBrush = null;
     _terrainDragged = false;
     _terrainLast = f.toArt(screenPoint);
     return _brushAt(_terrainLast!);
   }
 
   /// The drag with the Terrain tool moved on to [screenPoint]: every open
-  /// tile along the way not already the drag's terrain turns to it. Its
+  /// tile along the way not already the picked terrain turns to it. Its
   /// last change, or why a closed tile was passed, or null.
   TerrainTap? terrainMove(ui.Offset screenPoint) {
     final f = fit;
@@ -7737,26 +7737,21 @@ class TerrariumGame extends FlameGame {
   /// The drag with the Terrain tool lifted: what it laid is saved.
   void terrainEnd() {
     if (_terrainDragged) onGardenChanged?.call(gardenNow);
-    _terrainBrush = null;
     _terrainLast = null;
     _terrainDragged = false;
   }
 
-  /// Lays the drag's terrain on the tile at [at] (art pixels), picking it
-  /// from that tile if none's picked yet.
+  /// Lays the picked terrain on the tile at [at] (art pixels).
   TerrainTap? _brushAt(ui.Offset at) {
     final tile = _groundTileAt(at);
     if (tile == null) return null;
     if (tile.terrace >= openTerraces) {
       return TerrainTap(why: Terraces.lockedNote(tile.terrace));
     }
-    final brush = _terrainBrush ??= nextTerrain(
-      content.terrains,
-      terrainOn(tile.id).id,
-    );
+    final brush = terrainPick;
     if (terrainOn(tile.id).id == brush.id) return null;
     _layTile(terrainTiles.indexOf(tile), brush, at);
-    _terrainDragged = true;
+    if (_terrainLast != null) _terrainDragged = true;
     return TerrainTap(kind: brush, tile: tile.id);
   }
 
