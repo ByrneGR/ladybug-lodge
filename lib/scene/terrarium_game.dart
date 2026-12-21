@@ -27,6 +27,7 @@ import '../world/letters.dart';
 import '../world/gathering.dart';
 import '../world/ladder_trip.dart';
 import '../world/litter.dart';
+import '../world/long_wait.dart';
 import '../world/rake.dart';
 import '../world/saw.dart';
 import '../world/garden.dart';
@@ -5577,6 +5578,76 @@ class TerrariumGame extends FlameGame {
           isHungry(c) ||
           nothingToEat(c) ||
           (wantsABite(c) && nurslingOf(c)?.toGrowIn(c.type) != null),
+    );
+  }
+
+  /// What the jar is waiting on now ([JarWaits], `docs/pacing-plan.md`):
+  /// whether anything wants the player, and how long, in real time, until
+  /// each thing a milestone can wait on happens by itself. The milestone
+  /// pill reads it ([LongWait.of]) to say "check back later".
+  JarWaits get waits {
+    if (!isLoaded) return JarWaits.none;
+    final t = gardenTime;
+    final rate = playRate > 0 ? playRate : 1.0;
+    Duration real(Duration d) => d * (1 / rate);
+    Duration? soonest(Duration? a, Duration b) => a == null || b < a ? b : a;
+    final busy =
+        !allTended ||
+        plantSprites.any((s) => s.plant.isSeed) ||
+        critterSprites.any(
+          (c) =>
+              c.egg != null || readyToGrow(c) || nothingToEat(c) || isHungry(c),
+        );
+    Duration? growUp, grown, trim, hungry, thirsty;
+    var held = false;
+    for (final c in critterSprites) {
+      if (c.egg != null) continue;
+      final n = nurslingOf(c)?.checked(t);
+      if (n == null) continue;
+      final type = c.type;
+      if (grazes(c) && _bitesFor(c).isNotEmpty) {
+        if (n.fedUntil case final until? when until.isAfter(t)) {
+          hungry = soonest(hungry, until.difference(t));
+        }
+      }
+      final left = n.toGrowIn(type);
+      if (left == null) continue;
+      // Short of a stat its stage needs: up to the player, not to time.
+      if (n.needsIn(type).isNotEmpty) {
+        held = true;
+        continue;
+      }
+      growUp = soonest(growUp, left);
+      var all = left;
+      for (var s = n.stageIn(type) + 1; s < type.stages.length - 1; s++) {
+        all += type.stages[s].growTime ?? Duration.zero;
+      }
+      grown = soonest(grown, all);
+    }
+    for (final s in plantSprites) {
+      final p = s.plant;
+      if (p.isSeed) continue;
+      final isGrown = p.stageAt(s.type, t) >= s.type.stages.length - 1;
+      if (!isGrown || p.needsRegrowing(s.type, t)) {
+        if (p.dryIn(s.type, t) case final dry?) {
+          thirsty = soonest(thirsty, dry);
+        }
+      }
+      if (p.overgrowsIn(s.type, t) case final over?) {
+        trim = soonest(trim, over);
+      }
+    }
+    final drift = litter.next.difference(calendarTime);
+    return JarWaits(
+      busy: busy,
+      untilGrowUp: held || growUp == null ? null : real(growUp),
+      untilGrown: held || grown == null ? null : real(grown),
+      untilTrim: trim == null ? null : real(trim),
+      untilHungry: hungry == null ? null : real(hungry),
+      untilThirsty: thirsty == null ? null : real(thirsty),
+      untilDrift: litter.pieces.isNotEmpty
+          ? null
+          : (drift.isNegative ? Duration.zero : drift),
     );
   }
 

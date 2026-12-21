@@ -68,6 +68,13 @@ the first daily misting is part of day 1 rather than days 2–3. The growUp
 hint says it takes a while, so session 1's last step reads as a promise, not a
 wall.
 
+**Long waits.** When the quest on show can only move on with time (45
+minutes or more) and nothing needs the player, the pill says "All caught up
+for now · Your jar keeps growing while you're away", and a tap says plants
+and bugs take their time, keep growing while they're away, and to check
+back later today (or tomorrow). No hour counts: it should feel relaxed, not
+like a timer (`LongWait`). Session 1's growUp is the first.
+
 ## Not yet
 
 - A gentle opt-in notification when something good is waiting ("Dotty is

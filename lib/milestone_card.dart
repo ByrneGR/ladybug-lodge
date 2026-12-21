@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'art/palette.dart';
 import 'bank.dart';
 import 'field_book_view.dart';
+import 'world/long_wait.dart';
 import 'world/milestones.dart';
 
 /// The milestone on show (`docs/milestones-plan.md`): a box, what to do
@@ -28,9 +29,16 @@ class MilestoneCard extends StatefulWidget {
     required this.milestones,
     required this.bug,
     this.food = 'food',
+    this.wait,
     required this.onCollect,
     super.key,
   });
+
+  /// How long the one on show waits on time, if it's a long wait
+  /// ([LongWait.of]): it steps aside for an "all caught up for now" pill,
+  /// and a tap says the jar keeps going while the player's away, so come
+  /// back later (no clock: [LongWait.later]).
+  final Duration? wait;
 
   final Milestones milestones;
 
@@ -150,12 +158,27 @@ class _MilestoneCardState extends State<MilestoneCard> {
         MediaQuery.reduceMotionOf(context) ||
         MediaQuery.disableAnimationsOf(context);
     final ready = milestones.ready;
-    final Key key = m == null ? const ValueKey('caughtUp') : ValueKey(m);
+    final wait = ready ? null : widget.wait;
+    final Key key = m == null
+        ? const ValueKey('caughtUp')
+        : wait != null
+        ? const ValueKey('waiting')
+        : ValueKey(m);
     final shown = ConstrainedBox(
       key: key,
       constraints: const BoxConstraints.tightFor(width: MilestoneCard.width),
       child: m == null
           ? _CaughtUpPill(onTap: () => CaughtUpHelp.show(context))
+          : wait != null
+          ? _CaughtUpPill(
+              title: LongWait.title,
+              hint: LongWait.hint,
+              onTap: () => CaughtUpHelp.show(
+                context,
+                title: LongWait.title,
+                lines: LongWait.lines(m, wait, bug),
+              ),
+            )
           : _Pill(
               milestone: m,
               ready: ready,
@@ -179,6 +202,8 @@ class _MilestoneCardState extends State<MilestoneCard> {
       label: m == null
           ? '${CaughtUpHelp.title}. ${CaughtUpHelp.hint}. '
                 '${MilestoneCard.helpHint}'
+          : wait != null
+          ? '${LongWait.title}. ${LongWait.hint}. ${MilestoneCard.helpHint}'
           : ready
           ? '${m.titleFor(bug, food: food)}, done'
           : '${m.titleFor(bug, food: food)}. ${m.hintFor(bug, food: food)}. '
@@ -250,6 +275,7 @@ class _Pill extends StatefulWidget {
   });
 
   final Milestone milestone;
+
   final bool ready;
   final String? bug;
   final String food;
@@ -754,7 +780,16 @@ class MilestoneHelp extends StatelessWidget {
 /// What shows in the milestone's place once every one is collected: the
 /// jar is all caught up, and it keeps going while the player's away.
 class _CaughtUpPill extends StatelessWidget {
-  const _CaughtUpPill({required this.onTap});
+  const _CaughtUpPill({
+    this.title = CaughtUpHelp.title,
+    this.hint = CaughtUpHelp.hint,
+    required this.onTap,
+  });
+
+  /// Its title and the line under it: every quest done, or (a long wait,
+  /// [LongWait]) done for now.
+  final String title;
+  final String hint;
 
   final VoidCallback onTap;
 
@@ -773,7 +808,7 @@ class _CaughtUpPill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              CaughtUpHelp.title,
+              title,
               style: const TextStyle(
                 color: MilestoneCard._ink,
                 fontSize: 13,
@@ -782,7 +817,7 @@ class _CaughtUpPill extends StatelessWidget {
             ),
             const SizedBox(height: 1),
             Text(
-              CaughtUpHelp.hint,
+              hint,
               style: const TextStyle(color: MilestoneCard._soft, fontSize: 11),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -797,7 +832,14 @@ class _CaughtUpPill extends StatelessWidget {
 /// The caught-up pill's card: the jar keeps going while the player's
 /// away, so they can stay and play or come back later to see it changed.
 class CaughtUpHelp extends StatelessWidget {
-  const CaughtUpHelp({super.key});
+  const CaughtUpHelp({this.heading = title, this.says = lines, super.key});
+
+  /// Its title: [title], or a long wait's milestone.
+  final String heading;
+
+  /// What it says, a line each: [lines], or a long wait's
+  /// ([LongWait.lines]).
+  final List<String> says;
 
   /// The pill's title.
   static const title = 'All caught up!';
@@ -814,7 +856,11 @@ class CaughtUpHelp extends StatelessWidget {
   ];
 
   /// Opens it over the screen.
-  static Future<void> show(BuildContext context) {
+  static Future<void> show(
+    BuildContext context, {
+    String title = title,
+    List<String> lines = lines,
+  }) {
     final still =
         MediaQuery.reduceMotionOf(context) ||
         MediaQuery.disableAnimationsOf(context);
@@ -826,7 +872,7 @@ class CaughtUpHelp extends StatelessWidget {
       transitionDuration: still
           ? Duration.zero
           : const Duration(milliseconds: 220),
-      pageBuilder: (context, _, _) => const CaughtUpHelp(),
+      pageBuilder: (context, _, _) => CaughtUpHelp(heading: title, says: lines),
       transitionBuilder: (context, animation, _, child) => FadeTransition(
         opacity: animation,
         child: ScaleTransition(
@@ -862,16 +908,16 @@ class CaughtUpHelp extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      title,
-                      style: TextStyle(
+                    Text(
+                      heading,
+                      style: const TextStyle(
                         color: _ink,
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 12),
-                    for (final line in lines)
+                    for (final line in says)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Text(line, style: body),

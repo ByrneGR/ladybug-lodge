@@ -54,6 +54,7 @@ import 'world/garden_clock.dart';
 import 'world/greeting.dart';
 import 'world/hide_and_seek.dart';
 import 'world/litter.dart';
+import 'world/long_wait.dart';
 import 'world/moss_bed.dart';
 import 'world/nursery.dart';
 import 'world/plants.dart';
@@ -2082,6 +2083,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     }
     _maybeHintAway();
     _didInJar();
+    _checkLongWait();
     _breezeForTidying();
     _revealTools();
     final now = [for (final t in JarTool.values) _ready(t)];
@@ -2094,6 +2096,31 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
         _nudgeSpot = spot;
       });
     }
+  }
+
+  /// How long the milestone on show waits on time, if it's a long wait
+  /// ([LongWait.of]): its pill says the jar's caught up for now.
+  Duration? _milestoneWait;
+
+  /// Keeps [_milestoneWait] up to date, rebuilding only when what the pill
+  /// says changes (a wait starts or ends, or turns from later today to
+  /// tomorrow).
+  void _checkLongWait() {
+    final m = _milestones.current;
+    final wait =
+        _stress == null &&
+            _keepsMilestones &&
+            game.isLoaded &&
+            m != null &&
+            !_milestones.ready
+        ? LongWait.of(m, game.waits)
+        : null;
+    String? said(Duration? d) => d == null ? null : LongWait.later(d);
+    if (said(wait) == said(_milestoneWait)) {
+      _milestoneWait = wait;
+      return;
+    }
+    setState(() => _milestoneWait = wait);
   }
 
   /// Once ever, after a visit's watering, when the jar settles: says the
@@ -2850,6 +2877,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                     milestones: _milestones,
                     bug: _firstBugName,
                     food: _firstFood,
+                    wait: _milestoneWait,
                     onCollect: _collectMilestone,
                   ),
                 ),
