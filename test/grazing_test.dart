@@ -56,7 +56,7 @@ void main() {
       'stops, till it grows up', () {
     final baby = ladybug.stages[1];
     expect(baby.mealTime, baby.sipTime);
-    expect(baby.mealTime, lessThan(Nursling.biteFill));
+    expect(baby.mealTime, baby.growTime! ~/ baby.sips);
     expect(ladybug.grown.mealTime, Nursling.biteFill);
     var n = Nursling('ladybug', stage: 1, checkedAt: arrived);
     expect(Grazing.eatsNow(ladybug, n, arrived), isTrue);

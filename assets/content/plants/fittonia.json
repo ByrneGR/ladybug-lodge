@@ -56,7 +56,7 @@
   "bites": {
     "about": "Grown, a ladybug eats it: perSide bites a side, each a few circles (x, y, radius in the canvas's pixels) notched out of its outer leaves on the left at a grown ladybug's mouth height, mirrored for the right, eaten in order. They grow back one per regrowHours of wet soil, each growing back in regrowFrames frames, the notch closing up (art/pipeline/regrowth.py: overlays over the bitten look, <last>_regrow_<side>_<bite>_<k>). Each look is its own sprite, fittonia_grown_bitten_<left>_<right>.",
     "perSide": 2,
-    "regrowHours": 0.0333,
+    "regrowHours": 1,
     "regrowFrames": 24,
     "sites": [
       [[8, 34, 10.5], [15.5, 27.5, 3], [18, 33.5, 3.5], [15.5, 40, 3.5]],
@@ -65,7 +65,7 @@
   },
   "overgrowth": {
     "about": "Grown, now and then a few of its old leaves dry out, after v1's overgrowth: tidyMinutes of garden time after it's grown, or after the start of the day after it was last trimmed all the way, so once a day at most (give or take a fifth, by its plot), one or two of its pieces brown from the tip in over the last half of that, and once they're whole the shears saw each off across its cut (x1, y1, x2, y2 in the canvas's pixels). Each falls to the moss as itself, a look of its clipping debris (written by build_debris.py), for the rake. Each piece is one of its own leaves browned in place by draw_fittonia.py (art/pipeline/overgrowth.py), frames overlays drying in from its tip, <last>_over_<piece>_<k>.",
-    "tidyMinutes": 12,
+    "tidyMinutes": 360,
     "frames": 8,
     "clipping": "fittonia_clipping",
     "pieces": [

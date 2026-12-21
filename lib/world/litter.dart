@@ -110,8 +110,8 @@ class Litter {
 
   /// How long between drifts: a random wait between these.
   static const every = (
-    fewest: Duration(minutes: 3),
-    most: Duration(minutes: 6),
+    fewest: Duration(minutes: 45),
+    most: Duration(minutes: 90),
   );
 
   /// How long a first jar's first drift waits (`docs/onboarding-plan.md`):

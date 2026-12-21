@@ -266,7 +266,7 @@ void main() {
       expect(napped.napRested(arrived, bed.rest), isFalse);
       expect(
         napped.napRestLeft(arrived.add(const Duration(minutes: 1)), bed.rest),
-        const Duration(minutes: 2),
+        bed.rest - const Duration(minutes: 1),
       );
       expect(napped.napRested(arrived.add(bed.rest), bed.rest), isTrue);
       final read = Nursery.fromJson(Nursery([napped]).toJson())!
@@ -300,7 +300,7 @@ void main() {
       expect(note(phase: TuckPhase.inBed), 'In bed · Pull the covers up');
       expect(note(phase: TuckPhase.asleep), 'Fast asleep');
       expect(note(), 'Ready for a nap');
-      expect(note(of: n.napped(arrived, Stat.cozy)), 'Naps again in 3m');
+      expect(note(of: n.napped(arrived, Stat.cozy)), 'Naps again in 2h');
     });
   });
 

@@ -95,8 +95,8 @@
           "weight": 0.6
         }
       ],
-      "growHours": 0.1,
-      "needs": { "happy": 3 },
+      "growHours": 4,
+      "needs": { "happy": 2 },
       "sips": 3
     },
     {
@@ -133,7 +133,8 @@
           "reach": [57, 60]
         }
       ],
-      "growHours": 0.075,
+      "growHours": 16,
+      "needs": { "cozy": 2 },
       "sips": 2
     },
     {

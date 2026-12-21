@@ -140,14 +140,14 @@ void main() {
       final baby = bug.stages[1].growTime!;
       final teen = bug.stages[2].growTime!;
       // A baby fed far longer than it needed while it waited on Happy, its
-      // last meal still in its belly.
+      // last meal still in its belly (and Cozy enough for the adolescent).
       var c = Nursling(
         'ladybug',
         stage: 1,
         checkedAt: arrived,
-        stats: const Stats(happy: 3),
-      ).fed(arrived, lasts: const Duration(hours: 2));
-      final now = at(const Duration(hours: 1));
+        stats: const Stats(happy: 3, cozy: 2),
+      ).fed(arrived, lasts: const Duration(hours: 30));
+      final now = at(const Duration(hours: 25));
       c = c.checked(now);
       expect(c.fedFor, greaterThan(baby + teen));
       expect(c.readyToGrow(bug), isTrue);
@@ -160,7 +160,7 @@ void main() {
       expect(up.hungry(now), isTrue, reason: 'arrives hungry');
       expect(up.sipsIn(bug, now), (0, 0.0));
       // Its leftover meal doesn't count on.
-      expect(up.checked(at(const Duration(hours: 3))).fedFor, up.fedFor);
+      expect(up.checked(at(const Duration(hours: 27))).fedFor, up.fedFor);
 
       // It takes its own stage's meals to be ready.
       var t = now;

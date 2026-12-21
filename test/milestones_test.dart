@@ -112,6 +112,7 @@ void main() {
         Milestone.move,
         // Growing up.
         Milestone.growUp,
+        Milestone.mist,
         Milestone.trampoline,
         Milestone.flip,
         Milestone.nap,
@@ -120,7 +121,6 @@ void main() {
         Milestone.fly,
         Milestone.header,
         Milestone.trim,
-        Milestone.mist,
         Milestone.bullseye,
         Milestone.dance,
         Milestone.seek,
@@ -258,7 +258,8 @@ void main() {
       expect(wanted(JarTool.rake, upTo(Milestone.rake)), isTrue);
       // Shelved with nectar: never.
       expect(wanted(JarTool.feed, upTo(Milestone.trim)), isFalse);
-      expect(wanted(JarTool.mist, upTo(Milestone.trim)), isFalse);
+      expect(wanted(JarTool.mist, upTo(Milestone.growUp)), isFalse);
+      expect(wanted(JarTool.mist, upTo(Milestone.mist)), isTrue);
       expect(wanted(JarTool.paint, upTo(Milestone.catchBall)), isFalse);
       expect(wanted(JarTool.paint, upTo(Milestone.paint)), isTrue);
       expect(wanted(JarTool.shears, upTo(Milestone.trim)), isTrue);

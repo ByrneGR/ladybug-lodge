@@ -26,8 +26,8 @@
     "sheet"
   ],
   "fills": "cozy",
-  "restMinutes": 3,
-  "price": 25,
+  "restMinutes": 120,
+  "price": 40,
   "buildMinutes": 0.6,
   "nap": {
     "napMinutes": 1,

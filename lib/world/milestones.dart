@@ -21,9 +21,11 @@ import 'wallet.dart';
 /// level up that opens the middle terrace comes with [grow], so planting
 /// up there, a second kind (often the same planting) and moving a plant.
 /// Growing up: a catch in the air (a second game, for its Happy), the
-/// baby growing up, then the adolescent's trampoline and a flip on it, a
-/// nap in a bed, then a color and a new ground while it grows. Grown: its first flight, a
-/// header, a trim, a misting, a bullseye into the balloon, a dance party,
+/// baby growing up (hours after the first session: `docs/pacing-plan.md`),
+/// its first daily misting, then the adolescent's trampoline and a flip on
+/// it, a nap in a bed (the adolescent needs Cozy), then a color and a new
+/// ground while it grows. Grown: its first flight, a header, a trim, a
+/// bullseye into the balloon, a dance party,
 /// hide and seek, and, last, Happy filled all the way. [feed] and
 /// [nectar] are shelved with nectar ([Shelf.nectar]): left out of
 /// [inPlay].
@@ -45,6 +47,7 @@ enum Milestone {
   variety(dew: 5, exp: 15),
   move(dew: 3, exp: 10),
   growUp(dew: 15, exp: 30),
+  mist(dew: 3, exp: 10),
   trampoline(dew: 5, exp: 15),
   flip(dew: 5, exp: 10),
   nap(dew: 10, exp: 15),
@@ -52,7 +55,6 @@ enum Milestone {
   fly(dew: 15, exp: 30),
   header(dew: 5, exp: 10),
   trim(dew: 5, exp: 15),
-  mist(dew: 3, exp: 10),
   bullseye(dew: 10, exp: 15),
   dance(dew: 5, exp: 15),
   seek(dew: 5, exp: 15),
@@ -206,7 +208,7 @@ enum Milestone {
     feed => 'Tap Feed, then ${bug ?? 'your bug'}',
     mist => 'Tap Mist, then spray a plant all over',
     nectar => 'Tap the gold drop over a grown plant',
-    growUp => 'When it glows, tap it and help it grow',
+    growUp => 'It grows over a few hours · tap it when it glows',
     paint => 'Tap Paint, then a plant',
     terrain => 'Tap Terrain, then the moss',
     trim => 'Saw across its dotted line',
@@ -344,7 +346,8 @@ enum Milestone {
         'When a gold drop bobs over it, tap the drop to pick it.',
       ],
       growUp => [
-        'Keep $who fed: it eats grown plants by itself.',
+        'Keep $who fed: it eats grown plants by itself, even while '
+            "you're away. Each meal lasts a while, so it takes a few hours.",
         'Some stages need $who happier too: play ball with it.',
         'When it glows, tap it, then Grow on its card.',
       ],

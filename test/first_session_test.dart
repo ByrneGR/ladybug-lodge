@@ -16,15 +16,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('quick early stages', () {
-    // Each stage's time, curl to grown: the fern in ten minutes of wet
-    // soil, the fittonia (the first food, `docs/food-loop-plan.md`) in
-    // four, so a first visit sees them grown and grazed.
+    // Each stage's time in minutes, curl to grown: the fittonia (the
+    // first food, `docs/food-loop-plan.md`) in four, so a first visit sees
+    // it grown and grazed; the fern over about seven hours, the plant that
+    // grows overnight (`docs/pacing-plan.md`).
     const stageTimes = {
-      'fern': [1, 2, 3, 4],
+      'fern': [15, 60, 120, 240],
       'fittonia': [1, 1, 2],
     };
     for (final MapEntry(key: id, value: minutes) in stageTimes.entries) {
-      test('a $id grows up in minutes, a watering a stage', () {
+      test('a $id grows up a watering a stage', () {
         final type = kindOf(id)!;
         expect(type.stages, hasLength(minutes.length + 1));
         for (var i = 0; i < minutes.length; i++) {
@@ -43,13 +44,20 @@ void main() {
         }
         var plant = Plant(id, plot: Garden.startingPlot, plantedAt: planted);
         plant = plant.watered(type, planted);
-        expect(plant.dryIn(type, planted)!.inSeconds, closeTo(60, 1));
+        expect(
+          plant.dryIn(type, planted)!.inSeconds,
+          closeTo(minutes.first * 60, 1),
+        );
       });
     }
 
-    test('the baby grows up after 6 minutes of being fed', () {
+    test('the baby grows up after 4 hours of being fed, the adolescent '
+        'after 16 more', () {
+      // Hours, not minutes: the baby is ready on the first return and the
+      // adolescent is grown on day 2 or 3 (`docs/pacing-plan.md`).
       final ladybug = testContent.critter('ladybug');
-      expect(ladybug.stages[1].growTime, const Duration(minutes: 6));
+      expect(ladybug.stages[1].growTime, const Duration(hours: 4));
+      expect(ladybug.stages[2].growTime, const Duration(hours: 16));
     });
   });
 

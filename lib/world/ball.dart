@@ -514,7 +514,7 @@ abstract final class BallGame {
   static const returns = 3;
 
   /// How long between games that count, while the jar is open.
-  static const rest = Duration(seconds: 45);
+  static const rest = Duration(minutes: 20);
 
   /// How far a throw goes, with no charge and charged full (it lands by a
   /// path node about that far from where it was, [spread] either way).

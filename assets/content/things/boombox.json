@@ -11,8 +11,8 @@
   },
   "frames": ["rest", "beat", "build0", "build1", "build2"],
   "fills": "friends",
-  "restMinutes": 3,
-  "price": 30,
+  "restMinutes": 60,
+  "price": 50,
   "delivered": true,
   "music": {
     "notes": [28, 4]

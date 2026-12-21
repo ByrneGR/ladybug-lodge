@@ -55,17 +55,17 @@ void main() {
 
   group('the starter plant', () {
     test('a fittonia grows up in about four minutes and its bites come '
-        'back in minutes', () {
+        'back a watering an hour', () {
       var grow = Duration.zero;
       for (final s in fittonia.stages) {
         grow += s.growTime ?? Duration.zero;
       }
       expect(grow.inSeconds, closeTo(240, 2));
       expect(fittonia.bites!.perSide * 2, 4);
-      expect(fittonia.bites!.regrowTime.inMinutes, lessThanOrEqualTo(2));
+      expect(fittonia.bites!.regrowTime, const Duration(hours: 1));
       expect(
         testContent.plant('fern').bites!.regrowTime,
-        greaterThan(fittonia.bites!.regrowTime),
+        greaterThanOrEqualTo(fittonia.bites!.regrowTime),
       );
     });
   });

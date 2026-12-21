@@ -43,17 +43,18 @@ void main() {
   group('the baby', () {
     final baby = ladybug.stages[1];
 
-    test('crawls and eats, doesn\'t fly, and is grown after 6 minutes fed', () {
+    test('crawls and eats, doesn\'t fly, and is grown after 4 hours fed', () {
       expect(baby.name, 'baby');
       expect(baby.walks, isTrue);
       expect(baby.flight, CritterFlight.none);
       for (final p in [...CritterPose.eating, ...CritterPose.expressions]) {
         expect(baby.has(baby.shown(p)), isTrue, reason: '$p');
       }
-      // Quick, so the first session ends with it grown and flying.
-      expect(baby.growTime, const Duration(minutes: 6));
-      expect(ladybug.stageAt(const Duration(minutes: 5)), 1);
-      expect(ladybug.stageAt(const Duration(minutes: 6)), 2);
+      // Hours, so it's ready to grow up on the player's first return
+      // (`docs/pacing-plan.md`).
+      expect(baby.growTime, const Duration(hours: 4));
+      expect(ladybug.stageAt(const Duration(hours: 3)), 1);
+      expect(ladybug.stageAt(const Duration(hours: 4)), 2);
     });
   });
 
@@ -429,7 +430,7 @@ void main() {
           Nursling(
             'ladybug',
             stage: 1,
-            fedFor: const Duration(minutes: 7),
+            fedFor: const Duration(hours: 5),
             // Happy enough from the trampoline to grow up.
             stats: const Stats(happy: 3),
             fedUntil: arrived.add(const Duration(hours: 4)),
@@ -485,7 +486,9 @@ void main() {
             'ladybug',
             stage: 2,
             fedFor: ladybug.startOf(2),
-            fedUntil: arrived.add(const Duration(hours: 4)),
+            fedUntil: arrived.add(const Duration(hours: 20)),
+            // Cozy enough from a nap to grow up.
+            stats: const Stats(cozy: 2),
             checkedAt: arrived,
             arrivedAt: arrived.subtract(const Duration(hours: 2)),
           ),

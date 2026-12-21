@@ -178,7 +178,7 @@ class HideAndSeek {
 
   /// How long between games for one to fill a block (a game sooner is
   /// still played, for fun).
-  static const rest = Duration(minutes: 2);
+  static const rest = Duration(minutes: 30);
 
   /// How long the player's eyes stay covered while it counts, in seconds.
   static const countFor = 3.0;

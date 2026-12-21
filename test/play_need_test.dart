@@ -62,18 +62,20 @@ void main() {
       expect(() => Stats.needsFromJson({'grumpy': 2}), throwsFormatException);
     });
 
-    test('the baby needs Happy 3 to grow up', () {
-      expect(ladybug.stages[1].needs, {Stat.happy: 3});
+    test('the baby needs Happy 2 to grow up', () {
+      // One game of ball in the first session is enough, so the return is
+      // the payoff, not a chore (`docs/pacing-plan.md`).
+      expect(ladybug.stages[1].needs, {Stat.happy: 2});
       // Fed long enough but not happy enough: it waits.
-      final fed = baby(fedFor: const Duration(minutes: 9));
+      final fed = baby(fedFor: const Duration(hours: 5));
       expect(fed.stageIn(ladybug), 1);
       expect(fed.readyToGrow(ladybug), isFalse);
-      // Two blocks short.
-      expect(fed.needsIn(ladybug), {Stat.happy: 2});
+      // A block short.
+      expect(fed.needsIn(ladybug), {Stat.happy: 1});
       expect(bugNote(ladybug, fed, arrived), 'Fed · Needs to be happier');
       final happy = baby(
-        fedFor: const Duration(minutes: 9),
-        stats: const Stats(happy: 3),
+        fedFor: const Duration(hours: 5),
+        stats: const Stats(happy: 2),
       );
       // Happy enough: it's ready, and grows up when it's tapped.
       expect(happy.stageIn(ladybug), 1);
@@ -134,9 +136,10 @@ void main() {
     test('is a thing that fills Happy, bought with dew', () {
       expect(trampoline.fills, Stat.happy);
       expect(trampoline.frames.take(2), ['rest', 'sag']);
-      expect(trampoline.price, 20, reason: 'the first steps pay for it');
+      expect(trampoline.price, 30, reason: 'the first steps pay for it');
       expect(trampoline.bounceHeight, greaterThan(0));
-      expect(trampoline.rest, const Duration(minutes: 2));
+      // A go fills Happy about once a visit (`docs/pacing-plan.md`).
+      expect(trampoline.rest, const Duration(hours: 1));
     });
 
     test('is saved with the garden, and settled off a taken plot', () {

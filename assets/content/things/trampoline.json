@@ -31,8 +31,8 @@
     10
   ],
   "fills": "happy",
-  "restMinutes": 2,
-  "price": 20,
+  "restMinutes": 60,
+  "price": 30,
   "buildMinutes": 0.6,
   "story": {
     "seconds": 18.317,
