@@ -25,6 +25,7 @@ class WindowDay {
     this.birds = true,
     this.lampRays = 1,
     this.beam = false,
+    this.candle = false,
   });
 
   final String name;
@@ -63,6 +64,10 @@ class WindowDay {
   /// Whether the lighthouse's beam sweeps it (`LighthouseLamp`,
   /// [TerrariumArt.beam]), rather than its lamp flashing: at night.
   final bool beam;
+
+  /// Whether a candle burns on the sill by the cup of tea (`Teacup`): at
+  /// night.
+  final bool candle;
 }
 
 /// The days through the window: a new one every [every], never the same
@@ -136,6 +141,7 @@ abstract final class WindowDays {
     starry: true,
     birds: false,
     beam: true,
+    candle: true,
     lighting: Lighting.night.withView(
       bird: NightPalette.bird,
       sea: const SeaColors(

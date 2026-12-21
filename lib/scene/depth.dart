@@ -41,6 +41,10 @@ abstract final class Depth {
   /// hanging in front of the view and everything in it.
   static const roomCat = 9;
 
+  /// The cup of tea on the window's sill and its steam (`Teacup`), in the
+  /// room in front of the view.
+  static const sill = 10;
+
   /// The depth-sorted band starts here.
   static const ground = 1000;
 

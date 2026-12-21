@@ -71,7 +71,7 @@ GROUPS: dict[str, list[list[str]]] = {
         ["art/source/draw_mister.py"],
         ["art/pipeline/build_icons.py"],
     ],
-    "room": [["art/source/draw_cat.py"]],
+    "room": [["art/source/draw_cat.py"], ["art/pipeline/build_teacup.py"]],
     "scout": [["art/pipeline/build_scout.py", "--write"]],
     "sounds": [["art/pipeline/build_sounds.py"]],
     "bible": [["art/pipeline/build_bible.py"]],

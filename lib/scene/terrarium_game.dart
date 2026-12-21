@@ -96,6 +96,7 @@ import 'layers/sun_glow.dart';
 import 'breeze.dart';
 import 'grass.dart';
 import 'layers/seed_fluff.dart';
+import 'layers/teacup.dart';
 import 'lighting.dart';
 import 'light_pass.dart';
 import 'lit_art.dart';
@@ -1433,6 +1434,9 @@ class TerrariumGame extends FlameGame {
   /// ([GrassTuft]).
   late final grassTufts = [for (final t in Tuft.place(map)) GrassTuft(t)];
 
+  /// The cup of tea on the sill, steaming ([Teacup]).
+  late final Teacup teacup;
+
   /// Seeds' fluff drifting in at the window ([SeedFluff]).
   late final SeedFluff seedFluff;
   final critterShadows = <CritterShadow>[];
@@ -1548,6 +1552,7 @@ class TerrariumGame extends FlameGame {
         sheet: await images.load(RoomCat.file),
         random: ambientRandom(61),
       ),
+      teacup = Teacup(random: ambientRandom(43)),
     ]);
     final seaMask = await images.load(TerrariumArt.seaFile);
     final seaBytes = (await seaMask.toByteData(
