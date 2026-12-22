@@ -10,6 +10,7 @@ import 'package:little_critters/scene/layers/room_cat.dart';
 import 'package:little_critters/scene/ladder.dart';
 import 'package:little_critters/scene/layers/teacup.dart';
 import 'package:little_critters/scene/terrain_ground.dart';
+import 'package:little_critters/scene/layers/tree_sway.dart';
 import 'package:little_critters/scene/window_days.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/moss_bed.dart';
@@ -131,6 +132,8 @@ void main() {
       if (day.viewFile case final view?) want[view] = TerrariumArt.view.size;
       if (day.cloudsFile case final clouds?) want[clouds] = TerrariumArt.size;
     }
+    // The near trees' crowns that lean with the breeze, over the view.
+    want[TreeSway.crownsFile] = TerrariumArt.view.size;
     // The Terrain tool's ground and its patches, laid over the art.
     // The days' turn order is a coarse pixel each, over the view from the
     // coarse row at or over its top.

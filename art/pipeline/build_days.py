@@ -1232,6 +1232,42 @@ def turns(where: dict[str, np.ndarray]) -> np.ndarray:
     return np.clip(np.floor(cell * 256), 0, 255).astype(np.uint8)
 
 
+# --- the trees swaying --------------------------------------------------------------
+
+# How deep the near trees' crowns sway, rows down from their top edge: the
+# top rows lean the whole way, the next ones half as far (`TreeSway`).
+CROWN_TOP = 4
+CROWN_MID = 9
+
+# The smallest clump of tree pixels that sways: smaller ones are specks in
+# the houses' windows.
+CROWN_LEAST = 40
+
+
+def crowns(where: dict[str, np.ndarray]) -> np.ndarray:
+    """The near trees' crowns, for `TreeSway`, the view's size: red where a
+    crown leans the whole way, green where it leans half as far, blue where
+    a leaning crown may cover (its own tree, other trees, and what's behind
+    them: sky, sea, the far hills and the beach; never a house or rock)."""
+    h, w = where["sky"].shape
+    l, t, _, _ = VIEW
+    ys, xs = np.mgrid[t : t + h, l : l + w]
+    x0, y0, x1, y1 = ISLAND
+    trees = where["trees"] & ~((xs >= x0) & (xs < x1) & (ys >= y0) & (ys < y1))
+    lab, n = ndimage.label(trees)
+    sizes = ndimage.sum(trees, lab, range(1, n + 1))
+    trees = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s >= CROWN_LEAST])
+    top = tops(trees, CROWN_TOP)
+    mid = tops(trees, CROWN_MID) & ~top
+    cover = trees | where["sky"] | where["sea"] | where["hills"] | where["sand"]
+    out = np.zeros((h, w, 4), np.uint8)
+    out[..., 0] = np.where(top, 255, 0)
+    out[..., 1] = np.where(mid, 255, 0)
+    out[..., 2] = np.where(cover, 255, 0)
+    out[..., 3] = 255
+    return out
+
+
 def write_turns(steps: np.ndarray) -> None:
     out = np.zeros(steps.shape + (4,), np.uint8)
     out[..., :3] = 255
@@ -1340,6 +1376,7 @@ def main() -> None:
     if write:
         write_dart(built)
         write_turns(steps)
+        Image.fromarray(crowns(parts(view, sky, sea))).save(OUT / "crowns.png", optimize=True)
     if "--preview" in sys.argv:
         d = Path(sys.argv[sys.argv.index("--preview") + 1])
         Image.fromarray(steps).resize((steps.shape[1] * 8, steps.shape[0] * 8), Image.NEAREST).save(d / "turns.png")

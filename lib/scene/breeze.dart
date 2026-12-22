@@ -14,7 +14,8 @@ import 'terrarium_game.dart';
 /// band [gustReach] deep on either side of its [front]. Where it passes,
 /// the moss rustles (the light shader steps [rustleShare] of its pixels a
 /// ramp step lighter, as blades bend and catch the light: [rustleAt]),
-/// plants lean with it ([gustAt], `PlantSprite`), and dust in the air is
+/// plants lean with it ([gustAt], `PlantSprite`), as do the trees through
+/// the window as it comes in (`TreeSway`), and dust in the air is
 /// pushed along ([push]).
 ///
 /// The shader can throw a tree's leaf shadows into the window's light

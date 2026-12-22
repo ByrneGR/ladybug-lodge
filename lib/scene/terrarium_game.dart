@@ -87,6 +87,7 @@ import 'pile_bundle.dart';
 import 'celebration_rain.dart';
 import 'layers/birds.dart';
 import 'layers/roof_bird.dart';
+import 'layers/tree_sway.dart';
 import 'layers/after_rain.dart';
 import 'layers/snowfall.dart';
 import 'layers/stars.dart';
@@ -1373,6 +1374,9 @@ class TerrariumGame extends FlameGame {
   /// Far birds now and then crossing the window.
   late final BirdLayer birds;
 
+  /// The near trees through the window leaning with the breeze.
+  late final TreeSway treeSway;
+
   /// The robin now and then landing on a near roof.
   late final RoofBird roofBird;
 
@@ -1529,15 +1533,14 @@ class TerrariumGame extends FlameGame {
     final sky = await images.load(TerrariumArt.skyFile);
     final dissolve = await Dissolve.of(await images.load(Dissolve.file));
     final artClouds = await images.load(TerrariumArt.cloudsFile);
+    final views = [
+      for (final d in WindowDays.all)
+        d.viewFile == null ? null : await images.load(d.viewFile!),
+    ];
+    final crowns = await images.load(TreeSway.crownsFile);
     _turnDay();
     world.addAll([
-      WindowView(
-        views: [
-          for (final d in WindowDays.all)
-            d.viewFile == null ? null : await images.load(d.viewFile!),
-        ],
-        dissolve: dissolve,
-      ),
+      WindowView(views: views, dissolve: dissolve),
       stars = StarTwinkle(random: ambientRandom(23)),
       clouds = CloudLayer(
         clouds: artClouds,
@@ -1549,6 +1552,12 @@ class TerrariumGame extends FlameGame {
         dissolve: dissolve,
       ),
       birds = BirdLayer(sky: sky, random: random),
+      treeSway = await TreeSway.load(
+        crowns: crowns,
+        views: views,
+        art: await images.load(TerrariumArt.artFile),
+        dissolve: dissolve,
+      ),
       roofBird = RoofBird(random: ambientRandom(67)),
       basket = RopeBasket(random: ambientRandom(29))
         ..onFirework = _basketFirework,

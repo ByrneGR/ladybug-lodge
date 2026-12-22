@@ -24,30 +24,34 @@ abstract final class Depth {
   /// Far birds crossing the window, in front of the clouds.
   static const birds = 5;
 
+  /// The near trees' crowns through the window leaning with the breeze
+  /// (`TreeSway`), over the sky and sea behind them and the far birds.
+  static const treeSway = 6;
+
   /// The robin landing on the near roofs now and then (`RoofBird`), in
   /// front of the far birds.
-  static const roofBird = 6;
+  static const roofBird = 7;
 
   /// Litter flung out the window, sailing off into the view in front of
   /// the birds (drawn only in the window's opening, so its frame stays in
   /// front).
-  static const outside = 7;
+  static const outside = 8;
 
   /// Snow falling in the window's view on a snowy day (`Snowfall`), in
   /// front of everything out there.
-  static const snow = 8;
+  static const snow = 9;
 
   /// Drips, glints and a kite in the window's view on the rainbow day
   /// (`AfterRain`), with the snow.
-  static const afterRain = 9;
+  static const afterRain = 10;
 
   /// The cat asleep on top of the window frame (`RoomCat`), its tail
   /// hanging in front of the view and everything in it.
-  static const roomCat = 10;
+  static const roomCat = 11;
 
   /// The cup of tea on the window's sill and its steam (`Teacup`), in the
   /// room in front of the view.
-  static const sill = 11;
+  static const sill = 12;
 
   /// The depth-sorted band starts here.
   static const ground = 1000;
