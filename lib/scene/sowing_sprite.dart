@@ -61,15 +61,12 @@ double _back(double k) {
 /// the hole as it's dug (deeper and darker each scoop, `Sowing.holeDepth`)
 /// with its mound of dug soil beside it (`Sowing.moundSize`), the seed in
 /// the hole once dropped, the soil pushed back and patted over it; once
-/// patted down, a seed packet on a twig standing in its soil patch, so
-/// it's plain what's planted there till it sprouts. It shows the steps
-/// the trowel has struck so far ([SowingEffects.shown]), not the taps, so
-/// the ground changes as the trowel lands; the hole and mound ease to
-/// their new size ([ease]) as the scoops land. The twig grows up and the
-/// packet drops onto it and sways ([packetIn]); when the seed sprouts the
-/// packet hops off and fades ([packetOut]), and then it goes. On whole
-/// coarse pixels in the soil patch's browns, sorted with the plant's soil.
-/// With Reduce Motion it all just shows.
+/// patted down, the glow calling for its water ([SeedGlow]). It shows the
+/// steps the trowel has struck so far ([SowingEffects.shown]), not the
+/// taps, so the ground changes as the trowel lands; the hole and mound
+/// ease to their new size ([ease]) as the scoops land. When the seed
+/// sprouts it goes. On whole coarse pixels in the soil patch's browns,
+/// sorted with the plant's soil. With Reduce Motion it all just shows.
 class SowingSprite extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame> {
   SowingSprite(this.plant) {
@@ -84,8 +81,6 @@ class SowingSprite extends PositionComponent
     final steps = plant.plant.sowing ?? 0;
     _depth = Sowing.holeDepth(steps);
     _mound = Sowing.moundSize(steps);
-    // Already patted down (a saved seed): the packet's just there.
-    if (plant.plant.sown) _packet = packetIn;
   }
 
   final PlantSprite plant;
@@ -104,21 +99,13 @@ class SowingSprite extends PositionComponent
   /// The hole's half-width and half-height at its widest, in coarse pixels.
   static const holeHalf = (7.0, 2.7);
 
-  /// Where the seed packet's twig stands, in coarse pixels from [holeAt].
-  static const packetFrom = ui.Offset(11, -1);
-
   /// How quickly the hole and the mound reach their new size, per second
   /// (the share of the way left they go).
   static const ease = (hole: 16.0, mound: 7.0);
 
-  /// Seconds the packet takes to come in (its twig grows, it drops on and
-  /// sways), and to hop off and fade once the seed sprouts.
-  static const packetIn = 0.9, packetOut = 0.45;
-
   double _depth = 0, _mound = 0;
-  double? _packet, _gone;
 
-  /// Seconds the seed has waited for its water, its packet in ([SeedGlow]).
+  /// Seconds the seed has waited for its water, patted down ([SeedGlow]).
   double? get waiting => _waiting;
   double? _waiting;
 
@@ -137,13 +124,8 @@ class SowingSprite extends PositionComponent
   void update(double dt) {
     if (!plant.isMounted) return removeFromParent();
     final still = game.reduceMotion;
-    if (!plant.plant.isSeed) {
-      // Sprouted: the packet hops off, then it goes.
-      final g = (_gone ?? 0) + dt;
-      if (still || _packet == null || g >= packetOut) return removeFromParent();
-      _gone = g;
-      return;
-    }
+    // Sprouted: it goes.
+    if (!plant.plant.isSeed) return removeFromParent();
     final steps = shown ?? 0;
     final depth = Sowing.holeDepth(steps), mound = Sowing.moundSize(steps);
     if (still) {
@@ -154,32 +136,21 @@ class SowingSprite extends PositionComponent
       _mound += (mound - _mound) * math.min(1, dt * ease.mound);
     }
     if (Sowing.phaseOf(steps) == SowPhase.water) {
-      _packet = still ? packetIn : math.min(packetIn, (_packet ?? 0) + dt);
-      if (_packet! >= packetIn) {
-        // With Reduce Motion it glows steadily, at its pool's brightest.
-        _waiting = still ? SeedGlow.every / 2 : (_waiting ?? 0) + dt;
-      }
+      // With Reduce Motion it glows steadily, at its pool's brightest.
+      _waiting = still ? SeedGlow.every / 2 : (_waiting ?? 0) + dt;
     }
   }
 
   @override
   void render(ui.Canvas canvas) {
     final hole = holeAt;
-    final gone = _gone;
-    if (gone != null) {
-      final k = gone / packetOut;
-      canvas.saveLayer(
-        null,
-        ui.Paint()..color = ui.Color.fromRGBO(0, 0, 0, 1 - _in(k)),
-      );
-      renderPacket(canvas, hole + packetFrom, drop: 4 * math.sin(math.pi * k));
-      canvas.restore();
-      return;
-    }
     final steps = shown;
     if (steps == null) return;
-    if (_waiting case final w?) _glow(canvas, hole, w);
-    if (_packet case final t?) return _renderPacketIn(canvas, hole, t);
+    // Patted down: just the glow calling for its water.
+    if (Sowing.phaseOf(steps) == SowPhase.water) {
+      if (_waiting case final w?) _glow(canvas, hole, w);
+      return;
+    }
     // The soil turned over where it'll go back in, once patting starts.
     if (Sowing.phaseOf(steps) == SowPhase.pat) _turned(canvas, hole);
     if (_depth > 0.04) _hole(canvas, hole, _depth);
@@ -201,27 +172,6 @@ class SowingSprite extends PositionComponent
     if (SeedGlow.ringAt(w) case (final r, final a)) {
       drawGlowRing(canvas, center, r, a, color);
     }
-  }
-
-  /// The packet coming in, [t] seconds along: the twig grows up out of the
-  /// soil, then the packet drops onto it and sways to a stop.
-  void _renderPacketIn(ui.Canvas canvas, ui.Offset hole, double t) {
-    final at = hole + packetFrom;
-    const grow = 0.25, fall = 0.2;
-    if (t < grow) {
-      return renderPacket(
-        canvas,
-        at,
-        twig: (twigRows * _out(t / grow)).round().clamp(1, twigRows),
-      );
-    }
-    final f = (t - grow) / fall;
-    if (f < 1) {
-      return renderPacket(canvas, at, drop: 8 * (1 - _in(f)));
-    }
-    final s = (t - grow - fall) / (packetIn - grow - fall);
-    final lean = (1.6 * (1 - s) * math.sin(s * math.pi * 3)).round();
-    renderPacket(canvas, at, lean: lean);
   }
 
   /// Whether the coarse pixel ([x], [y]) from an oval's middle is inside it,
@@ -332,43 +282,6 @@ class SowingSprite extends PositionComponent
       }
     }
   }
-
-  /// The seed packet on its twig, the twig's foot at [at] (coarse pixels
-  /// on the patch), so a patted-down seed shows what's planted: [twig] of
-  /// its rows grown up so far, the packet [drop] coarse pixels above where
-  /// it hangs (none once it's landed) and leaning [lean] pixels sideways.
-  static void renderPacket(
-    ui.Canvas canvas,
-    ui.Offset at, {
-    int twig = twigRows,
-    double drop = 0,
-    int lean = 0,
-  }) {
-    for (var y = 0; y < twig; y++) {
-      _pixel(canvas, ui.Offset.zero, at.dx, at.dy - y, Palette.bark4);
-    }
-    if (twig < twigRows) return;
-    // The packet, hung on the twig's top: an outline, pale paper, a rosy
-    // band with the plant's color.
-    const w = 6, h = 7;
-    final left = at.dx - 2 + lean, top = at.dy - 15 - drop.round();
-    for (var y = -1; y <= h; y++) {
-      for (var x = -1; x <= w; x++) {
-        final edge = x < 0 || y < 0 || x == w || y == h;
-        final color = edge
-            ? Palette.wood1
-            : y == 3 || y == 4
-            ? Palette.rose5
-            : y == 0 && x <= 1
-            ? Palette.cream3
-            : Palette.cream2;
-        _pixel(canvas, ui.Offset.zero, left + x, top + y, color);
-      }
-    }
-  }
-
-  /// How tall the packet's twig is, in coarse pixels.
-  static const twigRows = 10;
 }
 
 /// A bit of soil (or the seed, or dust) on its way somewhere: from [from]
@@ -1177,7 +1090,7 @@ class SowingEffects extends Component with HasGameReference<TerrariumGame> {
   static final _bagCache = <int, Map<(int, int), ui.Color>>{};
 
   /// The upright seed bag's pixel at ([u], [v]) from its middle, or null:
-  /// a little paper sack like the packet (pale, lit on its left, with the
+  /// a little paper seed bag (pale, lit on its left, with the
   /// plant's rosy band and a seed on it), crimped under its open mouth.
   static ui.Color? _bagAt(int u, int v) {
     final half = switch (v) {

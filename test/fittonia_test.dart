@@ -209,7 +209,7 @@ void main() {
           game.map.bed.footOf(plot).translate(0, -2),
         );
         expect(tap.kind, isNot(WateringTapKind.grown));
-        run(Sprouting.end + SowingSprite.packetOut + 0.2);
+        run(Sprouting.end + 0.2);
         await game.ready();
         expect(seed.plant.isSeed, isFalse);
         expect(seed.sprouting, isFalse);

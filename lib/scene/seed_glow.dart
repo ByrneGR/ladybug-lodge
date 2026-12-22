@@ -9,7 +9,7 @@ import '../art/palette.dart';
 /// water it. Watered, it gives way to the sprout's own ring
 /// (`Sprouting.glowAt`), which spreads out from where it was.
 abstract final class SeedGlow {
-  /// Seconds it takes to fade in once the seed's packet is in.
+  /// Seconds it takes to fade in once the seed's patted down.
   static const fadeIn = 0.8;
 
   /// Seconds from one ring to the next (and one breath of the pool).

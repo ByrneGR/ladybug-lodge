@@ -112,15 +112,24 @@ void main() {
     },
   );
 
-  testWithGame<TerrariumGame>(
-    'never comes at night, nor with Reduce Motion',
-    () => _on(_night),
-    (game) async {
-      await game.ready();
-      _run(game, 200);
-      expect(game.roofBird.robin, isNull);
-    },
-  );
+  group("with the window's days on", () {
+    // Tests hold the window on its first day, a sunny one, unless asked.
+    setUp(() => WindowDays.enabled = true);
+    tearDown(() => WindowDays.enabled = false);
+
+    testWithGame<TerrariumGame>(
+      'never comes at night, nor with Reduce Motion',
+      () => _on(_night),
+      (game) async {
+        await game.ready();
+        // A frame sets the window's day.
+        game.update(0);
+        expect(WindowDays.all[game.windowDay.shown].robin, isNull);
+        _run(game, 200);
+        expect(game.roofBird.robin, isNull);
+      },
+    );
+  });
 
   testWithGame<TerrariumGame>('stays away with Reduce Motion', () => _on(0), (
     game,

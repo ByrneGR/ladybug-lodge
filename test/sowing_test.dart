@@ -265,7 +265,7 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'patted down, the trowel rises away and the packet comes in; then the can',
+      'patted down, the trowel rises away and the seed glows; then the can',
       jar,
       (game) async {
         var done = 0;
@@ -282,10 +282,12 @@ void main() {
         expect(game.sowing, isNull);
         await game.ready();
         expect(game.world.children.whereType<SowingEffects>(), isEmpty);
-        // It sprouts: the packet hops off, and the ground's sprite goes.
+        // Patted down, no packet marks it: just the glow calling for water.
+        final sprite = game.world.children.whereType<SowingSprite>().single;
+        expect(sprite.waiting, isNotNull);
+        // It sprouts: the ground's sprite goes.
         game.water(seed);
-        expect(game.world.children.whereType<SowingSprite>(), hasLength(1));
-        run(game, SowingSprite.packetOut + 0.1);
+        run(game, 0.1);
         await game.ready();
         expect(game.world.children.whereType<SowingSprite>(), isEmpty);
       },
