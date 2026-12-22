@@ -41,6 +41,7 @@ import '../world/hiding_spots.dart';
 import '../world/nursery.dart';
 import '../world/wallet.dart';
 import '../world/plants.dart';
+import '../world/quest_queue.dart';
 import '../world/sowing.dart';
 import '../world/stats.dart';
 import '../world/terrain.dart';
@@ -3098,6 +3099,42 @@ class TerrariumGame extends FlameGame {
   /// Whether the jar has a thing of [kind] (built or not).
   bool hasThing(ThingKind kind) =>
       thingSprites.any((t) => t.kind.id == kind.id);
+
+  /// The things the jar has, in the order they were got (the ball last),
+  /// with the quests done with each and whether they could be done now
+  /// (`QuestQueue`).
+  List<ItemQuests> get itemQuests => !isLoaded
+      ? const []
+      : [
+          for (final t in thingSprites)
+            (quests: t.kind.quests, usable: t.ready && _usable(t.kind)),
+          if (_ball != null) (quests: Ball.quests, usable: _anyHatched),
+        ];
+
+  /// Whether a bug would have a go on a built [kind] now, or is having one:
+  /// not while they're all resting from the last, or full of what it fills.
+  /// A dance needs no rest.
+  bool _usable(ThingKind kind) {
+    final at = gardenTime;
+    bool any(bool Function(int i) test) =>
+        Iterable<int>.generate(critterSprites.length).any(test);
+    if (kind.bounces) {
+      return any(
+        (i) => critterSprites[i].wander.jumping || _wantsToJump(i, at),
+      );
+    }
+    if (kind.isBed) return sleeper != null || any((i) => _wantsANap(i, at));
+    return kind.playable && _anyHatched;
+  }
+
+  /// Whether any bug being raised is out of its egg.
+  bool get _anyHatched {
+    for (final (i, n) in _nurslings.indexed) {
+      final c = critterSprites[i];
+      if (n != null && c.egg == null && !n.isEggIn(c.type)) return true;
+    }
+    return false;
+  }
 
   /// A thing the carpenter ants are still building, or null.
   ThingSprite? get beingBuilt =>

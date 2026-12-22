@@ -451,6 +451,7 @@ class Milestones {
     this.done = const {},
     this.claimed = const {},
     this.exp = 0,
+    this.aside,
   });
 
   static const section = 'milestones';
@@ -462,20 +463,29 @@ class Milestones {
   final Set<Milestone> claimed;
   final int exp;
 
+  /// A quest of a thing the jar has, up ahead of its turn while [next]
+  /// waits on time (`QuestQueue`); null for none. Not saved: it's worked
+  /// out as the jar runs.
+  final Milestone? aside;
+
   /// The caretaker level its [exp] reaches.
   int get level => Caretaker.levelOf(exp);
 
-  /// The milestone on show: the first not yet collected, or null once
-  /// they all are.
-  Milestone? get current =>
+  /// The milestone on show: the one up ahead of its turn ([aside]), else
+  /// the [next] in order; null once they're all collected.
+  Milestone? get current => aside ?? next;
+
+  /// The first in order not yet collected, or null once they all are.
+  Milestone? get next =>
       Milestone.inPlay.where((m) => !claimed.contains(m)).firstOrNull;
 
   /// Whether [m] has come up: it's on show, or was crossed off or
   /// collected (every one has, once none is left to show).
   bool reached(Milestone m) {
-    final on = current;
+    final on = next;
     return on == null ||
         on.index >= m.index ||
+        m == aside ||
         done.contains(m) ||
         claimed.contains(m);
   }
@@ -489,12 +499,21 @@ class Milestones {
   /// With [m] crossed off; itself if it already was.
   Milestones did(Milestone m) => done.contains(m)
       ? this
-      : Milestones(done: {...done, m}, claimed: claimed, exp: exp);
+      : Milestones(
+          done: {...done, m},
+          claimed: claimed,
+          exp: exp,
+          aside: aside,
+        );
+
+  /// With [m] up ahead of its turn, or none (null).
+  Milestones withAside(Milestone? m) =>
+      Milestones(done: done, claimed: claimed, exp: exp, aside: m);
 
   /// With [n] more exp, from play rather than a milestone (a bullseye
   /// into the basket).
   Milestones gained(int n) =>
-      Milestones(done: done, claimed: claimed, exp: exp + n);
+      Milestones(done: done, claimed: claimed, exp: exp + n, aside: aside);
 
   /// With every one of [ms] crossed off.
   Milestones didAll(Iterable<Milestone> ms) =>
@@ -552,6 +571,7 @@ class Milestones {
   bool operator ==(Object other) =>
       other is Milestones &&
       other.exp == exp &&
+      other.aside == aside &&
       other.done.length == done.length &&
       other.done.containsAll(done) &&
       other.claimed.length == claimed.length &&
@@ -560,6 +580,7 @@ class Milestones {
   @override
   int get hashCode => Object.hash(
     exp,
+    aside,
     Object.hashAllUnordered(done),
     Object.hashAllUnordered(claimed),
   );

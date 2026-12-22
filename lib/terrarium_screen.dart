@@ -49,6 +49,7 @@ import 'world/egg_warmth.dart';
 import 'world/field_book.dart';
 import 'world/letters.dart';
 import 'world/milestones.dart';
+import 'world/quest_queue.dart';
 import 'world/shelf.dart';
 import 'world/garden.dart';
 import 'world/garden_clock.dart';
@@ -230,6 +231,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     final levelled = got.milestones.level > level;
     setState(() => _milestones = got.milestones);
     _saveMilestones();
+    // What shows next: the next in order, or another thing's quest.
+    _checkLongWait();
     // The next milestone's tool comes up with it.
     _revealTools();
     final dew = got.milestone.dew;
@@ -2127,19 +2130,24 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   /// ([LongWait.of]): its pill says the jar's caught up for now.
   Duration? _milestoneWait;
 
-  /// Keeps [_milestoneWait] up to date, rebuilding only when what the pill
-  /// says changes (a wait starts or ends, or turns from later today to
-  /// tomorrow).
+  /// Keeps the quest on show and [_milestoneWait] up to date: while the
+  /// next in order waits on time, a quest of a thing the jar has shows in
+  /// its place ([QuestQueue.aside]); with none to do, a long wait's pill.
+  /// Rebuilds only when what the pill says changes (a quest steps in or
+  /// out, a wait starts or ends, or turns from later today to tomorrow).
   void _checkLongWait() {
-    final m = _milestones.current;
-    final wait =
-        _stress == null &&
-            _keepsMilestones &&
-            game.isLoaded &&
-            m != null &&
-            !_milestones.ready
-        ? LongWait.of(m, game.waits)
-        : null;
+    Duration? wait;
+    if (_keepsMilestones) {
+      final waits = game.waits;
+      final aside = QuestQueue.aside(_milestones, waits, game.itemQuests);
+      if (aside != _milestones.aside) {
+        setState(() => _milestones = _milestones.withAside(aside));
+      }
+      final m = _milestones.current;
+      if (m != null && aside == null && !_milestones.ready) {
+        wait = LongWait.of(m, waits);
+      }
+    }
     String? said(Duration? d) => d == null ? null : LongWait.later(d);
     if (said(wait) == said(_milestoneWait)) {
       _milestoneWait = wait;

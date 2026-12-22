@@ -41,8 +41,9 @@ For each new one:
    - **Already true in the save** → `trueIn` (e.g. a stage reached, a stat full, a plant on some plot). Gets old saves and anything done in the background for free. If it needs data `trueIn` lacks, add a named parameter and pass it from `_didInJar`.
    - **Something that pays** → `forEarning`.
    - **A moment** → an existing game callback wired in `_configure` (`..onX = (...) => _did(const [Milestone.x])`), or add a `void Function(...)? onX` to `TerrariumGame` where the moment happens and wire that.
-4. **Reduce Motion**: check that the quest can still be done with it on. Some features don't run at all with Reduce Motion (the balloon, first flight's show, dance hops). Give those another way to cross off (the bullseye counts any sweep), or use `trueIn`.
-5. **Helpers that key on a quest**: `toolWanted` (the tool it introduces comes up with it), `spotToNudge` (the idle finger: e.g. it taps the ball for every ball quest), the shop's tags and `_wantsBall`. Extend them if the new quest belongs with one.
+4. **A quest done with a thing from the shop**: add its name to the thing's manifest (`quests` in `assets/content/things/<id>.json`; the ball's are `Ball.quests`), so getting the thing queues it and it can come up ahead of its turn while the next in order waits on time (`lib/world/quest_queue.dart`). A new kind of thing also needs a say in `TerrariumGame._usable` if a bug can't always have a go on it.
+5. **Reduce Motion**: check that the quest can still be done with it on. Some features don't run at all with Reduce Motion (the balloon, first flight's show, dance hops). Give those another way to cross off (the bullseye counts any sweep), or use `trueIn`.
+6. **Helpers that key on a quest**: `toolWanted` (the tool it introduces comes up with it), `spotToNudge` (the idle finger: e.g. it taps the ball for every ball quest), the shop's tags and `_wantsBall`. Extend them if the new quest belongs with one.
 
 ## 4. Rework the order
 

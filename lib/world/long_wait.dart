@@ -52,8 +52,8 @@ abstract final class LongWait {
 
   /// How long until [m] can move on by itself, as of [w], if that's a
   /// long wait; otherwise null (the player can do something now, or the
-  /// wait is short, or [m] doesn't wait on time).
-  static Duration? of(Milestone m, JarWaits w) {
+  /// wait is short, under [least], or [m] doesn't wait on time).
+  static Duration? of(Milestone m, JarWaits w, {Duration least = least}) {
     if (w.busy) return null;
     final wait = switch (m) {
       Milestone.growUp => w.untilGrowUp,

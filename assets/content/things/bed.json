@@ -28,6 +28,7 @@
   "fills": "cozy",
   "restMinutes": 120,
   "price": 40,
+  "quests": ["nap"],
   "buildMinutes": 0.6,
   "nap": {
     "napMinutes": 1,

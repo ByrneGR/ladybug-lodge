@@ -13,6 +13,7 @@
   "fills": "friends",
   "restMinutes": 60,
   "price": 50,
+  "quests": ["dance"],
   "delivered": true,
   "music": {
     "notes": [28, 4]

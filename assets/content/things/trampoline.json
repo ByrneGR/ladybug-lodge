@@ -33,6 +33,7 @@
   "fills": "happy",
   "restMinutes": 60,
   "price": 30,
+  "quests": ["trampoline", "flip"],
   "buildMinutes": 0.6,
   "story": {
     "seconds": 18.317,

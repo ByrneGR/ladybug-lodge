@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'cheer.dart';
+import 'milestones.dart';
 
 /// The ball (`docs/ball-rally-plan.md`): the first toy, the shop's first
 /// item ([price]), a magic ball lying loose on the moss (no plot). A rally: the player taps it and it
@@ -38,6 +39,15 @@ class Ball {
 
   /// What it costs in the shop (dewdrops): one to a jar.
   static const price = 10;
+
+  /// The quests done with it, in the order they come up: getting it queues
+  /// them (`QuestQueue`), as a thing's manifest does (`ThingKind.quests`).
+  static const quests = [
+    Milestone.play,
+    Milestone.power,
+    Milestone.catchBall,
+    Milestone.header,
+  ];
 
   /// How long a shot hangs in the air: [shotBase], plus a second per
   /// [shotSpeed] art pixels it goes, plus [shotPowerTime] at full power,

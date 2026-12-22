@@ -3,6 +3,7 @@ import 'dart:ui';
 import '../content/content.dart';
 import 'build_story.dart';
 import 'build_visit.dart';
+import 'milestones.dart';
 import 'moss_bed.dart';
 import 'plants.dart';
 import 'stats.dart';
@@ -35,6 +36,7 @@ class ThingKind implements Placeable, WallBound {
     this.againstWall = false,
     this.playable = true,
     this.pool,
+    this.quests = const [],
   });
 
   factory ThingKind.fromJson(Map<String, Object?> map) {
@@ -84,8 +86,18 @@ class ThingKind implements Placeable, WallBound {
         ),
         _ => null,
       },
+      quests: [
+        if (map['quests'] case final List<Object?> ids)
+          for (final id in ids)
+            Milestone.values.asNameMap()[id] ??
+                (throw FormatException('no quest "$id"')),
+      ],
     );
   }
+
+  /// The quests done with it (its manifest's `quests`), in the order they
+  /// come up: getting one queues them (`QuestQueue`).
+  final List<Milestone> quests;
 
   /// Whether it stands only against a terrace wall (the waterfall: its
   /// manifest's `againstWall`), on a plot right under one
