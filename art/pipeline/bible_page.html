@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bugs and plants bible</title>
+<meta name="claude:search" content="A design bible for a cozy pixel-art bug nursery game, in three tabs: the bugs (a ladybug through its life stages and two carpenter ants), the plants (a fittonia, a fern and a shelved mushroom) and the tank (the terraced planter by itself, bare). Every sprite plays its real animations at crisp whole-pixel scale, with growth reels you can scrub, bitten and overgrown looks, the art rules and the palette each uses. Like a game studio's character and prop sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f7f0e1,#122322);--ink:light-dark(#2a1d1a,#f3ead7);--soft:light-dark(#6b5a52,#b9c9c3);
+--teal:light-dark(#2e7470,#1c4846);--teal2:light-dark(#3f8d86,#275e5a);--on:#fbf3e2;
+--card:light-dark(#fffaf0,#1a302f);--line:light-dark(#e6dac2,#2c4644);
+--red:light-dark(#d23c46,#ff6b72);--moss:light-dark(#8c8a1c,#6f6c16);--moss2:light-dark(#a6a223,#827f1a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Pixelify Sans",Nunito,sans-serif;line-height:1.05;margin:0;font-weight:700}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(28px,3.6vw,40px)}
+h3{font-size:22px;font-weight:500}
+p{margin:.4em 0;max-width:68ch}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(4vw,16px)}
+header{background:var(--teal);color:var(--on);padding-top:28px}
+header p{color:#d8ebe6}
+nav{display:flex;gap:8px;margin-top:22px}
+nav button{font:700 20px "Pixelify Sans",sans-serif;border:0;border-radius:14px 14px 0 0;padding:10px 22px 8px;min-height:48px;
+ background:var(--teal2);color:var(--on);cursor:pointer;display:flex;align-items:flex-end;gap:10px}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+nav button:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.stage{background:var(--teal);color:var(--on)}
+.line{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:center;gap:clamp(12px,3vw,40px);padding:20px 0 0}
+.line figure{margin:0;display:flex;flex-direction:column;align-items:center}
+.line figcaption{font:600 14px Nunito,sans-serif;color:#d8ebe6;margin-top:6px;text-align:center}
+.ground{height:22px;background:linear-gradient(var(--moss2),var(--moss));border-top:3px solid #c7c22a;margin-top:-2px}
+.note{font-size:14px;color:var(--soft)}
+section.band{padding-block:clamp(28px,4vw,56px);border-bottom:1px solid var(--line)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px 28px;margin:18px 0 0;padding:0;list-style:none}
+.rules li{padding-left:18px;position:relative}
+.rules li::before{content:"";position:absolute;left:0;top:.55em;width:8px;height:8px;background:var(--red)}
+.rules b{display:block}
+.who{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px 32px;align-items:start;margin-top:26px}
+.who .big{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;align-items:flex-end;justify-content:center}
+.stats{display:flex;flex-wrap:wrap;gap:6px 22px;margin:10px 0;padding:0;list-style:none}
+.stats li{font-size:14px;color:var(--soft)}
+.stats b{display:block;color:var(--ink);font-size:20px;font-family:"Pixelify Sans",sans-serif;font-weight:500}
+.fact{border-left:4px solid var(--red);padding:2px 0 2px 12px;font-style:italic}
+.reel{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px;align-items:flex-end}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 10px 6px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.tile span{font-size:13px;color:var(--soft);text-align:center}
+.tile.sm{padding:6px 6px 2px}
+.sub{margin-top:22px;font:600 13px Nunito;color:var(--soft)}
+.spr{image-rendering:pixelated;image-rendering:crisp-edges;background-repeat:no-repeat;
+ width:calc(var(--w)*var(--z)*1px);height:calc(var(--h)*var(--z)*1px);
+ background-size:calc(var(--sw)*var(--z)*1px) calc(var(--h)*var(--z)*1px);
+ background-position:calc(var(--f,0)*var(--w)*var(--z)*-1px) 0}
+.z5{--z:5}.z4{--z:4}.z3{--z:3}.z2{--z:2}.z1{--z:1}
+@media(max-width:700px){.z5{--z:3}.z4{--z:3}.z3{--z:2}.who{grid-template-columns:minmax(0,1fr)}.who .big{justify-self:start}}
+@media(max-width:420px){.z4{--z:2}.z3{--z:2}.z2{--z:1}}
+.pal{display:flex;flex-wrap:wrap;gap:14px 22px;margin-top:14px}
+.pal div{display:flex;flex-direction:column;gap:4px}
+.pal span{font-size:13px;color:var(--soft)}
+.pal i{display:flex}.pal i b{width:26px;height:26px}
+.player{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:end}
+.ctl{display:flex;flex-direction:column;gap:10px}
+.ctl input{width:100%;accent-color:var(--red);height:44px}
+.marks{display:flex;flex-wrap:wrap;gap:6px}
+.marks button,.play{font:600 14px Nunito;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:0 14px;min-height:44px;cursor:pointer}
+.marks button.on{background:var(--red);border-color:var(--red);color:#fff}
+.play{align-self:flex-start;font-weight:800}
+@media(max-width:700px){.player{grid-template-columns:minmax(0,1fr)}}
+.shelf{display:inline-block;font:600 13px Nunito;background:var(--line);border-radius:999px;padding:2px 10px;vertical-align:middle;margin-left:8px}
+.grid3{display:grid;grid-template-columns:auto repeat(3,auto);gap:8px;align-items:center;justify-content:start}
+.grid3 .h{font-size:13px;color:var(--soft);text-align:center}
+.tankbox{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px;overflow-x:auto;display:flex;justify-content:center}
+.tankbox img{image-rendering:pixelated;image-rendering:crisp-edges;display:block;max-width:none}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <h1>Bugs and plants bible</h1>
+  <p>Every bug and plant in Little Critters, and the tank they live in, drawn from the game's own sprite sheets at whole-pixel scale and playing the animations the game plays. Anything new should look like it belongs beside these.</p>
+  <nav role="tablist" aria-label="Sections">
+   <button role="tab" id="t-bugs" aria-controls="bugs" aria-selected="true">Bugs</button>
+   <button role="tab" id="t-plants" aria-controls="plants" aria-selected="false">Plants</button>
+   <button role="tab" id="t-tank" aria-controls="tank" aria-selected="false">Tank</button>
+  </nav>
+ </div>
+</header>
+
+<main>
+<div id="bugs" role="tabpanel" aria-labelledby="t-bugs">
+ <div class="stage"><div class="wrap"><div class="line" id="bugline"></div></div><div class="ground"></div></div>
+ <div class="wrap"><p class="note" style="padding-top:8px">Side by side at the same scale, feet on one ground line: the ladybug's four stages, then Burl and Chip, the carpenter ants.</p></div>
+
+ <section class="band"><div class="wrap">
+  <h2>How a bug is drawn</h2>
+  <ul class="rules">
+   <li><b>One pixel size</b>Drawn at the game's fine pixel: one pixel of a sheet is one game pixel. The grown ladybug's body is 36 × 64 on a 76 × 68 canvas, wider for its wings, taller for hanging legs.</li>
+   <li><b>Outlined in its own hue</b>A dark plum-brown (chitin) outline, never black. That's what pops a bug off the moss, which has none.</li>
+   <li><b>Lit from the upper left</b>Painted light stays on the sun's side. Facing left, the sheet is mirrored but each dome's light is mirrored back.</li>
+   <li><b>Friendly faces</b>A cream face, big tall sparkly eyes, rosy cheeks. Faces are stamped over the rest frame, so every pose can smile, wink or look curious.</li>
+   <li><b>The same bug all its life</b>The baby wears the grown head on a larva's body; the adolescent is the grown body, spotless. You can always tell who it'll become.</li>
+   <li><b>Never a hard cut</b>Breathing, blinking and twitching each ease through a half frame. No frame shows for less than 1/30 s.</li>
+  </ul>
+ </div></section>
+
+ <section class="band"><div class="wrap">
+  <h2>The ladybug</h2>
+  <p id="lbintro"></p>
+  <div id="lbstages"></div>
+ </div></section>
+
+ <section class="band"><div class="wrap">
+  <h2>The carpenter ants</h2>
+  <p>Randy and Chip build the jar's things. They run in with a ladder, climb over the planter's rim, work at a thing in turns until it's built, cheer, and carry the ladder off toward you. They're visitors: never raised or saved.</p>
+  <ul class="rules">
+   <li><b>One uniform, opposite builds</b>Randy is short, round and gruff but kind (64 tall, the ladybug's height); Chip is tall, lanky and bashful (86 tall).</li>
+   <li><b>Shared kit</b>Maroon ants in the shell and chitin reds, cream faces, gold hard hats the antennae poke through, pink-tipped antennae, brown boots, sage work suits.</li>
+   <li><b>Built from shapes</b>Each part is a blob or capsule with its own outline, shaded as a dome lit from the upper left, either facing.</li>
+   <li><b>Cartoon timing</b>Every loop and gag below plays with the frame times from its manifest, as in the game.</li>
+  </ul>
+  <div id="ants"></div>
+ </div></section>
+
+ <section class="band"><div class="wrap">
+  <h2>Bug colors</h2>
+  <p>Every color the bugs use, by palette family, darkest first. All of it comes from the game's palette; a new bug should mostly stay inside these.</p>
+  <div class="pal" id="bugpal"></div>
+ </div></section>
+</div>
+
+<div id="plants" role="tabpanel" aria-labelledby="t-plants" hidden>
+ <div class="stage"><div class="wrap"><div class="line" id="plantline"></div></div><div class="ground"></div></div>
+ <div class="wrap"><p class="note" style="padding-top:8px">Grown, each on its soil patch, with a grown ladybug for scale.</p></div>
+
+ <section class="band"><div class="wrap">
+  <h2>How a plant is drawn</h2>
+  <ul class="rules">
+   <li><b>Fits a plot</b>Each stands in a soil patch 52 × 14, its foot six rows down. Grown, it fits a plot and doesn't hide the plant behind it by more than 30% of that plant's height.</li>
+   <li><b>Outlined in its own darkest green</b>The fern in fern0, the fittonia in nerve0, the mushroom in deep rose. Never black.</li>
+   <li><b>Every stage on one canvas</b>Same size and foot in every stage, so it grows in place. Each stage is drawn from data by a script, not by hand, frame by frame.</li>
+   <li><b>Grows along its own pixels</b>48 frames between stages: new fronds and leaves push out from the foot along the plant, their growing tips outlined, so each frame shows a little more.</li>
+   <li><b>Bites are notches</b>Cut at a grown ladybug's mouth height, outlined like the rest, two a side, the left mirrored for the right.</li>
+   <li><b>Dries in place</b>Overgrowth browns one of the plant's own fronds or leaves from its tip, in the dried fern's tans, for the shears to saw off.</li>
+  </ul>
+ </div></section>
+
+ <div id="plantlist"></div>
+
+ <section class="band"><div class="wrap">
+  <h2>Plant colors</h2>
+  <p>Every color the plants and their soil use, by palette family. The fern and the fittonia each have a hand-picked green ramp (fern, nerve) that the background never uses.</p>
+  <div class="pal" id="plantpal"></div>
+ </div></section>
+</div>
+
+<div id="tank" role="tabpanel" aria-labelledby="t-tank" hidden>
+ <section class="band"><div class="wrap">
+  <h2>The tank</h2>
+  <p>The terraced planter by itself, bare, as the game draws it before anything's planted or hatched: a teal and cream scalloped ceramic planter, its moss in three flat terraces stepped down by low pebble walls with stone stairs at alternating sides, under the window onto the seaside town. The garden ships bare; décor is bought.</p>
+  <ul class="stats" id="tankstats"></ul>
+  <div class="marks" id="tankzoom" style="margin-top:12px" aria-label="Scale"></div>
+  <div class="tankbox"><img id="tankimg" alt="The terraced planter, bare: three moss terraces under a window onto a seaside town"></div>
+  <p class="note">One pixel of the picture is one game pixel, scaled by whole numbers, crisp. The sky, clouds and sea are drawn over the window as their own layers in the game; the room around it is <code>room.png</code>.</p>
+ </div></section>
+
+ <section class="band"><div class="wrap">
+  <h2>How the tank is drawn</h2>
+  <ul class="rules">
+   <li><b>No outline</b>The background's shapes separate by value alone, so outlined bugs and plants pop off it.</li>
+   <li><b>Calm, mid-value moss</b>Soft patches, darker toward the rim and the walls, grained so the light's steps dither. The bugs and plants are always brighter.</li>
+   <li><b>Flat terraces</b>Each terrace is flat; rows of plots across them, walk lanes between, stairs at alternating sides.</li>
+   <li><b>One painting, snapped</b>Built from one painting by <code>art/pipeline/build_planter.py</code>, snapped to the game's grid and palette. Rerun it rather than editing its outputs.</li>
+  </ul>
+ </div></section>
+
+ <section class="band"><div class="wrap">
+  <h2>Tank colors</h2>
+  <p>Every color in the tank, by palette family, darkest first.</p>
+  <div class="pal" id="tankpal"></div>
+ </div></section>
+</div>
+</main>
+
+<script>
+{
+const D = __DATA__;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const words = s => s.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase();
+const anims = [];
+// A sprite: sheet src, frame w,h, frames in sheet n, zoom class, and frames to play: [[index, seconds], ...]
+function spr(src, w, h, n, z, seq, f0) {
+  const id = anims.length;
+  anims.push({seq: seq || null, t: 0, el: null});
+  return `<div class="spr ${z}" data-a="${id}" role="img" style="--w:${w};--h:${h};--sw:${w*n};--f:${f0 ?? (seq ? seq[0][0] : 0)};background-image:url(${src})"></div>`;
+}
+const cap = (inner, label, cls='tile') => `<div class="${cls}">${inner}<span>${esc(label)}</span></div>`;
+
+// ---- Bugs
+const lb = D.bugs.ladybug, st = Object.fromEntries(lb.stages.map(s => [s.name, s]));
+const pi = (s, p) => s.poses.indexOf(p);
+const seqOf = (s, list) => { const out = list.filter(([p]) => pi(s, p) >= 0).map(([p, t]) => [pi(s, p), t]); return out.length ? out : null; };
+const IDLE = [['rest',.9],['breatheHalf',.12],['breathe',.5],['breatheHalf',.12],['rest',.7],['blinkHalf',.05],['blink',.1],['blinkHalf',.05],['rest',1],['twitchHalf',.08],['twitch',.35],['twitchHalf',.08]];
+const WALK = [0,1,2,3,4,5,6,7].map(i => ['walk'+i, .09]);
+const FLY = [0,1,2,3,4,5].map(i => ['fly'+i, 1/24]);
+const rep = (a, n) => Array.from({length: n}, () => a).flat();
+const LOOPS = {
+  egg: [['Wobble and hatch', [['rest',1.2],['wobbleLeft',.15],['wobbleRight',.15],['wobbleLeft',.15],['wobbleRight',.15],['rest',.8],['crack',.6],['burst',.6]]]],
+  baby: [['Idle', IDLE], ['Crawl', WALK], ['Sipping nectar', [['rest',.4],['gulp',.5],['munch',.2],['munchDown',.2],['munch',.2],['munchDown',.2],['crouch',.15],['yum',.8]]]],
+  adolescent: [['Idle', IDLE], ['Walk', WALK], ['Trying its wings', [['rest',.5],['liftoff0',.1],['liftoff1',.1],['liftoff2',.1],['liftoff3',.1], ...rep([['fly0',.042],['fly2',.042],['fly4',.042]], 6), ['flutterLand',.15],['stumble',.5],['steady',.7],['rest',.4]]], ['Biting a plant', [['rest',.5],['reach',.35],['chomp',.3],['tug',.3],['munch',.2],['munchDown',.2],['yum',.7]]]],
+  grown: [['Idle', IDLE], ['Walk', WALK], ['Fly', rep(FLY, 1)], ['Take off and land', [['rest',.5],['liftoff0',.1],['liftoff1',.1],['liftoff2',.1],['liftoff3',.1],['pushOff',.12], ...rep(FLY, 5), ['touchdown',.15],['squash',.12],['crouch',.2],['wink',.6]]], ['Happy flight', [0,1,2,3,4,5].map(i => ['flyHappy'+i, 1/24])], ['Biting a plant', [['rest',.5],['reach',.35],['chomp',.3],['tug',.3],['munch',.2],['munchDown',.2],['yum',.7]]]],
+};
+const FACES = ['rest','happy','curious','wink','surprised','gulp','munch','yum','reach','chomp','tug','crouch','stretch','squash','front','flutterLand','stumble','steady','pushOff','touchdown','flyKick0','flyReach0','wobbleLeft','crack','burst'];
+const NAME = {egg: 'Egg', baby: 'Baby', adolescent: 'Adolescent', grown: 'Grown'};
+const ABOUT = {
+  egg: 'A cream egg with shell-red dots, 20 × 26 on its canvas. It hops about while it wants warming and hatches after three warmings.',
+  baby: 'A larva with the grown ladybug\'s head: stubby antennae, a curl of hair, rounder eyes set lower and a little pacifier. Round chitin segments with shell-orange spots trail off behind it. It crawls, and is hand-fed nectar.',
+  adolescent: 'The grown ladybug before its spots come in: a narrower shell repainted as two smooth glossy domes. It walks, and its soft wings only manage a hop and a stumble.',
+  grown: 'A chibi ladybug standing upright, facing you and turned a little to the right: a plum hood with a glossy streak, a cream face, a red shell with big maroon spots. It walks, flies tours of the jar and grazes on grown plants.',
+};
+const mins = h => h == null ? null : (h*60 < 1 ? Math.round(h*3600)+' s' : (+(h*60).toFixed(1))+' min');
+const bigz = s => s.size[0] < 40 ? 'z5' : 'z4';
+document.getElementById('lbintro').textContent = `Four stages, egg to grown. Grown, it eats ${lb.eats.join(' and ')}. Hatched, it's named from a list like ${lb.names.slice(0,4).join(', ')}.`;
+document.getElementById('lbstages').innerHTML = lb.stages.map(s => {
+  const n = s.poses.length, [w, h] = s.size, src = s.sheet;
+  const loops = LOOPS[s.name].filter(([, l]) => seqOf(s, l)).map(([label, l]) => cap(spr(src, w, h, n, 'z3', seqOf(s, l)), label)).join('');
+  const faces = FACES.filter(p => pi(s, p) >= 0).map(p => cap(spr(src, w, h, n, 'z2', null, pi(s, p)), words(p), 'tile sm')).join('');
+  const stats = [[`${w} × ${h}`, 'canvas'], [s.poses.length, 'frames'],
+    s.sips && [s.sips, 'nectar sips'], s.growHours && s.name !== 'egg' && [mins(s.growHours), 'fed to grow'],
+    s.needs && [Object.entries(s.needs).map(([k, v]) => `${k} ${v}`).join(', '), 'needs'],
+    [s.name === 'egg' ? 'no' : s.flight === 'flutter' ? 'hops' : s.poses.includes('fly0') ? 'yes' : 'no', 'flies']].filter(Boolean);
+  return `<div class="who">
+    <div class="big">${spr(src, w, h, n, bigz(s), seqOf(s, s.name === 'egg' ? LOOPS.egg[0][1] : IDLE))}</div>
+    <div><h3>${NAME[s.name]}</h3><p>${esc(ABOUT[s.name])}</p>
+     <ul class="stats">${stats.map(([v, k]) => `<li><b>${esc(v)}</b>${k}</li>`).join('')}</ul>
+     ${s.fact ? `<p class="fact">${esc(s.fact)}</p>` : ''}</div>
+   </div>
+   <div class="sub">Moving</div><div class="reel">${loops}</div>
+   <div class="sub">Poses and faces</div><div class="reel">${faces}</div>`;
+}).join('<hr style="border:0;border-top:1px dashed var(--line);margin:34px 0 0">');
+
+const ANT = {
+  ant_randy: {about: 'The foreman, an older ant: short and round, bushy silver brows and a walrus mustache, sage bib overalls with gold-buckled straps, two belt pouches (pencils in one) and a gold mallet, a hand on his hip. He grits his teeth into each swing.',
+    jobs: ['Hammering'], gags: [['Whacks his thumb', 0], ['Whistles', 1], ['Thumbs up', 2]]},
+  ant_chip: {about: 'Tall, lanky and bashful: a sage jumpsuit with a collar, buttons, pockets and a patched knee, a handsaw and a little red drill. He takes turns sawing, tongue out and sawdust spilling, and drilling, wood curls flying.',
+    jobs: ['Sawing', 'Drilling'], gags: [['Puzzled', 0], ['Sneezes', 1], ['Saw gets stuck', 2], ['Drill stalls', 3]]},
+};
+document.getElementById('ants').innerHTML = D.bugs.ants.map(a => {
+  const [w, h] = a.size, n = a.frames.length, fi = p => a.frames.indexOf(p);
+  const sq = l => l.map(([p, t]) => [fi(p), t]);
+  const walk = sq(['walk1','walk2','walk3','walk4'].map(p => [p, a.stride / a.speed * 1.6]));
+  const loops = [['Idle', sq([['rest',1.4],['blink',.12]])], ['Walk', walk], ...a.jobs.map((w, i) => [ANT[a.id].jobs[i], sq(rep(w, 3))]),
+    ...ANT[a.id].gags.map(([l, i]) => [l, sq(a.fidgets[i])]), ['Cheer', sq([['rest', .6], ...a.cheer])],
+    ['Climbing the ladder', sq([['climb1',.3],['climb2',.3]])], ['Carrying it off', sq([['carry1',.16],['carry2',.16]])]];
+  return `<div class="who">
+    <div class="big">${spr(a.sheet, w, h, n, 'z4', sq(rep(a.jobs[0], 2).concat([['rest', .8]])))}</div>
+    <div><h3>${esc(a.name)}</h3><p>${esc(ANT[a.id].about)}</p>
+     <ul class="stats"><li><b>${w} × ${h}</b>canvas</li><li><b>${n}</b>frames</li><li><b>${a.speed} px/s</b>walk</li></ul></div>
+   </div>
+   <div class="sub">Moving</div><div class="reel">${loops.map(([l, s]) => cap(spr(a.sheet, w, h, n, 'z3', s), l)).join('')}</div>
+   <div class="sub">Every frame</div><div class="reel">${a.frames.map((p, i) => cap(spr(a.sheet, w, h, n, 'z2', null, i), words(p), 'tile sm')).join('')}</div>`;
+}).join('<hr style="border:0;border-top:1px dashed var(--line);margin:34px 0 0">');
+
+const lineZ = 'z3';
+const fig = (inner, label) => `<figure>${inner}<figcaption>${esc(label)}</figcaption></figure>`;
+document.getElementById('bugline').innerHTML =
+  lb.stages.map(s => fig(spr(s.sheet, s.size[0], s.size[1], s.poses.length, lineZ, seqOf(s, s.name === 'egg' ? LOOPS.egg[0][1] : IDLE)), NAME[s.name] + (s.name === 'egg' ? '' : ' ladybug'))).join('') +
+  D.bugs.ants.map(a => fig(spr(a.sheet, a.size[0], a.size[1], a.frames.length, lineZ, [[a.frames.indexOf('rest'), 1.6], [a.frames.indexOf('blink'), .12]]), a.name + ' the ant')).join('');
+
+// ---- Plants
+const plants = D.plants.list;
+const grownSpr = (p, z) => spr(p.reel, p.size[0], p.size[1], p.reelFrames, z, null, p.reelFrames - 1);
+const g = st.grown;
+document.getElementById('plantline').innerHTML = plants.filter(p => !p.shelved).map(p => fig(grownSpr(p, 'z4'), p.name)).join('') +
+  fig(spr(g.sheet, g.size[0], g.size[1], g.poses.length, 'z4', seqOf(g, IDLE)), 'Ladybug, for scale');
+const ABOUTP = {
+  fittonia: 'A nerve plant: a low mound of round deep-green leaves netted with pink veins, a lime curl of new leaves in its middle. Short where the fern is tall, so it reads best in front of one. Two lime seed leaves, then a second pair across them, then six low leaves round its curl, then grown.',
+  fern: 'A curl lifts on a stem and opens into a fiddlehead; the crook bows over as leaflets open up it, with a small curl pushing up beside it; then the clump and its first fronds, then the rest of its fronds grow out from the foot.',
+  mushroom: 'A rosy toadstool from a nub in the soil to a cap as tall as the ladybug: the stem rises, the cap swells, spots ride it, gills show under the rim and the skirt peels out. Kept for later: it\'s in the code and tested, but not in the game.',
+};
+document.getElementById('plantlist').innerHTML = plants.map((p, k) => {
+  const [w, h] = p.size;
+  const grow = p.stageHours.slice(0, -1).map((x, i) => `${p.marks[i].stage} ${mins(x)}`);
+  const stats = [p.price && [p.price + ' dew', 'seed'], [`${p.canvas[0]} × ${p.canvas[1]}`, 'canvas'], [p.reelFrames, 'growth frames'],
+    [p.marks.length, 'stages'], p.nectarHours && [mins(p.nectarHours), 'a drop of nectar'], [p.perSide + ' a side', 'bites'],
+    p.over && [p.over.tidyMinutes + ' min', 'tidy, then dries']].filter(Boolean);
+  const keys = p.marks.map(m => cap(spr(p.reel, w, h, p.reelFrames, 'z2', null, m.at), m.stage, 'tile sm')).join('');
+  const bites = `<div class="grid3"><span></span>${[0,1,2].map(r => `<span class="h">right ${r}</span>`).join('')}` +
+    [0,1,2].map(l => `<span class="h">left ${l}</span>` + [0,1,2].map(r => `<div class="tile sm">${spr(p.bites, w, h, 9, 'z1', null, l*3 + r)}</div>`).join('')).join('') + '</div>';
+  const over = p.over ? cap(spr(p.overSheet, w, h, p.over.frames, 'z3', Array.from({length: p.over.frames}, (_, i) => [i, i === 0 ? 1 : i === p.over.frames - 1 ? 1.6 : .14])), `${p.over.pieces.length} pieces dry in from the tip`) : '';
+  const colors = p.colorSheet ? `<div class="sub">Colors (the paintbrush)</div><div class="reel">${p.colors.map((c, i) => cap(spr(p.colorSheet, w, h, p.colors.length, 'z2', null, i), c, 'tile sm')).join('')}</div>` : '';
+  return `<section class="band"><div class="wrap">
+    <h2>${esc(p.name)}${p.shelved ? '<span class="shelf">shelved</span>' : ''}</h2>
+    <p>${esc(ABOUTP[p.id])}</p>
+    <ul class="stats">${stats.map(([v, k]) => `<li><b>${esc(v)}</b>${k}</li>`).join('')}</ul>
+    ${p.fact ? `<p class="fact">${esc(p.fact)}</p>` : ''}
+    <div class="player">
+      <div>${spr(p.reel, w, h, p.reelFrames, 'z4', null, 0).replace('data-a', `id="pl${k}" data-a`)}</div>
+      <div class="ctl"><h3>Watch it grow</h3>
+       <p class="note">Each watering plays a whole stage, ${p.growFrames} frames, at 10 a second. Wet time to the next stage: ${esc(grow.join(', '))}.</p>
+       <label class="note" for="sl${k}">Frame <output id="o${k}">1</output> of ${p.reelFrames}</label>
+       <input type="range" id="sl${k}" min="0" max="${p.reelFrames - 1}" value="0">
+       <div class="marks">${p.marks.map((m, i) => `<button data-p="${k}" data-at="${m.at}">${esc(m.stage)}</button>`).join('')}</div>
+       <button class="play" id="pp${k}">Pause</button>
+      </div>
+    </div>
+    <div class="sub">Stages</div><div class="reel">${keys}</div>
+    <div class="reel" style="gap:28px;align-items:flex-start">
+     <div><div class="sub">Bitten looks</div>${bites}</div>
+     ${over ? `<div><div class="sub">Overgrowth</div><div class="reel" style="margin-top:8px">${over}</div></div>` : ''}
+    </div>
+    ${colors}
+  </div></section>`;
+}).join('');
+
+// ---- Palettes
+const pal = (id, fams) => document.getElementById(id).innerHTML = fams.map(f =>
+  `<div><span>${esc(f.family)}</span><i>${f.colors.map(c => `<b style="background:${esc(c.hex)}" title="${esc(c.name)} ${esc(c.hex)}"></b>`).join('')}</i></div>`).join('');
+pal('bugpal', D.bugs.palette); pal('plantpal', D.plants.palette); pal('tankpal', D.tank.palette);
+
+// ---- Tank
+{
+  const [w, h] = D.tank.size, img = document.getElementById('tankimg'), zoom = document.getElementById('tankzoom');
+  img.src = D.tank.sheet;
+  document.getElementById('tankstats').innerHTML = [[`${w} × ${h}`, 'game pixels'], [3, 'terraces'], [2, 'stairs']]
+    .map(([v, k]) => `<li><b>${esc(v)}</b>${k}</li>`).join('');
+  const zs = [1, 2, 3];
+  zoom.innerHTML = zs.map(z => `<button data-z="${z}">${z}×</button>`).join('');
+  const setZ = z => { img.width = w * z; img.height = h * z; zoom.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.z === z)); };
+  zoom.addEventListener('click', e => { const b = e.target.closest('button'); if (b) setZ(+b.dataset.z); });
+  setZ(innerWidth < 760 ? 1 : 2);
+}
+
+// ---- Animation
+document.querySelectorAll('.spr[data-a]').forEach(el => anims[+el.dataset.a].el = el);
+const live = anims.filter(a => a.seq && a.seq.length > 1);
+live.forEach(a => { a.i = 0; a.t = Math.random() * a.seq[0][1]; });
+const players = plants.map((p, k) => ({p, k, f: 0, t: 0, playing: !reduce.matches, el: document.getElementById('pl' + k),
+  sl: document.getElementById('sl' + k), o: document.getElementById('o' + k), btn: document.getElementById('pp' + k)}));
+function show(pl, f) {
+  pl.f = f; pl.el.style.setProperty('--f', f); pl.sl.value = f; pl.o.textContent = f + 1;
+  document.querySelectorAll(`.marks button[data-p="${pl.k}"]`).forEach(b => {
+    const at = +b.dataset.at, next = pl.p.marks.find(m => m.at > at)?.at ?? Infinity;
+    b.classList.toggle('on', f >= at && f < next);
+  });
+}
+players.forEach(pl => {
+  show(pl, reduce.matches ? pl.p.reelFrames - 1 : 0);
+  pl.btn.textContent = pl.playing ? 'Pause' : 'Play';
+  pl.sl.addEventListener('input', () => { pl.playing = false; pl.btn.textContent = 'Play'; show(pl, +pl.sl.value); });
+  pl.btn.addEventListener('click', () => { pl.playing = !pl.playing; pl.btn.textContent = pl.playing ? 'Pause' : 'Play'; if (pl.playing && pl.f >= pl.p.reelFrames - 1) show(pl, 0); });
+});
+document.querySelectorAll('.marks button').forEach(b => b.addEventListener('click', () => {
+  const pl = players[+b.dataset.p]; pl.playing = false; pl.btn.textContent = 'Play'; show(pl, +b.dataset.at);
+}));
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min((now - last) / 1000, .1); last = now;
+  if (!reduce.matches) {
+    for (const a of live) {
+      if (a.el.offsetParent === null) continue;
+      a.t += dt;
+      while (a.t >= a.seq[a.i][1]) { a.t -= a.seq[a.i][1]; a.i = (a.i + 1) % a.seq.length; }
+      a.el.style.setProperty('--f', a.seq[a.i][0]);
+    }
+  }
+  for (const pl of players) {
+    if (!pl.playing || pl.el.offsetParent === null) continue;
+    pl.t += dt;
+    const end = pl.f >= pl.p.reelFrames - 1, atStage = pl.p.marks.some(m => m.at === pl.f);
+    const hold = end ? 1.8 : atStage ? .5 : .1;
+    if (pl.t >= hold) { pl.t = 0; show(pl, end ? 0 : pl.f + 1); }
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// ---- Tabs
+const tabs = ['bugs', 'plants', 'tank'];
+function open(name) {
+  if (!tabs.includes(name)) name = 'bugs';
+  tabs.forEach(t => { document.getElementById(t).hidden = t !== name; document.getElementById('t-' + t).setAttribute('aria-selected', t === name); });
+}
+tabs.forEach(t => document.getElementById('t-' + t).addEventListener('click', () => { location.hash = t; open(t); }));
+document.querySelector('nav').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const cur = tabs.findIndex(t => !document.getElementById(t).hidden), next = tabs[(cur + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+  location.hash = next; open(next); document.getElementById('t-' + next).focus();
+});
+addEventListener('hashchange', () => open(location.hash.slice(1)));
+open(location.hash.slice(1));
+}
+</script>
+</body>
+</html>

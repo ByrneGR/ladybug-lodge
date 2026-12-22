@@ -1,6 +1,10 @@
 # Design bible: Ladybug Lodge
 
-The look of the game in three pieces: the map, one bug and one plant. Anything new should look like it belongs beside these. The pictures are built from the game's own assets by `art/pipeline/build_bible.py` (rerun it after any of them changes); `plant_ideas.webp` and `plant_ideas_2.webp` are references only.
+The look of the game in three pieces: the map, one bug and one plant. Anything new should look like it belongs beside these. The pictures are built from the game's own assets by `art/pipeline/build_bible.py` (rerun it after any of them changes), and the bugs and plants page by `art/pipeline/build_bible_page.py`; `plant_ideas.webp` and `plant_ideas_2.webp` are references only.
+
+## Bugs and plants
+
+`bugs-and-plants/index.html` (open it in a browser) is the bible's longer half, in three tabs: **Bugs**, the ladybug through its four stages and Randy and Chip, the carpenter ants, each playing its animations with the game's frame times, with every pose and face; and **Plants**, the fittonia, the fern and the shelved mushroom, each with a player that steps through every growth frame, its bitten looks, its overgrowth drying in and its colors; and **Tank**, the terraced planter by itself, bare (`terrarium.png`), at 1×, 2× or 3×. Each tab has the drawing rules and the palette families it uses. Everything is drawn from the game's own sheets at whole-number scales, crisp. `art/pipeline/build_bible_page.py` writes it (from `art/pipeline/bible_page.html`); rerun it after a bug, an ant, a plant or the planter changes.
 
 ## The rules
 
