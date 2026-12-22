@@ -8,7 +8,6 @@ import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/intro/intro_art.dart';
 import 'package:little_critters/scene/layers/room_cat.dart';
 import 'package:little_critters/scene/ladder.dart';
-import 'package:little_critters/scene/layers/teacup.dart';
 import 'package:little_critters/scene/terrain_ground.dart';
 import 'package:little_critters/scene/layers/tree_sway.dart';
 import 'package:little_critters/scene/window_days.dart';
@@ -154,8 +153,6 @@ void main() {
       RoomCat.bodySize.width * CatPose.values.length,
       RoomCat.bodySize.height + RoomCat.tailSize.height,
     );
-    // The cup of tea on the sill.
-    want[Teacup.file] = Teacup.size;
     // The opening's view of the town, the window's painting shrunk.
     want['intro/town.png'] = const ui.Size(480, 360);
     // Scout, at her painting's own pixels: her, her basket's front, her

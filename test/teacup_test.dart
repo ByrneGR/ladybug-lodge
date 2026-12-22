@@ -47,7 +47,8 @@ void main() {
   ) async {
     await game.ready();
     final cup = game.teacup;
-    expect(cup.wisps, isEmpty, reason: 'the jar opens still');
+    cup.serve();
+    expect(cup.wisps, isEmpty, reason: 'it settles first');
     for (var i = 0; i < 60; i++) {
       cup.update(0.1);
     }
@@ -69,7 +70,7 @@ void main() {
     game,
   ) async {
     await game.ready();
-    final cup = game.teacup;
+    final cup = game.teacup..serve();
     for (var i = 0; i < 20; i++) {
       cup.update(0.1);
     }
@@ -91,7 +92,7 @@ void main() {
     (game) async {
       await game.ready();
       game.reduceMotion = true;
-      final cup = game.teacup;
+      final cup = game.teacup..serve();
       cup.update(0.1);
       final before = cup.pixelsOf(cup.wisps.single);
       game.breeze.gust();
@@ -103,6 +104,85 @@ void main() {
       expect(cup.pixelsOf(cup.wisps.single), before);
       expect(cup.lean, 0);
       expect(cup.flame, (2, 1.0));
+    },
+  );
+
+  test('the cup\'s and hand\'s rows are all one width', () {
+    for (final art in [Teacup.cup, Teacup.holding, Teacup.letGo]) {
+      for (final row in art) {
+        expect(row.length, art.first.length);
+      }
+    }
+  });
+
+  testWithGame<TerrariumGame>(
+    'a hand brings the cup now and then, it steams, cools and is taken away',
+    _game,
+    (game) async {
+      await game.ready();
+      final cup = game.teacup;
+      expect(cup.time, TeaTime.away, reason: 'the sill starts bare');
+      expect(cup.cupAt, isNull);
+      expect(cup.hand, isNull);
+      // A hand brings it, holding it, then lets go and draws back.
+      while (cup.time == TeaTime.away) {
+        cup.update(1);
+      }
+      expect(cup.time, TeaTime.bringing);
+      cup.update(0.1);
+      expect(cup.hand!.$2, isTrue, reason: 'holding it');
+      expect(cup.cupAt!.dx, lessThan(Teacup.at.dx), reason: 'from the left');
+      var letGo = false;
+      while (cup.time == TeaTime.bringing) {
+        cup.update(0.1);
+        final h = cup.hand;
+        if (h != null && !h.$2) letGo = true;
+      }
+      expect(letGo, isTrue);
+      expect(cup.time, TeaTime.hot);
+      expect(cup.cupAt, Teacup.at);
+      expect(cup.hand, isNull);
+      // It steams, then thins out as it cools, then stops.
+      for (var t = 0.0; t < Teacup.hotFor; t += 0.5) {
+        cup.update(0.5);
+      }
+      expect(cup.wisps, isNotEmpty);
+      while (cup.time == TeaTime.hot) {
+        cup.update(0.5);
+      }
+      expect(cup.warmth, 0);
+      for (var i = 0; i < 20; i++) {
+        cup.update(0.5);
+      }
+      expect(cup.wisps, isEmpty, reason: 'cold tea doesn\'t steam');
+      // Then the hand comes back for it and takes it off to the left.
+      while (cup.time == TeaTime.cold) {
+        cup.update(1);
+      }
+      expect(cup.time, TeaTime.clearing);
+      while (cup.time == TeaTime.clearing) {
+        expect(cup.hand, isNotNull);
+        cup.update(0.1);
+      }
+      expect(cup.time, TeaTime.away);
+      expect(cup.cupAt, isNull);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'with Reduce Motion the cup just comes and goes, with no hand',
+    _game,
+    (game) async {
+      await game.ready();
+      game.reduceMotion = true;
+      final cup = game.teacup..bring();
+      cup.update(0.1);
+      expect(cup.time, TeaTime.hot);
+      expect(cup.hand, isNull);
+      cup.clear();
+      cup.update(0.1);
+      expect(cup.time, TeaTime.away);
+      expect(cup.wisps, isEmpty);
     },
   );
 
