@@ -4,6 +4,7 @@ import 'package:flame/components.dart';
 
 import '../world/things.dart';
 import '../world/tuck_in.dart';
+import 'bed_pulse.dart';
 import 'critter_sprite.dart';
 import 'depth.dart';
 import 'sprite_batch.dart';
@@ -57,6 +58,15 @@ class BedCovers extends PositionComponent with DepthSorted {
 
   @override
   void render(ui.Canvas canvas) {
+    final s = bed.shake;
+    if (s == null) return _render(canvas);
+    canvas.save();
+    BedPulse.apply(canvas, s, ui.Offset(x, y));
+    _render(canvas);
+    canvas.restore();
+  }
+
+  void _render(ui.Canvas canvas) {
     final c = _nap.cover, d = slid.toDouble(), w = bed.kind.size.width;
     // The quilt under the band, as far down as it still covers.
     final under = c.top + c.band + (d < 0 ? 0.0 : d);

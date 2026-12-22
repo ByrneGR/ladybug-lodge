@@ -28,6 +28,7 @@ import 'save/save_store.dart';
 import 'scene/layers/rope_basket.dart';
 import 'scene/offscreen.dart';
 import 'scene/ball_sprite.dart';
+import 'scene/bed_pulse.dart';
 import 'scene/bug_note.dart';
 import 'scene/critter_sprite.dart';
 import 'scene/dew_chain.dart';
@@ -952,11 +953,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
         HapticFeedback.selectionClick();
         _tuckHint();
       case TuckEvent.tucked:
-        HapticFeedback.heavyImpact();
-        Future.delayed(
-          const Duration(milliseconds: 120),
-          HapticFeedback.lightImpact,
-        );
+        _pulseHaptics();
         _showNote('Sweet dreams, $name');
       case TuckEvent.asleep:
         _did(const [Milestone.nap]);
@@ -966,6 +963,23 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
         HapticFeedback.selectionClick();
     }
     if (_cardBug != null || _tuckGuide != null) setState(() {});
+  }
+
+  /// The bed's pulse, felt ([BedPulse.beats]): a tap on each beat, as
+  /// strong as it, and a tick in its buzz.
+  void _pulseHaptics() {
+    for (final b in BedPulse.beats) {
+      final at = (b.start * 1000).round();
+      Future.delayed(Duration(milliseconds: at), switch (b.strength) {
+        >= 0.9 => HapticFeedback.heavyImpact,
+        >= 0.5 => HapticFeedback.mediumImpact,
+        _ => HapticFeedback.lightImpact,
+      });
+      Future.delayed(
+        Duration(milliseconds: at + (BedPulse.beatFor * 400).round()),
+        HapticFeedback.selectionClick,
+      );
+    }
   }
 
   void _statFilled(CritterSprite bug, Stat stat) {

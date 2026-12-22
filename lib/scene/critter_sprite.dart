@@ -12,6 +12,7 @@ import '../world/egg_warmth.dart';
 import '../world/plants.dart';
 import '../world/terrarium_map.dart';
 import '../world/wander.dart';
+import 'bed_pulse.dart';
 import 'depth.dart';
 import 'ground_mark.dart';
 import 'plant_sprite.dart';
@@ -410,6 +411,10 @@ class CritterSprite extends PositionComponent
     }
   }
 
+  /// How the bed it's lying in pulses now, just tucked in ([BedPulse]),
+  /// so it pulses with it; null when still. Set each frame by the game.
+  BedShake? bedShake;
+
   /// Lying in bed, its body's frame ([CritterPose.lying]), lit in its
   /// stage's batch beside [slot], which shows its head's face.
   SpriteSlot? _lyingSlot;
@@ -675,10 +680,16 @@ class CritterSprite extends PositionComponent
       // Lying in bed: its head on the pillow, its body foreshortened down
       // the mattress under where the covers go (`BedCovers`), which draws
       // its feet poking out at the foot.
+      final s = bedShake;
+      if (s != null) {
+        canvas.save();
+        BedPulse.apply(canvas, s, ui.Offset(x, y));
+      }
       final body = _lyingSlot ?? slot;
       body.batch.renderPart(canvas, body, bodyPart, lyingBody);
       final part = headPart;
       slot.batch.renderPart(canvas, slot, part, part);
+      if (s != null) canvas.restore();
       return;
     }
     if (t == null && throb <= 0) {

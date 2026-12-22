@@ -65,6 +65,7 @@ import 'dew_chain.dart';
 import 'ball_drop_guide.dart';
 import 'ball_sprite.dart';
 import 'bed_covers.dart';
+import 'bed_pulse.dart';
 import 'nap_effects.dart';
 import 'egg_letter.dart';
 import 'hunger_bubble.dart';
@@ -3481,6 +3482,7 @@ class TerrariumGame extends FlameGame {
           ..add(_napEffects!);
       }
     }
+    _pulseBed(b, c, t);
     if (c == null || t == null) return;
     t.rate = playRate;
     for (var e = t.takeEvent(); e != null; e = t.takeEvent()) {
@@ -3490,6 +3492,23 @@ class TerrariumGame extends FlameGame {
         if (e == TuckEvent.dozed) _napped(i, b.kind, Nursling.dozeShare);
       }
       onTuck?.call(c, e);
+    }
+  }
+
+  /// The bed [b], and [c] in it, pulse just after it's tucked in
+  /// ([BedPulse]; not with Reduce Motion); every other bed and bug is
+  /// still.
+  void _pulseBed(ThingSprite? b, CritterSprite? c, TuckIn? t) {
+    final since = t?.phase == TuckPhase.tucked ? t!.phaseTime : null;
+    final f = since == null || reduceMotion ? null : BedPulse.at(since);
+    final BedShake? shake = f == null || b == null
+        ? null
+        : (grow: f.grow, dx: f.dx, about: b.foot);
+    for (final other in thingSprites) {
+      other.shake = other == b ? shake : null;
+    }
+    for (final other in critterSprites) {
+      other.bedShake = other == c ? shake : null;
     }
   }
 

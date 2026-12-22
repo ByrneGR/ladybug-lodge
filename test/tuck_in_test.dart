@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/bed_covers.dart';
+import 'package:little_critters/scene/bed_pulse.dart';
 import 'package:little_critters/scene/thing_sprite.dart';
 import 'package:little_critters/scene/bug_note.dart';
 import 'package:little_critters/scene/critter_sprite.dart';
@@ -211,6 +212,18 @@ void main() {
       final early = TuckMoment.heartsAt(0.2).first.dy;
       final later = TuckMoment.heartsAt(0.6).first.dy;
       expect(later, lessThan(early));
+    });
+
+    test('the bed throbs a few beats, buzzing, softer each, then holds', () {
+      final first = BedPulse.at(BedPulse.beatFor / 2)!;
+      final last = BedPulse.at(
+        BedPulse.beats.last.start + BedPulse.beatFor / 2,
+      )!;
+      expect(first.grow, greaterThan(last.grow));
+      expect(first.grow, greaterThan(0));
+      expect(BedPulse.at(0.01)!.dx, isNot(BedPulse.at(0.05)!.dx));
+      expect(BedPulse.at(BedPulse.length), isNull);
+      expect(BedPulse.length, lessThan(TuckIn.tuckTime));
     });
 
     test('asleep, zs keep drifting up; with Reduce Motion one holds still', () {
@@ -424,6 +437,15 @@ void main() {
         t
           ..drag(-TuckIn.swipe)
           ..release();
+        // Tucked in, the bed and the bug in it pulse together, then hold.
+        until(game, () => t.phase == TuckPhase.tucked);
+        game.update(1 / 30);
+        expect(game.bed!.shake, isNotNull);
+        expect(c.bedShake, same(game.bed!.shake));
+        until(game, () => t.phaseTime > BedPulse.length);
+        game.update(1 / 30);
+        expect(game.bed!.shake, isNull);
+        expect(c.bedShake, isNull);
         until(game, () => t.phase == TuckPhase.asleep);
         game.update(1 / 30);
         expect(filled, Stat.cozy);

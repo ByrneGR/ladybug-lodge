@@ -7,6 +7,7 @@ import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import '../world/move_in.dart';
 import '../world/things.dart';
+import 'bed_pulse.dart';
 import 'depth.dart';
 import 'plant_sprite.dart';
 import 'scene_light.dart';
@@ -183,6 +184,10 @@ class ThingSprite extends PositionComponent
   /// Seconds it has glowed for.
   double _glowTime = 0;
 
+  /// How it pulses now, a bug just tucked in it ([BedPulse]); null when
+  /// still. Set each frame by the game.
+  BedShake? shake;
+
   double? _popTime;
 
   /// Whether it's popping, just built.
@@ -225,7 +230,13 @@ class ThingSprite extends PositionComponent
     final t = _popTime;
     if (t == null) {
       if (_beckoning) _renderGlow(canvas);
-      return slot.render(canvas);
+      final s = shake;
+      if (s == null) return slot.render(canvas);
+      canvas.save();
+      BedPulse.apply(canvas, s, ui.Offset(x, y));
+      slot.render(canvas);
+      canvas.restore();
+      return;
     }
     final k = PlantSprite.squashAt(PlantSprite.pop, t, PlantSprite.popFrame);
     final r = PlantSprite.popRect(
