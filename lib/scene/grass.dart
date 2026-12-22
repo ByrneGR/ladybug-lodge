@@ -7,6 +7,7 @@ import '../art/palette.dart';
 import '../world/terrarium_map.dart';
 import 'depth.dart';
 import 'scene_light.dart';
+import 'spring.dart';
 import 'terrarium_game.dart';
 
 /// A blade of a [GrassTuft]: where it rises from (its [dx] from the tuft's
@@ -209,8 +210,7 @@ class GrassTuft extends PositionComponent
     final breeze = game.breeze;
     _gust = breeze.gustAt(tuft.foot);
     final target = gustBend * (_gust + breeze.breathNow(tuft.foot)) + part;
-    final n = (dt / (1 / 120)).ceil().clamp(1, 8);
-    final h = dt / n;
+    final (n, h) = SpringSteps.of(dt);
     for (var i = 0; i < n; i++) {
       final accel = stiffness * (target - _bend) - damping * _bendSpeed;
       _bendSpeed += accel * h;

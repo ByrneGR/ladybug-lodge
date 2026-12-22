@@ -12,6 +12,7 @@ import 'dew_chain.dart';
 import 'grown_finale.dart';
 import 'misting.dart';
 import 'scene_light.dart';
+import 'spring.dart';
 import 'sprite_batch.dart';
 import 'sprout_burst.dart';
 import 'terrarium_game.dart';
@@ -1172,9 +1173,7 @@ class PlantSprite extends PositionComponent
         _mistOn *
             (mistLean * _mistWay +
                 mistFlutter * math.sin((mist?.time ?? 0) * 17));
-    // A few small steps, so a long frame doesn't fling it.
-    final n = (dt / (1 / 120)).ceil().clamp(1, 8);
-    final h = dt / n;
+    final (n, h) = SpringSteps.of(dt);
     for (var i = 0; i < n; i++) {
       final accel = leanStiffness * (target - _lean) - leanDamping * _leanSpeed;
       _leanSpeed += accel * h;
@@ -1271,8 +1270,7 @@ class PlantSprite extends PositionComponent
     }
     final target =
         makeWayLean * _makesWay + brushLean * brush.side * brush.strength;
-    final n = (dt / (1 / 120)).ceil().clamp(1, 8);
-    final h = dt / n;
+    final (n, h) = SpringSteps.of(dt);
     for (var i = 0; i < n; i++) {
       final accel =
           makeWayStiffness * (target - _aside) - makeWayDamping * _asideSpeed;

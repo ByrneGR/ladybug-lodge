@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +51,30 @@ void main() {
         }
       }
     });
+
+    testWithGame<TerrariumGame>(
+      'is still drawn after long frames (the device asleep and waking), so '
+      'nothing in front of it goes missing',
+      _game,
+      (game) async {
+        await game.ready();
+        for (final gap in [5.0, 3.0, 16000.0]) {
+          for (var i = 0; i < 60; i++) {
+            game.update(gap);
+          }
+        }
+        for (final tuft in game.grassTufts) {
+          expect(tuft.bend.abs(), lessThan(20));
+        }
+        for (final plant in game.plantSprites) {
+          expect(plant.lean.abs(), lessThan(20));
+          expect(plant.aside.abs(), lessThan(40));
+        }
+        final recorder = ui.PictureRecorder();
+        game.render(ui.Canvas(recorder));
+        recorder.endRecording().dispose();
+      },
+    );
 
     testWithGame<TerrariumGame>(
       'sways in the breeze, harder in a gust',
