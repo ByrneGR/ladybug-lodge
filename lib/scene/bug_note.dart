@@ -18,6 +18,19 @@ String stageLabel(CritterStage stage) => stage.name.isEmpty
   return (i - type.firstAfterEgg + 1, type.stages.length - type.firstAfterEgg);
 }
 
+/// How old a bug that arrived at [from] is at [now], as its card says it:
+/// "Brand new", "12 minutes old", "5 hours old", "3 days old", and from
+/// two weeks on, "2 weeks old".
+String ageLabel(DateTime from, DateTime now) {
+  final age = now.difference(from);
+  String old(int n, String unit) => '$n $unit${n == 1 ? '' : 's'} old';
+  if (age.inMinutes < 1) return 'Brand new';
+  if (age.inHours < 1) return old(age.inMinutes, 'minute');
+  if (age.inDays < 1) return old(age.inHours, 'hour');
+  if (age.inDays < 14) return old(age.inDays, 'day');
+  return old(age.inDays ~/ 7, 'week');
+}
+
 /// What a bug's card says about how it's doing at [now]: "Hungry · Needs
 /// nectar to grow", "Fed · Hungry again in 2m", "Fed · Needs to be
 /// happier", "All grown up". Grown bugs find their own food, never nectar:

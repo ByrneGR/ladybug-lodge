@@ -1,6 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/bug_card.dart';
+import 'package:little_critters/bug_portrait.dart';
 import 'package:little_critters/scene/bug_note.dart';
+import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/nursery.dart';
+import 'package:little_critters/world/stats.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'content_helper.dart';
 
@@ -88,6 +93,152 @@ void main() {
     test('an egg has no growing left to show', () {
       final egg = Nursery.starting(arrived).critters.single;
       expect(egg.toGrowIn(ladybug), isNull);
+    });
+  });
+
+  test('how old it is, in the biggest unit that fits', () {
+    String after(Duration d) => ageLabel(arrived, arrived.add(d));
+    expect(after(const Duration(seconds: 20)), 'Brand new');
+    expect(after(const Duration(seconds: -20)), 'Brand new');
+    expect(after(const Duration(minutes: 1)), '1 minute old');
+    expect(after(const Duration(hours: 5)), '5 hours old');
+    expect(after(const Duration(days: 13)), '13 days old');
+    expect(after(const Duration(days: 15)), '2 weeks old');
+  });
+
+  test('up close, every stage has a frame for all it does', () {
+    for (final stage in ladybug.stages.skip(1)) {
+      for (var s = 0.0; s < BugPortrait.loop.inMilliseconds / 1000; s += 0.05) {
+        expect(stage.has(stage.shown(BugPortrait.poseAt(s))), isTrue);
+      }
+      expect(stage.has(CritterPose.happy), isTrue, reason: 'its stand-in');
+    }
+  });
+
+  group('the card', () {
+    Future<void> show(
+      WidgetTester tester, {
+      required CritterStage stage,
+      Stats stats = const Stats(),
+      Duration fedFor = Duration.zero,
+      bool still = false,
+      Size size = const Size(390, 844),
+      VoidCallback? onPlay,
+      VoidCallback? onRename,
+      VoidCallback? onGetThing,
+      VoidCallback? onGrow,
+      VoidCallback? onClose,
+    }) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(size: size, disableAnimations: still),
+            child: Scaffold(
+              body: BugCard(
+                type: ladybug,
+                stage: stage,
+                name: 'Lady Penelope Spots',
+                onRename: onRename,
+                nursling: Nursling(
+                  'ladybug',
+                  stage: ladybug.stages.indexOf(stage),
+                  checkedAt: arrived,
+                  arrivedAt: arrived,
+                  fedFor: fedFor,
+                  stats: stats,
+                ),
+                food: [
+                  for (final p in testContent.plants)
+                    if (ladybug.eats.contains(p.id)) p,
+                ],
+                now: arrived.add(const Duration(days: 3)),
+                things: testContent.things,
+                onPlay: onPlay,
+                onGetThing: onGetThing,
+                canGrow: onGrow != null,
+                onGrow: onGrow,
+                onClose: onClose ?? () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 2));
+    }
+
+    testWidgets('its name, stage, age, stats and food', (tester) async {
+      final did = <String>[];
+      await show(
+        tester,
+        stage: baby,
+        stats: const Stats(friends: 3),
+        onPlay: () => did.add('play'),
+        onRename: () => did.add('rename'),
+        onGetThing: () => did.add('get'),
+        onClose: () => did.add('close'),
+      );
+      expect(find.text('Lady Penelope Spots'), findsOneWidget);
+      expect(find.bySemanticsLabel('Baby Ladybug, stage 1 of 3'), findsOne);
+      expect(find.text('3 days old'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Friends: 3 of 5')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Happy: 1 of 5, needs 2 to grow')),
+        findsOneWidget,
+      );
+      expect(find.text('Fittonia'), findsOneWidget);
+      expect(find.text('Fern'), findsOneWidget);
+      // Only the stat it needs, with nothing to fill it, offers a thing.
+      await tester.tap(find.text(BugCard.getOneLabel));
+      await tester.tap(find.byTooltip('Rename'));
+      await tester.ensureVisible(find.text('Play hide and seek'));
+      await tester.tap(find.text('Play hide and seek'));
+      await tester.tap(find.byTooltip('Close'));
+      expect(did, ['get', 'rename', 'play', 'close']);
+    });
+
+    testWidgets('its meals stay in a row, one part done', (tester) async {
+      await show(tester, stage: baby, fedFor: baby.sipTime! * 1.5);
+      final slots = [
+        for (var i = 0; i < baby.sips; i++)
+          tester.getRect(find.byKey(ValueKey('sip-slot-$i'))),
+      ];
+      expect({for (final r in slots) r.top}, hasLength(1));
+      expect({for (final r in slots) r.width}, hasLength(1));
+    });
+
+    testWidgets('fits a small phone, ready to grow', (tester) async {
+      var grew = false;
+      await show(
+        tester,
+        stage: baby,
+        size: const Size(320, 568),
+        onPlay: () {},
+        onGetThing: () {},
+        onGrow: () => grew = true,
+      );
+      expect(tester.takeException(), isNull);
+      final button = find.text('Grow Lady Penelope Spots');
+      await tester.ensureVisible(button);
+      await tester.pump();
+      await tester.tap(button);
+      expect(grew, isTrue);
+    });
+
+    testWidgets('tapped up close, it gives a hop; still, with Reduce '
+        'Motion, nothing moves', (tester) async {
+      await show(tester, stage: grown);
+      expect(tester.hasRunningAnimations, isTrue);
+      await tester.tap(find.byType(BugPortrait));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, stage: grown, still: true);
+      await tester.pumpAndSettle();
+      expect(tester.hasRunningAnimations, isFalse);
     });
   });
 }
