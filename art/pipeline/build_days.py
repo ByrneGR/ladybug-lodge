@@ -286,6 +286,15 @@ SNOW = dict(
         "flakeFar": (234, 242, 252),
         "sparkle": (252, 253, 255),
         "sparkleDim": (234, 242, 252),
+        # The robin that lands on the near roofs now and then (`RoofBird`).
+        "robin": (128, 92, 64),
+        "robinShade": (88, 62, 46),
+        "robinLight": (164, 126, 88),
+        "robinBreast": (226, 118, 60),
+        "robinBreastShade": (186, 82, 48),
+        "robinBelly": (240, 232, 220),
+        "robinEye": (34, 26, 28),
+        "robinBeak": (60, 46, 42),
     },
 )
 
@@ -579,6 +588,15 @@ RAINBOW = dict(
         "kiteLight": (244, 222, 112),
         "kiteString": (248, 240, 226),
         "kiteTail": (92, 152, 224),
+        # The robin that lands on the near roofs now and then (`RoofBird`).
+        "robin": (128, 92, 64),
+        "robinShade": (88, 62, 46),
+        "robinLight": (156, 120, 84),
+        "robinBreast": (230, 130, 58),
+        "robinBreastShade": (186, 82, 48),
+        "robinBelly": (244, 232, 204),
+        "robinEye": (34, 26, 28),
+        "robinBeak": (60, 46, 42),
     },
 )
 

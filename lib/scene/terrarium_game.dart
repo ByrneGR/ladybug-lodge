@@ -85,6 +85,7 @@ import 'shooting_line.dart';
 import 'pile_bundle.dart';
 import 'celebration_rain.dart';
 import 'layers/birds.dart';
+import 'layers/roof_bird.dart';
 import 'layers/after_rain.dart';
 import 'layers/snowfall.dart';
 import 'layers/stars.dart';
@@ -1371,6 +1372,9 @@ class TerrariumGame extends FlameGame {
   /// Far birds now and then crossing the window.
   late final BirdLayer birds;
 
+  /// The robin now and then landing on a near roof.
+  late final RoofBird roofBird;
+
   /// The basket the raked pile is flung at
   /// (`docs/rope-basket-plan.md`).
   late final RopeBasket basket;
@@ -1544,6 +1548,7 @@ class TerrariumGame extends FlameGame {
         dissolve: dissolve,
       ),
       birds = BirdLayer(sky: sky, random: random),
+      roofBird = RoofBird(random: ambientRandom(67)),
       basket = RopeBasket(random: ambientRandom(29))
         ..onFirework = _basketFirework,
       snowfall = Snowfall(random: ambientRandom(17)),

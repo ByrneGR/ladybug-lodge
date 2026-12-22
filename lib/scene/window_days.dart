@@ -7,6 +7,7 @@ import 'package:flame/components.dart';
 import '../art/day_palettes.dart';
 import '../art/terrarium_art.dart';
 import 'depth.dart';
+import 'layers/roof_bird.dart';
 import 'lighting.dart';
 import 'terrarium_game.dart';
 
@@ -26,6 +27,7 @@ class WindowDay {
     this.lampRays = 1,
     this.beam = false,
     this.candle = false,
+    this.robin = RobinColors.midday,
   });
 
   final String name;
@@ -68,6 +70,10 @@ class WindowDay {
   /// Whether a candle burns on the sill by the cup of tea (`Teacup`): at
   /// night.
   final bool candle;
+
+  /// The robin's colors, as it lands on the near roofs now and then
+  /// (`RoofBird`), or null for a day it doesn't visit (the night).
+  final RobinColors? robin;
 }
 
 /// The days through the window: a new one every [every], never the same
@@ -88,6 +94,16 @@ abstract final class WindowDays {
     viewFile: 'days/snow_view.png',
     cloudsFile: 'days/snow_clouds.png',
     snowy: true,
+    robin: const RobinColors(
+      back: SnowPalette.robin,
+      shade: SnowPalette.robinShade,
+      light: SnowPalette.robinLight,
+      breast: SnowPalette.robinBreast,
+      breastShade: SnowPalette.robinBreastShade,
+      belly: SnowPalette.robinBelly,
+      eye: SnowPalette.robinEye,
+      beak: SnowPalette.robinBeak,
+    ),
     lighting: Lighting.day.withView(
       bird: SnowPalette.bird,
       sea: const SeaColors(
@@ -113,6 +129,16 @@ abstract final class WindowDays {
     viewFile: 'days/rainbow_view.png',
     cloudsFile: 'days/rainbow_clouds.png',
     afterRain: true,
+    robin: const RobinColors(
+      back: RainbowPalette.robin,
+      shade: RainbowPalette.robinShade,
+      light: RainbowPalette.robinLight,
+      breast: RainbowPalette.robinBreast,
+      breastShade: RainbowPalette.robinBreastShade,
+      belly: RainbowPalette.robinBelly,
+      eye: RainbowPalette.robinEye,
+      beak: RainbowPalette.robinBeak,
+    ),
     lighting: Lighting.day.withView(
       bird: RainbowPalette.bird,
       sea: const SeaColors(
@@ -140,6 +166,7 @@ abstract final class WindowDays {
     cloudsFile: 'days/night_clouds.png',
     starry: true,
     birds: false,
+    robin: null,
     beam: true,
     candle: true,
     lighting: Lighting.night.withView(

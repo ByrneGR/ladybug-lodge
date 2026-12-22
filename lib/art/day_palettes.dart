@@ -22,17 +22,28 @@ abstract final class SnowPalette {
   static const flakeFar = Color(0xFFEAF2FC);
   static const sparkle = Color(0xFFFCFDFF);
   static const sparkleDim = Color(0xFFEAF2FC);
+  static const robin = Color(0xFF805C40);
+  static const robinShade = Color(0xFF583E2E);
+  static const robinLight = Color(0xFFA47E58);
+  static const robinBreast = Color(0xFFE2763C);
+  static const robinBreastShade = Color(0xFFBA5230);
+  static const robinBelly = Color(0xFFF0E8DC);
+  static const robinEye = Color(0xFF221A1C);
+  static const robinBeak = Color(0xFF3C2E2A);
   static const foam = Color(0xFFECF4FC);
 
   /// Every color in the view and its clouds, darkest first.
   static const all = [
+    Color(0xFF221A1C),
     Color(0xFF193339),
+    Color(0xFF3C2E2A),
     Color(0xFF28324E),
     Color(0xFF2C3754),
     Color(0xFF224043),
     Color(0xFF1D477E),
     Color(0xFF36415F),
     Color(0xFF2A4B4B),
+    Color(0xFF583E2E),
     Color(0xFF234D85),
     Color(0xFF335553),
     Color(0xFF26538B),
@@ -46,9 +57,11 @@ abstract final class SnowPalette {
     Color(0xFF5D5F72),
     Color(0xFF3869A1),
     Color(0xFF4A6D69),
+    Color(0xFF805C40),
     Color(0xFF3E70A6),
     Color(0xFF64677B),
     Color(0xFF537573),
+    Color(0xFFBA5230),
     Color(0xFF4678AD),
     Color(0xFF61728D),
     Color(0xFF407CC9),
@@ -58,12 +71,14 @@ abstract final class SnowPalette {
     Color(0xFF7C7B8B),
     Color(0xFF4D87D0),
     Color(0xFF548ED4),
+    Color(0xFFA47E58),
     Color(0xFF748D9D),
     Color(0xFF898594),
     Color(0xFF6291BD),
     Color(0xFF80899C),
     Color(0xFF6092C4),
     Color(0xFF5C94D8),
+    Color(0xFFE2763C),
     Color(0xFF639ADB),
     Color(0xFF6E9CC4),
     Color(0xFF97929D),
@@ -647,14 +662,25 @@ abstract final class RainbowPalette {
   static const kiteLight = Color(0xFFF4DE70);
   static const kiteString = Color(0xFFF8F0E2);
   static const kiteTail = Color(0xFF5C98E0);
+  static const robin = Color(0xFF805C40);
+  static const robinShade = Color(0xFF583E2E);
+  static const robinLight = Color(0xFF9C7854);
+  static const robinBreast = Color(0xFFE6823A);
+  static const robinBreastShade = Color(0xFFBA5230);
+  static const robinBelly = Color(0xFFF4E8CC);
+  static const robinEye = Color(0xFF221A1C);
+  static const robinBeak = Color(0xFF3C2E2A);
   static const foam = Color(0xFFECF6FC);
 
   /// Every color in the view and its clouds, darkest first.
   static const all = [
+    Color(0xFF221A1C),
     Color(0xFF1E2842),
+    Color(0xFF3C2E2A),
     Color(0xFF1B4D2F),
     Color(0xFF2E3C5C),
     Color(0xFF324162),
+    Color(0xFF583E2E),
     Color(0xFF3A4B6D),
     Color(0xFF296437),
     Color(0xFF405173),
@@ -666,10 +692,12 @@ abstract final class RainbowPalette {
     Color(0xFF397C39),
     Color(0xFF1D74B3),
     Color(0xFF516489),
+    Color(0xFF805C40),
     Color(0xFF427B4B),
     Color(0xFF53678B),
     Color(0xFFB04648),
     Color(0xFF2581BC),
+    Color(0xFFBA5230),
     Color(0xFF2F79D8),
     Color(0xFF7B6966),
     Color(0xFF337DDA),
@@ -682,6 +710,7 @@ abstract final class RainbowPalette {
     Color(0xFF3E89DF),
     Color(0xFF5882C6),
     Color(0xFF5C8F7C),
+    Color(0xFF9C7854),
     Color(0xFF488AE1),
     Color(0xFF6D83A8),
     Color(0xFF6E84AA),
@@ -710,6 +739,7 @@ abstract final class RainbowPalette {
     Color(0xFF5AA3E9),
     Color(0xFF7EB146),
     Color(0xFF78AD7B),
+    Color(0xFFE6823A),
     Color(0xFF60A9E8),
     Color(0xFF64A7ED),
     Color(0xFF88A0C2),

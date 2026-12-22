@@ -129,6 +129,102 @@ abstract final class TerrariumArt {
   ];
   static const birdBody = Offset(1, 1);
 
+  /// The robin that now and then lands on a near roof's ridge (`RoofBird`).
+  static const robin = RobinSky(
+    perches: [
+      (left: 100, right: 132, row: 120),
+      (left: 189, right: 204, row: 103),
+      (left: 222, right: 242, row: 115),
+      (left: 296, right: 306, row: 110),
+    ],
+    firstVisit: (6, 30),
+    every: (30, 80),
+    stay: (10, 22),
+    speed: 46,
+    flap: 0.07,
+    actEvery: (0.5, 1.6),
+  );
+
+  /// The robin's poses, facing right, on fine pixels: each the same size,
+  /// its feet at [robinFeet]. B its back, b its back's shade, L its light,
+  /// R its breast, r the breast's shade, W its belly, E its eye, K its beak
+  /// and legs (`RobinColors`).
+  static const robinFrames = {
+    'sit': [
+      '.........',
+      '....LBB..',
+      '...BBEBK.',
+      '...RRRRr.',
+      'bBLBRRRr.',
+      'bbBBRRWW.',
+      '.bbbWWW..',
+      '....K.K..',
+    ],
+    'blink': [
+      '.........',
+      '....LBB..',
+      '...BBBBK.',
+      '...RRRRr.',
+      'bBLBRRRr.',
+      'bbBBRRWW.',
+      '.bbbWWW..',
+      '....K.K..',
+    ],
+    'peck': [
+      '.........',
+      '.........',
+      '.........',
+      'b..LBB...',
+      'bBLBBEB..',
+      'bbBBRRRrK',
+      '.bbbRWW..',
+      '....K.K..',
+    ],
+    'flick': [
+      '.........',
+      'b...LBB..',
+      'b..BBEBK.',
+      '.B.RRRRr.',
+      '.BLBRRRr.',
+      '.bBBRRWW.',
+      '..bbWWW..',
+      '....K.K..',
+    ],
+    'hop': [
+      '....LBB..',
+      '...BBEBK.',
+      '...RRRRr.',
+      'bBLBRRRr.',
+      'bbBBRRWW.',
+      '.bbbWWW..',
+      '....K.K..',
+      '.........',
+    ],
+    'up': [
+      '..LL.....',
+      '..BLL....',
+      '...BBL.B.',
+      'bbBBBBEBK',
+      '.bbbRRRr.',
+      '...bWW...',
+      '.........',
+      '.........',
+    ],
+    'down': [
+      '.........',
+      '.........',
+      '.......B.',
+      'bbBBBBEBK',
+      '.bbBRRRr.',
+      '...BLW...',
+      '...LL....',
+      '..LL.....',
+    ],
+  };
+
+  /// Where the robin's feet are in each pose (facing right).
+  static const robinFeet = Offset(5, 7);
+
   /// The background's true pixel size.
   static const size = Size(352, 734);
 
@@ -258,6 +354,44 @@ class BirdSky {
 
   /// The most birds in one flight.
   final int flock;
+}
+
+/// A near roof's ridge the robin may land on: its top row (the robin's feet
+/// rest just above it) and how far along it its feet may go, in art pixels.
+typedef Perch = ({double left, double right, double row});
+
+/// Where and how often the robin visits the near roofs, in art pixels and
+/// seconds.
+class RobinSky {
+  const RobinSky({
+    required this.perches,
+    required this.firstVisit,
+    required this.every,
+    required this.stay,
+    required this.speed,
+    required this.flap,
+    required this.actEvery,
+  });
+
+  /// The ridges it lands on.
+  final List<Perch> perches;
+
+  /// Seconds till its first visit, and from one visit's end to the next.
+  final (double, double) firstVisit;
+  final (double, double) every;
+
+  /// Seconds it stays on its ridge.
+  final (double, double) stay;
+
+  /// How fast it flies, art pixels a second.
+  final double speed;
+
+  /// Seconds each wingbeat's frame shows.
+  final double flap;
+
+  /// Seconds between one thing it does on the ridge (a blink, a peck, a
+  /// flick of its tail, a hop, a turn) and the next.
+  final (double, double) actEvery;
 }
 
 /// What moves on the sea through the window, in art pixels and seconds.
