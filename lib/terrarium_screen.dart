@@ -1194,6 +1194,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   }
 
   /// "Bullseye!" bursts up over the window's sill with the bonus it pays
+  /// and the leaf toss level it cleared
   /// ([BullseyeBanner]), or, if it can't say where, the note.
   void _showBullseye() {
     final o = RopeBasket.opening;
@@ -1204,6 +1205,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       builder: (_) => BullseyeBanner(
         at: at,
         dew: Earning.basket.dew,
+        level: game.basket.level,
         onDone: () {
           entry.remove();
           _flights.remove(entry);
@@ -2528,6 +2530,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       ..onPileBehindLine = _pileBehindLine
       ..onBasketHit = _basketHit
       ..onBasketFirework = HapticFeedback.lightImpact
+      ..onBasketPop = HapticFeedback.mediumImpact
       ..onSnipped = _snipped
       ..onMistPuff = _mistPuff
       ..onMisted = _misted

@@ -70,8 +70,12 @@ Future<void> playRaking(DemoStage stage) async {
       final window = RopeBasket.opening;
       final at = Offset(window.center.dx, window.bottom + 34);
       stage.show(
-        (done) =>
-            BullseyeBanner(at: game.fit!.toScreen(at), dew: null, onDone: done),
+        (done) => BullseyeBanner(
+          at: game.fit!.toScreen(at),
+          dew: null,
+          level: null,
+          onDone: done,
+        ),
       );
     };
 

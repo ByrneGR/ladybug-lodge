@@ -208,6 +208,7 @@ void main() {
     final litter = Litter(now: () => t, random: math.Random(7));
     t = litter.next;
     litter.drift();
+    litter.clearToss();
     final saved = LitterState.fromJson(litter.state.toJson());
     expect(saved.next, litter.next.toUtc());
     expect(
@@ -217,6 +218,7 @@ void main() {
     final again = Litter(now: () => t, saved: saved);
     expect(again.pieces, hasLength(litter.pieces.length));
     expect(again.next, saved.next);
+    expect(again.tossLevel, 2, reason: 'the leaf toss keeps its level');
     // What it can't read is left out.
     expect(LitterState.fromJson('nope').isEmpty, isTrue);
     expect(

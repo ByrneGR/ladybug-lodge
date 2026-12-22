@@ -962,6 +962,10 @@ class TerrariumGame extends FlameGame {
   /// screen's haptic pop.
   void Function()? onBasketFirework;
 
+  /// Called as the basket pops down to the next leaf toss level's size:
+  /// the screen's haptic.
+  void Function()? onBasketPop;
+
   /// The confetti raining over the planter after the last hit.
   CelebrationRain? celebration;
 
@@ -982,7 +986,8 @@ class TerrariumGame extends FlameGame {
 
   /// The flung pile dropped into the basket at [at] ([big]: as
   /// one bundle, the big moment): the view thumps, critters cheer toward
-  /// it, it pays ([Earning.basket], on top of the rake's) and the screen
+  /// it, it pays ([Earning.basket], on top of the rake's), its leaf toss
+  /// level's cleared ([Litter.clearToss], saved at once) and the screen
   /// gives its exp ([onBasketHit]).
   void basketHit(ui.Offset at, {bool big = false}) {
     thump(pixels: big ? 4 : 2);
@@ -995,6 +1000,8 @@ class TerrariumGame extends FlameGame {
     for (final c in critterSprites) {
       c.tap(at);
     }
+    litter.clearToss();
+    onGardenChanged?.call(gardenNow);
     _earn(Earning.basket, at);
     onBasketHit?.call();
   }
@@ -1074,7 +1081,7 @@ class TerrariumGame extends FlameGame {
     for (final c in critterSprites) {
       c.wander.notice(mid);
     }
-    if (!reduceMotion) basket.arrive();
+    if (!reduceMotion) basket.arrive(level: litter.tossLevel);
     onPiled?.call();
   }
 
@@ -1561,7 +1568,8 @@ class TerrariumGame extends FlameGame {
       ),
       roofBird = RoofBird(random: ambientRandom(67)),
       basket = RopeBasket(random: ambientRandom(29))
-        ..onFirework = _basketFirework,
+        ..onFirework = _basketFirework
+        ..onPop = () => onBasketPop?.call(),
       snowfall = Snowfall(random: ambientRandom(17)),
       afterRain = AfterRain(random: ambientRandom(19)),
       roomCat = RoomCat(

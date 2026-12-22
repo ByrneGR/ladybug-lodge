@@ -71,7 +71,8 @@ class PileBundle extends Component {
   /// [speckAt], and is gone by [life] seconds.
   static const halfAt = 0.42, speckAt = 1.0, life = 2.6;
 
-  /// Near the basket: drawn in from [pullReach], in at [catchReach].
+  /// Near the basket: drawn in from [pullReach], in at [catchReach], both
+  /// less the smaller the basket ([RopeBasket.reach]).
   static const pullReach = 30.0, catchReach = 9.0;
 
   /// Its tail's length (points), and how often it sheds a spark.
@@ -134,8 +135,8 @@ class PileBundle extends Component {
         final near = b.pullOf(
           now.at + _pull,
           dt,
-          reach: pullReach,
-          catchAt: catchReach,
+          reach: pullReach * b.reach,
+          catchAt: catchReach * b.reach,
         );
         if (near.inside) {
           _dropIn(b);

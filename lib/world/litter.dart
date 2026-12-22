@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'debris.dart';
+import 'leaf_toss.dart';
 
 /// A piece of debris as saved: its kind and look, and where it lies.
 typedef LyingPiece = ({String kind, Offset at, int look, bool flip});
@@ -9,7 +10,7 @@ typedef LyingPiece = ({String kind, Offset at, int look, bool flip});
 /// The litter as saved with the garden (its `litter`): the pieces on the
 /// moss and when the next drift is due.
 class LitterState {
-  const LitterState({this.pieces = const [], this.next});
+  const LitterState({this.pieces = const [], this.next, this.tosses = 0});
 
   /// None, with the first drift a whole wait away.
   static const none = LitterState();
@@ -20,7 +21,10 @@ class LitterState {
   /// when it opens).
   final DateTime? next;
 
-  bool get isEmpty => pieces.isEmpty && next == null;
+  /// How many leaf toss levels are cleared ([LeafToss]).
+  final int tosses;
+
+  bool get isEmpty => pieces.isEmpty && next == null && tosses == 0;
 
   /// From the save. Anything it can't read is left out; never throws.
   static LitterState fromJson(Object? json) {
@@ -29,7 +33,14 @@ class LitterState {
       final String s => DateTime.tryParse(s),
       _ => null,
     };
-    return LitterState(pieces: piecesFrom(json['debris']), next: next);
+    return LitterState(
+      pieces: piecesFrom(json['debris']),
+      next: next,
+      tosses: switch (json['tosses']) {
+        final int n when n > 0 => n,
+        _ => 0,
+      },
+    );
   }
 
   /// The pieces saved in [json], a list of `{kind, x, y, look, flip}`; one
@@ -55,6 +66,7 @@ class LitterState {
 
   Map<String, Object?> toJson() => {
     if (next case final t?) 'next': t.toUtc().toIso8601String(),
+    if (tosses > 0) 'tosses': tosses,
     'debris': [
       for (final p in pieces)
         {
@@ -89,7 +101,8 @@ class Litter {
     this.now = DateTime.now,
     LitterState saved = LitterState.none,
     math.Random? random,
-  }) : _random = random ?? math.Random() {
+  }) : _random = random ?? math.Random(),
+       _tosses = saved.tosses {
     for (final p in saved.pieces) {
       add(p);
     }
@@ -143,6 +156,14 @@ class Litter {
   /// How many spots it tries for a piece before giving up on it.
   static const tries = 24;
 
+  /// How many leaf toss levels are cleared, and the one being played.
+  int get tosses => _tosses;
+  int _tosses;
+  int get tossLevel => LeafToss.levelOf(_tosses);
+
+  /// The flung pile dropped into the basket: its level's cleared.
+  void clearToss() => _tosses++;
+
   final _pieces = <int, Debris>{};
   var _nextId = 0;
 
@@ -167,6 +188,7 @@ class Litter {
         (kind: d.kind, at: d.at, look: d.look, flip: d.flip),
     ],
     next: _next,
+    tosses: _tosses,
   );
 
   Duration _wait() {

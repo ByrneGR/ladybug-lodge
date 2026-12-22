@@ -5,6 +5,7 @@ import 'package:flame/components.dart';
 
 import '../../art/palette.dart';
 import '../../art/terrarium_art.dart';
+import '../../world/leaf_toss.dart';
 import '../depth.dart';
 import '../terrarium_game.dart';
 
@@ -38,6 +39,10 @@ enum BasketPhase {
 /// drops in whole ([catchBundle]), the hit ([TerrariumGame.basketHit]): a
 /// big moment, then it's hauled up full. A miss, or a pile come apart
 /// ([leave]), and it's hauled back up empty. Nothing lives in it.
+///
+/// Each hit clears a leaf toss [level] ([LeafToss]): once the fireworks
+/// are up it swells, then pops down to the next level's size ([shrinkAt])
+/// before it's hauled away, and that's the size it comes back.
 ///
 /// Drawn on whole coarse pixels in palette colors, unlit like the rest of
 /// the view, clipped to the window's opening (so its rope runs up behind
@@ -110,6 +115,33 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
   int get caught => _caught;
   int _caught = 0;
 
+  /// The leaf toss level it came for ([LeafToss]).
+  int get level => _level;
+  int _level = 1;
+
+  /// How near the pile must come, of [PileBundle]'s reaches.
+  double get reach => LeafToss.reachAt(_level);
+
+  /// When, after a hit, it starts to swell, and how long it takes before
+  /// it pops down a size ([poppedDown]) and flashes for [popFlashFor].
+  static const shrinkAt = 1.2, swellFor = 0.3, popFlashFor = 0.12;
+
+  /// Seconds since it popped down to the next level's size, or null.
+  double? _sincePop;
+
+  /// Whether it's popped down to the next level's size, after a hit.
+  bool get poppedDown => _sincePop != null;
+
+  /// How wide it's drawn now, in coarse cells: its level's size, a cell
+  /// then two more as it swells, then the next level's.
+  int get width {
+    final now = LeafToss.widthAt(_level);
+    if (poppedDown) return LeafToss.widthAt(_level + 1);
+    final t = (_sinceCatch ?? 0) - shrinkAt;
+    if (t < 0 || !LeafToss.shrinksAfter(_level)) return now;
+    return now + (t < swellFor / 2 ? 1 : 2);
+  }
+
   final _sparks = <_Spark>[];
 
   /// The window's opening, which it's seen through.
@@ -140,8 +172,8 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
   }
 
   /// The pile's ready: it's lowered in on its rope (from wherever it was,
-  /// if it was being hauled up).
-  void arrive() {
+  /// if it was being hauled up), the size of leaf toss [level].
+  void arrive({int level = 1}) {
     if (_phase != BasketPhase.away && _phase != BasketPhase.sinking) {
       return;
     }
@@ -149,6 +181,8 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
       _clock = _random.nextDouble() * swayEvery;
       _caught = 0;
       _full = false;
+      _level = level;
+      _sincePop = null;
       _sinceCatch = null;
       _cheerFor = cheerFor;
     }
@@ -301,7 +335,7 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
 
   /// How long it cheers after a bundle drops in, and how long the window
   /// flashes.
-  static const bigCheerFor = 1.8, flashFor = 0.35;
+  static const bigCheerFor = 2.4, flashFor = 0.35;
 
   /// How much confetti a bundle's catch throws, and how long it flutters.
   static const confettiCount = 44, confettiLife = 2.1;
@@ -365,6 +399,12 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
     _stepFireworks(dt);
     _flash = math.max(0, _flash - dt);
     if (_sinceCatch case final t?) _sinceCatch = t + dt;
+    if (_sincePop case final t?) {
+      _sincePop = t + dt;
+    } else if (LeafToss.shrinksAfter(_level) &&
+        (_sinceCatch ?? 0) >= shrinkAt + swellFor) {
+      _popDown();
+    }
     if (_phase == BasketPhase.away) return;
     _t += dt;
     _clock += dt;
@@ -400,6 +440,18 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
         break;
     }
   }
+
+  /// It pops down to the next level's size: a hop on its rope, a flash, a
+  /// ring and sparkles.
+  void _popDown() {
+    _sincePop = 0;
+    _dipV -= 60;
+    _burst(22, speed: 50);
+    onPop?.call();
+  }
+
+  /// Called as it pops down a size (the screen's haptic).
+  void Function()? onPop;
 
   /// Sparkles burst out round the basket.
   void _burst(int n, {double speed = 30}) {
@@ -441,82 +493,131 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
     return 3 * math.sin(t * 18) * (1 - t / bigCheerFor);
   }
 
-  /// Its pixels, in coarse cells from the mouth's middle (its rim's
-  /// top-left is (-4, 0)), each with its color: a round wicker basket lit
-  /// from the upper left and outlined, its woven sides, and a bent willow
-  /// handle over its mouth, where its rope is tied ([ropeFrom]).
-  static final List<(int, int, ui.Color)> cells = _draw();
+  /// Its pixels at [width] coarse cells wide, in cells from the mouth's
+  /// middle, each with its color: a round wicker basket lit from the upper
+  /// left and outlined, its woven sides, and a bent willow handle over its
+  /// mouth, where its rope is tied ([ropeFrom]). Each size is drawn anew
+  /// on the same pixels, never scaled.
+  static List<(int, int, ui.Color)> cellsAt(int width) =>
+      _cells[width] ??= _draw(width);
+  static final _cells = <int, List<(int, int, ui.Color)>>{};
 
-  /// The cell its rope is tied on, at the top of its handle.
-  static const ropeFrom = (-1, -5);
+  /// How many rows above its rim the handle's top is at [width].
+  static int _handleTop(int width) => switch (width - 2) {
+    >= 11 => 6,
+    >= 9 => 5,
+    >= 7 => 4,
+    5 || 6 => 3,
+    _ => 2,
+  };
 
-  static List<(int, int, ui.Color)> _draw() {
+  /// The cell its rope is tied on at [width], at the top of its handle.
+  static (int, int) ropeFrom(int width) =>
+      (width.isEven ? -1 : 0, -_handleTop(width) - 1);
+
+  static List<(int, int, ui.Color)> _draw(int width) {
     final out = <(int, int, ui.Color)>[];
+    final left = -(width ~/ 2), right = left + width - 1;
+    // Where its right side falls into shade.
+    final shade = left + (width * 0.7).round();
     // The handle: an arch from one end of the rim to the other, lit on
-    // its left.
-    const handle = [
-      (-4, -1), (-4, -2), (-3, -3), (-2, -4), (-1, -4), //
-      (0, -4), (1, -4), (2, -3), (3, -2), (3, -1),
-    ];
-    for (final (c, r) in handle) {
-      out.add((c, r, c < 0 ? Palette.wood10 : Palette.wood7));
+    // its left; on a small basket a square one the rim's whole width, so
+    // it doesn't come to a point.
+    final top = _handleTop(width);
+    final small = width <= 8;
+    for (var c = left; small && c <= right; c++) {
+      final color = c < 0 ? Palette.wood10 : Palette.wood7;
+      if (c > left && c < right) {
+        out.add((c, -top, color));
+      } else {
+        for (var r = 1; r < top; r++) {
+          out.add((c, -r, color));
+        }
+      }
+    }
+    for (var c = left + 1; !small && c < right; c++) {
+      final color = c < 0 ? Palette.wood10 : Palette.wood7;
+      switch (math.min(c - left - 1, right - 1 - c)) {
+        case 0:
+          for (var r = 1; r <= math.max(1, top - 2); r++) {
+            out.add((c, -r, color));
+          }
+        case 1:
+          out.add((c, -math.max(2, top - 1), color));
+        default:
+          out.add((c, -top, color));
+      }
     }
     // The knot its rope's tied in.
-    out
-      ..add((-1, -5, Palette.wood7))
-      ..add((0, -5, Palette.wood5));
+    final (kx, ky) = ropeFrom(width);
+    out.add((kx, ky, Palette.wood7));
+    if (width.isEven) out.add((kx + 1, ky, Palette.wood5));
     // The rim: a thick lit lip, shaded at its right.
-    for (var c = -5; c <= 4; c++) {
+    for (var c = left; c <= right; c++) {
       out.add((
         c,
         0,
-        c == -5 || c == 4
+        c == left || c == right
             ? Palette.ink0
-            : c >= 2
+            : c >= shade
             ? Palette.wood10
             : Palette.wood13,
       ));
     }
     // The woven sides: a checker of light and dark strands, darker toward
     // the shaded right.
-    for (var r = 1; r <= 3; r++) {
-      for (var c = -5; c <= 4; c++) {
+    final deep = (width * 0.3).round();
+    for (var r = 1; r <= deep; r++) {
+      for (var c = left; c <= right; c++) {
         final ui.Color color;
-        if (c == -5 || c == 4) {
+        if (c == left || c == right) {
           color = Palette.ink0;
         } else {
           final over = (c + r).isEven;
-          color = c >= 2
+          color = c >= shade
               ? (over ? Palette.wood7 : Palette.wood5)
-              : c == -4
+              : c == left + 1
               ? (over ? Palette.wood12 : Palette.wood10)
               : (over ? Palette.wood10 : Palette.wood7);
         }
         out.add((c, r, color));
       }
     }
-    // Its foot, tucked in and shaded, and the outline under it.
-    for (var c = -4; c <= 3; c++) {
-      out.add((c, 4, c == -4 || c == 3 ? Palette.ink0 : Palette.wood4));
+    // Its foot, tucked in and shaded, and the outline under it; a small
+    // one's just outlined.
+    if (small) {
+      for (var c = left + 1; c < right; c++) {
+        out.add((c, deep + 1, Palette.ink0));
+      }
+      return out;
     }
-    for (var c = -3; c <= 2; c++) {
-      out.add((c, 5, Palette.ink0));
+    for (var c = left + 1; c < right; c++) {
+      final end = c == left + 1 || c == right - 1;
+      out.add((c, deep + 1, end ? Palette.ink0 : Palette.wood4));
+    }
+    for (var c = left + 2; c < right - 1; c++) {
+      out.add((c, deep + 2, Palette.ink0));
     }
     return out;
   }
 
-  /// The pile's leaves heaped over its rim, once a bundle's in.
-  static const _heaped = [
-    (-3, -1, Palette.bark7),
-    (-2, -1, Palette.bark10),
-    (-2, -2, Palette.bark12),
-    (-1, -2, Palette.bark7),
-    (-1, -1, Palette.bark12),
-    (0, -1, Palette.bark5),
-    (1, -2, Palette.bark10),
-    (1, -1, Palette.bark7),
-    (2, -1, Palette.bark12),
-  ];
+  /// The pile's leaves heaped over its rim, once a bundle's in: a row
+  /// across its mouth and a rougher one on top of it.
+  static List<(int, int, ui.Color)> _heapAt(int width) {
+    const leaves = [
+      Palette.bark7,
+      Palette.bark10,
+      Palette.bark12,
+      Palette.bark5,
+    ];
+    final left = -(width ~/ 2), right = left + width - 1;
+    return [
+      for (var c = left + 2; c <= right - 2; c++)
+        (c, -1, leaves[(c * 3) % leaves.length]),
+      for (var c = left + 3; c <= right - 3; c++)
+        if (c % 3 != 0) (c, -2, leaves[(c * 3 + 2) % leaves.length]),
+    ];
+  }
 
   /// Its rope's coarse cells, from the knot at [x0], [y0] (the mouth's
   /// cell) up out of the top of the opening, leaning in toward the
@@ -524,8 +625,9 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
   /// tans.
   List<(double, double, ui.Color)> _rope(double x0, double y0) {
     const c = TerrariumArt.coarse * 1.0;
-    final fromX = x0 + ropeFrom.$1 * c;
-    final fromY = y0 + ropeFrom.$2 * c;
+    final (kx, ky) = ropeFrom(width);
+    final fromX = x0 + kx * c;
+    final fromY = y0 + ky * c;
     final topX = fromX - ropeLean * (fromX - opening.center.dx);
     final rows = ((fromY - opening.top) / c).ceil() + 1;
     return [
@@ -564,6 +666,7 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
     }
     _renderFireworks(canvas, paint);
     if (_sinceCatch case final t?) _renderRings(canvas, paint, t);
+    if (_sincePop case final t?) _renderRings(canvas, paint, t);
     if (_phase != BasketPhase.away) {
       final m = mouth;
       final x0 = TerrariumArt.snapCoarse(m.dx + _wiggle);
@@ -572,8 +675,13 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
         paint.color = color;
         canvas.drawRect(ui.Rect.fromLTWH(x, y, c, c), paint);
       }
-      for (final (cx, cy, color) in [...cells, if (_full) ..._heaped]) {
-        paint.color = color;
+      // White-hot for a blink as it pops down a size.
+      final flash = (_sincePop ?? popFlashFor) < popFlashFor;
+      for (final (cx, cy, color) in [
+        ...cellsAt(width),
+        if (_full) ..._heapAt(width),
+      ]) {
+        paint.color = flash ? Palette.cream3 : color;
         canvas.drawRect(
           ui.Rect.fromLTWH(x0 + cx * c, y0 + cy * c, c, c),
           paint,

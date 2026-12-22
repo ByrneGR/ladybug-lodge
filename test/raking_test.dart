@@ -13,6 +13,7 @@ import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/pile_glow.dart';
 import 'package:little_critters/scene/rake_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/world/leaf_toss.dart';
 import 'package:little_critters/world/litter.dart';
 import 'package:little_critters/world/moss_bed.dart';
 import 'package:little_critters/world/rake.dart';
@@ -354,11 +355,27 @@ void main() {
       expect(game.basket.full, isTrue, reason: 'heaped with leaves');
       expect(game.basket.jiggling, isTrue, reason: "it bounces on its rope");
       expect(game.basket.fireworks, isTrue, reason: 'fireworks go up');
+      expect(game.litter.tosses, 1, reason: 'its level is cleared');
+      expect(game.gardenNow.litter.tosses, 1, reason: 'and saved');
       expect(game.wallet!.dew, Earning.raked.dew + Earning.basket.dew);
       for (var i = 0; i < 240; i++) {
         game.update(1 / 60);
       }
+      expect(game.basket.poppedDown, isTrue, reason: 'down a size');
+      expect(game.basket.width, LeafToss.widthAt(2));
+      // It's gone, once hauled up, and comes back the next level's size.
+      for (var i = 0; i < 120; i++) {
+        game.update(1 / 60);
+      }
       expect(game.basket.showing, isFalse, reason: 'it was hauled up');
+      game.basket.arrive(level: game.litter.tossLevel);
+      expect(game.basket.level, 2);
+      expect(game.basket.width, LeafToss.widthAt(2));
+      expect(
+        game.basket.reach,
+        lessThan(LeafToss.reachAt(1)),
+        reason: 'harder to hit',
+      );
       expect(pops, greaterThanOrEqualTo(5), reason: 'each firework pops');
       expect(
         Earning.basket.dew,
@@ -391,6 +408,7 @@ void main() {
         game.update(1 / 60);
       }
       expect(hits, 0);
+      expect(game.litter.tosses, 0, reason: 'a miss clears nothing');
       expect(game.basket.showing, isFalse);
     },
   );
@@ -534,8 +552,8 @@ void main() {
   });
 
   // Flung straight up at a spread of moments from just past the shooting
-  // line, the nearest the window a fling can come from: the basket's hit
-  // only now and then.
+  // line, the nearest the window a fling can come from: the first level's
+  // basket is a good size, but it isn't hit every time.
   final lineHits = <bool>[];
   final front = ui.Offset(176, Litter.frontLine + 4);
   TerrariumGame frontJar() => TerrariumGame(
@@ -587,7 +605,7 @@ void main() {
     expect(lineHits, hasLength(12));
     final hits = lineHits.where((h) => h).length;
     expect(hits, greaterThan(0), reason: 'a well-timed fling lands');
-    expect(hits, lessThanOrEqualTo(4), reason: 'it takes some aim');
+    expect(hits, lessThanOrEqualTo(7), reason: 'it takes some aim');
   });
 
   // A pile already gathered on the middle terrace, behind the line.

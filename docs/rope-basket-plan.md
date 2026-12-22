@@ -40,6 +40,10 @@ to lead.
   thumps, critters cheer. It pays `Earning.basket` (on top of
   `Earning.raked`) and `RopeBasket.exp` toward the caretaker level, and the
   screen says "Bullseye!". Then it's hauled up out of the top, full.
+- **Levels.** Each hit clears a leaf toss level and the next basket is a
+  size smaller (`LeafToss`), and harder to hit; the basket pops down to its
+  new size before it's hauled up and the screen stamps on "Leaf toss level
+  1 cleared!". A miss never costs a level.
 - **Reduce Motion.** A swept pile is just gone with Reduce Motion, so no
   basket comes.
 
