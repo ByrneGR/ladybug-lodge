@@ -132,6 +132,125 @@ void main() {
       },
     );
 
+    test('comes, sleeps an hour and is gone before its next visit', () {
+      final whole = CatVisit.every.inSeconds;
+      for (var i = 0; i < 40; i++) {
+        final v = CatVisit.of(DateTime(2027).add(CatVisit.every * i));
+        expect(v.wakesAt - v.asleepAt, closeTo(3600, 1e-6));
+        expect(v.goneAt, lessThan(whole - 60));
+        expect(v.at(v.start - 0.01), isNull);
+        expect(v.at(v.start)!.$1, isA<CatJump>());
+        expect(v.at(v.asleepAt + 1800)!.$1, isA<CatCurl>());
+        expect(v.at(v.goneAt - 0.01)!.$1, isA<CatJump>());
+        expect(v.at(v.goneAt), isNull);
+      }
+    });
+
+    test('its visits aren\'t all alike', () {
+      final visits = [
+        for (var i = 0; i < 12; i++)
+          CatVisit.of(DateTime(2027).add(CatVisit.every * i)),
+      ];
+      expect({for (final v in visits) v.start.round()}.length, greaterThan(6));
+      expect(
+        {for (final v in visits) v.coming.length}.length,
+        greaterThanOrEqualTo(3),
+      );
+    });
+
+    test('goes in from past the left, along the frame and out to the right, '
+        'never skipping', () {
+      const screen = ui.Rect.fromLTRB(-25, -80, 377, 794);
+      const top = RoomCat.frameTop + 1;
+      for (var i = 0; i < 12; i++) {
+        final v = CatVisit.of(DateTime(2027).add(CatVisit.every * i));
+        for (final (from, to) in [
+          (v.start, v.asleepAt),
+          (v.wakesAt, v.goneAt),
+        ]) {
+          ui.Offset? last;
+          for (var t = from; t < to; t += 1 / 60) {
+            final doing = v.at(t);
+            final up = RoomCat.standing(doing, screen);
+            if (up == null) continue;
+            final at = up.$2;
+            if (last != null) {
+              expect((at - last).distance, lessThan(8));
+              expect(at.dx, greaterThanOrEqualTo(last.dx));
+            }
+            last = at;
+            if (doing!.$1 is CatJump) continue;
+            expect(at.dy + RoomCat.moveSize.height, top);
+            expect(
+              at.dx + RoomCat.feet.$1,
+              greaterThanOrEqualTo(RoomCat.frameFlatFrom),
+            );
+            expect(
+              at.dx + RoomCat.feet.$2,
+              lessThanOrEqualTo(RoomCat.frameFlatTo),
+            );
+          }
+        }
+        final first = RoomCat.standing(v.at(v.start), screen)!.$2;
+        expect(first.dx + RoomCat.moveSize.width, screen.left);
+        final end = RoomCat.standing(v.at(v.goneAt - 1e-4), screen)!.$2;
+        expect(end.dx, screen.right);
+      }
+    });
+
+    test('its moves are on the palette, its feet on the frame', () async {
+      final codec = await ui.instantiateImageCodec(
+        File('assets/images/${RoomCat.movesFile}').readAsBytesSync(),
+      );
+      final image = (await codec.getNextFrame()).image;
+      final px = (await image.toByteData())!.buffer.asUint8List();
+      final palette = {for (final c in Palette.all) c.toARGB32() & 0xFFFFFF};
+      for (var i = 0; i < px.length; i += 4) {
+        if (px[i + 3] == 0) continue;
+        expect(palette, contains(px[i] << 16 | px[i + 1] << 8 | px[i + 2]));
+      }
+      final w = RoomCat.moveSize.width.toInt();
+      final h = RoomCat.moveSize.height.toInt();
+      for (final m in CatMove.values) {
+        final feet = [
+          for (var x = 0; x < w; x++)
+            if (px[((h - 1) * image.width + m.index * w + x) * 4 + 3] > 0) x,
+        ];
+        if (m == CatMove.leap || m == CatMove.fall) continue;
+        expect(feet, isNotEmpty, reason: '$m');
+        expect(feet.first, greaterThanOrEqualTo(RoomCat.feet.$1));
+        expect(feet.last, lessThanOrEqualTo(RoomCat.feet.$2));
+      }
+      image.dispose();
+    });
+
+    testWithGame<TerrariumGame>(
+      'hurried, it leaves if it\'s here and comes if it\'s away',
+      () => TerrariumGame(
+        random: math.Random(4),
+        now: () => DateTime(2027, 1, 1, 12),
+      ),
+      (game) async {
+        await game.ready();
+        final cat = game.roomCat..update(0);
+        for (var i = 0; i < 4; i++) {
+          final here = cat.doing != null;
+          cat
+            ..hurry()
+            ..update(0);
+          if (here) {
+            // Still curled up, just stirring.
+            expect((cat.doing!.$1 as CatCurl).pose, CatPose.blink);
+            await game.skipAhead(const Duration(minutes: 1));
+            cat.update(0);
+            expect(cat.doing, isNull);
+          } else {
+            expect((cat.doing!.$1 as CatJump).arriving, isTrue);
+          }
+        }
+      },
+    );
+
     testWithGame<TerrariumGame>(
       'sleeps in the room, over the window\'s view and under the ground',
       () => TerrariumGame(random: math.Random(4)),

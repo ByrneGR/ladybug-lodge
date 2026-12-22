@@ -153,6 +153,11 @@ void main() {
       RoomCat.bodySize.width * CatPose.values.length,
       RoomCat.bodySize.height + RoomCat.tailSize.height,
     );
+    // And on its feet, a frame a move.
+    want[RoomCat.movesFile] = ui.Size(
+      RoomCat.moveSize.width * CatMove.values.length,
+      RoomCat.moveSize.height,
+    );
     // The opening's view of the town, the window's painting shrunk.
     want['intro/town.png'] = const ui.Size(480, 360);
     // Scout, at her painting's own pixels: her, her basket's front, her

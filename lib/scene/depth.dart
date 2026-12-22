@@ -45,7 +45,7 @@ abstract final class Depth {
   /// (`AfterRain`), with the snow.
   static const afterRain = 10;
 
-  /// The cat asleep on top of the window frame (`RoomCat`), its tail
+  /// The cat napping on top of the window frame (`RoomCat`), its tail
   /// hanging in front of the view and everything in it.
   static const roomCat = 11;
 

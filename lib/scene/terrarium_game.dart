@@ -1385,7 +1385,7 @@ class TerrariumGame extends FlameGame {
   /// (`docs/rope-basket-plan.md`).
   late final RopeBasket basket;
 
-  /// The cat asleep on the window frame, in the room.
+  /// The cat that comes to nap on the window frame, in the room.
   late final RoomCat roomCat;
 
   /// What moves on the sea through the window: foam lapping the shore,
@@ -1566,6 +1566,7 @@ class TerrariumGame extends FlameGame {
       afterRain = AfterRain(random: ambientRandom(19)),
       roomCat = RoomCat(
         sheet: await images.load(RoomCat.file),
+        moves: await images.load(RoomCat.movesFile),
         random: ambientRandom(61),
       ),
       teacup = Teacup(random: ambientRandom(43)),

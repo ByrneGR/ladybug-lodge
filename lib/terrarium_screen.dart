@@ -2851,6 +2851,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
               left: 52,
               child: _NextDay(onTap: game.nextWindowDay),
             ),
+            if (!kReleaseMode)
+              Positioned(
+                top: devTop + 92,
+                left: 10,
+                child: _HurryCat(onTap: () => game.roomCat.hurry()),
+              ),
             // In release builds too, while the rate is being tuned.
             Positioned(
               top: devTop,
@@ -3433,6 +3439,36 @@ class _NextDay extends StatelessWidget {
           dimension: 36,
           child: Icon(
             Icons.wb_sunny_outlined,
+            size: 20,
+            color: Colors.white.withValues(alpha: 0.7),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Debug: has the room's cat get up and leave, or come if it's away
+/// (`RoomCat.hurry`).
+class _HurryCat extends StatelessWidget {
+  const _HurryCat({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    excludeSemantics: true,
+    label: 'Hurry the cat',
+    child: Material(
+      color: Colors.black.withValues(alpha: 0.3),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: 36,
+          child: Icon(
+            Icons.pets,
             size: 20,
             color: Colors.white.withValues(alpha: 0.7),
           ),
