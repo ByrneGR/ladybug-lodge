@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/bug_closeups.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/intro/intro_art.dart';
@@ -220,6 +221,16 @@ void main() {
           }
         }
       }
+    }
+    // A bug up close, on its card: every stage's frames in rows.
+    for (final stage in testContent.critters.expand((c) => c.stages)) {
+      final sheet = stage.look.sprite.split('/').last.split('.').first;
+      final closeup = BugCloseup.of[sheet];
+      if (closeup == null) continue;
+      want['critters/${sheet}_closeup.png'] = ui.Size(
+        stage.size.width * BugCloseup.columns,
+        stage.size.height * (closeup.frames / BugCloseup.columns).ceil(),
+      );
     }
     // Debris: its looks side by side, then a row of them mirrored.
     for (final kind in testContent.debris) {

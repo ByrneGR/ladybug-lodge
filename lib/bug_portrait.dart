@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'art/bug_closeups.dart';
 import 'art/palette.dart';
 import 'pixel_glyph.dart';
 import 'pixel_sprite.dart';
@@ -10,11 +11,12 @@ import 'world/critters.dart';
 
 /// A bug up close, at the top of its card: standing on a rise of the jar's
 /// own moss with the window's sea and lighthouse behind it. It breathes,
-/// blinks, flicks an antenna and beams now and then ([poseAt]), specks
-/// drift in the sun, and it gives a joy hop with hearts as the card opens
-/// and each time it's tapped ([cheerAt]). [asleep], its eyes stay shut and
-/// Zs float up. With Reduce Motion it stands still, and just beams for a
-/// moment when tapped.
+/// blinks, flicks an antenna and beams now and then, specks drift in the
+/// sun, and it gives a joy hop with hearts as the card opens and each time
+/// it's tapped, all in its own many-framed sheet ([BugCloseup], posed by
+/// `art/source/draw_ladybug_closeup.py`). [asleep], it breathes slow and
+/// deep with its eyes shut and Zs float up. With Reduce Motion it stands
+/// still, and just beams for a moment when tapped.
 class BugPortrait extends StatefulWidget {
   const BugPortrait({
     required this.stage,
@@ -41,53 +43,29 @@ class BugPortrait extends StatefulWidget {
       math.max(62, stage.foot.dy.round() + hop + 1);
   static const foreground = 4;
 
-  /// Its idle's loop: six breaths.
+  /// The light's loop, and its idle's: six breaths.
   static const loop = Duration(milliseconds: 14400);
-  static const _breath = 2.4;
 
-  /// How long a joy hop takes.
-  static const cheer = Duration(milliseconds: 1100);
+  /// How long a joy hop takes, from standing to standing.
+  static const cheer = Duration(milliseconds: 1300);
 
   /// How high a joy hop goes, in the art's pixels.
   static const hop = 5;
 
-  /// Its idle pose [s] seconds into the [loop].
-  static CritterPose poseAt(double s) {
-    // Blinks: once, then later a quick pair.
-    for (final at in const [3.0, 8.2, 8.5]) {
-      final t = s - at;
-      if (t >= 0 && t < 0.24) {
-        return t < 0.06 || t >= 0.18
-            ? CritterPose.blinkHalf
-            : CritterPose.blink;
-      }
-    }
-    // Two flicks of an antenna.
-    final flick = s - 5.4;
-    if (flick >= 0 && flick < 0.64) {
-      return flick % 0.32 < 0.1 || flick % 0.32 >= 0.22
-          ? CritterPose.twitchHalf
-          : CritterPose.twitch;
-    }
-    if (s >= 11 && s < 12.4) return CritterPose.happy;
-    final b = s % _breath;
-    if (b < 0.9) return CritterPose.rest;
-    if (b < 1.1) return CritterPose.breatheHalf;
-    if (b < 1.9) return CritterPose.breathe;
-    if (b < 2.1) return CritterPose.breatheHalf;
-    return CritterPose.rest;
-  }
+  /// When in its idle it beams, in seconds: how it answers a tap with
+  /// Reduce Motion.
+  static const beamAt = 11.6;
 
-  /// Its pose a share [t] into a joy hop, and how high it is, in the art's
-  /// pixels.
-  static (CritterPose, double) cheerAt(double t) {
-    if (t < 0.14) return (CritterPose.crouch, 0);
-    if (t < 0.46) {
-      final up = math.sin((t - 0.14) / 0.32 * math.pi) * hop;
-      return (CritterPose.stretch, up);
-    }
-    if (t < 0.58) return (CritterPose.squash, 0);
-    return (CritterPose.happy, 0);
+  /// The frame [move] shows [s] seconds in, round and round.
+  static int frameAt(List<int> move, double s) =>
+      move[(s * BugCloseup.fps + 1e-6).floor() % move.length];
+
+  /// How high it is [s] seconds into a joy hop, in the art's pixels.
+  static double liftAt(double s) {
+    const from = BugCloseup.airFrom, to = BugCloseup.airTo;
+    if (s <= from || s >= to) return 0;
+    final t = (s - from) / (to - from);
+    return hop * 4 * t * (1 - t);
   }
 
   @override
@@ -106,6 +84,18 @@ class _BugPortraitState extends State<BugPortrait>
     value: 1,
   );
   bool _still = false, _opened = false;
+
+  /// Where in the light's loop its idle last began: a hop ends on the
+  /// idle's first frame, so it carries on from there.
+  double _idleFrom = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _cheer.addStatusListener((status) {
+      if (status == AnimationStatus.completed) _idleFrom = _idle.value;
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -136,18 +126,33 @@ class _BugPortraitState extends State<BugPortrait>
   void _tapped() {
     if (widget.asleep) return;
     HapticFeedback.lightImpact();
+    // Up in the air it finishes its hop, rather than snapping down.
+    if (!_still && _cheer.isAnimating && _cheerFor < BugCloseup.airTo) return;
     _cheer.forward(from: 0);
   }
 
-  (CritterPose, double) _pose() {
-    if (widget.asleep) return (CritterPose.blink, 0);
+  /// How far into a joy hop it is, in seconds.
+  double get _cheerFor => _seconds(_cheer.value, BugPortrait.cheer);
+
+  static double _seconds(double share, Duration of) =>
+      share * of.inMicroseconds / Duration.microsecondsPerSecond;
+
+  /// The frame it shows, and how high it is, in the art's pixels.
+  (int, double) _pose(BugCloseup closeup) {
+    if (widget.asleep) {
+      final s = _seconds(_idle.value, BugPortrait.loop);
+      return (BugPortrait.frameAt(closeup.nap, s), 0);
+    }
     if (_cheer.isAnimating) {
       return _still
-          ? (CritterPose.happy, 0)
-          : BugPortrait.cheerAt(_cheer.value);
+          ? (BugPortrait.frameAt(closeup.idle, BugPortrait.beamAt), 0)
+          : (
+              BugPortrait.frameAt(closeup.cheer, _cheerFor),
+              BugPortrait.liftAt(_cheerFor),
+            );
     }
-    final s = _idle.value * BugPortrait.loop.inMilliseconds / 1000;
-    return (BugPortrait.poseAt(s), 0);
+    final s = _seconds((_idle.value - _idleFrom) % 1, BugPortrait.loop);
+    return (BugPortrait.frameAt(closeup.idle, s), 0);
   }
 
   @override
@@ -220,11 +225,12 @@ class _BugPortraitState extends State<BugPortrait>
   Widget _alive(double wide, double p) {
     final stage = widget.stage;
     final ground = BugPortrait.groundOf(stage);
-    final (pose, up) = _pose();
-    final shown = stage.shown(pose);
-    final frame = stage.has(shown) ? shown : CritterPose.happy;
+    final sheet = stage.look.sprite.split('/').last.split('.').first;
+    final closeup = BugCloseup.of[sheet]!;
+    final (frame, up) = _pose(closeup);
     final left = ((wide - stage.size.width) / 2).roundToDouble();
     final top = ground - stage.foot.dy - up;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
     final mid = wide / 2;
     // About its face.
     final face = top + stage.size.height * 0.45;
@@ -249,12 +255,13 @@ class _BugPortraitState extends State<BugPortrait>
         ),
         Positioned(
           left: left * p,
-          top: top * p,
+          top: (top * p * ratio).roundToDouble() / ratio,
           child: PixelSprite(
-            asset: 'assets/images/${stage.look.sprite}',
+            asset: 'assets/images/critters/${sheet}_closeup.png',
             size: stage.size,
-            frames: stage.poses.length,
-            frame: math.max(0, stage.poses.indexOf(frame)),
+            frames: closeup.frames,
+            columns: BugCloseup.columns,
+            frame: frame,
             zoom: widget.zoom,
           ),
         ),
@@ -283,7 +290,9 @@ class _BugPortraitState extends State<BugPortrait>
   }
 
   /// [art] floating up [rise] rows from row [from] over its share [t],
-  /// fading in and out.
+  /// fading in and out and swaying a little. Like the bug, it glides, to
+  /// the nearest physical pixel, rather than hopping a big art pixel at a
+  /// time.
   Widget _floating(
     PixelGlyphArt art, {
     required double t,
@@ -293,9 +302,12 @@ class _BugPortraitState extends State<BugPortrait>
     required double p,
   }) {
     if (t <= 0 || t >= 1) return const SizedBox.shrink();
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    double fit(double v) => (v * ratio).roundToDouble() / ratio;
+    final sway = _still ? 0.0 : math.sin(t * math.pi * 2) * 1.5;
     return Positioned(
-      left: x.roundToDouble() * p - art.pixels.first.length * p / 2,
-      top: (from - rise * Curves.easeOut.transform(t)).roundToDouble() * p,
+      left: fit((x + sway - art.pixels.first.length / 2) * p),
+      top: fit((from - rise * Curves.easeOut.transform(t)) * p),
       child: Opacity(
         opacity: math.min(1, math.sin(t * math.pi) * 1.6),
         child: PixelGlyph(art, height: art.pixels.length * p),

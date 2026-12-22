@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/bug_closeups.dart';
 import 'package:little_critters/bug_card.dart';
 import 'package:little_critters/bug_portrait.dart';
 import 'package:little_critters/scene/bug_note.dart';
@@ -106,13 +107,29 @@ void main() {
     expect(after(const Duration(days: 15)), '2 weeks old');
   });
 
-  test('up close, every stage has a frame for all it does', () {
+  test('up close, every stage out of its egg moves in one smooth piece', () {
+    double seconds(Duration d) => d.inMilliseconds / 1000;
     for (final stage in ladybug.stages.skip(1)) {
-      for (var s = 0.0; s < BugPortrait.loop.inMilliseconds / 1000; s += 0.05) {
-        expect(stage.has(stage.shown(BugPortrait.poseAt(s))), isTrue);
+      final sheet = stage.look.sprite.split('/').last.split('.').first;
+      final closeup = BugCloseup.of[sheet]!;
+      for (final move in [closeup.idle, closeup.cheer, closeup.nap]) {
+        expect(move, everyElement(inInclusiveRange(0, closeup.frames - 1)));
       }
-      expect(stage.has(CritterPose.happy), isTrue, reason: 'its stand-in');
+      // Its moves fill their time, so none loops early or stops short.
+      const fps = BugCloseup.fps;
+      expect(closeup.idle.length / fps, seconds(BugPortrait.loop));
+      expect(closeup.cheer.length / fps, seconds(BugPortrait.cheer));
+      expect(closeup.idle.length % closeup.nap.length, 0);
+      // A hop starts and ends standing, as the idle begins.
+      expect(closeup.cheer.first, closeup.idle.first);
+      expect(closeup.cheer.last, closeup.idle.first);
     }
+    expect(BugPortrait.liftAt(0), 0);
+    expect(BugPortrait.liftAt(seconds(BugPortrait.cheer)), 0);
+    expect(
+      BugPortrait.liftAt((BugCloseup.airFrom + BugCloseup.airTo) / 2),
+      closeTo(BugPortrait.hop, 0.01),
+    );
   });
 
   group('the card', () {
