@@ -123,7 +123,7 @@ TURF_STEP = 0.03
 # lights only along its own ramp (`OWN_RAMP` in lighting.py), so its top
 # steps must really be lighter for the sun's pool and gusts to show.
 TURF_STEP_ABOVE, TURF_HUE_SHIFT_ABOVE = 0.06, 0.004
-TURF_HUE_SHIFT = 0.008
+TURF_HUE_SHIFT = 0.016
 TURF_SATURATION = 0.95
 TURF_LIGHTNESS = 1.0
 MOSS_BASE = 6  # the turf's step most moss sits at: the painting's
@@ -464,6 +464,31 @@ def draw_moss(art: np.ndarray, moss: np.ndarray, walls: np.ndarray, inside: np.n
 
 # --- light maps ------------------------------------------------------------------
 
+
+def cast_shadow(floor: np.ndarray) -> np.ndarray:
+    """Steps of shade cast onto [floor] by everything that isn't floor (the
+    walls, the stairs, the rim): `CAST_STEPS` in a hard-edged shadow down
+    and to the right, `CONTACT_STEPS` where it touches. Drawn on the coarse
+    grid and doubled."""
+    moss = floor[::2, ::2]
+    h, w = moss.shape
+    blocker = ~moss
+    dist = np.full((h, w), np.inf)
+    rows = int(np.ceil(max(CAST_REACH + sum(a for a, _ in CAST_WAVES), CONTACT_REACH)))
+    for dy in range(rows + 1):
+        for dx in range(int(np.ceil(rows / CAST_SIDEWAYS)) + 1):
+            if dy == 0 and dx == 0:
+                continue
+            src = np.zeros_like(blocker)
+            src[dy:, dx:] = blocker[: h - dy, : w - dx]
+            dist = np.where(src, np.minimum(dist, np.hypot(dy, dx * CAST_SIDEWAYS)), dist)
+    x = np.arange(w)
+    reach = CAST_REACH + sum(a * np.sin(x * 2 * np.pi / k + i * 1.7) for i, (a, k) in enumerate(CAST_WAVES))
+    steps = np.where(dist <= reach[None, :], CAST_STEPS, 0.0)
+    steps = np.where(dist <= CONTACT_REACH, CONTACT_STEPS, steps)
+    steps = np.where(moss, steps, 0.0)
+    return steps.repeat(2, 0).repeat(2, 1)[: floor.shape[0], : floor.shape[1]] * floor
+
 FLOOR_TILT = 0.55
 DETAIL = {"turf": 0.1, "prop": 0.6, "room": 0.3}
 RESPONSE = {"turf": 0.5, "prop": 1.0, "room": 0.45}
@@ -473,6 +498,18 @@ STONE_REACH, STONE_HEIGHT = 4.0, 6.0
 MOSS_GRAIN = 0.18
 RIM_REACH, RIM_STEPS = (6.0, 0.0, 6.0), 1.4
 WALL_REACH, WALL_STEPS = (7.0, 0.0, 6.0), 1.8
+# Cast shadows, drawn the way an anime background paints them: the walls,
+# the stairs and the rim throw a hard-edged shadow down and to the right
+# (the sun is at the upper left) onto the moss, `CAST_STEPS` darker, with a
+# gently waving edge (`CAST_REACH` coarse pixels out, `CAST_WAVES`: each a
+# swing in coarse pixels and its wavelength in columns), and a band
+# `CONTACT_STEPS` darker where it touches (`CONTACT_REACH`). Sideways
+# distance counts `CAST_SIDEWAYS` times a row's, so the shadow leans right
+# without reaching far. On the coarse grid, as the planter is drawn.
+CAST_STEPS, CONTACT_STEPS = 2.0, 3.0
+CAST_REACH, CONTACT_REACH = 5.0, 1.2
+CAST_WAVES = ((0.6, 13.0), (0.35, 5.3))
+CAST_SIDEWAYS = 1.6
 
 
 def light_maps(art: np.ndarray, kinds: np.ndarray, wall_list: list, inside: np.ndarray):
@@ -515,6 +552,7 @@ def light_maps(art: np.ndarray, kinds: np.ndarray, wall_list: list, inside: np.n
 
     out = shade(floor, ~inside, RIM_REACH, RIM_STEPS)
     out = np.maximum(out, shade(floor, walls, WALL_REACH, WALL_STEPS))
+    out = np.maximum(out, cast_shadow(floor))
     shade_steps = np.clip(out, 0, lighting.SHADE_MAX)
 
     # Depth: the moss by its row, each wall by its front row (where it

@@ -32,24 +32,33 @@ void main() {
         for (var y = y0; y < y1; y++) ...[at(x, y), at(x + 1, y)],
       ].reduce((a, b) => a > b ? a : b);
 
-      // The moss right at each wall's foot, fading over a few rows.
+      // The moss right at each wall's foot, darkest where it touches, then
+      // a cast shadow a few rows long.
       for (final x in [100, 180, 250]) {
-        expect(most(x, 290, 300), greaterThanOrEqualTo(1.5), reason: 'upper');
-        expect(most(x, 414, 424), greaterThanOrEqualTo(1.5), reason: 'lower');
-        expect(at(x, 306), lessThan(0.1), reason: 'soft');
+        expect(most(x, 290, 300), greaterThanOrEqualTo(2.5), reason: 'upper');
+        expect(most(x, 414, 424), greaterThanOrEqualTo(2.5), reason: 'lower');
+        expect(at(x, 306), lessThan(0.1), reason: 'short');
+      }
+      // The cast shadow's edge is hard: from shadow to sun in one row.
+      for (final x in [180, 250]) {
+        final edge = [
+          for (var y = 290; y < 306; y++)
+            if (at(x, y) >= 1.9 && at(x, y + 1) < 0.1) y,
+        ];
+        expect(edge, isNotEmpty, reason: 'hard edge at $x');
       }
       // Open moss, the wall behind the planter and the sky: untouched.
       expect(at(200, 350), lessThan(0.5));
       expect(at(176, 150), 0);
       expect(at(80, 40), 0);
 
-      // Soft, and only along the seams: never more than a few steps, and
-      // most of the planter not at all.
+      // Only along the seams: never more than a few steps, and most of the
+      // planter not at all.
       var shaded = 0;
       for (var i = 0; i < px.length; i += 4) {
         expect(px[i + 3], 255, reason: 'opaque (Flutter premultiplies)');
         final steps = px[i] / 255 * shadeSteps;
-        expect(steps, lessThanOrEqualTo(2.5));
+        expect(steps, lessThanOrEqualTo(shadeSteps + 0.01));
         if (steps >= 0.5) shaded++;
       }
       expect(shaded, greaterThan(2000));
