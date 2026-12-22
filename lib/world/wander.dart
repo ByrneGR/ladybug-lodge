@@ -76,7 +76,9 @@ class Wander {
     _untilFlutter = _between(flutterEvery);
   }
 
-  final TerrariumMap map;
+  /// The paths it walks: the game swaps in a copy with a pool's nodes
+  /// closed while a waterfall flows (`TerrariumMap.closing`).
+  TerrariumMap map;
   final math.Random _random;
 
   /// With Reduce Motion it doesn't fidget while resting or fly; it still
@@ -789,7 +791,7 @@ class Wander {
     }
     final taken = claimed;
     final far = [
-      for (final n in map.nodes)
+      for (final n in map.openNodes)
         if (n.id != _node &&
             !taken.contains(n.id) &&
             map.route(_node, n.id) != null)
@@ -1693,7 +1695,7 @@ class Wander {
   String _nearestFreeNode(Offset point) {
     final taken = claimed..remove(_node);
     final free = [
-      for (final n in map.nodes)
+      for (final n in map.openNodes)
         if (!taken.contains(n.id)) n,
     ];
     if (free.isEmpty) return nearestNode(point);
@@ -1706,7 +1708,7 @@ class Wander {
 
   /// The path node on the dirt  nearest [point].
   String nearestNode(Offset point) {
-    final nodes = map.nodes;
+    final nodes = map.openNodes.toList();
     var best = nodes.first;
     for (final n in nodes) {
       if ((n.at - point).distance < (best.at - point).distance) best = n;
@@ -1826,7 +1828,7 @@ class Wander {
     }
     final taken = claimed;
     final reachable = [
-      for (final n in map.nodes)
+      for (final n in map.openNodes)
         if (n.id != _node && map.route(_node, n.id) != null) n.id,
     ];
     final free = [

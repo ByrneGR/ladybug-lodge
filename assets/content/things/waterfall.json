@@ -1,0 +1,49 @@
+{
+  "id": "waterfall",
+  "name": "Waterfall",
+  "about": "A little waterfall against a terrace wall: mossy boulders bedded in the wall, the water coming down between them in two short steps over a wet ledge stone into a round pool rimmed with pebbles (docs/waterfall-plan.md). From a painting (art/source/waterfall/painting.webp), shrunk and snapped to the palette by art/pipeline/build_waterfall.py, which also sets size, foot and pool; maps by art/pipeline/build_things.py. It goes only on a plot right under a wall (againstWall: Plot.wallBase), once the terrace above is open too. frames: rest, the water still (Reduce Motion); flow0 to flow5, the water running, looped while it's built; build0 to build2, the carpenter ants building it (its rim half laid, its rim all round, its boulders up with the falls dry). pool is the pool's middle and half-widths on its canvas: once it's flowing, bugs don't walk there. playable false: bugs don't play in it yet (the plan's phases 4 to 6), so no bug wants one for its stat and it fills nothing.",
+  "size": [
+    130,
+    76
+  ],
+  "foot": [
+    65,
+    63
+  ],
+  "shadow": {
+    "halfWidth": 58,
+    "halfHeight": 9,
+    "offset": [
+      0,
+      -2
+    ]
+  },
+  "frames": [
+    "rest",
+    "flow0",
+    "flow1",
+    "flow2",
+    "flow3",
+    "flow4",
+    "flow5",
+    "build0",
+    "build1",
+    "build2"
+  ],
+  "fills": "cozy",
+  "restMinutes": 60,
+  "price": 120,
+  "buildMinutes": 1,
+  "againstWall": true,
+  "playable": false,
+  "pool": {
+    "middle": [
+      64.5,
+      53.5
+    ],
+    "half": [
+      57.5,
+      16.5
+    ]
+  }
+}

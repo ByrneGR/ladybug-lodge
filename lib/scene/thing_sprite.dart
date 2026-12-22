@@ -28,10 +28,12 @@ class ThingSprite extends PositionComponent
     required this.kind,
     required ui.Offset foot,
     required this.slot,
+    this.under,
   }) : _thing = thing, // ignore: prefer_initializing_formals
        // ignore: prefer_initializing_formals
        _foot = foot {
     size = Vector2(kind.size.width, kind.size.height);
+    under?.cell = kind.cellOf(kind.buildFrames.lastOrNull ?? 'rest');
     _place();
     _show();
   }
@@ -58,6 +60,9 @@ class ThingSprite extends PositionComponent
     slot
       ..offset = p
       ..depth = SceneLight.depthOfRow(load?.at.dy ?? _foot.dy);
+    under
+      ?..offset = p
+      ..depth = slot.depth;
     updateDepth();
   }
 
@@ -99,6 +104,41 @@ class ThingSprite extends PositionComponent
 
   /// Where it's lit, in its kind's batch.
   final SpriteSlot slot;
+
+  /// A second slot in its batch, for a thing with running water
+  /// (`ThingKind.flows`): its last build frame, dry, drawn under the water
+  /// as it first fills ([fill]).
+  final SpriteSlot? under;
+
+  /// Whether its water runs: it has some (`ThingKind.flows`) and it's
+  /// built.
+  bool get flowing => kind.flows && ready;
+
+  /// Seconds its water has run, for its flow frames.
+  double _flowTime = 0;
+
+  /// Its flow frame now (`ThingKind.flowFrames`), or null for `rest`:
+  /// still, with Reduce Motion or not flowing.
+  int? _flowFrame;
+
+  /// How far its water has come in as it first fills, 0 to 1 ([fill]),
+  /// or null once it's full (or never filled before your eyes).
+  double? get filling => _fill;
+  double? _fill;
+
+  /// Seconds its water takes to first fill.
+  static const fillTime = 2.6;
+
+  /// Its water's share of [fillTime] spent running down the falls before
+  /// the pool fills.
+  static const fallsShare = 0.35;
+
+  /// Its water comes in just built (not with Reduce Motion): a trickle
+  /// down the falls, then the pool filling from the falls' foot out, over
+  /// its dry look ([under]).
+  void fill() {
+    if (under != null && kind.pool != null) _fill = 0;
+  }
 
   /// Its canvas's top-left in the jar, on whole art pixels.
   ui.Offset get topLeft {
@@ -156,6 +196,8 @@ class ThingSprite extends PositionComponent
             ? 'sag'
             : _pumping
             ? 'beat'
+            : _flowFrame != null
+            ? kind.flowFrames[_flowFrame!]
             : 'rest'),
   );
 
@@ -169,6 +211,7 @@ class ThingSprite extends PositionComponent
     final p = topLeft + ui.Offset(to.toDouble(), 0);
     position = Vector2(p.dx, p.dy);
     slot.offset = p;
+    under?.offset = p;
   }
 
   /// Whether it calls for a finger (a bed a sleepy bug waits by, its
@@ -200,6 +243,7 @@ class ThingSprite extends PositionComponent
   @override
   void update(double dt) {
     if (_beckoning) _glowTime += game.reduceMotion ? 0 : dt;
+    _runWater(dt);
     final t = _popTime;
     if (t == null) return;
     final next = t + dt;
@@ -208,6 +252,64 @@ class ThingSprite extends PositionComponent
             game.reduceMotion
         ? null
         : next;
+  }
+
+  /// Steps its water on: its flow frames while it's [flowing] (`rest`
+  /// with Reduce Motion), and its first [fill].
+  void _runWater(double dt) {
+    if (!kind.flows) return;
+    final still = game.reduceMotion;
+    int? frame;
+    if (flowing && !still) {
+      _flowTime += dt;
+      final frames = kind.flowFrames.length;
+      frame = (_flowTime * ThingKind.flowRate).floor() % frames;
+    }
+    if (frame != _flowFrame) {
+      _flowFrame = frame;
+      _show();
+    }
+    final f = _fill;
+    if (f != null) {
+      final next = f + dt / fillTime;
+      _fill = next >= 1 || still ? null : next;
+    }
+  }
+
+  /// Where its water shows [k] of the way through filling, on its canvas:
+  /// down the falls (a band over the pool's middle, from the top) for the
+  /// first [fallsShare], then the pool too, spreading from the falls' foot.
+  ui.Path _fillPath(double k) {
+    final pool = kind.pool!;
+    final mid = pool.middle.dx, top = pool.middle.dy - pool.half.height;
+    final down = math.min(1.0, k / fallsShare);
+    final path = ui.Path()
+      ..addRect(ui.Rect.fromLTRB(mid - 18, 0, mid + 18, (top + 4) * down));
+    if (k > fallsShare) {
+      final s = (k - fallsShare) / (1 - fallsShare);
+      final e = 1 - (1 - s) * (1 - s);
+      path.addOval(
+        ui.Rect.fromCenter(
+          center: ui.Offset(mid, top + 4),
+          width: pool.half.width * 2.6 * e,
+          height: pool.half.height * 4.4 * e,
+        ),
+      );
+    }
+    return path;
+  }
+
+  /// Draws it: as it fills, its dry look ([under]) with the water over
+  /// it as far as it's come ([_fillPath]).
+  void _draw(ui.Canvas canvas) {
+    final f = _fill, dry = under;
+    if (f == null || dry == null) return slot.render(canvas);
+    dry.render(canvas);
+    canvas
+      ..save()
+      ..clipPath(_fillPath(f));
+    slot.render(canvas);
+    canvas.restore();
   }
 
   @override
@@ -231,10 +333,10 @@ class ThingSprite extends PositionComponent
     if (t == null) {
       if (_beckoning) _renderGlow(canvas);
       final s = shake;
-      if (s == null) return slot.render(canvas);
+      if (s == null) return _draw(canvas);
       canvas.save();
       BedPulse.apply(canvas, s, ui.Offset(x, y));
-      slot.render(canvas);
+      _draw(canvas);
       canvas.restore();
       return;
     }
@@ -250,7 +352,7 @@ class ThingSprite extends PositionComponent
       ..save()
       ..translate(r.left - x, r.top - y)
       ..scale(r.width / width, r.height / height);
-    slot.render(canvas);
+    _draw(canvas);
     canvas.restore();
   }
 
@@ -260,17 +362,17 @@ class ThingSprite extends PositionComponent
   /// outline breathing in and out.
   void _renderGlow(ui.Canvas canvas) {
     final w = _glowTime, still = game.reduceMotion;
-    final under = kind.foot - ui.Offset(0, kind.size.height * BedGlow.poolRise);
+    final below = kind.foot - ui.Offset(0, kind.size.height * BedGlow.poolRise);
     drawGlowPool(
       canvas,
-      under,
+      below,
       BedGlow.poolReach,
       still ? BedGlow.pool.high : BedGlow.poolAt(w),
       BedGlow.color,
     );
     if (!still) {
       if (BedGlow.ringAt(w) case (final r, final a)) {
-        drawGlowRing(canvas, under, r, a, BedGlow.color);
+        drawGlowRing(canvas, below, r, a, BedGlow.color);
       }
     }
     final a = still ? BedGlow.outline.high : BedGlow.outlineAt(w);
@@ -302,6 +404,7 @@ class ThingSprite extends PositionComponent
   @override
   void onRemove() {
     slot.remove();
+    under?.remove();
     super.onRemove();
   }
 }

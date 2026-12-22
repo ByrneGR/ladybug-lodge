@@ -138,7 +138,30 @@ class TerrariumMap {
     required this.edges,
     required this.plots,
     required this.occluders,
+    this.closed = const {},
   });
+
+  /// This map with the path nodes [ids] closed ([closed]): a pool's (a
+  /// waterfall's, `ThingKind.pool`), where no bug walks.
+  TerrariumMap closing(Set<String> ids) => TerrariumMap(
+    nodes: nodes,
+    edges: edges,
+    plots: plots,
+    occluders: occluders,
+    closed: ids,
+  );
+
+  /// The path nodes no bug walks to: in a waterfall's pool ([closing]).
+  /// No route leads into one, and none is picked to go to ([openNodes]);
+  /// a bug already on one can still walk off it.
+  final Set<String> closed;
+
+  /// Whether a bug may walk to the node [id] (it isn't [closed]).
+  bool isOpen(String id) => !closed.contains(id);
+
+  /// The path nodes a bug may walk to: all but the [closed].
+  Iterable<PathNode> get openNodes =>
+      closed.isEmpty ? nodes : nodes.where((n) => !closed.contains(n.id));
 
   /// Every path node: where critters walk, rest and land.
   final List<PathNode> nodes;
@@ -256,12 +279,12 @@ class TerrariumMap {
     return d;
   }
 
-  /// Each node's neighbors along the paths.
+  /// Each node's neighbors along the paths (never into a [closed] one).
   Map<String, List<String>> get links {
     final out = {for (final n in nodes) n.id: <String>[]};
     for (final e in edges) {
-      out[e.from]!.add(e.to);
-      out[e.to]!.add(e.from);
+      if (!closed.contains(e.to)) out[e.from]!.add(e.to);
+      if (!closed.contains(e.from)) out[e.to]!.add(e.from);
     }
     return out;
   }

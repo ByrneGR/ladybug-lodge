@@ -15,7 +15,7 @@ import 'stats.dart';
 /// ([fills]), how long a bug rests between goes ([rest]) and how long the
 /// carpenter ants take to build it ([buildTime]), through its
 /// [buildFrames], and what they do building it ([story]).
-class ThingKind implements Placeable {
+class ThingKind implements Placeable, WallBound {
   const ThingKind({
     required this.id,
     required this.name,
@@ -32,6 +32,9 @@ class ThingKind implements Placeable {
     this.story,
     this.nap,
     this.music,
+    this.againstWall = false,
+    this.playable = true,
+    this.pool,
   });
 
   factory ThingKind.fromJson(Map<String, Object?> map) {
@@ -72,7 +75,56 @@ class ThingKind implements Placeable {
         final Map<String, Object?> m => (notes: Json(m).offset('notes')),
         _ => null,
       },
+      againstWall: map['againstWall'] == true,
+      playable: map['playable'] != false,
+      pool: switch (map['pool']) {
+        final Map<String, Object?> p => (
+          middle: Json(p).offset('middle'),
+          half: Json(p).size('half'),
+        ),
+        _ => null,
+      },
     );
+  }
+
+  /// Whether it stands only against a terrace wall (the waterfall: its
+  /// manifest's `againstWall`), on a plot right under one
+  /// (`Plot.wallBase`), once the terrace above is open too.
+  @override
+  final bool againstWall;
+
+  /// Whether bugs play on or in it, so a bug needing the stat it [fills]
+  /// wants one (its manifest's `playable`; the waterfall's false till bugs
+  /// play in it, `docs/waterfall-plan.md`).
+  final bool playable;
+
+  /// Its pool, if it has water bugs keep out of (the waterfall): the
+  /// pool's [middle] and half its width and depth, on its canvas. Once it's
+  /// flowing, no bug walks to a path node in it (`TerrariumMap.closing`).
+  final ({Offset middle, Size half})? pool;
+
+  /// Its frames of running water (`flow0`, ...), looped once it's built
+  /// at [flowRate] a second ([flows]); `rest` holds still with Reduce
+  /// Motion.
+  List<String> get flowFrames => [
+    for (final f in frames)
+      if (f.startsWith('flow')) f,
+  ];
+
+  /// Whether it has running water ([flowFrames]).
+  bool get flows => frames.any((f) => f.startsWith('flow'));
+
+  /// How many [flowFrames] it shows a second.
+  static const flowRate = 8.0;
+
+  /// Whether [at] (on its canvas) is in its [pool], [margin] art pixels
+  /// out past its edge.
+  bool inPool(Offset at, {double margin = 0}) {
+    final p = pool;
+    if (p == null) return false;
+    final dx = (at.dx - p.middle.dx) / (p.half.width + margin);
+    final dy = (at.dy - p.middle.dy) / (p.half.height + margin);
+    return dx * dx + dy * dy <= 1;
   }
 
   /// How it plays music, if it's a boombox (where its notes float up

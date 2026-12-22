@@ -1630,6 +1630,7 @@ class TerrariumGame extends FlameGame {
     for (final t in garden.things) {
       await _addThing(t, animate: false, arrive: false);
     }
+    _closePools();
     world.addAll([
       for (final s in plantSprites)
         if (s.plant.isSeed) SowingSprite(s),
@@ -1803,7 +1804,7 @@ class TerrariumGame extends FlameGame {
         CritterSprite(
           critter: critter,
           type: type,
-          map: map,
+          map: walkMap,
           slot: (await _critterBatch(critter.stageOf(type))).add(),
           plants: plantFeet,
           random: random,
@@ -2805,7 +2806,11 @@ class TerrariumGame extends FlameGame {
     final f = fit;
     String? spot;
     for (final id in Greeting.spots) {
-      if (taken.contains(id) || !map.nodes.any((n) => n.id == id)) continue;
+      if (taken.contains(id) ||
+          !map.nodes.any((n) => n.id == id) ||
+          !walkMap.isOpen(id)) {
+        continue;
+      }
       final at = map.node(id).at;
       if (f != null &&
           (at.dy > f.visible.bottom - Greeting.bottomKeep / f.zoom ||
@@ -3131,7 +3136,12 @@ class TerrariumGame extends FlameGame {
         t.wobble = 0;
       }
       t.building = null;
-      if (!reduceMotion) t.pop();
+      if (!reduceMotion) {
+        t
+          ..pop()
+          ..fill();
+      }
+      _closePools();
       for (final a in carpenterAnts) {
         if (a.thing == t.thing) a.visit.finish();
       }
@@ -3176,7 +3186,8 @@ class TerrariumGame extends FlameGame {
 
   /// Whether the bug at [i] needs the stat [kind] fills and could have one.
   bool _wants(int i, ThingKind kind) {
-    if (!isLoaded || (!kind.isBed && hasThing(kind))) return false;
+    if (!isLoaded || !kind.playable) return false;
+    if (!kind.isBed && hasThing(kind)) return false;
     if (!canAfford(kind.price) || openSpotsFor(kind).isEmpty) return false;
     final n = _nurslings[i], c = critterSprites[i];
     if (n == null || n.isEggIn(c.type)) return false;
@@ -4264,7 +4275,7 @@ class TerrariumGame extends FlameGame {
   /// The path nodes the ball may land or rest by: on the moss and
   /// in no wall.
   List<PathNode> get _ballSpots => [
-    for (final n in map.nodes)
+    for (final n in walkMap.openNodes)
       if (MossEdges.contains(n.at) &&
           !map.occluders.any((o) => o.contains(n.at)))
         n,
@@ -4642,7 +4653,7 @@ class TerrariumGame extends FlameGame {
       // It jumps out toward the nearest path node (the way out every
       // hiding spot has, `_canHideAt`), sparks and hearts bursting.
       final from = c.at;
-      final node = map.nodes.reduce(
+      final node = walkMap.openNodes.reduce(
         (a, b) => (a.at - from).distance <= (b.at - from).distance ? a : b,
       );
       c.wander.jumpOut(
@@ -5750,7 +5761,7 @@ class TerrariumGame extends FlameGame {
       double.infinity,
       (d, c) => math.min(d, (c.at - n.at).distance),
     );
-    final node = map.nodes
+    final node = walkMap.openNodes
         .where(eggMayRestOn)
         .reduce((a, b) => clearance(b) > clearance(a) ? b : a);
     final critter = Critter(
@@ -5761,7 +5772,7 @@ class TerrariumGame extends FlameGame {
     final sprite = CritterSprite(
       critter: critter,
       type: type,
-      map: map,
+      map: walkMap,
       slot: (await _critterBatch(type.stages.first)).add(),
       plants: plantFeet,
       random: random,
@@ -5848,6 +5859,35 @@ class TerrariumGame extends FlameGame {
     _updateFeeding();
     if (feeding) return FeedTap.fed;
     return anyoneHasRoom ? FeedTap.lastDrop : FeedTap.allFed;
+  }
+
+  /// The paths bugs walk: [map] with the path nodes in each flowing
+  /// waterfall's pool closed ([_closePools]), so no bug walks into the
+  /// water.
+  TerrariumMap get walkMap => _walkMap ?? map;
+  TerrariumMap? _walkMap;
+
+  /// How far past a pool's edge its path nodes are closed too, art pixels.
+  static const poolMargin = 2.0;
+
+  /// Closes the path nodes in each flowing waterfall's pool
+  /// (`ThingKind.pool`, [ThingSprite.flowing]) for every bug ([walkMap]):
+  /// at load, as one's built and as one's moved.
+  void _closePools() {
+    final closed = <String>{
+      for (final t in thingSprites)
+        if (t.flowing && t.kind.pool != null)
+          for (final n in map.nodes)
+            if (t.kind.inPool(n.at - t.topLeft, margin: poolMargin)) n.id,
+    };
+    if (closed.length == walkMap.closed.length &&
+        closed.containsAll(walkMap.closed)) {
+      return;
+    }
+    _walkMap = closed.isEmpty ? null : map.closing(closed);
+    for (final c in critterSprites) {
+      c.wander.map = walkMap;
+    }
   }
 
   /// The plots the jar's plants take.
@@ -5941,7 +5981,7 @@ class TerrariumGame extends FlameGame {
   String? moreRoomLater(Placeable type) {
     if (openSpotsFor(type).isNotEmpty) return null;
     final later = openSpotsFor(type, all: true)
-        .map((id) => map.bed.plot(id).terrace)
+        .map((id) => map.bed.terraceNeeded(type, map.bed.plot(id)))
         .fold<int?>(null, (a, t) => a == null || t < a ? t : a);
     return later == null ? null : Terraces.moreRoomAt(later);
   }
@@ -6281,6 +6321,7 @@ class TerrariumGame extends FlameGame {
     if (whyNotMoveThingTo(thing, plot) != null) return false;
     final foot = map.bed.footOf(plot);
     thing.moveTo(plot, foot, animate: !reduceMotion);
+    _closePools();
     if (map.bed.plotOrNull(plot) case final p?) litter.plantedOn(p.patch);
     _syncDebris();
     for (final c in critterSprites) {
@@ -6390,11 +6431,13 @@ class TerrariumGame extends FlameGame {
     final kind = content.thing(thing.kind);
     if (kind == null) return;
     final foot = map.bed.footOf(thing.plot);
+    final batch = await _thingBatch(kind);
     final sprite = ThingSprite(
       thing: thing,
       kind: kind,
       foot: foot,
-      slot: (await _thingBatch(kind)).add(),
+      slot: batch.add(),
+      under: kind.flows ? batch.add() : null,
     );
     final at = gardenTime;
     if (!thing.builtAt(kind, at)) {

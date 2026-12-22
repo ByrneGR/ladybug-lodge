@@ -814,7 +814,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   void _thingBuilt(ThingKind kind) {
     if (kind.bounces) _did(const [Milestone.trampoline]);
     HapticFeedback.mediumImpact();
-    _showNote("${kind.name}'s ready!");
+    _showNote(kind.flows ? "${kind.name}'s flowing!" : "${kind.name}'s ready!");
   }
 
   /// What it says as a thing's placed and the carpenter ants come.
@@ -3035,12 +3035,15 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                   ],
                   now: game.gardenTime,
                   thing: game.trampoline?.kind,
-                  things: game.content.things,
+                  // Only what bugs play on or in fills their stats (the
+                  // waterfall not yet: `ThingKind.playable`).
+                  things: game.content.things.where((k) => k.playable),
                   have: [
                     for (final t in game.thingSprites)
-                      if (t.ready && !t.kind.isBed) t.kind,
+                      if (t.ready && !t.kind.isBed && t.kind.playable) t.kind,
                   ],
                   building: switch (game.beingBuilt) {
+                    final t? when !t.kind.playable => null,
                     final t? when !t.kind.isBed => t.kind,
                     final t?
                         when t.thing.owner ==
@@ -4591,6 +4594,10 @@ class _Shop extends StatelessWidget {
             name: kind.name,
             about: kind.isBoombox
                 ? 'Bugs dance to its music'
+                : !kind.playable
+                ? kind.flows
+                      ? 'Soothing, splashing water'
+                      : kind.name
                 : 'Makes bugs ${kind.fills.more}',
             price: kind.price,
             tag: switch (wantedBy(kind)) {

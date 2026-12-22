@@ -102,11 +102,17 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
     final taken = {...game.takenPlots}..remove(from);
     final growing = {...game.growingPlots}..remove(from);
     final bed = game.map.bed;
+    final wall = switch (type) {
+      final WallBound w => w.againstWall,
+      _ => false,
+    };
     return {
       for (final p in bed.plots)
         p.id: taken.contains(p.id)
             ? PlotLook.taken
-            : p.terrace >= game.openTerraces && p.id != from
+            : wall && p.wallBase == null
+            ? PlotLook.offWall
+            : bed.terraceNeeded(type, p) >= game.openTerraces && p.id != from
             ? PlotLook.locked
             : type.height > p.maxHeight ||
                   bed.crowding(type, p.id, growing) != null
@@ -216,7 +222,7 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
     for (final MapEntry(key: id, value: look) in looks.entries) {
       final at = patchAt(id);
       switch (look) {
-        case PlotLook.taken:
+        case PlotLook.taken || PlotLook.offWall:
           break;
         case PlotLook.tooTall:
           dots(at, rim, Palette.cream2.withValues(alpha: tooTallRim));
@@ -271,4 +277,8 @@ enum PlotLook {
 
   /// A plant grows on it.
   taken,
+
+  /// Not against a wall, for a thing that goes only against one
+  /// (`WallBound`, the waterfall): not shown, so only the wall spots are.
+  offWall,
 }

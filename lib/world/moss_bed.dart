@@ -33,6 +33,20 @@ abstract interface class Placeable implements Footprint {
   Offset get patchFoot;
 }
 
+/// Something that may stand only against a terrace wall (the waterfall):
+/// on a plot right under one ([Plot.wallBase]), once the terrace above it
+/// is open too.
+abstract interface class WallBound {
+  /// Whether it goes only against a wall.
+  bool get againstWall;
+}
+
+/// Whether [plant] goes only against a wall ([WallBound]).
+bool _wallBound(Footprint plant) => switch (plant) {
+  final WallBound w => w.againstWall,
+  _ => false,
+};
+
 /// One spot on the moss where one plant grows: its soil patch's size.
 class Plot {
   const Plot(
@@ -40,7 +54,13 @@ class Plot {
     required this.foot,
     required this.maxHeight,
     this.terrace = 0,
+    this.wallBase,
   });
+
+  /// The `baseY` of the terrace wall right behind it, if it's one of the
+  /// spots a waterfall may stand on ([WallBound]: `WALL_SPOTS` in
+  /// `build_planter.py`); null for any other plot.
+  final double? wallBase;
 
   /// Saved with the plant on it, so it never changes.
   final String id;
@@ -175,14 +195,26 @@ class MossBed {
   }) {
     final p = plotOrNull(id);
     if (p == null) return 'No room to grow here';
+    final wall = _wallBound(plant);
+    if (wall && p.wallBase == null) return 'It goes against a wall';
     if (open != null && p.terrace >= open) {
       return Terraces.lockedNote(p.terrace);
+    }
+    // Against a wall, it reaches up onto the terrace behind: that one
+    // must be open too.
+    if (wall && open != null && p.terrace + 1 >= open) {
+      return Terraces.lockedNote(p.terrace + 1);
     }
     if (taken.contains(id)) return 'Something is already here';
     if (plant.height > p.maxHeight) return 'Too tall for here';
     if (crowding(plant, id, growing) case final why?) return why;
     return null;
   }
+
+  /// The terrace that has to open for [plant] to go on [p]: its own, or
+  /// the one behind it for one that stands against a wall ([WallBound]).
+  int terraceNeeded(Footprint plant, Plot p) =>
+      _wallBound(plant) ? p.terrace + 1 : p.terrace;
 
   /// Every plot [plant] could go on now, in order, on the [open]
   /// terraces (null: all).
