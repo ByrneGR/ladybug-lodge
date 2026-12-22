@@ -31,8 +31,13 @@ class MilestoneCard extends StatefulWidget {
     this.food = 'food',
     this.wait,
     required this.onCollect,
+    this.onDemo,
     super.key,
   });
+
+  /// Shows the one on show's demo (`lib/demo/`), from its help; null if it
+  /// has none.
+  final VoidCallback? onDemo;
 
   /// How long the one on show waits on time, if it's a long wait
   /// ([LongWait.of]): it steps aside for an "all caught up for now" pill,
@@ -193,6 +198,7 @@ class _MilestoneCardState extends State<MilestoneCard> {
                       milestone: m,
                       bug: bug,
                       food: food,
+                      onDemo: widget.onDemo,
                     ),
             ),
     );
@@ -649,8 +655,16 @@ class MilestoneHelp extends StatelessWidget {
     required this.milestone,
     required this.bug,
     this.food = 'food',
+    this.onDemo,
     super.key,
   });
+
+  /// Shows how it's done (`lib/demo/`), once this has closed; null for no
+  /// See demo button.
+  final VoidCallback? onDemo;
+
+  /// What the button says.
+  static const seeDemo = 'See demo';
 
   /// The food the first bug's kind loves (a plant's name).
   final String food;
@@ -669,6 +683,7 @@ class MilestoneHelp extends StatelessWidget {
     required Milestone milestone,
     required String? bug,
     String food = 'food',
+    VoidCallback? onDemo,
   }) {
     final still =
         MediaQuery.reduceMotionOf(context) ||
@@ -681,8 +696,12 @@ class MilestoneHelp extends StatelessWidget {
       transitionDuration: still
           ? Duration.zero
           : const Duration(milliseconds: 220),
-      pageBuilder: (context, _, _) =>
-          MilestoneHelp(milestone: milestone, bug: bug, food: food),
+      pageBuilder: (context, _, _) => MilestoneHelp(
+        milestone: milestone,
+        bug: bug,
+        food: food,
+        onDemo: onDemo,
+      ),
       transitionBuilder: (context, animation, _, child) => FadeTransition(
         opacity: animation,
         child: ScaleTransition(
@@ -739,6 +758,29 @@ class MilestoneHelp extends StatelessWidget {
                             const SizedBox(width: 10),
                             Expanded(child: Text(step, style: body)),
                           ],
+                        ),
+                      ),
+                    if (onDemo case final demo?)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              demo();
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Palette.glow3,
+                              foregroundColor: _ink,
+                              textStyle: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: const Text(seeDemo),
+                          ),
                         ),
                       ),
                     Row(

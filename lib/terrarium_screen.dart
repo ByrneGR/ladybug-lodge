@@ -13,6 +13,8 @@ import 'bank.dart';
 import 'bullseye_banner.dart';
 import 'leaf_hands.dart';
 import 'level_badge.dart';
+import 'demo/demo_screen.dart';
+import 'demo/demos.dart';
 import 'dew_flight.dart';
 import 'color_toast.dart';
 import 'dev_simulator.dart';
@@ -287,6 +289,32 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     );
     _flights.add(entry);
     Overlay.of(context).insert(entry);
+  }
+
+  /// Plays the milestone on show's demo ([demoFor]) in its practice jar
+  /// over this one, which holds still till it closes.
+  Future<void> _showDemo() async {
+    final demo = demoFor(_milestones.current);
+    if (demo == null || !game.isLoaded) return;
+    final jar = game;
+    jar.onHold = true;
+    await DemoScreen.show(
+      context,
+      demo: demo,
+      content: jar.content,
+      devSimulator: _devSimulator,
+      note: (text) => _Note(text: text),
+      toolBar: (lit, keyOf) => _ToolBar(
+        lit: lit,
+        shown: (t) => t == demo.tool || (_shownTools.contains(t) && !t.shelved),
+        popping: (_) => false,
+        nudge: null,
+        ready: (t) => t == demo.tool,
+        keyOf: keyOf,
+        onTap: (_) {},
+      ),
+    );
+    jar.onHold = false;
   }
 
   /// The jar's own area, to find where something in it is on the screen.
@@ -2918,6 +2946,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                     food: _firstFood,
                     wait: _milestoneWait,
                     onCollect: _collectMilestone,
+                    onDemo: demoFor(_milestones.current) == null
+                        ? null
+                        : _showDemo,
                   ),
                 ),
               ),
@@ -5201,7 +5232,12 @@ class _ToolBar extends StatelessWidget {
     required this.ready,
     required this.onTap,
     this.count,
+    this.keyOf,
   });
+
+  /// A key for each tool's button, to find where it is (a demo's finger
+  /// taps one), or null for none.
+  final Key Function(JarTool)? keyOf;
 
   /// How many things a tool has waiting, shown on its button (the pieces
   /// to saw off, on the Shears), or null.
@@ -5256,6 +5292,7 @@ class _ToolBar extends StatelessWidget {
                         key: ValueKey(tool),
                         on: popping(tool),
                         child: _ToolButton(
+                          key: keyOf?.call(tool),
                           tool: tool,
                           lit: tool == lit,
                           nudged: tool == nudge,
@@ -5410,6 +5447,7 @@ class _NudgeState extends State<_Nudge> with SingleTickerProviderStateMixin {
 /// lit up in cream while the tool is out.
 class _ToolButton extends StatelessWidget {
   const _ToolButton({
+    super.key,
     required this.tool,
     required this.lit,
     this.nudged = false,

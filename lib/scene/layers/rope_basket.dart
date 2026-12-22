@@ -123,14 +123,21 @@ class RopeBasket extends Component with HasGameReference<TerrariumGame> {
   bool get showing => _phase != BasketPhase.away;
 
   /// The middle of its basket's mouth, in art pixels.
-  ui.Offset get mouth => ui.Offset(
-    opening.center.dx + swayReach * math.sin(_clock / swayEvery * 2 * math.pi),
-    opening.bottom -
-        mouthAbove +
-        bobReach * math.sin(_clock / bobEvery * 2 * math.pi) +
-        _offset +
-        _dip,
-  );
+  ui.Offset get mouth => mouthIn(0);
+
+  /// Where its mouth will be in [seconds] if it swings on as it is (a
+  /// demo's fling leads it).
+  ui.Offset mouthIn(double seconds) {
+    final at = _clock + seconds;
+    return ui.Offset(
+      opening.center.dx + swayReach * math.sin(at / swayEvery * 2 * math.pi),
+      opening.bottom -
+          mouthAbove +
+          bobReach * math.sin(at / bobEvery * 2 * math.pi) +
+          _offset +
+          _dip,
+    );
+  }
 
   /// The pile's ready: it's lowered in on its rope (from wherever it was,
   /// if it was being hauled up).

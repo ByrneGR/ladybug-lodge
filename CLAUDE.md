@@ -39,7 +39,7 @@ The heart of it: `lib/scene/terrarium_game.dart` (the Flame scene, `TerrariumGam
 - [`docs/features/critters.md`](docs/features/critters.md): Critter kinds, stages and poses, raising, eggs, the ladybug at each stage, idle and walking, flight and habits, the critter sprite. Covers `lib/world/critters.dart`, `lib/world/nursery.dart`, **Eggs**, **The baby ladybug**, **The adolescent ladybug**, **The ladybug**, `lib/world/idle.dart`, `lib/scene/critter_sprite.dart`.
 - [`docs/features/hide-and-seek.md`](docs/features/hide-and-seek.md): The hide and seek game. Covers **Hide and seek**.
 - [`docs/features/things.md`](docs/features/things.md): Stats and the trampoline, the bed, the boombox and CDs, the waterfall, building with the carpenter ants and moving in. Covers **Stats and the trampoline**, **The bed**, **The boombox and CDs**, **The waterfall**, **Building**, **Moving in**.
-- [`docs/features/progression.md`](docs/features/progression.md): A new player's first minutes and session, the pacing of the first days, play speed, dewdrops and the shop, greetings, welcome back, the field book and milestones. Covers **Getting a home ready**, **The first session**, **Play speed**, **Dewdrops**, **Saying hello**, **Welcome back**, **The field book**, **Milestones**.
+- [`docs/features/progression.md`](docs/features/progression.md): A new player's first minutes and session, the pacing of the first days, play speed, dewdrops and the shop, greetings, welcome back, the field book, milestones and their demos. Covers **Getting a home ready**, **The first session**, **Play speed**, **Dewdrops**, **Saying hello**, **Welcome back**, **The field book**, **Demos** (`lib/demo/`), **Milestones**.
 
 ## Conventions
 

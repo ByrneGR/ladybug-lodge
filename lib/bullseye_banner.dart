@@ -21,8 +21,8 @@ class BullseyeBanner extends StatefulWidget {
   /// Where its middle is, on the screen.
   final Offset at;
 
-  /// The bonus dew it says.
-  final int dew;
+  /// The bonus dew it says; null (a demo, which pays nothing) says none.
+  final int? dew;
 
   final VoidCallback onDone;
 
@@ -107,27 +107,28 @@ class _BullseyeBannerState extends State<BullseyeBanner>
                                 shadows: _outline,
                               ),
                             ),
-                            Opacity(
-                              opacity: t < 0.15
-                                  ? 0
-                                  : ((t - 0.15) / 0.1).clamp(0.0, 1.0),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const DewIcon(size: 20),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    BullseyeBanner.bonusOf(widget.dew),
-                                    style: const TextStyle(
-                                      color: Palette.cream3,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w800,
-                                      shadows: _outline,
+                            if (widget.dew case final dew?)
+                              Opacity(
+                                opacity: t < 0.15
+                                    ? 0
+                                    : ((t - 0.15) / 0.1).clamp(0.0, 1.0),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const DewIcon(size: 20),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      BullseyeBanner.bonusOf(dew),
+                                      style: const TextStyle(
+                                        color: Palette.cream3,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        shadows: _outline,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),

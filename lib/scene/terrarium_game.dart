@@ -8029,6 +8029,18 @@ class TerrariumGame extends FlameGame {
     _placeView();
   }
 
+  /// Whether the jar holds still, unseen, while a demo's practice jar
+  /// plays over it (`lib/demo/`), so only one is drawn at a time.
+  bool get onHold => _onHold;
+  bool _onHold = false;
+  set onHold(bool on) {
+    if (on == _onHold) return;
+    _onHold = on;
+    // The dev ticker looks at it each time.
+    if (devTicking) return;
+    on ? pauseEngine() : resumeEngine();
+  }
+
   /// Whether the game is stepped by the [devSimulator] ticker.
   bool get devTicking => _devTicker != null;
 
@@ -8040,7 +8052,7 @@ class TerrariumGame extends FlameGame {
       if (_devTicker == null) return;
       _devTicker!.cancel();
       _devTicker = null;
-      resumeEngine();
+      if (!_onHold) resumeEngine();
       return;
     }
     if (_devTicker != null) return;
@@ -8051,6 +8063,7 @@ class TerrariumGame extends FlameGame {
       (_) {
         final dt = since.elapsedMicroseconds / 1e6;
         since.reset();
+        if (_onHold) return;
         // Timers stop while the app is in the background: no catching up.
         stepEngine(stepTime: math.min(dt, 0.25));
       },
