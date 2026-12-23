@@ -3,6 +3,8 @@ import 'dart:ui';
 import '../content/content.dart';
 import 'build_story.dart';
 import 'build_visit.dart';
+import 'headlamp.dart';
+import 'headlamp_spots.dart';
 import 'milestones.dart';
 import 'moss_bed.dart';
 import 'plants.dart';
@@ -489,9 +491,14 @@ class VisitorKind {
 
   /// Its frame [name]'s cell on its sheet, facing left if [left] (the
   /// first, `rest`, if it has none called that).
-  int cellOf(String name, {bool left = false}) =>
+  /// The sheet's next two rows are the same wearing a [headlamp].
+  int cellOf(String name, {bool left = false, bool headlamp = false}) =>
       frames.indexOf(name).clamp(0, frames.length - 1) +
-      (left ? frames.length : 0);
+      (left ? frames.length : 0) +
+      (headlamp ? frames.length * 2 : 0);
+
+  /// Where its headlamp is in its frame [name], if it has one to wear.
+  HeadlampSpot? headlampIn(String name) => headlampSpots[id]?[name];
 
   String get sheet => 'visitors/$id.png';
   String get normal => 'visitors/${id}_normal.png';

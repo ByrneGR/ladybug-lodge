@@ -62,6 +62,10 @@ abstract final class Depth {
 
   /// Lighting and dust, over everything on the ground.
   static const sunGlow = 100000;
+
+  /// The carpenter ants' headlamps at night (`HeadlampLight`), over the
+  /// night's wash.
+  static const headlamps = 100005;
   static const beams = 100010;
   static const dust = 100030;
 

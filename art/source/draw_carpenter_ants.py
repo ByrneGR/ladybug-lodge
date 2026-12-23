@@ -36,10 +36,13 @@ Chip sneezes and gets his saw stuck, tugs it free and stares as it twangs (their
 
 Its frames are its manifest's `frames`, facing right, then a row of the same
 facing left: drawn again mirrored and shaded afresh, so its light stays on
-the sun's side. Writes `art/source/visitor_<id>.png` and, laid out the
-same, its parts (`visitor_<id>_parts.png`: each pixel's part, `PARTS`, as a
-gray level); `art/pipeline/build_visitors.py` makes the maps. Rerun both
-after changing it.
+the sun's side. Then the same two rows again wearing a headlamp strapped
+round the hard hat (`headlamp`), for coming in at night. Writes
+`art/source/visitor_<id>.png` and, laid out the same, its parts
+(`visitor_<id>_parts.png`: each pixel's part, `PARTS`, as a gray level);
+`art/pipeline/build_visitors.py` makes the maps. Also writes where each
+frame's lamp is and which way it shines, for its light
+(`lib/world/headlamp_spots.dart`). Rerun both after changing it.
 """
 
 from __future__ import annotations
@@ -55,7 +58,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PAL = {c["name"]: c["hex"] for c in json.load(open(ROOT / "art/palette/palette.json"))["colors"]}
 
 # Each pixel's part, for the maps (`build_visitors.py` reads the same list).
-PARTS = ["none", "gaster", "thorax", "head", "hat", "leg", "hammer", "mark", "outline", "pants"]
+PARTS = ["none", "gaster", "thorax", "head", "hat", "leg", "hammer", "mark", "outline", "pants", "lens"]
 
 LIGHT = (-0.55, -0.65, 0.52)
 OUTLINE = "chitin0"
@@ -439,10 +442,14 @@ class Figure:
     own pixels (facing right), placed on the canvas at `at` and mirrored if
     it faces `left`."""
 
-    def __init__(self, size: tuple[int, int], at: tuple[int, int], left: bool) -> None:
+    def __init__(self, size: tuple[int, int], at: tuple[int, int], left: bool, lamp: bool = False) -> None:
         self.w, self.h = size
         self.at = at
         self.left = left
+        # Whether its hat wears a headlamp, and where that is (`headlamp`):
+        # its lens's middle on the canvas and which way it shines.
+        self.lamp = lamp
+        self.lamp_at: tuple[float, float, str] | None = None
         self.color = [["" for _ in range(self.w)] for _ in range(self.h)]
         self.part = [["none" for _ in range(self.w)] for _ in range(self.h)]
 
@@ -573,9 +580,40 @@ def antennae(f: Figure, roots, bob: int, sway: int) -> None:
         f.put(x + 1, y, GOLD[0], "hat")
 
 
-def hat(f: Figure, cx, cy, rx, ry, brim, panel=False) -> None:
+STRAP = "chitin1"
+LENS = ["glow3", "cream2", "cream3"]
+
+
+def headlamp(f: Figure, cx, cy, way: str) -> None:
+    """A headlamp strapped round the hard hat above its brim: the strap
+    across the dome, and the lamp on its front, a pale lens in a dark
+    casing. [way] is which way the ant's turned: `side` (the lamp toward
+    where it faces), `front` (toward us) or `back` (only the strap and its
+    buckle show)."""
+    y0 = int(cy) - 4
+    for x in range(f.w):
+        for y in (y0, y0 + 1):
+            if f.get(x - f.at[0], y) == "hat":
+                f.put(x - f.at[0], y, STRAP, "hat")
+    x = cx + {"side": 6.5, "front": 0.0, "back": 0.0}[way]
+    x = int(x) + 0.5
+    if way == "back":
+        f.blob(x, y0 + 1, 1.6, 1.4, ["room48", "room77"], "hat", p=4)
+    else:
+        f.blob(x, y0 + 0.5, 3.0, 3.0, ["room48", "room77"], "hat")
+        for dy in range(-2, 3):
+            for dx in range(-2, 3):
+                if abs(dx) + abs(dy) > 3:
+                    continue
+                ring = max(abs(dx), abs(dy))
+                f.put(int(x) + dx, y0 + dy, LENS[2 - ring], "lens")
+    f.lamp_at = (x + f.at[0], y0 + 0.5 + f.at[1], way)
+
+
+def hat(f: Figure, cx, cy, rx, ry, brim, panel=False, way="side") -> None:
     """The hard hat: a dome above its brim's row, a ridge up its middle (or,
-    for Chip, a pale panel at its front), and the brim, longer in front."""
+    for Chip, a pale panel at its front), and the brim, longer in front; and
+    its headlamp, if [f] wears one, turned [way]."""
     f.blob(cx, cy, rx, ry, GOLD, "hat", p=2.1, keep=lambda x, y: y < cy)
     if panel:
         f.blob(cx + 1, cy - ry / 2, 3.2, ry / 2 + 0.5, PANEL, "hat", p=4, outline=False, keep=lambda x, y: y < cy)
@@ -583,6 +621,8 @@ def hat(f: Figure, cx, cy, rx, ry, brim, panel=False) -> None:
         for y in range(int(cy - ry) + 1, int(cy) - 1):
             f.put(int(cx), y, GOLD[3] if y < cy - ry / 2 else GOLD[2], "hat")
     f.capsule([(brim[0], cy + 0.5), (brim[1], cy + 0.5)], 1.0, GOLD[:3], "hat", soft=0.9)
+    if f.lamp:
+        headlamp(f, cx, cy, way)
 
 
 def face(f: Figure, look: Face, x0: int, y0: int, mood: str) -> None:
@@ -1338,7 +1378,7 @@ def draw_randy_climbing(f: Figure, frame: str) -> None:
     # The back of his head, his hat and antennae.
     f.blob(17.5, 33.5, 4.0, 2.5, MAROON, "head")
     f.blob(17.0, 23.5, 13.5, 11.0, MAROON, "head", p=2.1)
-    hat(f, 17, 15, 12, 9, (5, 29))
+    hat(f, 17, 15, 12, 9, (5, 29), way="back")
     antennae(f, ((12, 8), (22, 8)), 0, 0)
 
 
@@ -1373,7 +1413,7 @@ def draw_chip_climbing(f: Figure, frame: str) -> None:
         f.put(x, 38, "sage3", "thorax")
         f.put(x, 39, "sage1", "thorax")
     f.blob(14.0, 25.0, 11.0, 10.5, MAROON, "head", p=2.1)
-    hat(f, 14, 17, 11.5, 9, (3, 25))
+    hat(f, 14, 17, 11.5, 9, (3, 25), way="back")
     antennae(f, ((9, 10), (19, 10)), 0, 0)
 
 
@@ -1431,7 +1471,7 @@ def draw_randy_over(f: Figure, frame: str) -> None:
         leg_up(f, (11.0 + d, 52.0), (4.0, 47.0), (2.0, 53.0), SAGE, "pants", r=2.8)
     f.blob(17.5 + d, 33.5, 4.0, 2.5, MAROON, "head")
     f.blob(17.0 + d + 1, 23.5, 13.5, 11.0, MAROON, "head", p=2.1)
-    hat(f, 18 + d, 15, 12, 9, (6 + d, 30 + d))
+    hat(f, 18 + d, 15, 12, 9, (6 + d, 30 + d), way="back")
     antennae(f, ((13 + d, 8), (23 + d, 8)), 0, 1 if first else -1)
 
 
@@ -1474,7 +1514,7 @@ def draw_chip_over(f: Figure, frame: str) -> None:
         f.put(x, 38, "sage3", "thorax")
         f.put(x, 39, "sage1", "thorax")
     f.blob(15.0 + d, 25.0, 11.0, 10.5, MAROON, "head", p=2.1)
-    hat(f, 15 + d, 17, 11.5, 9, (4 + d, 26 + d))
+    hat(f, 15 + d, 17, 11.5, 9, (4 + d, 26 + d), way="back")
     antennae(f, ((10 + d, 10), (20 + d, 10)), 0, 1 if first else -1)
 
 
@@ -1552,7 +1592,7 @@ def draw_randy_carrying(f: Figure, frame: str) -> None:
 
     f.blob(17.5, 27 + b, 10.5, 7.8, CREAM, "head", keep=in_head, outline=False, soft=0.6)
     face(f, RANDY_FACE, 7, 18 + b, "happy")
-    hat(f, 17.5, 15 + b, 12, 9, (5.5, 29.5))
+    hat(f, 17.5, 15 + b, 12, 9, (5.5, 29.5), way="front")
     antennae(f, ((12, 8), (23, 8)), b, 1 if lf else -1)
     # His hands, on the rails.
     for hand in (lh, rh):
@@ -1611,7 +1651,7 @@ def draw_chip_carrying(f: Figure, frame: str) -> None:
 
     f.blob(14.0, 29 + b, 8.6, 7.0, CREAM, "head", keep=in_head, outline=False, soft=0.6)
     face(f, CHIP_FACE, 6, 21 + b, "happy" if frame.startswith("dash") else "sheepish")
-    hat(f, 14, 17 + b, 11.5, 9, (2.5, 25.5), panel=True)
+    hat(f, 14, 17 + b, 11.5, 9, (2.5, 25.5), panel=True, way="front")
     antennae(f, ((9, 10), (19, 10)), b, 1 if lf else -1)
     for hand in (lh, rh):
         f.blob(hand[0], hand[1], 1.8, 1.8, MAROON, "leg")
@@ -1631,7 +1671,9 @@ CREW = {
 }
 
 
-def write(who: str) -> None:
+def write(who: str) -> dict[str, tuple[float, float, str]]:
+    """Writes [who]'s sheet and parts, and returns where its headlamp is in
+    each frame, facing right (`headlamp`)."""
     manifest = json.load(open(ROOT / f"assets/content/visitors/{who}.json"))
     draw, climbing, poses, middle, ground = CREW[who]
     frames = manifest["frames"]
@@ -1640,15 +1682,18 @@ def write(who: str) -> None:
     W, H = manifest["size"]
     fx, fy = manifest["foot"]
     at = (round(fx - middle), fy - ground)
-    sheet = Image.new("RGBA", (W * len(frames), H * 2), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (W * len(frames), H * 4), (0, 0, 0, 0))
     parts = Image.new("L", sheet.size, 0)
-    for row, left in enumerate((False, True)):
+    lamps = {}
+    for row, (left, lamp) in enumerate(((False, False), (True, False), (False, True), (True, True))):
         for i, frame in enumerate(frames):
-            fig = Figure((W, H), at, left)
+            fig = Figure((W, H), at, left, lamp)
             if frame in CLIMBS:
                 climbing["carry" if frame.startswith("dash") else frame[:-1]](fig, frame)
             else:
                 draw(fig, frame)
+            if lamp and not left:
+                lamps[frame] = fig.lamp_at
             for y in range(H):
                 for x in range(W):
                     xy = (i * W + x, row * H + y)
@@ -1660,11 +1705,31 @@ def write(who: str) -> None:
     sheet.save(ROOT / f"art/source/visitor_{who}.png")
     parts.save(ROOT / f"art/source/visitor_{who}_parts.png")
     print(f"wrote art/source/visitor_{who}.png and its parts")
+    return lamps
+
+
+def write_spots(spots: dict[str, dict[str, tuple[float, float, str]]]) -> None:
+    lines = [
+        "// GENERATED by art/source/draw_carpenter_ants.py. Do not edit by hand:",
+        "// change its headlamp and rerun it.",
+        "",
+        "import 'headlamp.dart';",
+        "",
+        "/// Where each ant's headlamp is in each frame, facing right, on its",
+        "/// canvas: its lens's middle, and which way it shines.",
+        "const headlampSpots = <String, Map<String, HeadlampSpot>>{",
+    ]
+    for who, lamps in spots.items():
+        lines.append(f"  '{who}': {{")
+        lines += [f"    '{k}': HeadlampSpot({x:g}, {y:g}, HeadlampWay.{way})," for k, (x, y, way) in lamps.items()]
+        lines.append("  },")
+    lines += ["};", ""]
+    (ROOT / "lib/world/headlamp_spots.dart").write_text("\n".join(lines))
+    print("wrote lib/world/headlamp_spots.dart")
 
 
 def main() -> None:
-    for who in CREW:
-        write(who)
+    write_spots({who: write(who) for who in CREW})
 
 
 if __name__ == "__main__":

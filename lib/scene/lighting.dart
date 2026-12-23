@@ -32,6 +32,8 @@ class Lighting {
     this.bulbHue = 0,
     this.wash = _white,
     this.wash2 = _white,
+    this.headlamp = const Color(0xFFFFDF9A),
+    this.headlampStrength = 0,
   });
 
   static const _white = Color(0xFFFFFFFF);
@@ -87,6 +89,15 @@ class Lighting {
   final Color wash;
   final Color wash2;
 
+  /// The carpenter ants' headlamps (`HeadlampLight`): their light's color
+  /// and how bright they are: off by day.
+  final Color headlamp;
+  final double headlampStrength;
+
+  /// Whether it's dark enough for the ants to come with their headlamps on:
+  /// more night than day.
+  bool get dark => headlampStrength > night.headlampStrength / 2;
+
   /// The painting's midday: a soft warm-white wash, pale beams through the
   /// window, light shade.
   static const day = Lighting(
@@ -128,6 +139,8 @@ class Lighting {
     bulbHue: bulbHue,
     wash: wash,
     wash2: wash2,
+    headlamp: headlamp,
+    headlampStrength: headlampStrength,
   );
 
   /// This light with the room's bulbs set to [bulbs].
@@ -151,6 +164,8 @@ class Lighting {
     bulbHue: bulbs.hue,
     wash: bulbs.tint,
     wash2: bulbs.tint2,
+    headlamp: headlamp,
+    headlampStrength: headlampStrength,
   );
 
   /// A clear night in the room, before its bulbs are on ([withBulbs], one
@@ -171,6 +186,7 @@ class Lighting {
     scene: SceneLight.night,
     grade: Grade.night,
     bloom: Bloom.night,
+    headlampStrength: 0.8,
   );
 
   /// Whether this lights the room as [other] does (only the view's colors
@@ -203,6 +219,8 @@ class Lighting {
       bulbHue: f(a.bulbHue, b.bulbHue),
       wash: Color.lerp(a.wash, b.wash, t)!,
       wash2: Color.lerp(a.wash2, b.wash2, t)!,
+      headlamp: Color.lerp(a.headlamp, b.headlamp, t)!,
+      headlampStrength: f(a.headlampStrength, b.headlampStrength),
     );
   }
 }

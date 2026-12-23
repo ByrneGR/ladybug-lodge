@@ -94,7 +94,7 @@ data['bugs']['ladybug'] = {'name': lb['name'], 'price': lb['price'], 'eats': lb[
 ants = []
 for f in ['ant_randy', 'ant_chip']:
     m = man(f'visitors/{f}.json')
-    im = sheet(A / f'visitors/{f}.png', f, rows=2)
+    im = sheet(A / f'visitors/{f}.png', f, rows=4)
     bug_images.append(im)
     jobs = m.get('jobs') or [{'work': m['work'], 'fidgets': m['fidgets']}]
     ants.append({'id': f, 'name': m['name'], 'size': m['size'], 'foot': m['foot'], 'frames': m['frames'],

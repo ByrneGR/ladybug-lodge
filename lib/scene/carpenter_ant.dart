@@ -9,6 +9,7 @@ import '../world/plants.dart';
 import '../world/things.dart';
 import 'depth.dart';
 import 'ground_mark.dart';
+import 'headlamp_light.dart';
 import 'scene_light.dart';
 import 'sprite_batch.dart';
 import 'terrarium_game.dart';
@@ -23,7 +24,7 @@ import 'terrarium_game.dart';
 /// its visit is done and its trip's over.
 class CarpenterAnt extends PositionComponent
     with DepthSorted, HasGameReference<TerrariumGame>
-    implements ShadowedVisitor {
+    implements ShadowedVisitor, HeadlampWearer {
   CarpenterAnt({
     required this.kind,
     required this.visit,
@@ -31,6 +32,7 @@ class CarpenterAnt extends PositionComponent
     required this.slot,
     this.trip,
     this.index = 0,
+    this.headlamp = false,
   }) {
     size = Vector2(kind.size.width, kind.size.height);
     _place();
@@ -45,6 +47,9 @@ class CarpenterAnt extends PositionComponent
   final LadderTrip? trip;
   final int index;
 
+  @override
+  final bool headlamp;
+
   /// Where the trip has it, if it has it now.
   AntPose? get held =>
       trip?.hold(index, waiting: visit.waiting, done: visit.done);
@@ -56,6 +61,12 @@ class CarpenterAnt extends PositionComponent
   /// Whether it faces left.
   @override
   bool get left => held?.left ?? visit.left;
+
+  @override
+  String get frame => held?.frame ?? visit.frame;
+
+  @override
+  double get shown => held != null ? 1 : visit.opacity;
 
   /// How much its shadow shows: none while it's on the ladder, off the
   /// ground.
@@ -81,7 +92,11 @@ class CarpenterAnt extends PositionComponent
   /// Its shadow on the ground.
   late final shadow = VisitorShadow(this);
 
+  /// Its headlamp's light, if it has one on.
+  late final light = headlamp ? HeadlampLight(this) : null;
+
   /// Its feet, to the nearest physical pixel.
+  @override
   ui.Offset get physicalAt {
     final scale = game.isMounted ? (game.fit?.scale ?? 1) : 1;
     final a = at;
@@ -95,10 +110,9 @@ class CarpenterAnt extends PositionComponent
   void _place() {
     final p = isMounted ? physicalAt : at;
     final topLeft = p - kind.foot;
-    final pose = held;
     position = Vector2(topLeft.dx, topLeft.dy);
     slot
-      ..cell = kind.cellOf(pose?.frame ?? visit.frame, left: left)
+      ..cell = kind.cellOf(frame, left: left, headlamp: headlamp)
       ..offset = topLeft
       ..depth = SceneLight.depthOfRow(at.dy);
     updateDepth();
@@ -111,6 +125,7 @@ class CarpenterAnt extends PositionComponent
   void onMount() {
     super.onMount();
     parent?.add(shadow);
+    if (light case final light?) parent?.add(light);
   }
 
   @override
@@ -125,7 +140,7 @@ class CarpenterAnt extends PositionComponent
 
   @override
   void render(ui.Canvas canvas) {
-    final o = held != null ? 1.0 : visit.opacity;
+    final o = shown;
     if (o <= 0) return;
     if (o >= 1) return slot.render(canvas);
     canvas.saveLayer(
@@ -139,6 +154,7 @@ class CarpenterAnt extends PositionComponent
   @override
   void onRemove() {
     shadow.removeFromParent();
+    light?.removeFromParent();
     slot.remove();
     super.onRemove();
   }

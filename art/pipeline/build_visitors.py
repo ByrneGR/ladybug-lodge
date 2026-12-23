@@ -12,7 +12,8 @@ checked here), and writes
 - `<id>_normal.png`: each body part (gaster, thorax, head, hat, pants) a dome
   over its own oval in its frame (`DOME`), legs and the hammer round
   across, painted lit already, so the light changes it gently
-  (`RESPONSE`), its outline hardly (`OUTLINE_RESPONSE`).
+  (`RESPONSE`), its outline hardly (`OUTLINE_RESPONSE`), a headlamp's lens
+  not at all.
 - `<id>_occlusion.png`: none.
 - `<id>_haze.png`: 1, none on the outline (`build_plants.OUTLINE_HAZE`).
 It also builds the ladder they climb in and out by (`art/source/ladder.png`
@@ -41,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "art/source"
 OUT = ROOT / "assets/images/visitors"
 
-PARTS = ["none", "gaster", "thorax", "head", "hat", "leg", "hammer", "mark", "outline", "pants"]
+PARTS = ["none", "gaster", "thorax", "head", "hat", "leg", "hammer", "mark", "outline", "pants", "lens"]
 DOMES = ("gaster", "thorax", "head", "hat", "pants")
 DOME, ACROSS = 0.6, 0.5
 RESPONSE, OUTLINE_RESPONSE = 0.6, 0.3
@@ -90,6 +91,8 @@ def build(source: str, size: tuple[int, int], frames: int, rows: int = 2) -> dic
     solid = rgba[..., 3] > 0
     line = part == PARTS.index("outline")
     response = np.where(line, OUTLINE_RESPONSE, RESPONSE) * solid
+    # A headlamp's lens is lit from inside: the room's light leaves it be.
+    response[part == PARTS.index("lens")] = 0
     return {
         "rgba": rgba,
         "normal": np.asarray(encode(n, response)),
@@ -101,7 +104,7 @@ def build(source: str, size: tuple[int, int], frames: int, rows: int = 2) -> dic
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     out_dir = Path(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv else None
-    sources = [(k["id"], f"visitor_{k['id']}", tuple(k["size"]), len(k["frames"]), 2) for k in manifests("visitors")]
+    sources = [(k["id"], f"visitor_{k['id']}", tuple(k["size"]), len(k["frames"]), 4) for k in manifests("visitors")]
     sources.append(("ladder", "ladder", LADDER_SIZE, len(LADDER_FRAMES), 2))
     for name, source, size, frames, rows in sources:
         sheets = build(source, size, frames, rows)

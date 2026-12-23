@@ -6652,6 +6652,7 @@ class TerrariumGame extends FlameGame {
         slot: (await _visitorBatch(kind)).add(),
         trip: trip,
         index: i,
+        headlamp: lighting.dark,
       );
       ants.add(ant);
       final coming = BuildVisit(
@@ -6753,6 +6754,7 @@ class TerrariumGame extends FlameGame {
           kind: k!,
           move: move,
           index: i,
+          headlamp: lighting.dark,
           slot: (await _visitorBatch(k)).add(),
         ),
     ];

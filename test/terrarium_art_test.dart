@@ -239,11 +239,12 @@ void main() {
         want[name] = sheet;
       }
     }
-    // Visitors: their frames side by side, a row facing right then left.
+    // Visitors: their frames side by side, a row facing right then left,
+    // then the same wearing their headlamps.
     for (final kind in testContent.visitors) {
       final sheet = ui.Size(
         kind.size.width * kind.frames.length,
-        kind.size.height * 2,
+        kind.size.height * 4,
       );
       for (final name in [kind.sheet, kind.normal, kind.occlusion, kind.haze]) {
         want[name] = sheet;
