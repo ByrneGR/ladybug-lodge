@@ -102,6 +102,7 @@ import 'grass.dart';
 import 'layers/seed_fluff.dart';
 import 'layers/teacup.dart';
 import 'lighting.dart';
+import 'room_bulbs.dart';
 import 'light_pass.dart';
 import 'lit_art.dart';
 import 'map_debug.dart';
@@ -1248,15 +1249,15 @@ class TerrariumGame extends FlameGame {
   /// so the shader relights only as it steps.
   Lighting get lighting {
     final shown = windowDay;
-    final from = WindowDays.all[shown.from].lighting;
-    final to = WindowDays.all[shown.to].lighting;
+    final from = WindowDays.lightingOf(shown.from, bulbs);
+    final to = WindowDays.lightingOf(shown.to, bulbs);
     if (shown.from == shown.to || from.sameRoom(to)) {
-      return WindowDays.all[shown.shown].lighting;
+      return WindowDays.lightingOf(shown.shown, bulbs);
     }
     final step = (shown.share * lightSteps).round();
     if (step <= 0) return from;
     if (step >= lightSteps) return to;
-    final key = (shown.from, shown.to, step);
+    final key = (shown.from, shown.to, step, bulbs);
     if (key != _blendKey) {
       _blendKey = key;
       _blend = Lighting.lerp(from, to, step / lightSteps);
@@ -1267,13 +1268,33 @@ class TerrariumGame extends FlameGame {
   /// How many steps the room's light takes from one day's to the next's.
   static const lightSteps = 40;
 
-  (int, int, int)? _blendKey;
+  (int, int, int, RoomBulbs)? _blendKey;
   Lighting? _blend;
 
   /// The day through the window, and how far it's dissolved into the next
   /// ([WindowDays.at]: by the calendar, cut with Reduce Motion). Set each
   /// frame.
   DayShown windowDay = const DayShown(0, 0, 1);
+
+  /// What the room's bulbs are set to tonight, or were last night: a new
+  /// mood each time a night comes in, never the last one again.
+  late RoomBulbs bulbs =
+      RoomBulbs.values[_bulbRandom.nextInt(RoomBulbs.values.length)];
+  late final _bulbRandom = ambientRandom(41);
+  bool _bulbsOn = false;
+
+  void _setBulbs() {
+    final night = WindowDays.all.indexOf(WindowDays.night);
+    final on = windowDay.from == night || windowDay.to == night;
+    if (on && !_bulbsOn) {
+      final others = [
+        for (final b in RoomBulbs.values)
+          if (b != bulbs) b,
+      ];
+      bulbs = others[_bulbRandom.nextInt(others.length)];
+    }
+    _bulbsOn = on;
+  }
 
   void _turnDay() {
     final run = _dayRun ??= DayRun.start(
@@ -1288,6 +1309,7 @@ class TerrariumGame extends FlameGame {
       shift: _dayShift,
       shiftedAt: _dayShiftedAt,
     );
+    _setBulbs();
     final name = WindowDays.all[windowDay.to].name;
     if (name != _toldDay) {
       _toldDay = name;

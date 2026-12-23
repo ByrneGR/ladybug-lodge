@@ -9,6 +9,7 @@ import '../art/terrarium_art.dart';
 import 'depth.dart';
 import 'layers/roof_bird.dart';
 import 'lighting.dart';
+import 'room_bulbs.dart';
 import 'terrarium_game.dart';
 
 /// A day through the window: the seaside town in its own light. The view is
@@ -41,7 +42,7 @@ class WindowDay {
   final String? cloudsFile;
 
   /// The light: the room's is the painting's midday by day and moonlit at
-  /// night ([Lighting.night]); what moves in the view (the sea's foam and
+  /// night ([Lighting.night], its bulbs added by [WindowDays.lightingOf]); what moves in the view (the sea's foam and
   /// glints, the boat, the lamp, the birds) takes the day's own colors.
   final Lighting lighting;
 
@@ -191,6 +192,15 @@ abstract final class WindowDays {
   );
 
   static final all = [midday, snow, rainbow, night];
+
+  /// The light on [day] (of [all]) with the room's bulbs set to [bulbs]:
+  /// they're only on at night. The same object each time.
+  static Lighting lightingOf(int day, RoomBulbs bulbs) =>
+      identical(all[day], night) ? _nights[bulbs.index] : all[day].lighting;
+
+  static final _nights = [
+    for (final b in RoomBulbs.values) night.lighting.withBulbs(b),
+  ];
 
   /// How long each day shows before the next dissolves in.
   static const every = Duration(minutes: 10);

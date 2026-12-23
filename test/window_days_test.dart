@@ -11,6 +11,7 @@ import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/layers/after_rain.dart';
 import 'package:little_critters/scene/layers/sea.dart';
 import 'package:little_critters/scene/lighting.dart';
+import 'package:little_critters/scene/room_bulbs.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/window_days.dart';
 
@@ -633,6 +634,40 @@ void main() {
         expect(game.lighting.scene, same(Lighting.night.scene));
         game.windowDay = const DayShown(_snow, _rainbow, 0.5);
         expect(game.lighting.scene, same(Lighting.day.scene), reason: 'day');
+      },
+    );
+
+    var now = _t0;
+    testWithGame<TerrariumGame>(
+      'the bulbs take a new mood each night, holding it till morning',
+      () => TerrariumGame(
+        now: () => now,
+        dayRun: DayRun(first: _night, from: _t0),
+      ),
+      (game) async {
+        await game.ready();
+        final moods = <RoomBulbs>[];
+        var wasNight = false;
+        // A few hours, stepping finely enough to see each dissolve.
+        for (var i = 0; i < 6 * 60 * 2; i++) {
+          now = _t0.add(Duration(seconds: 30 * i + 5));
+          game.update(1 / 60);
+          final shown = game.windowDay;
+          final night = shown.from == _night || shown.to == _night;
+          if (night && !wasNight) {
+            if (moods.isNotEmpty) expect(game.bulbs, isNot(moods.last));
+            moods.add(game.bulbs);
+          }
+          if (night) expect(game.bulbs, moods.last, reason: 'holds');
+          if (shown.from == _night && shown.to == _night) {
+            expect(game.lighting.bulb, game.bulbs.glow);
+          } else if (!night) {
+            expect(game.lighting.bulbStrength, 0, reason: 'off by day');
+          }
+          wasNight = night;
+        }
+        expect(moods.length, greaterThan(4));
+        expect(moods.toSet().length, greaterThan(2));
       },
     );
 

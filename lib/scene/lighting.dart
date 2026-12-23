@@ -2,13 +2,14 @@ import 'dart:ui';
 
 import '../art/palette.dart';
 import 'glow_and_grade.dart';
+import 'room_bulbs.dart';
 import 'scene_light.dart';
 
 /// Everything the light layers read: how warm, how strong, which way.
 ///
 /// The layers never hard-code colors or strengths; they read the game's
-/// [Lighting] ([day], the painting's bright midday; [night], moonlit with a
-/// lamp on; each day through the window has one with its own view's colors,
+/// [Lighting] ([day], the painting's bright midday; [night], moonlit, with
+/// the room's bulbs on, [withBulbs]; each day through the window has one with its own view's colors,
 /// `WindowDays`).
 class Lighting {
   const Lighting({
@@ -25,13 +26,15 @@ class Lighting {
     required this.scene,
     required this.grade,
     required this.bloom,
-    this.lamp = Palette.glow3,
-    this.lampStrength = 0,
-    this.lampAt = const Offset(420, 560),
-    this.lampReach = 520,
-    this.wash = const Color(0xFFFFFFFF),
-    this.washStrength = 0,
+    this.bulb = _white,
+    this.bulb2 = _white,
+    this.bulbStrength = 0,
+    this.bulbHue = 0,
+    this.wash = _white,
+    this.wash2 = _white,
   });
+
+  static const _white = Color(0xFFFFFFFF);
 
   /// The warm wash from the upper left.
   final Color glow;
@@ -65,20 +68,24 @@ class Lighting {
   /// The glow that spills past bright things.
   final Bloom bloom;
 
-  /// A lamp's warm glow on in the room, off the screen at [lampAt] (art
-  /// pixels), reaching [lampReach]: none by day, a cozy pool at night
-  /// against the moonlight's cool.
-  final Color lamp;
-  final double lampStrength;
-  final Offset lampAt;
-  final double lampReach;
+  /// The room's two smart bulbs' glows ([RoomBulbs]), off the screen at
+  /// [bulbAt] and [bulb2At] (art pixels), each reaching [bulbReach]: off by
+  /// day.
+  final Color bulb;
+  final Color bulb2;
+  final double bulbStrength;
 
-  /// A wash the whole room is multiplied by, but for the window's view (so
-  /// the night sky stays as painted): none by day; at night a cool moonlit
-  /// blue, since the moss's light barely steps (it's kept flat) and only a
-  /// wash makes the room read as night.
+  /// How far the room turns to the bulbs' colors, its light and dark kept.
+  final double bulbHue;
+  static const bulbAt = Offset(-50, 150);
+  static const bulb2At = Offset(410, 650);
+  static const bulbReach = 560.0;
+
+  /// What the bulbs' light multiplies the room by, but for the window's
+  /// view (so the night sky stays as painted), running from the first
+  /// bulb's to the second's: white (nothing) by day.
   final Color wash;
-  final double washStrength;
+  final Color wash2;
 
   /// The painting's midday: a soft warm-white wash, pale beams through the
   /// window, light shade.
@@ -115,18 +122,41 @@ class Lighting {
     scene: scene,
     grade: grade,
     bloom: bloom,
-    lamp: lamp,
-    lampStrength: lampStrength,
-    lampAt: lampAt,
-    lampReach: lampReach,
+    bulb: bulb,
+    bulb2: bulb2,
+    bulbStrength: bulbStrength,
+    bulbHue: bulbHue,
     wash: wash,
-    washStrength: washStrength,
+    wash2: wash2,
   );
 
-  /// A clear night in the room: the moon through the window, cool and
-  /// soft, the room's edges sunk in a deep blue shade, pale beams and dust,
-  /// the frame darker and cooler with its shadows lifted blue, the lit
-  /// windows glowing, and a lamp's warm light spilling in from the side.
+  /// This light with the room's bulbs set to [bulbs].
+  Lighting withBulbs(RoomBulbs bulbs) => Lighting(
+    glow: glow,
+    glowStrength: glowStrength,
+    beam: beam,
+    beamStrength: beamStrength,
+    dust: dust,
+    dustStrength: dustStrength,
+    shade: shade,
+    shadeStrength: shadeStrength,
+    bird: bird,
+    sea: sea,
+    scene: scene,
+    grade: grade,
+    bloom: bloom,
+    bulb: bulbs.glow,
+    bulb2: bulbs.glow2,
+    bulbStrength: 0.21,
+    bulbHue: bulbs.hue,
+    wash: bulbs.tint,
+    wash2: bulbs.tint2,
+  );
+
+  /// A clear night in the room, before its bulbs are on ([withBulbs], one
+  /// mood a night): the moon through the window, pale beams and dust, the
+  /// room's edges in a soft plum shade, the lit windows glowing. The bulbs
+  /// light the room, so it's moody but bright enough to play in.
   static const night = Lighting(
     glow: Palette.room98,
     glowStrength: 0.05,
@@ -134,24 +164,14 @@ class Lighting {
     beamStrength: 0.3,
     dust: Color(0xFFDDE7FF),
     dustStrength: 0.55,
-    shade: Color(0xFF0B1030),
-    shadeStrength: 0.62,
+    shade: Color(0xFF241A3C),
+    shadeStrength: 0.42,
     bird: Palette.dusk0,
     sea: SeaColors.day,
     scene: SceneLight.night,
     grade: Grade.night,
     bloom: Bloom.night,
-    lamp: Palette.glow3,
-    lampStrength: 0.34,
-    lampAt: Offset(400, 720),
-    lampReach: 560,
-    wash: Color(0xFF6A7CBC),
-    washStrength: 1,
   );
-
-  /// The color the room is multiplied by: [wash] by [washStrength].
-  Color get washed =>
-      Color.lerp(const Color(0xFFFFFFFF), wash, washStrength.clamp(0.0, 1.0))!;
 
   /// Whether this lights the room as [other] does (only the view's colors
   /// may differ).
@@ -177,12 +197,12 @@ class Lighting {
       scene: SceneLight.lerp(a.scene, b.scene, t),
       grade: Grade.lerp(a.grade, b.grade, t),
       bloom: Bloom.lerp(a.bloom, b.bloom, t),
-      lamp: Color.lerp(a.lamp, b.lamp, t)!,
-      lampStrength: f(a.lampStrength, b.lampStrength),
-      lampAt: Offset.lerp(a.lampAt, b.lampAt, t)!,
-      lampReach: f(a.lampReach, b.lampReach),
-      wash: Color.lerp(a.washed, b.washed, t)!,
-      washStrength: 1,
+      bulb: Color.lerp(a.bulb, b.bulb, t)!,
+      bulb2: Color.lerp(a.bulb2, b.bulb2, t)!,
+      bulbStrength: f(a.bulbStrength, b.bulbStrength),
+      bulbHue: f(a.bulbHue, b.bulbHue),
+      wash: Color.lerp(a.wash, b.wash, t)!,
+      wash2: Color.lerp(a.wash2, b.wash2, t)!,
     );
   }
 }

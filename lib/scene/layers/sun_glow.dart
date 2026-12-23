@@ -5,12 +5,12 @@ import 'package:flame/components.dart';
 
 import '../../art/terrarium_art.dart';
 import '../depth.dart';
+import '../lighting.dart';
 import '../terrarium_game.dart';
 
 /// The light in the air: a warm wash from the upper left that breathes
-/// slowly, shade toward the room's edges and, at night, a cool wash over the
-/// room (not its window's view) and a lamp's warm glow
-/// spilling in from the side ([Lighting.lampStrength]).
+/// slowly, shade toward the room's edges and, at night, the room's two
+/// colored bulbs (`RoomBulbs`) over the room, not its window's view.
 class SunGlow extends Component with HasGameReference<TerrariumGame> {
   SunGlow() : super(priority: Depth.sunGlow);
 
@@ -35,7 +35,8 @@ class SunGlow extends Component with HasGameReference<TerrariumGame> {
     final l = game.lighting;
     final room = TerrariumArt.roomRect;
 
-    if (l.washStrength > 0) {
+    final bulbs = l.bulbStrength > 0;
+    if (bulbs) {
       canvas
         ..save()
         ..clipRect(TerrariumArt.view, clipOp: ClipOp.difference)
@@ -43,7 +44,28 @@ class SunGlow extends Component with HasGameReference<TerrariumGame> {
           room,
           Paint()
             ..blendMode = BlendMode.multiply
-            ..color = l.washed,
+            ..shader = Gradient.linear(
+              Lighting.bulbAt,
+              Lighting.bulb2At,
+              [l.wash, l.wash2],
+              [0.15, 0.85],
+            ),
+        )
+        // The bulbs' hue over the painting's own light and dark: a colored
+        // light multiplied onto green only muddies it.
+        ..drawRect(
+          room,
+          Paint()
+            ..blendMode = BlendMode.color
+            ..shader = Gradient.linear(
+              Lighting.bulbAt,
+              Lighting.bulb2At,
+              [
+                l.bulb.withValues(alpha: l.bulbHue),
+                l.bulb2.withValues(alpha: l.bulbHue),
+              ],
+              [0.15, 0.85],
+            ),
         )
         ..restore();
     }
@@ -80,23 +102,33 @@ class SunGlow extends Component with HasGameReference<TerrariumGame> {
         ),
     );
 
-    if (l.lampStrength <= 0) return;
-    final lamp = (l.lampStrength * breathe).clamp(0.0, 1.0);
-    canvas.drawRect(
-      room,
-      Paint()
-        ..blendMode = BlendMode.screen
-        ..shader = Gradient.radial(
-          l.lampAt,
-          l.lampReach,
-          [
-            l.lamp.withValues(alpha: lamp),
-            l.lamp.withValues(alpha: lamp * 0.45),
-            l.lamp.withValues(alpha: lamp * 0.12),
-            l.lamp.withValues(alpha: 0),
-          ],
-          [0, 0.3, 0.65, 1],
-        ),
-    );
+    if (!bulbs) return;
+    // Bulbs hold steady: no breathing.
+    canvas
+      ..save()
+      ..clipRect(TerrariumArt.view, clipOp: ClipOp.difference);
+    for (final (at, color) in [
+      (Lighting.bulbAt, l.bulb),
+      (Lighting.bulb2At, l.bulb2),
+    ]) {
+      final a = l.bulbStrength;
+      canvas.drawRect(
+        room,
+        Paint()
+          ..blendMode = BlendMode.screen
+          ..shader = Gradient.radial(
+            at,
+            Lighting.bulbReach,
+            [
+              color.withValues(alpha: a),
+              color.withValues(alpha: a * 0.6),
+              color.withValues(alpha: a * 0.2),
+              color.withValues(alpha: 0),
+            ],
+            [0, 0.3, 0.65, 1],
+          ),
+      );
+    }
+    canvas.restore();
   }
 }
