@@ -5,8 +5,11 @@ import 'package:flame/components.dart';
 
 import '../art/palette.dart';
 import '../world/build_story.dart';
+import '../world/things.dart';
 import 'carpenter_ant.dart';
 import 'depth.dart';
+import 'scene_light.dart';
+import 'sprite_batch.dart';
 import 'terrarium_game.dart';
 import 'thing_sprite.dart';
 
@@ -105,7 +108,16 @@ class BuildShow {
       return story.handOf(who, pose, kind.size.width, kind.foot);
     }
 
-    final scene = story.sceneAt(t, hand, still: still, squeeze: squeeze);
+    final scene = story.sceneAt(
+      t,
+      hand,
+      facing: (who) => switch (poses[who]) {
+        final p? => (left: p.left, row: p.at.dy),
+        null => null,
+      },
+      still: still,
+      squeeze: squeeze,
+    );
     thing
       ..building = scene.frame == 'rest' || scene.frame == 'sag'
           ? (thing.kind.frames.contains(scene.frame) ? scene.frame : 'rest')
@@ -113,12 +125,70 @@ class BuildShow {
       ..wobble = scene.wobble;
     behind.scene = scene;
     front.scene = scene;
+    for (final p in pieces) {
+      p.show(scene.pieces.where((q) => q.id == p.id).firstOrNull, thing);
+    }
     return scene;
   }
+
+  /// The makings lying round it and in their hands, a sprite each
+  /// ([BuildStory.pieceIds]), added by the game.
+  final pieces = <BuildPiece>[];
+
+  /// Everything it has in the scene.
+  Iterable<Component> get parts => [behind, front, ...pieces];
 
   /// Its props behind the ants and in front of them.
   late final behind = BuildProps(this, front: false);
   late final front = BuildProps(this, front: true);
+}
+
+/// One of a thing's makings as the ants build it (a [StoryPiece]: a plank,
+/// the hoop, a boulder), one of the thing's own frames, lit in its batch
+/// like the thing, on whole art pixels, sorted by whoever has it or where
+/// it lies.
+class BuildPiece extends PositionComponent with DepthSorted {
+  BuildPiece({required this.id, required this.kind, required this.slot}) {
+    size = Vector2(kind.size.width, kind.size.height);
+  }
+
+  final String id;
+  final ThingKind kind;
+  final SpriteSlot slot;
+
+  /// Where it is now; null, not here (part of the thing).
+  StoryPiece? get piece => _piece;
+  StoryPiece? _piece;
+  double _row = 0;
+
+  /// Puts it where [to] has it, round [thing].
+  void show(StoryPiece? to, ThingSprite thing) {
+    _piece = to;
+    if (to == null) return;
+    final p = thing.foot + to.at - kind.foot;
+    final at = ui.Offset(p.dx.roundToDouble(), p.dy.roundToDouble());
+    position = Vector2(at.dx, at.dy);
+    _row = thing.foot.dy + to.row;
+    slot
+      ..cell = kind.cellOf(to.frame)
+      ..offset = at
+      ..depth = SceneLight.depthOfRow(_row);
+    updateDepth();
+  }
+
+  @override
+  double get footY => _row;
+
+  @override
+  void render(ui.Canvas canvas) {
+    if (_piece != null) slot.render(canvas);
+  }
+
+  @override
+  void onRemove() {
+    slot.remove();
+    super.onRemove();
+  }
 }
 
 /// A [BuildShow]'s props, drawn on whole art pixels in palette colors

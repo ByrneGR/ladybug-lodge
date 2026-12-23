@@ -3372,8 +3372,9 @@ class TerrariumGame extends FlameGame {
       }
       if (show != null) {
         buildShows.remove(show);
-        show.behind.removeFromParent();
-        show.front.removeFromParent();
+        for (final p in show.parts) {
+          p.removeFromParent();
+        }
         t.wobble = 0;
       }
       t.building = null;
@@ -6927,10 +6928,17 @@ class TerrariumGame extends FlameGame {
         arriveIn: arriveIn,
         squeeze: squeeze,
       );
+      for (final id in story.pieceIds) {
+        show.pieces.add(
+          BuildPiece(
+            id: id,
+            kind: thing.kind,
+            slot: (await _thingBatch(thing.kind)).add(),
+          ),
+        );
+      }
       buildShows.add(show);
-      world
-        ..add(show.behind)
-        ..add(show.front);
+      show.parts.forEach(world.add);
     }
     // All together once they've all loaded, so the trip never starts
     // without them nor is taken down for want of them.

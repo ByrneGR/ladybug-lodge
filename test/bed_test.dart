@@ -34,7 +34,10 @@ void main() {
     expect(bed.bounces, isFalse);
     expect(bed.bounceHeight, 0);
     expect(trampoline.bounces, isTrue);
-    expect(bed.frames, ['rest', 'build0', 'build1', 'build2', 'sheet']);
+    expect(
+      bed.frames,
+      containsAll(['rest', 'build0', 'build1', 'build2', 'sheet']),
+    );
     expect(bed.isBed, isTrue);
     expect(trampoline.isBed, isFalse);
     expect(bed.buildFrames, ['build0', 'build1', 'build2']);

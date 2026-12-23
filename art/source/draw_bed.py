@@ -268,34 +268,114 @@ def patch(x: int, y: int, where: str) -> str:
     return a if i % 2 == 0 else b
 
 
-def pile(put) -> None:
-    """The bed's makings in a pile: walnut planks laid across each other,
-    the rolled mattress on them, the pillow and the folded quilt on top."""
+def planks(put, down: int = 0) -> None:
+    """The frame's walnut planks, laid across each other."""
     for x0, x1, y in ((8, 58, 48), (16, 65, 44), (11, 44, 40)):
         for x in range(x0, x1):
-            put(x, y, "wood12" if x < x0 + 5 else "wood10", "leg")
-            put(x, y + 1, "wood9", "leg")
-            put(x, y + 2, "wood5", "leg")
-    # The mattress rolled up: a cream log, its end a spiral.
+            put(x, y + down, "wood12" if x < x0 + 5 else "wood10", "leg")
+            put(x, y + 1 + down, "wood9", "leg")
+            put(x, y + 2 + down, "wood5", "leg")
+
+
+def folded(put, x0: int, x1: int, y0: int, y1: int) -> None:
+    """The quilt folded up, its patches showing."""
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            put(x, y, patch(x, y - y0 + FOLD + 2, "top" if y < y1 - 2 else "drape"), "skirt")
+
+
+def plumped(put, x0: int, x1: int, y0: int, y1: int) -> None:
+    """The pillow lying flat."""
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            if y in (y0, y1 - 1) and x in (x0, x1 - 1):
+                continue
+            put(x, y, "cream3" if y < y0 + (y1 - y0) * 0.6 else "cream1", "pom")
+
+
+def bedding(put, down: int = 0, linen: bool = True) -> None:
+    """The mattress rolled up, a cream log with a spiral at its end, and,
+    with [linen], the pillow and the folded quilt on top."""
     for y in range(30, 40):
-        for x in range(30, 61):
+        for x in range(19, 54):
             v = (y - 30) / 9
-            put(x, y, "cream3" if v < 0.35 else "cream2" if v < 0.75 else "cream1", "pom")
+            put(x, y + down, "cream3" if v < 0.35 else "cream2" if v < 0.75 else "cream1", "pom")
     for (dx, dy), name in {
         (0, 2): "cream1", (1, 1): "cream1", (2, 1): "cream1", (3, 2): "cream0",
         (3, 3): "cream0", (2, 4): "cream2", (1, 3): "cream2", (0, 5): "cream1",
         (1, 6): "cream0", (2, 7): "cream1", (3, 6): "cream2",
     }.items():
-        put(57 + dx, 30 + dy, name, "pom")
-    # The quilt folded on it, and the pillow.
-    for y in range(24, 31):
-        for x in range(33, 53):
-            put(x, y, patch(x, y + FOLD - 22, "top" if y < 28 else "drape"), "skirt")
-    for y in range(33, 40):
-        for x in range(11, 29):
-            if (y in (33, 39)) and x in (11, 28):
-                continue
-            put(x, y, "cream3" if y < 37 else "cream1", "pom")
+        put(50 + dx, 30 + dy + down, name, "pom")
+    if not linen:
+        return
+    folded(put, 33, 51, 23 + down, 30 + down)
+    plumped(put, 20, 33, 24 + down, 30 + down)
+
+
+def linens(put) -> None:
+    """The folded quilt with the pillow on it, on the ground."""
+    folded(put, 25, 47, FOOT_ROW - 7, FOOT_ROW + 1)
+    plumped(put, 27, 45, FOOT_ROW - 14, FOOT_ROW - 7)
+
+
+def pile(put) -> None:
+    """The bed's makings in a pile: its planks, the bedding on them."""
+    planks(put)
+    bedding(put)
+
+
+# What the carpenter ants fetch, cut and carry as they build it
+# (`art/pipeline/build_story.py`): the planks with the bedding off them, the
+# headboard on its way up and standing (the rest of its planks in front), and
+# the bedding, the mattress, the pillow and quilt, the quilt and a rail by
+# themselves.
+PIECES = ("timber", "tilt", "head", "bedding", "mattress", "linens", "quilt", "rail")
+
+
+def piece(name: str) -> tuple[list[list[str]], list[list[str]]]:
+    """One of `PIECES`."""
+    color = [["" for _ in range(W)] for _ in range(H)]
+    part = [["none" for _ in range(W)] for _ in range(H)]
+
+    def put(x: int, y: int, name: str, what: str) -> None:
+        if 0 <= x < W and 0 <= y < H:
+            color[y][x] = name
+            part[y][x] = what
+
+    if name in ("tilt", "head"):
+        # The whole bed's headboard where it'll stay, its posts down to
+        # the ground; tilted, it's foreshortened, its foot staying put.
+        whole, parts = draw(1)
+        foot = BACK + 14
+        for y in range(BACK + 2, foot):
+            for x in range(W):
+                whole[y][x], parts[y][x] = "", "none"
+            for x0 in POSTS:
+                for dx, wood in enumerate(("wood12", "wood10", "wood9", "wood5")):
+                    whole[y][x0 + dx], parts[y][x0 + dx] = wood, "leg"
+        rows = foot if name == "head" else foot * 6 // 10
+        for i in range(rows):
+            y = i if name == "head" else i * foot // rows
+            for x in range(W):
+                if whole[y][x] and parts[y][x] not in ("outline", "top"):
+                    put(x, foot - rows + i, whole[y][x], parts[y][x])
+        planks(put)
+    elif name == "timber":
+        planks(put)
+    elif name == "bedding":
+        bedding(put, down=12)
+    elif name == "mattress":
+        bedding(put, down=12, linen=False)
+    elif name == "linens":
+        linens(put)
+    elif name == "quilt":
+        folded(put, 25, 47, FOOT_ROW - 7, FOOT_ROW + 1)
+    elif name == "rail":
+        for x in range(12, 60):
+            put(x, FOOT_ROW - 2, "wood12" if x < 18 else "wood10", "leg")
+            put(x, FOOT_ROW - 1, "wood9", "leg")
+            put(x, FOOT_ROW, "wood5", "leg")
+    return outlined(color, part)
 
 
 def outlined(color: list[list[str]], part: list[list[str]]) -> tuple[list[list[str]], list[list[str]]]:
@@ -320,7 +400,7 @@ def main() -> None:
     parts = Image.new("L", (W * len(frames), H), 0)
     for i, frame in enumerate(frames):
         build = int(frame[5:]) if frame.startswith("build") else None
-        color, part = draw(build, quilt=frame != "sheet")
+        color, part = piece(frame) if frame in PIECES else draw(build, quilt=frame != "sheet")
         for y in range(H):
             for x in range(W):
                 if color[y][x]:

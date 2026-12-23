@@ -49,33 +49,76 @@ SAG = 0.55
 # and how far across the leaf is stretched in the last (a share of its
 # radius from its middle: past it, the leaf's still rolled up).
 BUILD = ["build0", "build1", "build2", "build3"]
+
+# What the carpenter ants fetch, cut and carry as they build it
+# (`art/pipeline/build_story.py`): the plot cleared, one side's legs in, and
+# its makings by themselves, standing on the canvas's foot row: what's left
+# of the pile once a twig's gone, the twig, the legs cut from it, the hoop
+# and the rolled leaf.
+PIECES = ["bare", "legsL", "legsR", "pile1", "twig", "legs", "legs2", "hoop", "roll"]
 HALF = 0.1
 
-# The makings, in a pile where it'll stand: twigs (from, to, row) and a
-# rolled leaf and petals on them, as (x, y, color) runs.
-TWIGS = [(9, 30, 21), (14, 37, 19), (20, 42, 22), (12, 26, 17)]
-ROLL = [(29, 16, 8, "fern3", "fern4", "fern5")]
-PETALS = [(36, 18), (39, 19), (8, 19)]
+# The makings, in a pile where it'll stand: its hoop lying flat (this many
+# rows under where it goes), a twig across it (from, to, row) and the leaf
+# rolled up on it (from, row, width, its darks to lights).
+HOOP_DOWN = 4
+TWIGS = [(9, 43, 13)]
+ROLL = (17, 17, 19, "fern3", "fern4", "fern5")
 
 
-def pile(put) -> None:
-    """The trampoline's makings in a pile: twigs laid across each other, a
-    rolled leaf and a few petals on top."""
+def twigs(put, down: int = 0) -> None:
+    """The long twig its legs are cut from, [down] rows lower."""
     for x0, x1, y in TWIGS:
         for x in range(x0, x1):
+            put(x, y + down, "bark9" if x % 9 == 4 else "bark7", "leg")
+            put(x, y + 1 + down, "bark7", "leg")
+            put(x, y + 2 + down, "bark4", "leg")
+        put(x1 - 1, y + down, "bark9", "leg")
+        put(x1 - 1, y + 1 + down, "bark9", "leg")
+
+
+def roll(put, down: int = 0) -> None:
+    """The leaf rolled up, [down] rows lower."""
+    x0, y, w, dark, mid, lit = ROLL
+    for x in range(x0, x0 + w):
+        for dy, name in ((-2, lit), (-1, lit), (0, mid), (1, mid), (2, dark)):
+            put(x, y + dy + down, name, "top")
+    for dy in range(-1, 2):
+        put(x0 - 1, y + dy + down, mid, "top")
+        put(x0 + w, y + dy + down, dark, "top")
+    put(x0 + w - 1, y + down, lit, "top")
+
+
+def cut_legs(put, n: int = 4) -> None:
+    """[n] of the legs cut from the twig, bundled, their pompoms on."""
+    for x in (20, 24, 28, 32)[2 - n // 2 : 2 + n // 2]:
+        for y in range(12, 20):
             put(x, y, "bark7", "leg")
-            put(x, y + 1, "bark4", "leg")
-        put(x1 - 1, y, "bark9", "leg")
-    for x0, y, w, dark, mid, lit in ROLL:
-        for x in range(x0, x0 + w):
-            put(x, y - 1, lit, "top")
-            put(x, y, mid, "top")
-            put(x, y + 1, dark, "top")
-        put(x0 - 1, y, mid, "top")
-        put(x0 + w, y, dark, "top")
-    for x, y in PETALS:
-        for dx, dy, name in ((0, 0, "rose8"), (1, 0, "rose6"), (0, 1, "rose6"), (1, 1, "rose3")):
-            put(x + dx, y + dy, name, "rim")
+            put(x + 1, y, "bark4", "leg")
+        for dx, dy, name in ((0, 0, "cream3"), (1, 0, "cream2"), (-1, 1, "cream2"), (0, 1, "cream2"), (1, 1, "cream1"), (0, 2, "cream1"), (1, 2, "cream1")):
+            put(x + dx, 20 + dy, name, "pom")
+
+
+def hoop(put, down: int = 0) -> None:
+    """The petal-padded hoop by itself, [down] rows lower than it goes."""
+    for y in range(H):
+        for x in range(W):
+            if oval(x, y) > 1 and oval(x, y - SKIRT) <= 1 and y > CY:
+                put(x, y + down, "rose3" if y - CY > RY + 1.5 else "rose5", "skirt")
+    for y in range(H):
+        for x in range(W):
+            if RIM < oval(x, y) <= 1:
+                lit = (x + 0.5 - CX) / RX + (y + 0.5 - CY) / RY < -0.2
+                put(x, y + down, "rose8" if lit else "rose6", "rim")
+
+
+def pile(put, twig: bool = True) -> None:
+    """The trampoline's makings in a pile: its hoop lying flat, the leaf
+    rolled up in it and the twig across them (gone: [twig] false)."""
+    hoop(put, HOOP_DOWN)
+    roll(put)
+    if twig:
+        twigs(put)
 
 
 def oval(x: int, y: int) -> float:
@@ -84,11 +127,35 @@ def oval(x: int, y: int) -> float:
     return math.hypot((x + 0.5 - CX) / RX, (y + 0.5 - CY) / RY)
 
 
-def draw(sag: bool, build: int | None = None) -> tuple[list[list[str]], list[list[str]]]:
+def piece(name: str) -> tuple[list[list[str]], list[list[str]]]:
+    """One of `PIECES`, by itself."""
+    color = [["" for _ in range(W)] for _ in range(H)]
+    part = [["none" for _ in range(W)] for _ in range(H)]
+
+    def put(x: int, y: int, name: str, what: str) -> None:
+        if 0 <= x < W and 0 <= y < H:
+            color[y][x] = name
+            part[y][x] = what
+
+    if name == "pile1":
+        pile(put, twig=False)
+    elif name == "twig":
+        twigs(put, down=7)
+    elif name in ("legs", "legs2"):
+        cut_legs(put, 2 if name == "legs2" else 4)
+    elif name == "hoop":
+        hoop(put, HOOP_DOWN)
+    elif name == "roll":
+        roll(put, down=3)
+    return outlined(color, part)
+
+
+def draw(sag: bool, build: int | None = None, side: str = "LR") -> tuple[list[list[str]], list[list[str]]]:
     """One frame: each pixel's palette name ("" clear) and its part. With
     [build], a stage of the carpenter ant building it (`BUILD`): 0 its
     makings in a pile, 1 its legs up, 2 its hoop on them, 3 the leaf half
-    stretched over it."""
+    stretched over it. [side]: which side's legs are in, the left's or the
+    right's."""
     color = [["" for _ in range(W)] for _ in range(H)]
     part = [["none" for _ in range(W)] for _ in range(H)]
 
@@ -114,10 +181,11 @@ def draw(sag: bool, build: int | None = None) -> tuple[list[list[str]], list[lis
         return outlined(color, part)
 
     # The back legs first: the drum covers their tops.
-    for x in BACK_LEGS:
+    sides = [("LR"[i] in side) for i in range(2)]
+    for x in (x for x, there in zip(BACK_LEGS, sides) if there):
         leg(x, int(CY), BACK_FOOT)
     if build == 1:
-        for x in FRONT_LEGS:
+        for x in (x for x, there in zip(FRONT_LEGS, sides) if there):
             leg(x, int(CY + RY) + 1, FRONT_FOOT)
         return outlined(color, part)
 
@@ -195,7 +263,12 @@ def main() -> None:
     parts = Image.new("L", (W * len(frames), H), 0)
     for i, frame in enumerate(frames):
         build = BUILD.index(frame) if frame in BUILD else None
-        color, part = draw(sag=frame == "sag", build=build)
+        if frame in ("legsL", "legsR"):
+            color, part = draw(sag=False, build=1, side=frame[-1])
+        elif frame in PIECES:
+            color, part = piece(frame)
+        else:
+            color, part = draw(sag=frame == "sag", build=build)
         for y in range(H):
             for x in range(W):
                 if color[y][x]:

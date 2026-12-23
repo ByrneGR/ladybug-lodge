@@ -136,4 +136,19 @@ mallet, over and over, and its poses snapped from one to the next. Now:
 - **The comedy's still gentle:** a big swing that misses, a hat over the
   eyes, a yawn that spreads, never a hard fall.
 
+## The crew pass
+
+The acting was good, but what they did didn't add up: Chip sawed thin air,
+the hoop appeared because a mallet landed, tools came from nowhere and the
+gags all came at once in the middle. Now it's told as a job of work:
+
+- **Everything's fetched.** The makings are real pieces that are carried,
+  cut, passed and put in place, and they run out as they're used.
+- **Two jobs, not two performers.** Randy has the site and the fixing, Chip
+  the makings and the cutting. They face each other across it.
+- **One thing leads to the next:** clear, measure, cut, bring, hold, fix,
+  check. When one waits it's for the other, and he does something useful.
+- **A gag belongs to a job** (the thumb to the hammering, the sneeze to the
+  sawdust).
+
 **Later:** stories for other things as they come.

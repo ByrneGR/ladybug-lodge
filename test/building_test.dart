@@ -611,7 +611,8 @@ void main() {
         for (final b in builders) {
           expect(b.visit.acting, isNotNull, reason: 'playing its story');
         }
-        expect(game.beingBuilt!.building, 'build0');
+        expect(game.beingBuilt!.building, 'bare', reason: 'its makings on it');
+        expect(show.pieces.map((p) => p.piece?.frame), contains('build0'));
         final pair = [...builders];
 
         clock.wind(trampoline.buildTime);

@@ -34,7 +34,8 @@
     "ahem>stroke", "sure>heave", "heave12", "heave21", "sway12", "sway21", "lay>bear",
     "sure>lay", "yow>yow2", "yow2>blowing", "blowing>rest", "wipe>rest", "rest>wipe", "wipe12",
     "yawn12", "yawn2>drowse", "sure>yawn", "clutch>sideeye", "sideeye>rest", "sure>pat",
-    "walk1b", "walk2b", "walk3b", "walk4b"
+    "walk1b", "walk2b", "walk3b", "walk4b", "belt", "beckon1", "beckon2", "halt", "sight",
+    "sight2", "press", "press2", "beckon12", "sure>beckon", "halt>sure", "sure>press"
   ],
   "speed": 66,
   "stride": 4.5,

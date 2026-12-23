@@ -31,7 +31,15 @@ void main() {
     ];
     expect(trampoline.frames, containsAll(built.toSet()));
     // It's built up in order, and done before it ends.
-    expect(built.take(4), ['build1', 'build2', 'build3', 'rest']);
+    expect({...built}.toList(), [
+      'bare',
+      'legsL',
+      'build1',
+      'build2',
+      'build3',
+      'rest',
+      'sag',
+    ]);
     final done = story.props.lastWhere(
       (p) => p.kind == StoryPropKind.build && p.frame == 'build3',
     );
@@ -158,7 +166,9 @@ void main() {
   });
 
   test('walking, an ant moves across and steps', () {
-    final walk = story.keys['ant_chip']!.firstWhere((k) => k.to != null);
+    final walk = story.keys['ant_chip']!.firstWhere(
+      (k) => k.to != null && k.frames.contains('walk1'),
+    );
     final mid = (walk.t + walk.by!) / 2;
     final a = story.poseOf('ant_chip', walk.t + 0.01)!;
     final b = story.poseOf('ant_chip', mid)!;
@@ -219,18 +229,22 @@ void main() {
   });
 
   test('marks and stakes go down, then are cleared for the legs', () {
-    final clear = story.props.firstWhere((p) => p.kind == StoryPropKind.clear);
+    final clears = story.props.where((p) => p.kind == StoryPropKind.clear);
+    final clear = clears.first;
     final before = sceneAt(clear.t - 0.01);
     expect(before.marks, hasLength(2));
     expect(before.stakes.map((s) => s.up), everyElement(1.0));
-    final after = sceneAt(clear.t + 0.01);
+    // One side at a time, as each pair takes its mark's place.
+    expect(sceneAt(clear.t + 0.01).marks, hasLength(1));
+    expect(sceneAt(clear.t + 0.01).stakes, hasLength(1));
+    final after = sceneAt(clears.last.t + 0.01);
     expect(after.marks, isEmpty);
     expect(after.stakes, isEmpty);
     expect(after.pebble, isNull);
   });
 
   test('the hoop wobbles into place, but not with Reduce Motion', () {
-    final hoop = story.props.firstWhere((p) => p.frame == 'build2');
+    final hoop = story.props.firstWhere((p) => p.frame == 'build2' && p.wobble);
     expect(hoop.wobble, isTrue);
     final wobbles = {
       for (var t = hoop.t; t < hoop.t + BuildStory.wobbleTime; t += 0.02)
@@ -241,10 +255,67 @@ void main() {
     expect(sceneAt(hoop.t + 0.05).frame, 'build2');
   });
 
+  test('nothing goes in that was not brought over', () {
+    for (final MapEntry(key: id, value: kind) in stories.entries) {
+      final s = kind.story!;
+      expect(s.pieceIds, isNotEmpty, reason: id);
+      for (final piece in s.pieceIds) {
+        final cues = [
+          for (final p in s.props)
+            if (p.kind == StoryPropKind.piece && p.id == piece) p,
+        ];
+        for (final c in cues) {
+          if (c.frame case final f?) expect(kind.frames, contains(f));
+        }
+        // Whatever ends up in it was in someone's hands first (a heap is
+        // only ever taken from), and none's left lying when it's done.
+        expect(cues.last.frame, isNull, reason: '$id: $piece left over');
+        if (piece == 'heap' || piece == 'pile') continue;
+        expect(cues[cues.length - 2].by, isNotEmpty, reason: '$id: $piece');
+      }
+    }
+  });
+
+  test('a piece goes with the hands that have it', () {
+    // The hoop, in Chip's arms, then on its legs.
+    final cues = story.props
+        .where((p) => p.kind == StoryPropKind.piece && p.id == 'hoop')
+        .toList();
+    expect(cues.first.by, ['ant_chip']);
+    StoryPiece? hoopAt(double t) =>
+        sceneAt(t).pieces.where((p) => p.id == 'hoop').firstOrNull;
+    final a = hoopAt(cues.first.t + 0.3)!, b = hoopAt(cues.last.t - 0.1)!;
+    final chip = (
+      story.poseOf('ant_chip', cues.first.t + 0.3)!.at.dx,
+      story.poseOf('ant_chip', cues.last.t - 0.1)!.at.dx,
+    );
+    expect(a.at.dx - b.at.dx, closeTo(chip.$1 - chip.$2, 8));
+    expect((a.at.dx - b.at.dx).abs(), greaterThan(20), reason: 'carried');
+    expect(b.at.dx.abs(), lessThan(8), reason: 'over its legs');
+    expect(hoopAt(cues.last.t + 0.01), isNull);
+    expect(sceneAt(cues.last.t + 0.01).frame, 'build2');
+  });
+
+  test('mirrored, the first pair of legs goes in on the other side', () {
+    final first = story.props.firstWhere((p) => p.frame == 'legsL');
+    final scene = story.sceneAt(
+      first.t + 0.01,
+      (_) => null,
+      squeeze: const StorySqueeze(flip: true),
+    );
+    expect(scene.frame, 'legsR');
+    // The waterfall's gap is on its right: it's never played mirrored.
+    final falls = stories['waterfall']!.story!;
+    expect(
+      StorySqueeze.fit(falls, const Offset(60, 400), 20, 340).flip,
+      isFalse,
+    );
+  });
+
   test('by a wall it plays mirrored, the side with room', () {
     final asIs = StorySqueeze.fit(story, const Offset(175, 400), 20, 340);
     expect(asIs.flip, isFalse);
-    final byWall = StorySqueeze.fit(story, const Offset(60, 400), 20, 340);
+    final byWall = StorySqueeze.fit(story, const Offset(300, 400), 20, 340);
     expect(byWall.flip, isTrue);
     // As written they cover each other only now and then; squeezed in by
     // the wall and mirrored, no more than as written, nor than unmirrored.

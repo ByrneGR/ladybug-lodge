@@ -1336,6 +1336,26 @@ between(RANDY, "sure>yawn", "sure", "yawn1", 0.5, face="sleepy")
 between(RANDY, "clutch>sideeye", "clutch", "sideeye", 0.5, near=((34, 38), (35, 40)), face="blink")
 between(RANDY, "sideeye>rest", "sideeye", "rest", 0.5, tool=(0.8, 0.4), face="blink")
 between(RANDY, "sure>pat", "sure", "pat1", 0.5, nod=1)
+
+# ---- Randy running the job: his mallet comes off his belt and goes back,
+# and he brings Chip and what he's carrying in: this way, this way, there.
+RANDY.update({
+    "belt": Pose(near=((31, 44), (25, 47)), far=HIP, stowed=0, nod=1, look=(0, 1), face="intent"),
+    "beckon1": Pose(near=((33, 38), (39, 34)), far=HIP, lean=1, look=(2, 0), face="rest", antennae=1),
+    "beckon2": Pose(near=((32, 36), (30, 29)), far=HIP, lean=-2, look=(2, 0), face="rest", antennae=-1),
+    "halt": Pose(near=((33, 37), (40, 33)), far=HIP, prop="up", lean=-2, squash=0.5, look=(2, 0), face="set", antennae=-2),
+    # Squinting along his thumb, to see it's true.
+    "sight": Pose(near=((33, 36), (40, 32)), far=HIP, prop="thumb", lean=2, nod=1, look=(1, 0), face="aim"),
+    "sight2": Pose(near=((33, 35), (40, 31)), far=HIP, prop="thumb", lean=-2, nod=0, look=(1, 0), face="aim", antennae=1),
+    # A hand flat on it, his weight behind it, while Chip works on it.
+    "press": Pose(near=((32, 45), (37, 49)), far=((23, 46), (34, 50)), lean=4, bob=2, squash=1, look=(1, 0), face="glance"),
+    "press2": Pose(near=((32, 46), (37, 50)), far=((23, 47), (34, 51)), lean=5, bob=2, squash=1.5, look=(1, 1), face="intent", antennae=1),
+})
+between(RANDY, "beckon12", "beckon1", "beckon2", 0.5)
+between(RANDY, "sure>beckon", "sure", "beckon1", 0.5)
+between(RANDY, "halt>sure", "halt", "sure", 0.5, prop=None, face="blink")
+between(RANDY, "sure>press", "sure", "press", 0.5)
+
 # His walk's passing steps, between its four.
 for i in range(1, 5):
     between(RANDY, f"walk{i}b", f"walk{i}", f"walk{i % 4 + 1}", 0.5, squash=0.5 if i % 2 == 0 else -0.5)
@@ -1618,12 +1638,12 @@ CHIP.update({
     "titter1": Pose(near=((22, 45), (20, 35)), far=HANG, far_front=False, lean=2, nod=1, squash=1, look=(1, 0), face="giggle", antennae=2),
     "titter2": Pose(near=((22, 44), (20, 34)), far=HANG, far_front=False, lean=1, bob=-1, squash=-0.5, look=(1, 0), face="giggle", antennae=-2),
     # Wiping his brow with his sleeve; a small shy thumbs up.
-    "mop1": Pose(near=HOLD, far=((0, 35), (4, 22)), tool=DOWN, lean=-1, face="relief", antennae=-1),
-    "mop2": Pose(near=HOLD, far=((1, 33), (15, 22)), tool=DOWN, lean=1, nod=1, face="relief", antennae=1, extras=(("sweat", 26, 18),)),
+    "mop1": Pose(near=((21, 48), (22, 54)), far=((0, 35), (4, 22)), lean=-1, face="relief", antennae=-1),
+    "mop2": Pose(near=((21, 48), (22, 54)), far=((1, 33), (15, 22)), lean=1, nod=1, face="relief", antennae=1, extras=(("sweat", 26, 18),)),
     "aye": Pose(near=((24, 47), (27, 42)), far=HANG, far_front=False, prop="thumb", lean=-1, squash=-0.5, look=(1, 0), face="smirk"),
     # Humming along, side to side.
-    "hum1": Pose(near=HOLD, far=HANG, far_front=False, tool=DOWN, lean=-3, look=(-1, 0), face="hum", antennae=3, feet=((0, 0), (0, 2)), extras=(("note", 27, 8),)),
-    "hum2": Pose(near=HOLD, far=HANG, far_front=False, tool=DOWN, lean=3, bob=1, look=(1, 0), face="hum", antennae=-3, feet=((0, 2), (0, 0)), extras=(("note", 30, 4),)),
+    "hum1": Pose(near=((21, 48), (22, 54)), far=HANG, far_front=False, lean=-3, look=(-1, 0), face="hum", antennae=3, feet=((0, 0), (0, 2)), extras=(("note", 27, 8),)),
+    "hum2": Pose(near=((21, 48), (22, 54)), far=HANG, far_front=False, lean=3, bob=1, look=(1, 0), face="hum", antennae=-3, feet=((0, 2), (0, 0)), extras=(("note", 30, 4),)),
     # A sneeze: his whole length drawn up and back, and let go.
     "ah1": Pose(near=((22, 46), (21, 40)), far=HANG, far_front=False, lean=-2, nod=-1, squash=-1, look=(0, -1), face="ahh", antennae=-2),
     "ah2": Pose(near=((23, 44), (22, 37)), far=((3, 47), (0, 51)), lean=-6, bob=-2, nod=-2, squash=-2.5, look=(0, -1), face="ahh2", antennae=-4),
@@ -1658,7 +1678,7 @@ between(CHIP, "saw>huff", "saw4", "huff1", 0.5, face="blink")
 between(CHIP, "huff12", "huff1", "huff2", 0.5, face="puffed", extras=())
 between(CHIP, "bore>bored", "bore1", "bored", 0.5, spin=None, extras=())
 between(CHIP, "clap12", "clap1", "clap2", 0.5)
-between(CHIP, "rest>mop", "rest", "mop1", 0.5, face="blink")
+between(CHIP, "rest>mop", "rest", "mop1", 0.5, face="blink", tool=None)
 between(CHIP, "mop12", "mop1", "mop2", 0.5)
 between(CHIP, "hum12", "hum1", "hum2", 0.5, bob=-1, antennae=3, feet=((0, 0), (0, 0)), extras=(("note", 29, 6),))
 between(CHIP, "hum21", "hum2", "hum1", 0.5, bob=-1, antennae=-3, feet=((0, 0), (0, 0)), extras=(("note", 28, 1),))
@@ -1674,6 +1694,44 @@ for i in range(1, 5):
     between(CHIP, f"walk{i}b", f"walk{i}", f"walk{i % 4 + 1}", 0.5)
 CHIP["tape3"] = replace(CHIP["tape1"], feet=((-2, 0), (2, 0)), antennae=-1, look=(1, 0))
 CHIP["tape4"] = replace(CHIP["tape2"], feet=((0, 0), (0, 1)), antennae=1, look=(1, 0))
+
+
+# ---- Chip working at the timber: down on a knee to saw and drill what's
+# lying there, his tools off his back and slung again, and what he's made
+# carried over in both arms.
+for name in ("saw1", "saw2", "saw3", "saw4", "huff1", "huff12", "huff2", "stuck", "tug", "bore1", "bore2", "drillback"):
+    CHIP["k" + name] = replace(CHIP[name], bob=min(CHIP[name].bob, 1) + 7, knelt=True, kneel=0, feet=((0, 0), (0, 0)))
+for name in ("ksaw2", "ksaw3"):
+    CHIP[name] = replace(CHIP[name], extras=(("dust", 38, 74),))
+CHIP["ktug"] = replace(CHIP["ktug"], extras=(("sweat", 25, 26),))
+CHIP["kbore1"] = replace(CHIP["kbore1"], extras=(("curls", 37, 53),))
+CHIP["kbore2"] = replace(CHIP["kbore2"], extras=(("curls2", 36, 51),))
+CHIP["khuff2"] = replace(CHIP["khuff2"], extras=(("spray", 29, 40), ("puff", 36, 44)))
+CHIP.update({
+    "sling": Pose(near=((23, 43), (13, 39)), far=HANG, far_front=False, stowed=0, lean=1, nod=1, look=(-1, 0), face="intent", antennae=1),
+    "ksling": Pose(near=((23, 43), (13, 39)), far=HANG, far_front=False, stowed=0, **KNEEL, nod=1, look=(-1, 0), face="intent", antennae=1),
+    # Up on his feet, arms round it, looking over the top.
+    "tote1": Pose(near=((22, 49), (27, 52)), far=((11, 51), (25, 54)), feet=((3, 0), (-3, 0)), lean=-2, face="intent", look=(1, 0), antennae=1),
+    "tote2": Pose(near=((22, 49), (27, 52)), far=((11, 51), (25, 54)), feet=((0, 2), (0, 0)), bob=-1, lean=-2, look=(1, 0), antennae=-1),
+    "tote3": Pose(near=((22, 49), (27, 52)), far=((11, 51), (25, 54)), feet=((-3, 0), (3, 0)), lean=-2, face="intent", look=(1, 0), antennae=-1),
+    "tote4": Pose(near=((22, 49), (27, 52)), far=((11, 51), (25, 54)), feet=((0, 0), (0, 2)), bob=-1, lean=-2, look=(1, 0), antennae=1),
+    "tote": Pose(near=((22, 49), (27, 52)), far=((11, 51), (25, 54)), lean=-2, look=(1, 0), face="glance"),
+    # Between jobs, his hands empty.
+    "idle": Pose(near=((21, 48), (22, 54)), far=HANG, far_front=False),
+    "idle2": Pose(near=((21, 48), (22, 54)), far=HANG, far_front=False, lean=1, look=(1, 0), face="glance"),
+    # Lowering it onto where it goes, eyes on the edge of it.
+    "lower": Pose(near=((24, 51), (30, 57)), far=((14, 53), (28, 59)), bob=3, kneel=3, lean=4, look=(1, 1), face="intent", antennae=1),
+})
+between(CHIP, "kneel>ksaw", "kneel1", "ksaw1", 0.6, knelt=True, bob=7, face="intent")
+between(CHIP, "tote>lower", "tote", "lower", 0.5)
+between(CHIP, "steady>tote", "steady", "tote", 0.5, knelt=False, kneel=4, face="heave")
+
+# A tool that's not in hand hasn't gone: Randy's mallet hangs from his belt
+# and Chip's saw on his back.
+for poses in (RANDY, CHIP):
+    for name, pose in poses.items():
+        if pose.tool is None and pose.stowed is None:
+            poses[name] = replace(pose, stowed=0)
 
 
 def draw_chip(f: Figure, frame: str) -> None:

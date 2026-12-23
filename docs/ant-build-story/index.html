@@ -173,7 +173,7 @@ function drawAnt(who, st) {
 
 function tapeState(now) {
   // The last tape before now, and whether it has zipped back.
-  let tape = null, zip = null, pebble = null, stakes = [], marks = [], build = "build0", wobbleAt = -9, leaf = false;
+  let tape = null, zip = null, pebble = null, stakes = [], marks = [], build = "build0", wobbleAt = -9, leaf = false, pieces = {};
   for (const p of props) {
     if (p.t > now) break;
     if (p.kind === "tape") { tape = p; zip = null; }
@@ -181,12 +181,29 @@ function tapeState(now) {
     if (p.kind === "pebble") pebble = p.x;
     if (p.kind === "x") marks.push(p.x);
     if (p.kind === "stake") stakes.push({ x: p.x, t: p.t });
-    if (p.kind === "clear") { stakes = []; marks = []; pebble = null; }
+    if (p.kind === "clear") {
+      if (p.at === undefined) { stakes = []; marks = []; pebble = null; }
+      else { stakes = stakes.filter(s => s.x !== p.at); marks = marks.filter(x => x !== p.at); }
+    }
+    if (p.kind === "piece") pieces[p.id] = [pieces[p.id]?.[1], p];
     if (p.kind === "build") { build = p.frame; if (p.wobble) wobbleAt = p.t; }
     if (p.kind === "leaf") leaf = true;
     if (p.kind === "noLeaf") leaf = false;
   }
-  return { tape, zip, pebble, stakes, marks, build, wobbleAt, leaf };
+  return { tape, zip, pebble, stakes, marks, build, wobbleAt, leaf, pieces };
+}
+
+// Where one of the makings is: on the ground, or in whoever's hands.
+function placeOf(p, now) {
+  if (!p || !p.frame) return null;
+  if (!p.by) return { x: S.x + p.x, y: S.y + p.y - (p.up ?? 0), row: p.row ?? p.y };
+  const who = p.by.map(id => id === "ant_randy" ? "randy" : "chip"), st = who.map(w => stateOf(w, now));
+  const hands = who.map((w, i) => handOf(w, st[i])), n = hands.length;
+  const ahead = n === 1 && st[0].left ? -p.x : p.x;
+  return {
+    x: hands.reduce((a, h) => a + h.x, 0) / n + ahead, y: hands.reduce((a, h) => a + h.y, 0) / n - p.up,
+    row: Math.max(0, ...st.map(s => s.y)) + 1,
+  };
 }
 
 function line(x0, y0, x1, y1, color) {
@@ -228,6 +245,13 @@ function render(now) {
   const all = ["randy", "chip"].map(w => ({ w, s: stateOf(w, now) })).filter(a => a.s.visible)
     .map(a => ({ y: a.s.y + 0.5, draw: () => drawAnt(a.w, a.s) }));
   all.push(thing);
+  for (const [was, p] of Object.values(st.pieces)) {
+    const to = placeOf(p, now), from = placeOf(was, now), k = Math.min(1, (now - p.t) / 0.12);
+    if (!to) continue;
+    if (from && k < 1) { to.x = from.x + (to.x - from.x) * k; to.y = from.y + (to.y - from.y) * k; }
+    const [x, y] = px(to.x - T.foot[0], to.y - T.foot[1]);
+    all.push({ y: to.row, draw: () => g.drawImage(imgs[THING], T.frames.indexOf(p.frame) * tw, 0, tw, th, x, y, tw, th) });
+  }
   all.sort((a, b) => a.y - b.y);
   for (const a of all) a.draw();
   // The tape, from Randy's hand (or the pebble) to Chip's case.

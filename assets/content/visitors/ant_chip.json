@@ -32,7 +32,10 @@
     "kneel1", "steady>brace", "brace>jolted", "jolted>peek", "rise", "saw2", "saw4",
     "saw>huff", "huff12", "bore>bored", "clap12", "rest>mop", "mop12", "hum12", "hum21",
     "rest>ah", "ah12", "choo>sniff", "sniff>rest", "gasp>ohno", "haul12", "haul21",
-    "rest>haul", "walk1b", "walk2b", "walk3b", "walk4b", "tape3", "tape4"
+    "rest>haul", "walk1b", "walk2b", "walk3b", "walk4b", "tape3", "tape4", "ksaw1", "ksaw2",
+    "ksaw3", "ksaw4", "khuff1", "khuff12", "khuff2", "kstuck", "ktug", "kbore1", "kbore2",
+    "kdrillback", "sling", "ksling", "tote1", "tote2", "tote3", "tote4", "tote", "lower",
+    "kneel>ksaw", "tote>lower", "steady>tote", "idle", "idle2"
   ],
   "speed": 66,
   "stride": 5.5,

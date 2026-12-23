@@ -126,6 +126,11 @@ enum StoryPropKind {
 
   /// The thing shows [StoryProp.frame] from now on.
   build,
+
+  /// One of the makings ([StoryProp.id]) is somewhere else from now on: on
+  /// the ground, in their hands ([StoryProp.by]), or, with no
+  /// [StoryProp.frame], part of the thing.
+  piece,
 }
 
 /// A prop's cue in a [BuildStory].
@@ -139,8 +144,15 @@ class StoryProp {
     this.length = 0,
     this.seconds = 0,
     this.frame,
+    this.flipped,
     this.wobble = false,
     this.big = false,
+    this.at,
+    this.id = '',
+    this.by = const [],
+    this.y = 0,
+    this.up = 0,
+    this.row,
   });
 
   factory StoryProp.fromJson(Map<String, Object?> map) {
@@ -155,15 +167,23 @@ class StoryProp {
       length: _num(map['length']),
       seconds: _num(map['dur']),
       frame: map['frame'] as String?,
+      flipped: map['flipped'] as String?,
       wobble: map['wobble'] == true,
       big: map['big'] == true,
+      at: map['at'] == null ? null : _num(map['at']),
+      id: map['id'] as String? ?? '',
+      by: [for (final w in (map['by'] as List?) ?? const []) w as String],
+      y: _num(map['y']),
+      up: _num(map['up']),
+      row: map['row'] == null ? null : _num(map['row']),
     );
   }
 
   final double t;
   final StoryPropKind kind;
 
-  /// Across from the thing's foot (a pebble, mark, stake or tap).
+  /// Across from the thing's foot (a pebble, mark, stake or tap; a piece
+  /// on the ground), or, a piece in hand, how far ahead of the hand.
   final double x;
 
   /// A tape's far end: the ant holding it, or the pebble's x.
@@ -176,8 +196,25 @@ class StoryProp {
   /// How long a zip takes.
   final double seconds;
 
-  /// The thing's frame, from a `build` cue.
+  /// The thing's frame, from a `build` cue, and the one it shows instead
+  /// played mirrored, if it's not the same both ways; or a piece's.
   final String? frame;
+  final String? flipped;
+
+  /// The one mark and stake a `clear` takes away (its x); null, all.
+  final double? at;
+
+  /// Which of the makings a `piece` is, and who has it in hand (between
+  /// them, if both do); none, it's on the ground at ([x], [y]).
+  final String id;
+  final List<String> by;
+  final double y;
+
+  /// How far its foot is above the ground, or above the hand.
+  final double up;
+
+  /// The row it sorts by on the ground, if not [y].
+  final double? row;
 
   /// Whether the thing wobbles as it changes (springing into place).
   final bool wobble;
@@ -202,6 +239,10 @@ typedef StoryPose = ({Offset at, String frame, bool left, double lift});
 /// hand) and how much it droops; null if none's out.
 typedef StoryTape = ({Offset from, Offset to, double slack});
 
+/// One of the makings now: which, its frame on the thing's sheet, where its
+/// foot is drawn and the row it sorts by, both from the thing's foot.
+typedef StoryPiece = ({String id, String frame, Offset at, double row});
+
 /// Everything round the thing [BuildStory.sceneAt] a moment: the props.
 class StoryScene {
   const StoryScene({
@@ -212,6 +253,7 @@ class StoryScene {
     this.leaf,
     this.taps = const [],
     this.puffs = const [],
+    this.pieces = const [],
     this.frame = 'build0',
     this.wobble = 0,
   });
@@ -236,6 +278,9 @@ class StoryScene {
 
   /// Dust kicked up (x), blowing away (1 to 0).
   final List<({double x, double fade})> puffs;
+
+  /// The makings not in it yet, on the ground or in their hands.
+  final List<StoryPiece> pieces;
 
   /// The thing's frame.
   final String frame;
@@ -263,6 +308,7 @@ class BuildStory {
     required this.keys,
     required this.props,
     required this.hands,
+    this.mirrors = true,
   });
 
   factory BuildStory.fromJson(Map<String, Object?> map) {
@@ -305,6 +351,7 @@ class BuildStory {
               frame: _offset(at! as List),
           },
       },
+      mirrors: map['mirrors'] != false,
     );
   }
 
@@ -318,6 +365,16 @@ class BuildStory {
   final Map<String, List<StoryKey>> keys;
   final List<StoryProp> props;
   final Map<String, Map<String, Offset>> hands;
+
+  /// Whether it can be played mirrored (not if the thing itself is built
+  /// from one side: the waterfall's rim).
+  final bool mirrors;
+
+  /// The makings it has ([StoryProp.id]).
+  Set<String> get pieceIds => {
+    for (final p in props)
+      if (p.kind == StoryPropKind.piece) p.id,
+  };
 
   /// Every frame each ant shows in it.
   Map<String, Set<String>> get frames => {
@@ -393,11 +450,13 @@ class BuildStory {
   }
 
   /// The props [t] seconds into it played once: [hand] says where an
-  /// ant's hand is then (from [handOf]). With [still] nothing zips, pops
+  /// ant's hand is then (from [handOf]), and [facing] whether it's facing
+  /// left and the row it's on. With [still] nothing zips, pops
   /// or sparks.
   StoryScene sceneAt(
     double t,
     Offset? Function(String who) hand, {
+    ({bool left, double row})? Function(String who)? facing,
     String holder = 'ant_chip',
     bool still = false,
     StorySqueeze squeeze = StorySqueeze.none,
@@ -407,6 +466,8 @@ class BuildStory {
     var marks = <double>[];
     var stakes = <({double x, double up})>[];
     var leaf = false;
+    // Each piece's last two cues: where it is, and where it came from.
+    final pieces = <String, (StoryProp?, StoryProp)>{};
     var frame = 'build0';
     var wobbleAt = double.negativeInfinity;
     final taps = <({double x, double fade, bool big})>[];
@@ -427,9 +488,17 @@ class BuildStory {
           final up = still ? 1.0 : ((t - p.t) / stakeTime).clamp(0.0, 1.0);
           stakes.add((x: squeeze.of(p.x), up: up));
         case StoryPropKind.clear:
-          pebble = null;
-          marks = [];
-          stakes = [];
+          if (p.at case final x?) {
+            final at = squeeze.of(x);
+            marks.remove(at);
+            stakes.removeWhere((s) => s.x == at);
+          } else {
+            pebble = null;
+            marks = [];
+            stakes = [];
+          }
+        case StoryPropKind.piece:
+          pieces[p.id] = (pieces[p.id]?.$2, p);
         case StoryPropKind.leaf:
           leaf = true;
         case StoryPropKind.noLeaf:
@@ -445,7 +514,7 @@ class BuildStory {
             puffs.add((x: squeeze.of(p.x), fade: 1 - (t - p.t) / puffTime));
           }
         case StoryPropKind.build:
-          frame = p.frame ?? frame;
+          frame = (squeeze.flip ? p.flipped : null) ?? p.frame ?? frame;
           if (p.wobble) wobbleAt = p.t;
       }
     }
@@ -477,6 +546,38 @@ class BuildStory {
         }
       }
     }
+    ({Offset at, double row})? placeOf(StoryProp? p) {
+      if (p == null || p.frame == null) return null;
+      if (p.by.isEmpty) {
+        return (at: Offset(squeeze.of(p.x), p.y - p.up), row: p.row ?? p.y);
+      }
+      final hands = [for (final who in p.by) ?hand(who)];
+      if (hands.length < p.by.length) return null;
+      final ways = [for (final who in p.by) facing?.call(who)];
+      final middle = hands.reduce((a, b) => a + b) / hands.length.toDouble();
+      final ahead = p.by.length > 1
+          ? (squeeze.flip ? -p.x : p.x)
+          : (ways.first?.left ?? false)
+          ? -p.x
+          : p.x;
+      return (
+        at: middle.translate(ahead, -p.up),
+        // In front of whoever has it.
+        row: 1 + ways.fold(0.0, (m, w) => math.max(m, w?.row ?? 0)),
+      );
+    }
+
+    final there = <StoryPiece>[];
+    for (final MapEntry(key: id, value: (was, now)) in pieces.entries) {
+      final to = placeOf(now);
+      if (to == null) continue;
+      var at = to.at;
+      final s = (t - now.t) / pieceTime;
+      if (!still && s < 1) {
+        if (placeOf(was) case final from?) at = Offset.lerp(from.at, at, s)!;
+      }
+      there.add((id: id, frame: now.frame!, at: at, row: to.row));
+    }
     final wob = t - wobbleAt;
     return StoryScene(
       tape: line,
@@ -488,6 +589,7 @@ class BuildStory {
           : null,
       taps: taps,
       puffs: puffs,
+      pieces: there,
       frame: frame,
       wobble: still || wob >= wobbleTime
           ? 0
@@ -503,6 +605,10 @@ class BuildStory {
   static const whackTime = 0.21;
   static const puffTime = 0.45;
   static const wobbleTime = 0.5;
+
+  /// How long a piece takes from the ground to their hands, or hand to
+  /// hand, or down.
+  static const pieceTime = 0.12;
 
   /// How long, played through [squeeze], two of the ants stand closer
   /// than [StorySqueeze.apart] across, so one covers the other, seconds
@@ -596,7 +702,7 @@ class StoryCut {
 }
 
 /// Fitting a [BuildStory] beside a plot near a wall: played mirrored if
-/// that gives it more room ([flip]: everything across the other way, each
+/// that gives it more room (and it can be, [BuildStory.mirrors]) ([flip]: everything across the other way, each
 /// ant facing the other way), and within [keep] of the thing's foot
 /// nothing moves (where they work on it), but past it what's across is
 /// drawn in by [left] or [right] (1: as written), so it stays on the moss.
@@ -637,10 +743,19 @@ class StorySqueeze {
       right: share(mossRight - site.dx, reach.left),
       flip: true,
     );
+    if (!story.mirrors) return asIs;
     // Whichever has them covering each other less.
     double cost(StorySqueeze s) =>
         s.left == 1 && s.right == 1 ? 0 : story.crowdedFor(s);
-    return cost(flipped) < cost(asIs) ? flipped : asIs;
+    final better = cost(flipped).compareTo(cost(asIs));
+    if (better != 0) return better < 0 ? flipped : asIs;
+    // As good either way: whichever has less of it drawn in.
+    double lost(double goes, double kept) =>
+        math.max(0, goes - keep) * (1 - kept);
+    return lost(reach.right, flipped.left) + lost(reach.left, flipped.right) <
+            lost(reach.left, asIs.left) + lost(reach.right, asIs.right)
+        ? flipped
+        : asIs;
   }
 
   final double left;

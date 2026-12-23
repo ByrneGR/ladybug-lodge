@@ -38,6 +38,7 @@ Rerun `build_things.py` after it.
 from __future__ import annotations
 
 import json
+import math
 import random
 import re
 import sys
@@ -225,13 +226,50 @@ def part_map(m: dict[str, np.ndarray], frame: str) -> np.ndarray:
     return p
 
 
+# The stones waiting to be laid, by themselves, on the foot row: a heap of
+# them and of boulders, the heap once the rim's done and once a boulder's
+# gone, one of the rim's stones and a boulder.
+STONES = ("heap", "heap1", "heap2", "stone", "boulder")
+# Each of them: (which, across, down) from the foot, back to front. A stone
+# is an oval cut from the painting's own (its middle and half-widths there).
+CUTS = {"boulder": (43.5, 14.5, 9.0, 6.0), "round": (98.5, 31.5, 8.0, 5.5), "small": (34.5, 69.0, 5.5, 3.0)}
+LAID = {
+    "stone": [("small", 0, 0)],
+    "boulder": [("boulder", 0, 0)],
+    "heap2": [("round", 9, 0)],
+    "heap1": [("boulder", -10, -1), ("round", 9, 0)],
+    "heap": [("boulder", -10, -1), ("round", 9, 0), ("small", -15, 3), ("small", -2, 4), ("small", 10, 4)],
+}
+
+
+def stones(a: np.ndarray, fx: int, fy: int) -> dict[str, np.ndarray]:
+    out = {}
+    line = ramp("bark")[2]
+    for name in STONES:
+        f = np.zeros_like(a)
+        for which, dx, dy in LAID[name]:
+            cx, cy, rx, ry = CUTS[which]
+            for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
+                for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
+                    d = math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry)
+                    edge = math.hypot((x + 0.5 - cx) / (rx + 1), (y + 0.5 - cy) / (ry + 1))
+                    q = (int(fy + dy + y - cy - ry), int(fx + dx + x - cx))
+                    if d <= 1 and a[y, x, 3]:
+                        f[q] = a[y, x]
+                    elif edge <= 1:
+                        f[q] = (*line[:3], 255)
+        out[name] = f
+    return out
+
+
 def main() -> None:
     a = shrink(cut_out(), WIDTH)
     h, w = a.shape[:2]
     m = masks(a)
     dry = dried(a, m)
     ys = np.mgrid[0:h, 0:w][0]
-    half = np.mgrid[0:h, 0:w][1] < w * 0.45
+    xs = np.mgrid[0:h, 0:w][1]
+    half = xs < w * 0.45
     # The basin: the pool and the falls' foot in it, bare.
     basin = m["pool"] | m["falls"] & (ys >= np.nonzero(m["pool"].any(1))[0].min())
     frames = {
@@ -240,13 +278,23 @@ def main() -> None:
         "build0": keep(dry, m["rim"] & half | basin),
         "build1": keep(dry, m["rim"] | basin),
         "build2": dry,
+        # Partway between, and the stones by themselves, as the ants lay
+        # them (`art/pipeline/build_story.py`).
+        "rim1": keep(dry, m["rim"] & (half | (xs > w * 0.82)) | basin),
+        "rim2": keep(dry, m["rim"] & (half | (xs > w * 0.64)) | basin),
+        "rocks1": keep(dry, m["rim"] | basin | m["rocks"] & (xs < w * 0.42)),
+        **stones(a, w // 2, h - FOOT_UP),
     }
     manifest = json.load(open(MANIFEST))
     if list(frames) != manifest["frames"]:
         sys.exit(f"the manifest's frames must be {list(frames)}")
     sheet = np.concatenate(list(frames.values()), axis=1)
     parts = np.concatenate(
-        [np.where(f[..., 3] > 0, part_map(m, n), 0) for n, f in frames.items()], axis=1
+        [
+            np.where(f[..., 3] > 0, PARTS.index("pom") if n in STONES else part_map(m, n), 0)
+            for n, f in frames.items()
+        ],
+        axis=1,
     )
     Image.fromarray(sheet).save(SOURCE / "thing_waterfall.png", optimize=True)
     Image.fromarray((parts * 40).astype(np.uint8)).save(SOURCE / "thing_waterfall_parts.png", optimize=True)
