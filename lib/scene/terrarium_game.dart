@@ -1803,10 +1803,10 @@ class TerrariumGame extends FlameGame {
         return n;
       }
 
-      // A bug ready to grow up while the jar was closed waits for a tap.
+      // Not brought up to [opened] yet: what each ate while the jar was
+      // closed has to count toward its growing first ([_grazeAway]).
       final raised = [
-        for (final (i, n) in settled.critters.indexed)
-          away(n, i).checked(opened),
+        for (final (i, n) in settled.critters.indexed) away(n, i),
       ];
       if (played.isNotEmpty && thing != null) {
         _away.add(AwayReport.played(played, thing.name));
@@ -1887,6 +1887,10 @@ class TerrariumGame extends FlameGame {
         if (_nurslings[i] != null) NectarTreat(critter: sprite),
     ]);
     _grazeAway(opened);
+    // A bug ready to grow up while the jar was closed waits for a tap.
+    for (var i = 0; i < _nurslings.length; i++) {
+      _nurslings[i] = _nurslings[i]?.checked(opened);
+    }
     if (nursery case final n?) onNurseryChanged?.call(n);
     _readyCritters(opened);
     _welcomeBack = _report(lastOpen, opened);
@@ -5641,7 +5645,8 @@ class TerrariumGame extends FlameGame {
 
   /// At load: what the grown bugs ate while the jar was closed
   /// ([Grazing.catchUp]), shown at once (no pop); the garden is saved if
-  /// anything was eaten.
+  /// anything was eaten. The nurslings must not have been brought up to
+  /// [now] yet ([Nursling.checked]), or their meals wouldn't count.
   void _grazeAway(DateTime now) {
     if (_nurslings.every((n) => n == null)) return;
     final result = Grazing.catchUp(

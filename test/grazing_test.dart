@@ -9,6 +9,7 @@ import 'package:little_critters/world/graze.dart';
 import 'package:little_critters/world/grazing.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/plants.dart';
+import 'package:little_critters/world/stats.dart';
 import 'package:little_critters/world/terrarium_map.dart';
 
 import 'content_helper.dart';
@@ -232,6 +233,39 @@ void main() {
         onGardenChanged: gardens.add,
       );
     }
+
+    // Closed after its first meal, opened the next day.
+    final baby = ladybug.stages[1];
+    testWithGame<TerrariumGame>(
+      'a baby\'s meals while the jar was closed count: it\'s ready to grow '
+      'up on the first return, and stopped eating at its last',
+      () {
+        final game = jar(
+          [grownFittonia('r3c2')],
+          Nursling(
+            'ladybug',
+            stage: 1,
+            checkedAt: arrived,
+            arrivedAt: arrived,
+            stats: const Stats(happy: 2),
+          ).ate(arrived, lasts: baby.mealTime),
+        );
+        clock.time = arrived.add(const Duration(hours: 22));
+        return game;
+      },
+      (game) async {
+        await game.ready();
+        final n = nurseries.last.critters.single;
+        expect(n.fedFor, baby.growTime);
+        expect(n.checkedAt, clock.time);
+        expect(game.readyToGrow(game.critterSprites.single), isTrue);
+        expect(
+          game.plantSprites.single.plant.bites.total,
+          baby.sips - 1,
+          reason: 'it left the rest of the plant',
+        );
+      },
+    );
 
     testWithGame<TerrariumGame>(
       'a hungry grown bug walks to a grown fittonia\'s eating spot and takes '
