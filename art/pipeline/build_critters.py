@@ -190,7 +190,8 @@ def face_left(names: np.ndarray, part: np.ndarray, painted: tuple[str, ...], mar
     painted light kept on the sun's side (the upper left). Within each
     dome, a pixel in a [painted] family takes the color of the pixel
     mirrored back across that dome's own middle, where that's a painted
-    color too; marks ([mark]: spots, eyes, a mouth) stay mirrored. The
+    color too, or the nearest painted color to it, where that's a mark;
+    marks ([mark]: spots, eyes, a mouth) stay mirrored. The
     outline keeps its lighter, sunward arc too: where the outline is the
     same shape both ways (a head, a shell), each of its pixels keeps the
     color drawn there. [part] is the frame's parts facing right."""
@@ -204,10 +205,15 @@ def face_left(names: np.ndarray, part: np.ndarray, painted: tuple[str, ...], mar
         for i in range(1, count + 1):
             ys, xs = np.where(labels == i)
             a, b = xs.min(), xs.max()
+            near = ndimage.distance_transform_edt(~(shaded & (labels == i)), return_distances=False, return_indices=True)
             for y, x in zip(ys, xs):
                 src = a + b - x
                 if shaded[y, x] and labels[y, src] == i and shaded[y, src]:
                     out[y, x] = m[y, src]
+                elif shaded[y, x] and labels[y, src] == i and marked[y, src]:
+                    under = m[tuple(near[:, y, src])]
+                    if family(under) == family(m[y, x]):
+                        out[y, x] = under
     line = PARTS.index("outline")
     both = (left == line) & (part == line)
     out[both] = names[both]

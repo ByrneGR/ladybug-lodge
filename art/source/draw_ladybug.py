@@ -4,7 +4,9 @@
 
 Drawn from the mockup (`art/source/ladybug_cute_reference.webp`): its body ([BODY]) is the mockup
 traced at its own resolution, 36 x 64, snapped to the palette and cleaned
-by hand (`art/studies/ladybug_fresh/draw_fresh.py` made the first pass).
+by hand (`art/studies/ladybug_fresh/draw_fresh.py` made the first pass),
+then polished (`art/studies/ladybug_polish/draw_polish.py`): an even hood, a
+round shell with a clear shine and clean spots, matching antennae.
 That's the jar's own fine pixels: each of its pixels is one of the jar's.
 Its canvas ([CW] x [CH], 76 x 68 pixels, feet at (38, 68)) is wider than
 its body, for its wings, and a little taller, for its legs to hang in
@@ -42,71 +44,75 @@ KEY = {"K": "chitin0", "k": "chitin1", "h": "chitin2", "H": "chitin3",
 W, H = 36, 64
 
 # The body without its feet or face: hood, face, shell and antennae.
+# The antennae's tips keep clear of the shell's colors, which the younger
+# stages cut away or recolor. The seam is a mark (`k`), not outline, so the
+# shell is one dome and stays lit from the upper left facing left.
 BODY = [
-    "....KKKK....................KKKK....",
-    "...KyGGOK..................KyGGOK...",
-    "...KGGOOK..................KGGOOK...",
-    "...KOOssK..................KOOssK...",
-    "....KssKHk..................KssK....",
-    ".....KKKHoK................khkKKK...",
-    "........Kok...............KHhK......",
-    "........KHoK.............KohK.......",
-    ".........kHk.............KHK........",
-    ".........KHHK..KKKKKKK..KohK........",
-    "..........KHKKkooooooHKKKhK.........",
-    "..........KKHooooHHHHHHHHhK.........",
-    ".........KoOOoooooHHHHHHHHhK........",
-    "........kOGGOooooooHHHHHHhhhK.......",
-    ".......KOGGOoooooooHHHHHhhhhhK......",
-    "......KoOGOooooooooHHHHHHhhhhhK.....",
-    ".....KoOGOooooooooHHHHHHHHhhhhhK....",
-    ".....KoOOoooooooooHHHHHHhHhhhkhk....",
-    "....KooooooooooooHHHHHHHhhhhhkkhK...",
-    "...KoooooooooooHHHHHHHHHhhhhhkkkhK..",
-    "...KoooooooooHHhCCCCCHHhhhhhkkkkhK..",
-    "...KoooooooohCCCFFFFFCCChhhhkkkkhK..",
-    "..KooooooohCCfFFFFFFFFFFCChhkkkkkhK.",
-    "..KoooooooCffffFFFFFFFFFFFCkkkkkkhK.",
-    "..KooooohCffffffFFFFFFFFFFFCkkkkkkK.",
-    "..KoooohCffffffffFFFFFFFFFFFCkkkkkK.",
-    "..KooohCffffffffffFFFFFFFFFFFCkkkkK.",
-    "..KHHohCfffffffffffFFFFFFFFFFCkkkkK.",
-    "..KHHhCffffffffffffffffffffffCkkkK..",
-    "..KHHhCffffffffffffffffffffffCkkkK..",
-    "...KHhCffffffffffffffffffffffCkkkK..",
-    "...KhhCffffffffffffffffffffffCkkK...",
-    "...KhhhCfffffffffffffffffffffCkkK...",
-    "....KhhoCfffffffffffffffffffCkkK....",
-    "....KhhhCCfffffffffffffffffCkkkK....",
-    ".....KhhhhCffffffffffffffCChkkK.....",
-    ".....KKhhhhCCffffffffffCChhhkkrK....",
-    ".....kHKKhhhhCCCCCCCCCChhhhhKsssK...",
-    "....KooHHHKKhhhcccochhhhhhKKssssK...",
-    "...KRRRRHHHKKKhhhhhhhhKKKkrssssssK..",
-    "..KRRRRRRHHHrrKKKKKKKKsssrrssssrsK..",
-    "..KRRRRRRSSHrrrrrrrKssssssssssrrrsK.",
-    ".KRRRRRRhhhhSSrrrrkrssSSSkkkkssrrsK.",
-    ".KRRRRSrhhhhhSSSSSkRSSSSkkkkksssshsK",
-    ".KRRRRSshhhhhSSSSKkRSSSSkkkkkrsssksK",
-    "KRhRRSSShhhhhSSSSKRSSSSSkkkkkssskkhK",
-    "KRhhSSSShhhhSSSSSKRSSSSShkkkkssskkhK",
-    "KShhSSSSSSSSSSSSKRSSSSSSSSssssshkkhK",
-    "KShhSSSSSSSSSSSSKRSSSSSSSSSSssshkkhK",
-    "KShrSSSSSSSSSSSSkRSSSSSSSSSssssrkkhK",
-    "KShSSSSSSSSSSSSkRSSSSssSSSSssssrrsK.",
-    ".KSSSSHhhhhSSSSkRSSSskkkrSssssrrrsK.",
-    ".KSSSShhhhhhSSSkSSShkkkkkssssrrrsrK.",
-    "..KSSShhhhhhSSSkSSSkkkkkkrrsrrrrsK..",
-    "..KSSSShhhhSSSskSSSkkkkkkrsrrrrsK...",
-    "...KSSShhhSSSssksssskkkkhsrrrrsK....",
-    "....KssSSSSSSsskssssssrssrrrrrrK....",
-    ".....KssssSssssksssssssrrrrrrKk.....",
-    "......KKssssssskssssrrrrrrrkk.......",
-    "........KKssssskrrrrrrrrrKK.........",
-    "..........KKKKKKKKKKKKKKK...........",
+    "....KKKK.....................KKKK...",
+    "...KyGGOK...................KyGGOK..",
+    "...KGGOOK...................KGGOOK..",
+    "...KOOmmK...................KOOmmK..",
+    "....KmmKHk.................khKmmK...",
+    ".....KKKHoK...............KHhKKK....",
+    "........Kok...............kHK.......",
+    "........KHoK.............KHhK.......",
+    ".........kHk.............khk........",
+    ".........KHHK..KKKKKKK..KhhK........",
+    "..........KHKKKoooooooKKKhK.........",
+    "..........KKoooooooooHHHHKK.........",
+    "........KKoooooooooooHHHHHHKK.......",
+    ".......KoooOOOooooooHHHHHHHHhK......",
+    "......KooOGGOoooooooHHHHHHHHhhK.....",
+    ".....KooOGOooooooooHHHHHHHHhhhhK....",
+    "....KooOGOoooooooooHHHHHHHHhhhhhK...",
+    "....KooOOoooooooooHHHHHHHHhhhhhkK...",
+    "...KooOoooooooooooHHHHHHHHhhhhhkkK..",
+    "...KoooooooooooooHHHHHHHHhhhhhkkkK..",
+    "..KoooooooooooCCCCCCCCCHHhhhhhkkkkK.",
+    "..KooooooohCCCFFFFFFFFFCCChhhkkkkkK.",
+    "..KooooohCCffFFFFFFFFFFFFFCChkkkkkK.",
+    "..KooohCCffffffFFFFFFFFFFFFFCCkkkkK.",
+    "..KooohCffffffffFFFFFFFFFFFFfCkkkkK.",
+    "..KooohCfffffffffFFFFFFFFFFFfCkkkkK.",
+    "..KoohCfffffffffffFFFFFFFFFFffCkkkK.",
+    "..KoohCffffffffffffFFFFFFFFFffCkkkK.",
+    "..KHHHCfffffffffffffffffffffffCkkkK.",
+    "..KHHHCfffffffffffffffffffffffCkkkK.",
+    "...KHHCfffffffffffffffffffffffCkkK..",
+    "...KhhCfffffffffffffffffffffffCkkK..",
+    "...KhhhCfffffffffffffffffffffCkkkK..",
+    "....KhhCfffffffffffffffffffffCkkK...",
+    ".....KhhCfffffffffffffffffffCkkK....",
+    "......KhhCCfffffffffffffffCCkkK.....",
+    "......KKhhhCCfffffffffffCCkkkK......",
+    ".....KRRKhhhhCCCCCCCCCCCkkkkKSK.....",
+    "....KRRRRKKhhhhhhhhhhhhkkkKKSSSK....",
+    "...KRRRRRRRKKKhhhhhhhhhKKKSSSSSSK...",
+    "..KRROOLLRRSSSKKKKKKKKKSSSSSSSSSSK..",
+    "..KROOLLRSSSSSSSSSSkSSSSSSSSSSSSsK..",
+    ".KRLOLRRkkkkSSSSSSkSSSSSkkkkSSSsssK.",
+    ".KRLLRRkkkkkkSSSSSkSSSSkkkkkksssssK.",
+    "KRRLRSSkkkkkkSSSSSkSSSSkkkkkkssssssK",
+    "KRRRSSSkkkkkkSSSSSkSSSSkkkkkkssssssK",
+    "KkkSSSSkkkkkkSSSSkSSSSSkkkkkksssskkK",
+    "KkkkSSSSkkkkSSSSSkSSSSSSkkkksssskkkK",
+    "KkkkSSSSSSSSSSSSSkSSSSSssssssssskkkK",
+    "KkkkSSSSSSSSSSSSkSSSSssssssssssrkkkK",
+    "KkkkSSSSSSSSSSSSkSSSssssssssssrrkkkK",
+    ".KkSSSSkkkkSSSSSkSSssskkkksssrrrrkK.",
+    ".KSSSSkkkkkkSSSkSsssskkkkkkrrrrrrrK.",
+    "..KSSSkkkkkkSSSkssssskkkkkkrrrrrrK..",
+    "..KSSSkkkkkkSSskssssskkkkkkrrrrrrK..",
+    "...KSSkkkkkkSsskssssskkkkkkrrrrrK...",
+    "....KSSkkkkSsssksssssskkkkrrrrrK....",
+    ".....KSSSSssssskssssrrrrrrrrrrK.....",
+    "......KKSssssssksssrrrrrrrrrKK......",
+    "........KKssssssksrrrrrrrrKK........",
+    "..........KKKKKKKKKKKKKKKK..........",
     "....................................",
     "....................................",
-    "....................................",]
+    "....................................",
+]
 SHELL_COLORS = "rsSRL"
 # Where the antennae end and the hood begins: above this row, and outside
 # the hood's top (left of column 13, right of 23).
@@ -178,7 +184,7 @@ EYE_WIDE = ["..KKK..",
 EYES = [(8, 24), (22, 24)]
 EYE_BOX = (7, 9)
 # An open smile; a wide grin (happy); a little "o" (curious).
-MOUTH = (["KKKKK", "KmmmK", ".KMK."], (16, 33))
+MOUTH = (["KKKKK", "KmMmK", ".KKK."], (16, 33))
 MOUTH_HAPPY = (["KKKKK", "KmmmK", "KmMmK", ".KKK."], (16, 33))
 MOUTH_CURIOUS = ([".KK.", "KmmK", ".KK."], (16, 33))
 # A round open mouth (surprised); open wide for a drop of nectar (gulp);
@@ -201,7 +207,7 @@ EYE_TIGHT = [".......",
              "......."]
 EYE_TIGHT_R = [row[::-1] for row in EYE_TIGHT]
 # Rosy cheeks under the eyes' outer sides; rosier, happy.
-BLUSH = [(["bOOb", ".bb."], (9, 34)), (["bOOb", ".bb."], (23, 34))]
+BLUSH = [(["OOO", "bbb"], (9, 34)), (["OOO", "bbb"], (25, 34))]
 BLUSH_HAPPY = [(["bOOOb", "bOOOb", ".bbb."], (8, 33)), (["bOOOb", "bOOOb", ".bbb."], (23, 33))]
 FACES = {
     "rest": dict(eyes=EYE, mouth=MOUTH, blush=BLUSH),
@@ -246,7 +252,7 @@ FEET = {"left": 9, "right": 19}
 # The belly: the dark underside of the body showing under the shell's
 # bottom edge, a row deep ((first column, last column, row) of the body),
 # so the legs come out of something rather than from under a ball.
-BELLY = (11, 23, 61)
+BELLY = (11, 24, 61)
 # The walk's eight frames: each foot planted for four, sliding back two
 # pixels (an art pixel) a frame as the bug moves an art pixel on, so it
 # stays put on the ground; then swinging forward for four, lifted a row,
@@ -374,7 +380,8 @@ def open_shell(cells, spread):
         return cells
     out, halves = {}, {}
     for (x, y), v in cells.items():
-        if HINGE < y < 61 and v[1] == "dome":
+        # the outline goes with its half, but for the bottom row's
+        if HINGE < y < 61 and v[1] == "dome" or HINGE < y < 60 and v[0] == "K":
             s = seam_x(y)
             if x == s:
                 continue
@@ -395,6 +402,11 @@ def open_shell(cells, spread):
         inner = out.get((nx - side, y))
         if inner and inner[1] == "flat" and out[(nx, y)][0] != "K":
             out[(nx, y)] = ("K", "outline", False)
+    # and their outer edges, wherever swinging out left them bare
+    bare = [p for p in ((x + side * spread_at(spread, y), y) for (x, y), side in halves.items())
+            if any((p[0] + a, p[1] + b) not in out for a, b in ((1, 0), (-1, 0), (0, 1)))]
+    for p in bare:
+        out[p] = ("K", "outline", False)
     return out
 
 

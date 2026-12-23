@@ -186,6 +186,43 @@ void main() {
   );
 
   testWithGame<TerrariumGame>(
+    'flying, its open shell keeps its dark outline all round',
+    () => TerrariumGame(random: math.Random(1), plants: const [starterFern]),
+    (game) async {
+      await game.ready();
+      final sheet = game.critterSprites.single.slot.batch.sheet;
+      final w = grown.size.width.toInt(), h = grown.size.height.toInt();
+      final reds = {
+        for (final c in Palette.ramps['shell']!) c.toARGB32() & 0xFFFFFF,
+      };
+      for (final pose in CritterPose.fly) {
+        final cell = await cellOf(sheet.colors, sheet, pose.index);
+        bool clear(int x, int y) =>
+            x < 0 ||
+            y < 0 ||
+            x >= w ||
+            y >= h ||
+            cell[(y * w + x) * 4 + 3] == 0;
+        var shell = 0;
+        for (var y = 0; y < h; y++) {
+          for (var x = 0; x < w; x++) {
+            final i = (y * w + x) * 4;
+            final hex = (cell[i] << 16) | (cell[i + 1] << 8) | cell[i + 2];
+            if (clear(x, y) || !reds.contains(hex)) continue;
+            shell++;
+            expect(
+              clear(x - 1, y) || clear(x + 1, y) || clear(x, y + 1),
+              isFalse,
+              reason: '$pose ($x, $y)',
+            );
+          }
+        }
+        expect(shell, greaterThan(200));
+      }
+    },
+  );
+
+  testWithGame<TerrariumGame>(
     'facing left, it\'s mirrored, its painted light still on the sun\'s side',
     () => TerrariumGame(random: math.Random(1), plants: const [starterFern]),
     (game) async {
