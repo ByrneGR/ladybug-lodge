@@ -48,6 +48,7 @@ import '../world/terrain.dart';
 import '../world/terrarium_map.dart';
 import '../world/things.dart';
 import '../world/away_report.dart';
+import '../world/cat_visits.dart';
 import '../world/tuck_in.dart';
 import '../world/cds.dart';
 import '../world/dance.dart';
@@ -159,6 +160,8 @@ class TerrariumGame extends FlameGame {
     this.onOpen,
     this.lastWindowDay,
     this.onWindowDay,
+    this.catVisits = const CatVisits(),
+    this.onCatVisits,
     this._dayRun,
     this._wallet,
     this.onWalletChanged,
@@ -1152,6 +1155,11 @@ class TerrariumGame extends FlameGame {
   /// real time while it's open, to save as the next [lastOpen].
   final void Function(DateTime at)? onOpen;
 
+  /// When the room's cat comes, as saved, and called as that changes, to
+  /// save it ([RoomCat]).
+  final CatVisits catVisits;
+  final void Function(CatVisits visits)? onCatVisits;
+
   /// How often [onOpen] is called while the jar is open (real time; a long
   /// frame, as after the app was in the background, counts at most a
   /// second).
@@ -1597,6 +1605,8 @@ class TerrariumGame extends FlameGame {
       roomCat = RoomCat(
         sheet: await images.load(RoomCat.file),
         moves: await images.load(RoomCat.movesFile),
+        visits: catVisits,
+        onVisits: onCatVisits,
         random: ambientRandom(61),
       ),
       teacup = Teacup(random: ambientRandom(43)),
@@ -1883,6 +1893,9 @@ class TerrariumGame extends FlameGame {
     _revealHeld = holdsWelcome && _welcomeBack != null;
     if (!_revealHeld) _reveal(opened);
     if (lastOpen case final last?) greetAfter(now().toUtc().difference(last));
+    roomCat.open(
+      away: lastOpen == null ? null : now().toUtc().difference(lastOpen!),
+    );
     onOpen?.call(now().toUtc());
 
     world.add(WateringGuide());

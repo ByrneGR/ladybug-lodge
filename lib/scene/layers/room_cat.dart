@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flame/components.dart';
 
 import '../../art/terrarium_art.dart';
+import '../../world/cat_visits.dart';
 import '../depth.dart';
 import '../terrarium_game.dart';
 
@@ -221,36 +222,24 @@ class CatCurl extends CatBeat {
   final CatPose? pose;
 }
 
-/// One visit of the cat's, by the calendar: it jumps up onto the left of
+/// One visit of the cat's: it jumps up onto the left of
 /// the window frame from out of sight, walks along to its spot (now
 /// and then stopping at either end to look about, wash or stretch), curls up and sleeps
 /// [napFor], then gets up, stretches, and jumps down and off to the right.
 ///
-/// There's one in every [every] of the calendar, starting somewhere in its
-/// first [startBy], so how long it's away varies. When it comes and what it
-/// does on the way are picked by which visit it is ([of]), so the cat is
-/// where it should be whenever the jar opens, with nothing to save.
+/// What it does on the way is picked by when it [arrivedAt], so the cat is
+/// where it should be whenever the jar opens, with only that saved
+/// ([CatVisits], which says when it comes).
 class CatVisit {
-  CatVisit._(this.index) {
-    final random = math.Random(index);
-    start = random.nextDouble() * startBy;
-    coming = _arrival(random);
-    going = _leaving();
-  }
+  CatVisit(this.arrivedAt)
+    : coming = _arrival(math.Random(arrivedAt.millisecondsSinceEpoch)),
+      going = _leaving();
 
-  /// The visit in the calendar's stretch [at] falls in.
-  factory CatVisit.of(DateTime at) =>
-      CatVisit._(at.millisecondsSinceEpoch ~/ every.inMilliseconds);
-
-  final int index;
-
-  static const every = Duration(minutes: 80);
+  /// When it jumped up; its times are in seconds from here.
+  final DateTime arrivedAt;
 
   /// How long it sleeps, seconds: an hour.
   static const napFor = 3600.0;
-
-  /// Seconds into its stretch it has jumped up by.
-  static const startBy = 1020.0;
 
   /// How fast it walks, pixels a second, and how far it goes on with each
   /// frame (`draw_cat_moves.py`'s `STEP`: its planted feet don't slide).
@@ -272,29 +261,21 @@ class CatVisit {
   static const stopChance = 0.6;
   static const stopWithin = 14;
 
-  /// Seconds into its stretch it sets off.
-  late final double start;
-
   /// What it does on the way to its nap, and after it.
-  late final List<CatBeat> coming;
-  late final List<CatBeat> going;
+  final List<CatBeat> coming;
+  final List<CatBeat> going;
 
   static double lengthOf(List<CatBeat> beats) =>
       beats.fold(0, (sum, b) => sum + b.length);
 
-  /// When its nap starts and ends, and when it's gone, in seconds into its
-  /// stretch.
-  late final double asleepAt = start + lengthOf(coming);
+  /// When its nap starts and ends, and when it's gone.
+  late final double asleepAt = lengthOf(coming);
   late final double wakesAt = asleepAt + napFor;
   late final double goneAt = wakesAt + lengthOf(going);
 
-  /// When the stretch began.
-  DateTime get began =>
-      DateTime.fromMillisecondsSinceEpoch(index * every.inMilliseconds);
-
-  /// Seconds into its stretch [at] is.
+  /// Seconds into the visit [at] is.
   double secondsAt(DateTime at) =>
-      at.difference(began).inMicroseconds / Duration.microsecondsPerSecond;
+      at.difference(arrivedAt).inMicroseconds / Duration.microsecondsPerSecond;
 
   static List<CatBeat> _arrival(math.Random random) {
     final beats = <CatBeat>[
@@ -365,15 +346,15 @@ class CatVisit {
     CatHold(CatMove.stand, x, 0.4),
   ];
 
-  /// What it's doing [seconds] into its stretch, and how long it's been
-  /// at it; null while it's away.
+  /// What it's doing [seconds] into the visit, and how long it's been
+  /// at it; null before it's come and once it's gone.
   (CatBeat, double)? at(double seconds) {
-    if (seconds < start || seconds >= goneAt) return null;
+    if (seconds < 0 || seconds >= goneAt) return null;
     if (seconds >= asleepAt && seconds < wakesAt) {
       return (const CatCurl(napFor), seconds - asleepAt);
     }
     final leaving = seconds >= wakesAt;
-    var into = seconds - (leaving ? wakesAt : start);
+    var into = leaving ? seconds - wakesAt : seconds;
     final beats = leaving ? going : coming;
     for (final b in beats) {
       if (into < b.length) return (b, into);
@@ -384,8 +365,8 @@ class CatVisit {
 }
 
 /// The calico that naps on top of the window frame, in the room, there to
-/// make the screen restful to look at for a long while. It comes and goes by
-/// the calendar ([CatVisit]): curled up it's `room_cat.png`
+/// make the screen restful to look at for a long while. [CatVisits]
+/// says when it comes and [CatVisit] what it does then: curled up it's `room_cat.png`
 /// (`art/source/draw_cat.py`), its tail hanging down over the frame in front
 /// of the view, and [CatNap] says what it does; on its feet it's
 /// `room_cat_moves.png` (`art/source/draw_cat_moves.py`, [CatMove]). Drawn as
@@ -393,9 +374,18 @@ class CatVisit {
 /// and everything moving in it and under the light. With Reduce Motion it's
 /// just there asleep for its visit, then not.
 class RoomCat extends Component with HasGameReference<TerrariumGame> {
-  RoomCat({required this.sheet, required this.moves, math.Random? random})
-    : nap = CatNap(random: random),
-      super(priority: Depth.roomCat);
+  RoomCat({
+    required this.sheet,
+    required this.moves,
+    this.onVisits,
+    CatVisits visits = const CatVisits(),
+    math.Random? random,
+  }) : nap = CatNap(random: random),
+       _random = random ?? math.Random(),
+       _visits = visits,
+       super(priority: Depth.roomCat) {
+    if (visits.arrivedAt case final at?) _visit = CatVisit(at);
+  }
 
   static const file = 'room_cat.png';
   static const movesFile = 'room_cat_moves.png';
@@ -432,34 +422,92 @@ class RoomCat extends Component with HasGameReference<TerrariumGame> {
   final ui.Image sheet;
   final ui.Image moves;
   final CatNap nap;
+  final math.Random _random;
 
-  /// Debug: how far its visits have been hurried on ([hurry]).
+  /// When it comes; [onVisits] is called as they change, to save them.
+  CatVisits get visits => _visits;
+  CatVisits _visits;
+  final void Function(CatVisits visits)? onVisits;
+
+  /// Its last visit, on now or over; null if it's never come.
+  CatVisit? _visit;
+
+  /// Seconds until it arrives, while it's coming; null if it isn't.
+  double? _arrivesIn;
+
+  /// How long this session has been, seconds ([CatVisits.sessionLasts]).
+  double _session = 0;
+
+  /// Debug: how far its visit has been hurried on ([hurry]).
   Duration _hurried = Duration.zero;
 
   /// What it's doing and for how long it has been; null while it's away.
   (CatBeat, double)? get doing => _doing;
   (CatBeat, double)? _doing;
 
-  /// The clock its visits run by.
+  /// The clock its visit runs by.
   DateTime get _time => game.calendarTime.add(_hurried);
 
+  (CatBeat, double)? get _now => switch (_visit) {
+    final v? => v.at(v.secondsAt(_time)),
+    null => null,
+  };
+
+  /// The jar has opened, or come back from the background, [away] after it
+  /// was last open (null if it never was): a new session, unless that's
+  /// within [CatVisits.sameSession].
+  void open({Duration? away}) {
+    final same =
+        away != null && !away.isNegative && away < CatVisits.sameSession;
+    if (!same || _visits.coming) _newSession();
+  }
+
+  /// If it's away, sees whether it comes this session, and when.
+  void _newSession() {
+    _session = 0;
+    if (_now != null) return;
+    final next = _visits.opened(_random);
+    if (!identical(next, _visits)) _save(next);
+    if (!next.coming) return;
+    final (from, to) = CatVisits.comesAfter;
+    _arrivesIn ??= from + _random.nextDouble() * (to - from);
+  }
+
+  void _arrive() {
+    _arrivesIn = null;
+    _hurried = Duration.zero;
+    final at = _time;
+    _visit = CatVisit(at);
+    _save(_visits.arrived(at));
+  }
+
+  void _save(CatVisits visits) {
+    _visits = visits;
+    onVisits?.call(visits);
+  }
+
   /// Debug: has it set off now: up to leave if it's here, or on its way
-  /// if it's away.
+  /// if it's away (or already leaving).
   void hurry() {
-    var visit = CatVisit.of(_time);
-    final now = visit.secondsAt(_time);
-    var to = now < visit.start ? visit.start : visit.wakesAt;
-    if (now >= visit.wakesAt) {
-      visit = CatVisit.of(visit.began.add(CatVisit.every));
-      to = CatVisit.every.inSeconds + visit.start;
+    final visit = _visit;
+    final now = visit?.secondsAt(_time) ?? 0;
+    if (visit == null || _now == null || now >= visit.wakesAt) {
+      return _arrive();
     }
-    _hurried += Duration(microseconds: ((to - now) * 1e6).ceil());
+    _hurried += Duration(microseconds: ((visit.wakesAt - now) * 1e6).ceil());
   }
 
   @override
   void update(double dt) {
-    final visit = CatVisit.of(_time);
-    _doing = visit.at(visit.secondsAt(_time));
+    // A long frame, as after the background, counts at most a second.
+    final played = math.min(dt, 1.0);
+    _session += played;
+    if (_session >= CatVisits.sessionLasts) _newSession();
+    if (_arrivesIn case final left?) {
+      _arrivesIn = left - played;
+      if (left <= played) _arrive();
+    }
+    _doing = _now;
     nap.still = game.reduceMotion;
     nap.update(dt);
   }

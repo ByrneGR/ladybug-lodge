@@ -45,6 +45,7 @@ import 'world/bounce.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
 import 'world/ball.dart';
+import 'world/cat_visits.dart';
 import 'world/cds.dart';
 import 'world/critters.dart';
 import 'world/egg_warmth.dart';
@@ -2443,7 +2444,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       _wasAway = false;
       game.freshWindowDay();
       if (_awaySince case final since?) {
-        game.greetAfter(game.now().difference(since));
+        final away = game.now().difference(since);
+        game.greetAfter(away);
+        if (game.isLoaded) game.roomCat.open(away: away);
       }
       _awaySince = null;
     }
@@ -2653,6 +2656,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
         GardenClock.section,
         GardenClock.withWindowDay(store.read(GardenClock.section), day),
       ),
+      catVisits: CatVisits.fromJson(store.read(CatVisits.section)),
+      onCatVisits: (visits) => store.write(CatVisits.section, visits.toJson()),
       playRate: ref.read(settingsProvider).playRate,
       wallet: Wallet.fromJson(store.read(Wallet.section)) ?? Wallet.starting,
       onWalletChanged: (wallet) {

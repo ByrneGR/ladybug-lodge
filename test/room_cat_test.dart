@@ -8,6 +8,7 @@ import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/layers/room_cat.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/world/cat_visits.dart';
 import 'package:little_critters/world/idle.dart';
 
 /// Steps [nap] [seconds] in frames of [dt], calling [each] after each.
@@ -132,14 +133,13 @@ void main() {
       },
     );
 
-    test('comes, sleeps an hour and is gone before its next visit', () {
-      final whole = CatVisit.every.inSeconds;
+    test('comes, sleeps an hour and is gone', () {
       for (var i = 0; i < 40; i++) {
-        final v = CatVisit.of(DateTime(2027).add(CatVisit.every * i));
+        final v = CatVisit(DateTime(2027).add(const Duration(hours: 2) * i));
         expect(v.wakesAt - v.asleepAt, closeTo(3600, 1e-6));
-        expect(v.goneAt, lessThan(whole - 60));
-        expect(v.at(v.start - 0.01), isNull);
-        expect(v.at(v.start)!.$1, isA<CatJump>());
+        expect(v.goneAt - v.wakesAt, lessThan(30));
+        expect(v.at(-0.01), isNull);
+        expect(v.at(0)!.$1, isA<CatJump>());
         expect(v.at(v.asleepAt + 1800)!.$1, isA<CatCurl>());
         expect(v.at(v.goneAt - 0.01)!.$1, isA<CatJump>());
         expect(v.at(v.goneAt), isNull);
@@ -149,9 +149,8 @@ void main() {
     test('its visits aren\'t all alike', () {
       final visits = [
         for (var i = 0; i < 12; i++)
-          CatVisit.of(DateTime(2027).add(CatVisit.every * i)),
+          CatVisit(DateTime(2027).add(const Duration(hours: 2) * i)),
       ];
-      expect({for (final v in visits) v.start.round()}.length, greaterThan(6));
       expect(
         {for (final v in visits) v.coming.length}.length,
         greaterThanOrEqualTo(3),
@@ -163,11 +162,8 @@ void main() {
       const screen = ui.Rect.fromLTRB(-25, -80, 377, 794);
       const top = RoomCat.frameTop + 1;
       for (var i = 0; i < 12; i++) {
-        final v = CatVisit.of(DateTime(2027).add(CatVisit.every * i));
-        for (final (from, to) in [
-          (v.start, v.asleepAt),
-          (v.wakesAt, v.goneAt),
-        ]) {
+        final v = CatVisit(DateTime(2027).add(const Duration(hours: 2) * i));
+        for (final (from, to) in [(0.0, v.asleepAt), (v.wakesAt, v.goneAt)]) {
           ui.Offset? last;
           for (var t = from; t < to; t += 1 / 60) {
             final doing = v.at(t);
@@ -191,7 +187,7 @@ void main() {
             );
           }
         }
-        final first = RoomCat.standing(v.at(v.start), screen)!.$2;
+        final first = RoomCat.standing(v.at(0), screen)!.$2;
         expect(first.dx + RoomCat.moveSize.width, screen.left);
         final end = RoomCat.standing(v.at(v.goneAt - 1e-4), screen)!.$2;
         expect(end.dx, screen.right);
@@ -248,6 +244,127 @@ void main() {
             expect((cat.doing!.$1 as CatJump).arriving, isTrue);
           }
         }
+      },
+    );
+
+    test('comes in about one session in three, never missing four', () {
+      final random = math.Random(7);
+      var visits = const CatVisits();
+      var came = 0;
+      const sessions = 6000;
+      for (var i = 0; i < sessions; i++) {
+        visits = visits.opened(random);
+        expect(visits.missed, lessThanOrEqualTo(CatVisits.missedMost));
+        if (!visits.coming) continue;
+        came++;
+        visits = visits.arrived(DateTime(2027));
+      }
+      expect(came / sessions, closeTo(1 / 3, 0.02));
+    });
+
+    test('its visits are kept in the save, and a bad save is none', () {
+      final at = DateTime.utc(2027, 1, 1, 12);
+      final due = CatVisits.fromJson(
+        CatVisits(arrivedAt: at, coming: true, missed: 2).toJson(),
+      );
+      expect((due.arrivedAt, due.coming, due.missed), (at, true, 2));
+      final bad = CatVisits.fromJson({
+        'arrivedAt': 'noon',
+        'coming': 1,
+        'missed': -3,
+      });
+      expect((bad.arrivedAt, bad.coming, bad.missed), (null, false, 0));
+    });
+
+    // A jar opened at noon, last open [away] before, with the cat's [visits].
+    final noon = DateTime.utc(2027, 1, 1, 12);
+    final saved = <CatVisits>[];
+    TerrariumGame jar(CatVisits visits, {Duration? away}) => TerrariumGame(
+      random: math.Random(4),
+      now: () => noon,
+      lastOpen: away == null ? null : noon.subtract(away),
+      catVisits: visits,
+      onCatVisits: saved.add,
+    );
+    setUp(saved.clear);
+
+    testWithGame<TerrariumGame>(
+      'due, it arrives once the player has settled, and that\'s saved',
+      () => jar(const CatVisits(missed: CatVisits.missedMost)),
+      (game) async {
+        await game.ready();
+        final cat = game.roomCat;
+        expect(saved.single.coming, isTrue);
+        final (from, to) = CatVisits.comesAfter;
+        var t = 0.0;
+        while (cat.doing == null && t <= to + 1) {
+          cat.update(0.1);
+          t += 0.1;
+        }
+        expect(t, inInclusiveRange(from - 1, to + 0.5));
+        expect((cat.doing!.$1 as CatJump).arriving, isTrue);
+        expect(saved.last.arrivedAt, noon);
+        expect(saved.last.coming, isFalse);
+        // Here already, a new session brings no other.
+        final count = saved.length;
+        cat.open(away: const Duration(minutes: 30));
+        expect(saved.length, count);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'opened again within minutes, it\'s the same session',
+      () => jar(
+        const CatVisits(missed: CatVisits.missedMost),
+        away: const Duration(minutes: 2),
+      ),
+      (game) async {
+        await game.ready();
+        expect(saved, isEmpty);
+        game.roomCat.open(away: const Duration(minutes: 6));
+        expect(saved.single.coming, isTrue);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'closed before it arrived, it still comes',
+      () =>
+          jar(const CatVisits(coming: true), away: const Duration(minutes: 2)),
+      (game) async {
+        await game.ready();
+        for (var i = 0; i < 62; i++) {
+          game.roomCat.update(1);
+        }
+        expect(game.roomCat.doing, isNotNull);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'is still asleep within the hour',
+      () => jar(
+        CatVisits(arrivedAt: noon.subtract(const Duration(minutes: 40))),
+        away: const Duration(minutes: 30),
+      ),
+      (game) async {
+        await game.ready();
+        game.roomCat.update(0);
+        expect(game.roomCat.doing!.$1, isA<CatCurl>());
+        expect(saved, isEmpty);
+        await game.skipAhead(const Duration(minutes: 30));
+        game.roomCat.update(0);
+        expect(game.roomCat.doing, isNull);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a jar left open still gets visits',
+      () => jar(const CatVisits(), away: const Duration(minutes: 1)),
+      (game) async {
+        await game.ready();
+        for (var i = 0; i < 4 * CatVisits.sessionLasts + 62; i++) {
+          game.roomCat.update(1);
+        }
+        expect(saved.any((v) => v.arrivedAt != null), isTrue);
       },
     );
 
