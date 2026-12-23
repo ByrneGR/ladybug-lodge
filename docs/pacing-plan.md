@@ -64,16 +64,17 @@ to save for: trampoline 20 → 30, bed 25 → 40, boombox 30 → 50. Seeds and t
 ball are unchanged (session 1 buys them).
 
 **Milestones.** Same acts, one move: `mist` comes straight after `growUp`, so
-the first daily misting is part of day 1 rather than days 2–3. The growUp
-hint says it takes a while, so session 1's last step reads as a promise, not a
-wall.
+the first daily misting is part of day 1 rather than days 2–3. While the
+baby grows, session 1 ends on the caught-up message, not a quest to wait on.
 
-**Long waits.** When the quest on show can only move on with time (45
+**Long waits.** When the quest on show can only move on with time (5
 minutes or more) and nothing needs the player, the pill says "All caught up
 for now · Your jar keeps growing while you're away", and a tap says plants
 and bugs take their time, keep growing while they're away, and to check
-back later today (or tomorrow). No hour counts: it should feel relaxed, not
-like a timer (`LongWait`). Session 1's growUp is the first.
+back in a little while (or later today, or tomorrow). No hour counts: it should feel relaxed, not
+like a timer (`LongWait`). Session 1's growUp is the first. Growing up
+(growUp, fly) shows as a quest only once the bug's ready to tap, or short of a
+stat; while it grows, one that can be done now steps in.
 
 ## Not yet
 

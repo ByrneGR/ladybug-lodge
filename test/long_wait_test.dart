@@ -8,6 +8,7 @@ import 'package:little_critters/world/long_wait.dart';
 import 'package:little_critters/world/milestones.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/plants.dart';
+import 'package:little_critters/world/quest_queue.dart';
 import 'package:little_critters/world/stats.dart';
 
 import 'content_helper.dart';
@@ -22,7 +23,7 @@ void main() {
   group('the rules', () {
     const hours3 = Duration(hours: 3);
 
-    test('a quest that waits on time is a long wait from 45 minutes', () {
+    test('a quest that waits on time is a long wait from 5 minutes', () {
       expect(
         LongWait.of(Milestone.growUp, const JarWaits(untilGrowUp: hours3)),
         hours3,
@@ -30,7 +31,7 @@ void main() {
       expect(
         LongWait.of(
           Milestone.growUp,
-          const JarWaits(untilGrowUp: Duration(minutes: 30)),
+          const JarWaits(untilGrowUp: Duration(minutes: 4)),
         ),
         isNull,
         reason: 'a short wait: stick around',
@@ -66,6 +67,7 @@ void main() {
     });
 
     test('never says a time: later today, or tomorrow', () {
+      expect(LongWait.later(const Duration(minutes: 10)), 'in a little while');
       expect(LongWait.later(hours3), 'later today');
       expect(LongWait.later(const Duration(hours: 16)), 'tomorrow');
       for (final m in Milestone.inPlay) {
@@ -100,12 +102,15 @@ void main() {
       ),
     ];
     // A baby an hour into its four, just fed.
-    Nursery nursery({int happy = 2}) => Nursery([
+    Nursery nursery({
+      int happy = 2,
+      Duration fedFor = const Duration(hours: 1),
+    }) => Nursery([
       Nursling(
         'ladybug',
         stage: 1,
         name: 'Dotty',
-        fedFor: const Duration(hours: 1),
+        fedFor: fedFor,
         fedUntil: arrived.add(baby.mealTime),
         lasts: baby.mealTime,
         checkedAt: arrived,
@@ -138,7 +143,20 @@ void main() {
       (game) async {
         await game.ready();
         expect(game.waits.untilGrowUp, isNull);
-        expect(LongWait.of(Milestone.growUp, game.waits), isNull);
+        expect(game.waits.short, (bug: 'Dotty', stat: Stat.happy));
+        final now = QuestQueue.showing(Milestone.growUp, game.waits);
+        expect(now.short, Stat.happy);
+        expect(now.rests, isFalse);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a baby fed enough: ready, by name, but not to fly',
+      () => jar(nursery(fedFor: const Duration(hours: 4))),
+      (game) async {
+        await game.ready();
+        expect(game.waits.readyToGrowUp, (bug: 'Dotty'));
+        expect(game.waits.readyToFly, isNull);
       },
     );
   });
@@ -166,7 +184,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(LongWait.title), findsOneWidget);
       expect(find.text(LongWait.hint), findsOneWidget);
-      expect(find.text('Grow Dotty'), findsNothing);
+      expect(find.text("Dotty's ready to grow up!"), findsNothing);
       await tester.tap(find.byType(MilestoneCard));
       await tester.pumpAndSettle();
       for (final line in LongWait.lines(Milestone.growUp, wait, 'Dotty')) {
@@ -178,8 +196,36 @@ void main() {
       // The wait over, the quest comes back.
       await show(null);
       await tester.pumpAndSettle();
-      expect(find.text('Grow Dotty'), findsOneWidget);
+      expect(find.text("Dotty's ready to grow up!"), findsOneWidget);
       expect(find.text(LongWait.title), findsNothing);
+    });
+
+    testWidgets('shows nothing while it rests, and the stat a bug is short '
+        'of', (tester) async {
+      Future<void> show({Stat? short, bool rests = false}) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MilestoneCard(
+                milestones: m,
+                bug: 'Dotty',
+                short: short,
+                rests: rests,
+                onCollect: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await show(rests: true);
+      expect(find.byType(Text), findsNothing);
+      await show(short: Stat.happy);
+      expect(find.text('Make Dotty happier'), findsOneWidget);
+      await tester.tap(find.byType(MilestoneCard));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Play ball with it'), findsOneWidget);
     });
 
     for (final still in [false, true]) {
@@ -235,7 +281,7 @@ void main() {
         expect(find.text(LongWait.title), findsNothing);
         await show(null);
         await tester.pumpAndSettle();
-        expect(find.text('Grow Dotty'), findsOneWidget);
+        expect(find.text("Dotty's ready to grow up!"), findsOneWidget);
       });
     }
 

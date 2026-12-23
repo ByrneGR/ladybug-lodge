@@ -9,6 +9,7 @@ import 'dust_away.dart';
 import 'field_book_view.dart';
 import 'world/long_wait.dart';
 import 'world/milestones.dart';
+import 'world/stats.dart';
 
 /// The milestone on show (`docs/milestones-plan.md`): a box, what to do
 /// and a hint how, with its rewards (the caretaker level is `LevelBadge`'s).
@@ -30,7 +31,9 @@ class MilestoneCard extends StatefulWidget {
     required this.milestones,
     required this.bug,
     this.food = 'food',
+    this.short,
     this.wait,
+    this.rests = false,
     this.dusted = false,
     this.onDusted,
     required this.onCollect,
@@ -48,6 +51,14 @@ class MilestoneCard extends StatefulWidget {
   /// back later (no clock: [LongWait.later]).
   final Duration? wait;
 
+  /// The stat the bug is short of to grow up, for the one on show to be
+  /// about filling it (`QuestQueue.showing`); null for none.
+  final Stat? short;
+
+  /// Whether the one on show can't be done yet, and nothing shows in its
+  /// place (`QuestQueue.showing`).
+  final bool rests;
+
   /// Whether the caught-up pill has had its say and blown away, so nothing
   /// shows till there's a quest again. The screen keeps it ([onDusted]), as
   /// this is taken down whenever a card or the shop opens.
@@ -58,7 +69,7 @@ class MilestoneCard extends StatefulWidget {
 
   final Milestones milestones;
 
-  /// The first bug's name, once it has one.
+  /// The name of the bug it's about (the first), once it has one.
   final String? bug;
 
   /// The food the first bug's kind loves (a plant's name).
@@ -186,9 +197,11 @@ class _MilestoneCardState extends State<MilestoneCard> {
         MediaQuery.reduceMotionOf(context) ||
         MediaQuery.disableAnimationsOf(context);
     final ready = milestones.ready;
+    final short = ready ? null : widget.short;
     final wait = ready ? null : widget.wait;
     final caughtUp = m == null || wait != null;
-    final gone = caughtUp && widget.dusted;
+    final gone =
+        (caughtUp && widget.dusted) || (m != null && !ready && widget.rests);
     final Key key = gone
         ? const ValueKey('dusted')
         : m == null
@@ -224,6 +237,7 @@ class _MilestoneCardState extends State<MilestoneCard> {
               ready: ready,
               bug: bug,
               food: food,
+              short: short,
               dewKey: _dewKeys.putIfAbsent(m, GlobalKey.new),
               still: still,
               onTap: ready
@@ -233,6 +247,7 @@ class _MilestoneCardState extends State<MilestoneCard> {
                       milestone: m,
                       bug: bug,
                       food: food,
+                      short: short,
                       onDemo: widget.onDemo,
                     ),
             ),
@@ -248,8 +263,8 @@ class _MilestoneCardState extends State<MilestoneCard> {
           : wait != null
           ? '${LongWait.title}. ${LongWait.hint}. ${MilestoneCard.helpHint}'
           : ready
-          ? '${m.titleFor(bug, food: food)}, done'
-          : '${m.titleFor(bug, food: food)}. ${m.hintFor(bug, food: food)}. '
+          ? '${m.titleFor(bug, food: food, short: short)}, done'
+          : '${m.titleFor(bug, food: food, short: short)}. ${m.hintFor(bug, food: food, short: short)}. '
                 '${MilestoneCard.helpHint}',
       excludeSemantics: true,
       child: still
@@ -312,6 +327,7 @@ class _Pill extends StatefulWidget {
     required this.ready,
     required this.bug,
     required this.food,
+    required this.short,
     required this.dewKey,
     required this.still,
     required this.onTap,
@@ -322,6 +338,7 @@ class _Pill extends StatefulWidget {
   final bool ready;
   final String? bug;
   final String food;
+  final Stat? short;
   final GlobalKey dewKey;
   final bool still;
   final VoidCallback onTap;
@@ -383,6 +400,7 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
     final m = widget.milestone;
     final bug = widget.bug;
     final food = widget.food;
+    final short = widget.short;
     final d = widget.ready ? _shareDone : 0.0;
     final tone = _span(d, 0, 0.18, Curves.easeOut);
     final bounce =
@@ -399,7 +417,7 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
         Opacity(
           opacity: 1 - _span(d, 0.08, 0.28),
           child: Text(
-            m.hintFor(bug, food: food),
+            m.hintFor(bug, food: food, short: short),
             style: small,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -443,7 +461,7 @@ class _PillState extends State<_Pill> with SingleTickerProviderStateMixin {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     CrossedOutName(
-                      name: m.titleFor(bug, food: food),
+                      name: m.titleFor(bug, food: food, short: short),
                       crossed: _span(d, 0.16, 0.52, Curves.easeInOut),
                       size: 13,
                       color: ink,
@@ -692,6 +710,7 @@ class MilestoneHelp extends StatelessWidget {
     required this.milestone,
     required this.bug,
     this.food = 'food',
+    this.short,
     this.onDemo,
     super.key,
   });
@@ -699,6 +718,9 @@ class MilestoneHelp extends StatelessWidget {
   /// Shows how it's done (`lib/demo/`), once this has closed; null for no
   /// See demo button.
   final VoidCallback? onDemo;
+
+  /// The stat the bug is short of to grow up, if that's what it's about.
+  final Stat? short;
 
   /// What the button says.
   static const seeDemo = 'See demo';
@@ -720,6 +742,7 @@ class MilestoneHelp extends StatelessWidget {
     required Milestone milestone,
     required String? bug,
     String food = 'food',
+    Stat? short,
     VoidCallback? onDemo,
   }) {
     final still =
@@ -737,6 +760,7 @@ class MilestoneHelp extends StatelessWidget {
         milestone: milestone,
         bug: bug,
         food: food,
+        short: short,
         onDemo: onDemo,
       ),
       transitionBuilder: (context, animation, _, child) => FadeTransition(
@@ -756,7 +780,7 @@ class MilestoneHelp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final steps = milestone.stepsFor(bug, food: food);
+    final steps = milestone.stepsFor(bug, food: food, short: short);
     const body = TextStyle(color: _ink, fontSize: 14, height: 1.3);
     return SafeArea(
       child: Center(
@@ -777,7 +801,7 @@ class MilestoneHelp extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      milestone.titleFor(bug, food: food),
+                      milestone.titleFor(bug, food: food, short: short),
                       style: const TextStyle(
                         color: _ink,
                         fontSize: 17,

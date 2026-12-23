@@ -1,5 +1,6 @@
 import 'long_wait.dart';
 import 'milestones.dart';
+import 'stats.dart';
 
 /// A thing the jar has (the trampoline, the ball), for its quests: the
 /// milestones done with it ([quests], in the order they come up: a
@@ -8,14 +9,44 @@ import 'milestones.dart';
 /// it's built, and a bug would have a go on it).
 typedef ItemQuests = ({List<Milestone> quests, bool usable});
 
+/// How the quest on show shows now ([QuestQueue.showing]): the bug it's
+/// about ([bug], null for the first), the stat that bug is [short] of, how
+/// long it waits on time if that's a [LongWait] ([wait]: the caught-up pill
+/// shows instead), and whether it [rests]: nothing shows, as it can't be
+/// done yet and the jar's tools say what's to do.
+typedef QuestShowing = ({String? bug, Stat? short, Duration? wait, bool rests});
+
 /// The quests of the things the jar has. Getting a thing queues its
 /// quests, and they come up ahead of their turn when they make sense:
 /// while the next in order can only move on with time, one that can be
 /// done meanwhile shows in its place.
 abstract final class QuestQueue {
-  /// How long the next in order has to wait on time for a thing's quest to
-  /// show in its place: less than a [LongWait], as there's something to do.
-  static const least = Duration(minutes: 5);
+  /// [m] as it is, to be done now.
+  static const QuestShowing asItIs = (
+    bug: null,
+    short: null,
+    wait: null,
+    rests: false,
+  );
+
+  /// How [m], the quest on show, shows as of [w]. One about a bug growing
+  /// up ([Milestone.isGrowing]) shows only once the bug's ready, or as the
+  /// stat it's short of; while it grows it makes way for the caught-up
+  /// pill, or for nothing if the jar wants the player or it's nearly there.
+  static QuestShowing showing(Milestone m, JarWaits w) {
+    final wait = LongWait.of(m, w);
+    if (!m.isGrowing) {
+      return (bug: null, short: null, wait: wait, rests: false);
+    }
+    final ready = m == Milestone.fly ? w.readyToFly : w.readyToGrowUp;
+    if (ready != null) {
+      return (bug: ready.bug, short: null, wait: null, rests: false);
+    }
+    if (w.short case final s?) {
+      return (bug: s.bug, short: s.stat, wait: null, rests: false);
+    }
+    return (bug: null, short: null, wait: wait, rests: wait == null);
+  }
 
   /// The quests [items] queue that aren't collected yet, those done first
   /// (their reward's waiting), then in the order the things were got; only
@@ -36,18 +67,26 @@ abstract final class QuestQueue {
   }
 
   /// The quest to show in place of the next in order ([Milestones.next]),
-  /// or null to show that one. One that's up and done stays till it's
+  /// or null to show that one: a thing's, or one of [open] (those the jar
+  /// says can be done now). One that's up and done stays till it's
   /// collected.
   static Milestone? aside(
     Milestones m,
     JarWaits waits,
-    Iterable<ItemQuests> items,
-  ) {
+    Iterable<ItemQuests> items, {
+    Iterable<Milestone> open = const [],
+  }) {
     final up = m.aside;
     if (up != null && m.done.contains(up)) return up;
     final next = m.next;
     if (next == null || m.done.contains(next)) return null;
-    if (LongWait.of(next, waits, least: least) == null) return null;
-    return of(m, items).where((q) => q != next).firstOrNull;
+    final now = showing(next, waits);
+    if (now.wait == null && !now.rests) return null;
+    return [
+      ...of(m, items),
+      ...open.where(
+        (q) => Milestone.inPlay.contains(q) && !m.claimed.contains(q),
+      ),
+    ].where((q) => q != next).firstOrNull;
   }
 }

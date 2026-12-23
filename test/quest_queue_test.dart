@@ -67,14 +67,19 @@ void main() {
         const JarWaits(busy: true, untilGrowUp: Duration(hours: 3)),
         items,
       ),
-      isNull,
-      reason: 'the jar wants the player',
+      Milestone.trampoline,
+      reason: "growing isn't something to do, chores or not",
     );
-    expect(
-      QuestQueue.aside(m, JarWaits.none, items),
-      isNull,
-      reason: 'the next in order is something to do',
-    );
+    for (final w in const [
+      JarWaits(busy: true, readyToGrowUp: (bug: 'Dotty')),
+      JarWaits(short: (bug: 'Dotty', stat: Stat.happy)),
+    ]) {
+      expect(
+        QuestQueue.aside(m, w, items),
+        isNull,
+        reason: 'the next in order is something to do',
+      );
+    }
     expect(
       QuestQueue.aside(growing.did(Milestone.growUp), waiting, items),
       isNull,
@@ -85,6 +90,38 @@ void main() {
       QuestQueue.aside(got, waiting, [has(trampoline, usable: false)]),
       isNull,
       reason: 'no bug would have a go now',
+    );
+  });
+
+  test('growing up shows only once a bug is ready, or short of a stat', () {
+    QuestShowing now(Milestone m, JarWaits w) => QuestQueue.showing(m, w);
+    const ready = JarWaits(busy: true, readyToGrowUp: (bug: 'Dotty'));
+    expect(now(Milestone.growUp, ready).rests, isFalse);
+    expect(now(Milestone.growUp, ready).bug, 'Dotty');
+    expect(now(Milestone.fly, ready).rests, isTrue, reason: 'only a baby');
+    expect(now(Milestone.growUp, waiting).wait, const Duration(hours: 3));
+    for (final w in const [
+      JarWaits(busy: true, untilGrowUp: Duration(hours: 3)),
+      JarWaits(untilGrowUp: Duration(minutes: 2)),
+    ]) {
+      expect(now(Milestone.growUp, w).wait, isNull);
+      expect(now(Milestone.growUp, w).rests, isTrue);
+    }
+    expect(
+      now(Milestone.grow, const JarWaits(busy: true)),
+      QuestQueue.asItIs,
+      reason: 'the player waters it',
+    );
+  });
+
+  test('while a bug grows, a quest that can be done now comes up', () {
+    const open = [Milestone.mist, Milestone.terrain];
+    var m = growing;
+    expect(QuestQueue.aside(m, waiting, const [], open: open), Milestone.mist);
+    m = m.withAside(Milestone.mist).did(Milestone.mist).collect()!.milestones;
+    expect(
+      QuestQueue.aside(m, waiting, const [], open: open),
+      Milestone.terrain,
     );
   });
 

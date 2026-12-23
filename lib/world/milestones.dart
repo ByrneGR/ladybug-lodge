@@ -149,82 +149,111 @@ enum Milestone {
     };
   }
 
+  /// Whether it's a bug growing up a stage: a quest only once the bug's
+  /// ready (or [short] of a stat), and out of the way while it grows
+  /// (`QuestQueue.showing`).
+  bool get isGrowing => this == growUp || this == fly;
+
   /// What to do, naming the first bug ([bug]) once it has a name and the
-  /// egg's [food] (a plant's name).
-  String titleFor(String? bug, {String food = 'food'}) => switch (this) {
-    letter => "Read Scout's letter",
-    sow => 'Plant ${food.toLowerCase()} for your egg',
-    water => 'Wake the seed',
-    rake => 'Tidy up the moss',
-    trampoline => 'Get a trampoline',
-    warm => 'Warm your egg',
-    hatch => 'Hatch your egg',
-    play => 'Play ball with ${bug ?? 'your bug'}',
-    grow => 'Grow a plant all the way up',
-    eat => 'Watch ${bug ?? 'your bug'} eat',
-    regrow => 'Water a nibbled plant',
-    variety => 'Plant a new kind',
-    move => 'Move a plant',
-    power => 'Throw a full-power ball',
-    catchBall => 'Catch the ball in the air',
-    flip => 'Flip on the trampoline',
-    nap => 'Tuck ${bug ?? 'your bug'} in',
-    seek => 'Find ${bug ?? 'your bug'} three times',
-    feed => 'Feed ${bug ?? 'your bug'} nectar',
-    mist => 'Mist a grown plant',
-    nectar => 'Pick nectar',
-    growUp => 'Grow ${bug ?? 'your bug'}',
-    paint => "Change a plant's color",
-    terrain => 'Change the ground',
-    trim => 'Give a plant a trim',
-    terrace => 'Plant on the middle terrace',
-    fly => 'Help ${bug ?? 'your bug'} take flight',
-    header => 'Get a header',
-    bullseye => 'Fling leaves into the basket',
-    dance => 'Throw a dance party',
-    happy => 'Make ${bug ?? 'your bug'} as happy as can be',
-  };
+  /// egg's [food] (a plant's name). With [short], the stat a bug needs more
+  /// of before it can grow up, it's to fill that.
+  String titleFor(String? bug, {String food = 'food', Stat? short}) =>
+      switch (this) {
+        _ when short != null => 'Make ${bug ?? 'your bug'} ${short.more}',
+        letter => "Read Scout's letter",
+        sow => 'Plant ${food.toLowerCase()} for your egg',
+        water => 'Wake the seed',
+        rake => 'Tidy up the moss',
+        trampoline => 'Get a trampoline',
+        warm => 'Warm your egg',
+        hatch => 'Hatch your egg',
+        play => 'Play ball with ${bug ?? 'your bug'}',
+        grow => 'Grow a plant all the way up',
+        eat => 'Watch ${bug ?? 'your bug'} eat',
+        regrow => 'Water a nibbled plant',
+        variety => 'Plant a new kind',
+        move => 'Move a plant',
+        power => 'Throw a full-power ball',
+        catchBall => 'Catch the ball in the air',
+        flip => 'Flip on the trampoline',
+        nap => 'Tuck ${bug ?? 'your bug'} in',
+        seek => 'Find ${bug ?? 'your bug'} three times',
+        feed => 'Feed ${bug ?? 'your bug'} nectar',
+        mist => 'Mist a grown plant',
+        nectar => 'Pick nectar',
+        growUp => "${bug ?? 'Your bug'}'s ready to grow up!",
+        paint => "Change a plant's color",
+        terrain => 'Change the ground',
+        trim => 'Give a plant a trim',
+        terrace => 'Plant on the middle terrace',
+        fly => 'Help ${bug ?? 'your bug'} take flight',
+        header => 'Get a header',
+        bullseye => 'Fling leaves into the basket',
+        dance => 'Throw a dance party',
+        happy => 'Make ${bug ?? 'your bug'} as happy as can be',
+      };
 
   /// How to do it, in a few words.
-  String hintFor(String? bug, {String food = 'food'}) => switch (this) {
-    letter => 'Tap the letter on your egg',
-    sow => 'Tap Shop and pick ${food.toLowerCase()}',
-    water => 'Tap Water, then the seed',
-    rake => 'Rake the leaves into a pile, then fling it',
-    trampoline => 'Open the shop, then pick it under Items',
-    warm => 'Hold a finger on the egg',
-    hatch => 'Keep it warm till it hatches',
-    play => 'Get a ball in the shop, then throw it',
-    grow => "Water it each time it's dry",
-    eat => 'Grown plants feed hungry bugs',
-    regrow => 'Water a plant with bites out of it',
-    variety => "Tap Shop and pick one you haven't planted",
-    move => 'Tap Move, then drag a plant',
-    power => 'Hold the ball till its ring is full',
-    catchBall => 'Hold the ball as it flies back',
-    flip => 'Tap as it comes down, three in a row',
-    nap => 'Get a bed, then swipe its covers',
-    seek => 'Play hide and seek',
-    feed => 'Tap Feed, then ${bug ?? 'your bug'}',
-    mist => 'Tap Mist, then spray a plant all over',
-    nectar => 'Tap the gold drop over a grown plant',
-    growUp => 'It grows over a few hours · tap it when it glows',
-    paint => 'Tap Paint, then a plant',
-    terrain => 'Tap Terrain, then the moss',
-    trim => 'Saw across its dotted line',
-    terrace => 'Tap Shop and pick a spot up the steps',
-    fly => 'Keep it fed till it glows again',
-    header => 'Throw hard and high',
-    bullseye => 'Pile the leaves past the line, then fling',
-    dance => 'Get the boombox, then tap it',
-    happy => 'Fill its Happy all the way',
-  };
+  String hintFor(String? bug, {String food = 'food', Stat? short}) =>
+      switch (this) {
+        _ when short != null => switch (short) {
+          Stat.happy => 'Play ball together',
+          Stat.cozy => 'Tuck it in for a nap',
+          Stat.friends => 'Play hide and seek',
+        },
+        letter => 'Tap the letter on your egg',
+        sow => 'Tap Shop and pick ${food.toLowerCase()}',
+        water => 'Tap Water, then the seed',
+        rake => 'Rake the leaves into a pile, then fling it',
+        trampoline => 'Open the shop, then pick it under Items',
+        warm => 'Hold a finger on the egg',
+        hatch => 'Keep it warm till it hatches',
+        play => 'Get a ball in the shop, then throw it',
+        grow => "Water it each time it's dry",
+        eat => 'Grown plants feed hungry bugs',
+        regrow => 'Water a plant with bites out of it',
+        variety => "Tap Shop and pick one you haven't planted",
+        move => 'Tap Move, then drag a plant',
+        power => 'Hold the ball till its ring is full',
+        catchBall => 'Hold the ball as it flies back',
+        flip => 'Tap as it comes down, three in a row',
+        nap => 'Get a bed, then swipe its covers',
+        seek => 'Play hide and seek',
+        feed => 'Tap Feed, then ${bug ?? 'your bug'}',
+        mist => 'Tap Mist, then spray a plant all over',
+        nectar => 'Tap the gold drop over a grown plant',
+        growUp => 'Tap it while it glows',
+        paint => 'Tap Paint, then a plant',
+        terrain => 'Tap Terrain, then the moss',
+        trim => 'Saw across its dotted line',
+        terrace => 'Tap Shop and pick a spot up the steps',
+        fly => 'Tap it while it glows',
+        header => 'Throw hard and high',
+        bullseye => 'Pile the leaves past the line, then fling',
+        dance => 'Get the boombox, then tap it',
+        happy => 'Fill its Happy all the way',
+      };
 
   /// How to do it, step by step: what the card's help shows when it's
   /// tapped before it's done.
-  List<String> stepsFor(String? bug, {String food = 'food'}) {
+  List<String> stepsFor(String? bug, {String food = 'food', Stat? short}) {
     final who = bug ?? 'your bug';
     final plant = food.toLowerCase();
+    if (short != null) {
+      return [
+        '$who needs to be ${short.more} before it can grow up.',
+        switch (short) {
+          Stat.happy =>
+            'Play ball with it, or tap the trampoline as it bounces.',
+          Stat.cozy =>
+            'Get a bed in the shop, under Items. When $who is sleepy, pull '
+                'the covers back, then tuck it in.',
+          Stat.friends =>
+            'Play hide and seek, or throw a dance party with the boombox.',
+        },
+        "Tap $who to see how it's doing.",
+      ];
+    }
     return switch (this) {
       letter => [
         'Scout left a letter tied to your egg.',
@@ -346,10 +375,8 @@ enum Milestone {
         'When a gold drop bobs over it, tap the drop to pick it.',
       ],
       growUp => [
-        'Keep $who fed: it eats grown plants by itself, even while '
-            "you're away. Each meal lasts a while, so it takes a few hours.",
-        'Some stages need $who happier too: play ball with it.',
-        'When it glows, tap it, then Grow on its card.',
+        '${bug ?? 'Your bug'} has eaten well and is ready to grow.',
+        'Tap it while it glows, then Grow on its card.',
       ],
       paint => [
         'Tap Paint to get the brush out.',
@@ -374,9 +401,8 @@ enum Milestone {
             'it again to plant there.',
       ],
       fly => [
-        '$who is almost grown. Keep it fed: it eats grown plants by '
-            'itself.',
-        'When it glows gold, tap it, then Grow on its card.',
+        '${bug ?? 'Your bug'} is ready to grow all the way up.',
+        'Tap it while it glows, then Grow on its card.',
         'Then watch it take its first flight.',
       ],
       header => [
@@ -463,7 +489,7 @@ class Milestones {
   final Set<Milestone> claimed;
   final int exp;
 
-  /// A quest of a thing the jar has, up ahead of its turn while [next]
+  /// A quest that can be done now, up ahead of its turn while [next]
   /// waits on time (`QuestQueue`); null for none. Not saved: it's worked
   /// out as the jar runs.
   final Milestone? aside;

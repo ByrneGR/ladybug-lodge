@@ -52,6 +52,7 @@ import '../world/cat_visits.dart';
 import '../world/tuck_in.dart';
 import '../world/cds.dart';
 import '../world/dance.dart';
+import '../world/milestones.dart';
 import '../sounds.dart';
 import 'music_notes.dart';
 import '../world/wander.dart';
@@ -3159,6 +3160,17 @@ class TerrariumGame extends FlameGame {
           if (_ball != null) (quests: Ball.quests, usable: _anyHatched),
         ];
 
+  /// The quests besides the things' that can be done now, whatever's next
+  /// (`QuestQueue.aside`): misting and trimming while a plant wants it, and
+  /// laying a new ground.
+  List<Milestone> get openQuests => !isLoaded
+      ? const []
+      : [
+          if (anyWantsMisting) Milestone.mist,
+          if (anyToTrim) Milestone.trim,
+          Milestone.terrain,
+        ];
+
   /// Whether a bug would have a go on a built [kind] now, or is having one:
   /// not while they're all resting from the last, or full of what it fills.
   /// A dance needs no rest.
@@ -5813,7 +5825,8 @@ class TerrariumGame extends FlameGame {
               c.egg != null || readyToGrow(c) || nothingToEat(c) || isHungry(c),
         );
     Duration? growUp, grown, trim, hungry, thirsty;
-    var held = false;
+    ({String? bug})? readyUp, readyFly;
+    ({String? bug, Stat stat})? short;
     for (final c in critterSprites) {
       if (c.egg != null) continue;
       final n = nurslingOf(c)?.checked(t);
@@ -5827,9 +5840,15 @@ class TerrariumGame extends FlameGame {
       final left = n.toGrowIn(type);
       if (left == null) continue;
       // Short of a stat its stage needs: up to the player, not to time.
-      if (n.needsIn(type).isNotEmpty) {
-        held = true;
+      if (n.needsIn(type).keys.firstOrNull case final stat?) {
+        short ??= (bug: n.name, stat: stat);
         continue;
+      }
+      if (n.readyToGrow(type)) {
+        readyUp ??= (bug: n.name);
+        if (n.stageIn(type) + 1 >= type.stages.length - 1) {
+          readyFly ??= (bug: n.name);
+        }
       }
       growUp = soonest(growUp, left);
       var all = left;
@@ -5854,8 +5873,11 @@ class TerrariumGame extends FlameGame {
     final drift = litter.next.difference(calendarTime);
     return JarWaits(
       busy: busy,
-      untilGrowUp: held || growUp == null ? null : real(growUp),
-      untilGrown: held || grown == null ? null : real(grown),
+      readyToGrowUp: readyUp,
+      readyToFly: readyFly,
+      short: short,
+      untilGrowUp: short != null || growUp == null ? null : real(growUp),
+      untilGrown: short != null || grown == null ? null : real(grown),
       untilTrim: trim == null ? null : real(trim),
       untilHungry: hungry == null ? null : real(hungry),
       untilThirsty: thirsty == null ? null : real(thirsty),

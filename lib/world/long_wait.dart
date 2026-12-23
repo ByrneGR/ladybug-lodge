@@ -1,4 +1,5 @@
 import 'milestones.dart';
+import 'stats.dart';
 
 /// What the jar is waiting on, as of now ([TerrariumGame.waits]), in real
 /// time (the garden's time over the play rate): how long until each thing
@@ -7,6 +8,9 @@ import 'milestones.dart';
 class JarWaits {
   const JarWaits({
     this.busy = false,
+    this.readyToGrowUp,
+    this.readyToFly,
+    this.short,
     this.untilGrowUp,
     this.untilGrown,
     this.untilTrim,
@@ -19,6 +23,17 @@ class JarWaits {
   /// to rake, a piece to trim, a plant to mist, an egg, a seed half sown,
   /// a bug ready to grow up or with nothing to eat).
   final bool busy;
+
+  /// The bug ready to grow up a stage, glowing for its tap (its name, null
+  /// until it has one); null if none is.
+  final ({String? bug})? readyToGrowUp;
+
+  /// The same, for one ready to grow all the way up.
+  final ({String? bug})? readyToFly;
+
+  /// A bug short of a stat its next stage needs, and which: up to the
+  /// player, not to time.
+  final ({String? bug, Stat stat})? short;
 
   /// Until a bug is ready to grow up a stage; null if none will by itself
   /// (one is short of a stat its stage needs, say).
@@ -48,7 +63,7 @@ class JarWaits {
 /// keeps going while they're away.
 abstract final class LongWait {
   /// How long a wait has to be to be one.
-  static const least = Duration(minutes: 45);
+  static const least = Duration(minutes: 5);
 
   /// How long until [m] can move on by itself, as of [w], if that's a
   /// long wait; otherwise null (the player can do something now, or the
@@ -71,12 +86,20 @@ abstract final class LongWait {
   static Duration? _soonest(Duration? a, Duration? b) =>
       a == null ? b : (b == null || a < b ? a : b);
 
+  /// How long a wait can be and still be over "in a little while".
+  static const soon = Duration(minutes: 45);
+
   /// How long a wait can be and still come back "later today"; longer is
   /// "tomorrow". Never an hour count: the jar's in no hurry.
   static const today = Duration(hours: 8);
 
-  /// When to come back, without a clock: "later today" or "tomorrow".
-  static String later(Duration d) => d < today ? 'later today' : 'tomorrow';
+  /// When to come back, without a clock: "in a little while", "later
+  /// today" or "tomorrow".
+  static String later(Duration d) => d < soon
+      ? 'in a little while'
+      : d < today
+      ? 'later today'
+      : 'tomorrow';
 
   /// The pill's title while it's a long wait, in place of the quest's.
   static const title = 'All caught up for now';

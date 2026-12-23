@@ -2155,39 +2155,51 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     }
   }
 
-  /// How long the milestone on show waits on time, if it's a long wait
-  /// ([LongWait.of]): its pill says the jar's caught up for now.
-  Duration? _milestoneWait;
+  /// How the milestone on show shows now ([QuestQueue.showing]): as it is,
+  /// about a bug ready or short of a stat, as the caught-up pill on a long
+  /// wait, or not at all.
+  QuestShowing _questShowing = QuestQueue.asItIs;
 
   /// Whether the caught-up pill has blown away; it's back the next time the
   /// jar's caught up, once a quest has shown in between.
   bool _caughtUpDusted = false;
 
-  /// Keeps the quest on show and [_milestoneWait] up to date: while the
-  /// next in order waits on time, a quest of a thing the jar has shows in
-  /// its place ([QuestQueue.aside]); with none to do, a long wait's pill.
+  /// Keeps the quest on show and [_questShowing] up to date: while the
+  /// next in order waits on time, one that can be done now shows in its
+  /// place ([QuestQueue.aside]); with none to do, a long wait's pill.
   /// Rebuilds only when what the pill says changes (a quest steps in or
   /// out, a wait starts or ends, or turns from later today to tomorrow).
   void _checkLongWait() {
-    Duration? wait;
+    var showing = QuestQueue.asItIs;
     if (_keepsMilestones) {
       final waits = game.waits;
-      final aside = QuestQueue.aside(_milestones, waits, game.itemQuests);
+      final aside = QuestQueue.aside(
+        _milestones,
+        waits,
+        game.itemQuests,
+        open: game.openQuests,
+      );
       if (aside != _milestones.aside) {
         setState(() => _milestones = _milestones.withAside(aside));
       }
       final m = _milestones.current;
       if (m != null && aside == null && !_milestones.ready) {
-        wait = LongWait.of(m, waits);
+        showing = QuestQueue.showing(m, waits);
       }
-      if (m != null && wait == null) _caughtUpDusted = false;
+      if (m != null && showing.wait == null && !showing.rests) {
+        _caughtUpDusted = false;
+      }
     }
     String? said(Duration? d) => d == null ? null : LongWait.later(d);
-    if (said(wait) == said(_milestoneWait)) {
-      _milestoneWait = wait;
+    final was = _questShowing;
+    if (said(showing.wait) == said(was.wait) &&
+        showing.bug == was.bug &&
+        showing.short == was.short &&
+        showing.rests == was.rests) {
+      _questShowing = showing;
       return;
     }
-    setState(() => _milestoneWait = wait);
+    setState(() => _questShowing = showing);
   }
 
   /// Once ever, after a visit's watering, when the jar settles: says the
@@ -2953,9 +2965,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                 child: Center(
                   child: MilestoneCard(
                     milestones: _milestones,
-                    bug: _firstBugName,
+                    bug: _questShowing.bug ?? _firstBugName,
                     food: _firstFood,
-                    wait: _milestoneWait,
+                    short: _questShowing.short,
+                    wait: _questShowing.wait,
+                    rests: _questShowing.rests,
                     dusted: _caughtUpDusted,
                     onDusted: () => setState(() => _caughtUpDusted = true),
                     onCollect: _collectMilestone,
