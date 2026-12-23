@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Randy and Chip build a trampoline</title>
+<title>Randy and Chip build things</title>
 <style>
 :root{color-scheme:dark;--bg:#24170f;--panel:#30211a;--cream:#fbf1dc;--muted:#cdb79a;--gold:#f3c64a;--ink:#3a2433}
 *{box-sizing:border-box;min-width:0}
@@ -36,12 +36,14 @@ canvas{display:block;width:100%;height:auto;image-rendering:pixelated;border-rad
 </head>
 <body>
 <main>
-  <h1>Randy and Chip build a trampoline</h1>
-  <p class="sub">A storyboard of a build as a little wordless story, before it goes into the game. The ants and the trampoline are the game's own art (unlit); the tape, stakes and marks are stand-ins. Scrub, or tap a beat to jump to it.</p>
-  <div class="stage"><canvas id="cv" width="220" height="152" aria-label="The two carpenter ants building a trampoline on the moss"></canvas></div>
+  <h1>Randy and Chip build things</h1>
+  <p class="sub">Each build as the game plays it, a little wordless story, with all of its gags; a build in the game plays only the ones it has time for. The art is the game's own, unlit. Scrub, or tap a beat or a gag to jump to it.</p>
+  <div class="bar" id="things" style="margin-bottom:12px"></div>
+  <div class="stage"><canvas id="cv" width="220" height="152" aria-label="The two carpenter ants at work on the moss"></canvas></div>
   <div class="bar">
     <button id="play" class="on" aria-pressed="true">Pause</button>
     <button id="restart">Restart</button>
+    <button data-speed="0.25">¼×</button>
     <button data-speed="0.5">½×</button>
     <button data-speed="1" class="on">1×</button>
     <button data-speed="2">2×</button>
@@ -71,14 +73,6 @@ canvas{display:block;width:100%;height:auto;image-rendering:pixelated;border-rad
         <li>Quietly fixes Randy's mistakes, has a tiny proud moment, and hides it.</li>
       </ul>
     </section>
-    <section>
-      <h3>Still to decide</h3>
-      <ul>
-        <li>Timing and how long the whole build should be (about a minute here).</li>
-        <li>Which beats play every build, and which only the first time.</li>
-        <li>Sounds: a tape's zip, mallet taps, a boing.</li>
-      </ul>
-    </section>
   </div>
 </main>
 <script src="img/frames.js"></script>
@@ -90,100 +84,72 @@ const g = cv.getContext("2d");
 g.imageSmoothingEnabled = false;
 
 // ---- The script ----------------------------------------------------------
-// x is art pixels from the plot's foot (the trampoline's middle), y rows
-// in front of it (negative: behind). Each key: from time t, show frame f
-// (or cycle frames at fps), facing left or not, and walk to `to` by `by`.
+// The stories are the game's: `art/pipeline/build_story.py` writes them into
+// the things' manifests and into img/story.js. ?thing=bed picks one, and
+// ?t=12 starts it there.
 const S = { x: 137, y: 571 };
-const W = { randy: [], chip: [] };
-const props = []; // {t, kind, ...}
-const beats = [];
+const asked = new URLSearchParams(location.search);
+const THING = asked.get("thing") in STORIES ? asked.get("thing") : "trampoline";
+const STORY = STORIES[THING];
+const W = { randy: STORY.keys.ant_randy, chip: STORY.keys.ant_chip };
+const props = STORY.props;
+const beats = [
+  ...STORY.beats,
+  ...STORY.gags.map(k => ({ t: k.from, name: "· " + k.name, text: "A gag: played only if the build has time for it." })),
+].sort((a, b) => a.t - b.t);
+const END = STORY.seconds + 0.5;
+for (const id of Object.keys(STORIES)) {
+  const el = document.createElement("button");
+  el.textContent = id[0].toUpperCase() + id.slice(1);
+  el.classList.toggle("on", id === THING);
+  el.onclick = () => { location.search = "?thing=" + id; };
+  document.getElementById("things").append(el);
+}
 
-function key(who, t, f, x, o = {}) {
-  W[who].push({ t, f, x, y: o.y ?? 0, left: !!o.left, fps: o.fps ?? 6, to: o.to, by: o.by, lift: o.lift });
+// How far along a walk is, easing off and in (as the game's StoryKey.eased).
+function eased(s) {
+  const ease = 0.2, top = 1 / (1 - ease);
+  if (s <= 0) return 0;
+  if (s >= 1) return 1;
+  if (s < ease) return top * s * s / (2 * ease);
+  if (s > 1 - ease) return 1 - top * (1 - s) ** 2 / (2 * ease);
+  return top * (s - ease / 2);
 }
-function walk(who, t, from, to, speed, o = {}) {
-  const frames = o.frames ?? ["walk1", "walk2", "walk3", "walk4"];
-  const by = t + Math.abs(to - from) / speed;
-  key(who, t, frames, from, { ...o, left: to < from, to, by, fps: o.fps ?? speed / (who === "randy" ? 3 : 4) * 0.5 });
-  return by;
-}
-function beat(t, name, text) { beats.push({ t, name, text }); }
-const RANDY_WALK = 60, CHIP_WALK = 60;
-
-// The story itself is the game's: `art/pipeline/build_story.py` writes it
-// into the trampoline's manifest and into img/story.js. It starts as they
-// get to the spot; here they walk in first, and cheer and go after, as
-// the game has them do.
-const ARRIVE = 3.0;
-const IDS = { ant_randy: "randy", ant_chip: "chip" };
-beat(0, "Arrive", "Randy plods in, steady, plants his feet by the spot and sets his hands on his hips. Chip follows a few small steps behind.");
-{
-  const r0 = STORY.keys.ant_randy[0], c0 = STORY.keys.ant_chip[0];
-  walk("randy", ARRIVE - (r0.x + 120) / RANDY_WALK, -120, r0.x, RANDY_WALK);
-  walk("chip", ARRIVE - (c0.x + 130) / CHIP_WALK, -130, c0.x, CHIP_WALK, { y: c0.y });
-  key("randy", -9, "rest", -120); key("chip", -9, "rest", -130, { y: c0.y });
-}
-for (const [id, who] of Object.entries(IDS)) {
-  for (const k of STORY.keys[id]) {
-    W[who].push({
-      t: k.t + ARRIVE, f: k.f.length === 1 ? k.f[0] : k.f, x: k.x, y: k.y ?? 0,
-      left: !!k.left, fps: k.fps ?? 6, to: k.to, by: k.by === undefined ? undefined : k.by + ARRIVE, lift: k.lift,
-    });
-  }
-}
-for (const p of STORY.props) {
-  const q = { ...p, t: p.t + ARRIVE };
-  if (p.kind === "clear") q.kind = "clearStakes";
-  if (p.kind === "build") q.f = p.frame;
-  if (p.kind === "tape" && p.pebble !== undefined) q.fromPebble = p.pebble;
-  props.push(q);
-}
-for (const b of STORY.beats) beat(b.t + ARRIVE, b.name, b.text);
-
-// Cheer, and off
-const cheer = STORY.seconds + ARRIVE;
-beat(cheer, "Cheer, and off", "Built: Chip hops for joy and wipes his brow; Randy gives him a wink and a thumbs up, and they head off.");
-const lastOf = who => W[who].reduce((a, k) => (k.t > a.t ? k : a));
-const rx = lastOf("randy").to ?? lastOf("randy").x, cx = lastOf("chip").to ?? lastOf("chip").x, cy = lastOf("chip").y;
-key("randy", cheer + 0.2, "thumbsup", rx);
-key("chip", cheer, "happy", cx, { y: cy, lift: 6 });
-key("chip", cheer + 0.5, "phew", cx, { y: cy });
-const leaveB = walk("randy", cheer + 1.6, rx, -140, RANDY_WALK);
-const leaveC = walk("chip", cheer + 2.0, cx, -140, CHIP_WALK, { y: cy });
-const END = Math.max(leaveB, leaveC) + 0.5;
-key("randy", leaveB, "rest", -140); key("chip", leaveC, "rest", -140);
-
-for (const k of Object.values(W)) k.sort((a, b) => a.t - b.t);
-props.sort((a, b) => a.t - b.t);
 
 // ---- Drawing -------------------------------------------------------------
 const imgs = {};
 let data;
 async function load() {
   data = window.FRAMES;
-  await Promise.all(["bg", "ant_randy", "ant_chip", "trampoline"].map(n => new Promise((ok, no) => {
+  await Promise.all(["bg", "ant_randy", "ant_chip", THING].map(n => new Promise((ok, no) => {
     const i = new Image(); i.onload = () => ok(imgs[n] = i); i.onerror = no; i.src = `img/${n}.png`;
   })));
 }
 const VIEW = () => data.view;
 const AT = { randy: "ant_randy", chip: "ant_chip" };
-const TRAMP = ["rest", "sag", "build0", "build1", "build2", "build3"];
 
 function stateOf(who, now) {
   const keys = W[who];
   let k = keys[0];
   for (const q of keys) { if (q.t <= now) k = q; else break; }
-  let x = k.x;
-  if (k.to !== undefined) x = k.x + (k.to - k.x) * Math.min(1, Math.max(0, (now - k.t) / (k.by - k.t)));
-  let f = k.f;
-  if (Array.isArray(f)) f = f[Math.floor((now - k.t) * k.fps) % f.length];
+  const since = Math.max(0, now - k.t);
+  let x = k.x, y = k.y, f = k.f[0];
+  if (k.to !== undefined) {
+    const e = eased(since / (k.by - k.t)), dx = k.to - k.x, dy = (k.toY ?? k.y) - k.y;
+    x += dx * e; y += dy * e;
+    f = k.f[Math.floor(Math.hypot(dx, dy) * e / k.stride) % k.f.length];
+  } else if (k.d) {
+    let left = since;
+    f = k.f[k.f.length - 1];
+    for (let i = 0; i < k.d.length; i++) { if (left < k.d[i]) { f = k.f[i]; break; } left -= k.d[i]; }
+  }
   let lift = 0;
   if (k.lift) { const p = (now - k.t) / 0.4; if (p < 1) lift = Math.round(k.lift * Math.sin(Math.PI * p)); }
-  return { x, y: k.y, f, left: k.left, lift, visible: now >= keys[0].t };
+  return { x, y, f, left: !!k.left, lift, visible: now >= keys[0].t };
 }
 function handOf(who, st) {
   const a = data.ants[AT[who]];
-  const h = a.hands[st.f] ?? a.hands.rest;
+  const h = STORY.hands[AT[who]][st.f] ?? STORY.hands[AT[who]].rest;
   let dx = h[0];
   if (st.left) dx = (a.size[0] - 1 - (a.foot[0] + h[0])) - a.foot[0];
   // The case sits just off the hand.
@@ -201,7 +167,8 @@ function drawAnt(who, st) {
   const [sx, sy] = px(S.x + st.x, S.y + st.y);
   g.fillStyle = "rgba(40,30,20,.28)";
   g.beginPath(); g.ellipse(sx, sy - 1, who === "randy" ? 11 : 9, 2.5, 0, 0, 7); g.fill();
-  g.drawImage(imgs[AT[who]], i * w, st.left ? h : 0, w, h, x, y, w, h);
+  const columns = Math.round(imgs[AT[who]].width / w), rows = Math.ceil(a.frames.length / columns);
+  g.drawImage(imgs[AT[who]], i % columns * w, (Math.floor(i / columns) + (st.left ? rows : 0)) * h, w, h, x, y, w, h);
 }
 
 function tapeState(now) {
@@ -214,8 +181,8 @@ function tapeState(now) {
     if (p.kind === "pebble") pebble = p.x;
     if (p.kind === "x") marks.push(p.x);
     if (p.kind === "stake") stakes.push({ x: p.x, t: p.t });
-    if (p.kind === "clearStakes") { stakes = []; marks = []; pebble = null; }
-    if (p.kind === "build") { build = p.f; if (p.wobble) wobbleAt = p.t; }
+    if (p.kind === "clear") { stakes = []; marks = []; pebble = null; }
+    if (p.kind === "build") { build = p.frame; if (p.wobble) wobbleAt = p.t; }
     if (p.kind === "leaf") leaf = true;
     if (p.kind === "noLeaf") leaf = false;
   }
@@ -252,10 +219,11 @@ function render(now) {
     g.fillStyle = "#e8637a"; if (hgt > 5) g.fillRect(x - 1, y - hgt, 3, 2);
   }
   // The trampoline: its build frame, wobbling a moment as it springs.
-  const ti = TRAMP.indexOf(st.build);
+  const T = data.things[THING], [tw, th] = T.size;
+  const ti = T.frames.indexOf(st.build);
   const wob = now - st.wobbleAt < 0.5 ? Math.round(Math.sin((now - st.wobbleAt) * 40) * (1 - (now - st.wobbleAt) / 0.5) * 1.5) : 0;
-  const [tx, ty] = px(S.x - 26 + wob, S.y - 23);
-  const thing = { y: 0, draw: () => g.drawImage(imgs.trampoline, ti * 52, 0, 52, 24, tx, ty, 52, 24) };
+  const [tx, ty] = px(S.x - T.foot[0] + wob, S.y - T.foot[1]);
+  const thing = { y: 0, draw: () => g.drawImage(imgs[THING], ti * tw, 0, tw, th, tx, ty, tw, th) };
   // The ants and the thing, back to front.
   const all = ["randy", "chip"].map(w => ({ w, s: stateOf(w, now) })).filter(a => a.s.visible)
     .map(a => ({ y: a.s.y + 0.5, draw: () => drawAnt(a.w, a.s) }));
@@ -265,8 +233,8 @@ function render(now) {
   // The tape, from Randy's hand (or the pebble) to Chip's case.
   if (st.tape) {
     const to = handOf("chip", stateOf("chip", now));
-    let from = st.tape.fromPebble !== undefined
-      ? { x: S.x + st.tape.fromPebble, y: S.y }
+    let from = st.tape.pebble !== undefined
+      ? { x: S.x + st.tape.pebble, y: S.y }
       : handOf("randy", stateOf("randy", now));
     let showing = true;
     if (st.zip) {
@@ -302,17 +270,26 @@ function render(now) {
     const [ax, ay] = px(a.x, a.y), [bx, by] = px(b.x, b.y);
     line(ax, ay, bx, by, "#7fae3c"); line(ax, ay + 1, bx, by + 1, "#4f7d2a");
   }
-  // A little spark where the mallet lands.
+  // A spark where the mallet lands, a burst for a whack, and dust.
   for (const p of props) {
-    if (p.kind !== "tap" || p.t > now || now - p.t > 0.12) continue;
-    const [x, y] = px(S.x + p.x, S.y - 12);
+    const out = (now - p.t) / (p.kind === "puff" ? 0.45 : p.big ? 0.21 : 0.12);
+    if (out < 0 || out >= 1) continue;
+    const [x, y] = px(S.x + p.x, S.y - (p.kind === "puff" ? 1 : 12));
     g.fillStyle = "#fbf1dc";
-    g.fillRect(x, y - 2, 1, 1); g.fillRect(x - 2, y, 1, 1); g.fillRect(x + 2, y, 1, 1); g.fillRect(x, y + 2, 1, 1);
+    if (p.kind === "tap" && !p.big) for (const [dx, dy] of [[0, -2], [-2, 0], [2, 0], [0, 2]]) g.fillRect(x + dx, y + dy, 1, 1);
+    if (p.kind === "tap" && p.big) for (const [i, [dx, dy]] of [[0, -1], [.7, -.7], [1, 0], [.7, .5], [-.7, .5], [-1, 0], [-.7, -.7]].entries()) {
+      const r = i % 2 ? 7 : 10, a = 3 + r * out, b = 4 + r * Math.sqrt(out);
+      line(Math.round(x + dx * a), Math.round(y + dy * a), Math.round(x + dx * b), Math.round(y + dy * b), i % 2 ? "#f3c64a" : "#fbf1dc");
+    }
+    if (p.kind === "puff") for (const w of [-1, -.45, .45, 1]) {
+      const r = Math.max(1, Math.round(3 * (1 - out) + 1)), k = 1 - (1 - out) ** 2;
+      g.fillRect(Math.round(x + w * (4 + 13 * k)) - r, Math.round(y - (Math.abs(w) < .6 ? 7 : 3) * k) - r, r * 2, r * 2);
+    }
   }
 }
 
 // ---- Playing -------------------------------------------------------------
-let now = 0, playing = true, speed = 1, last = null;
+let now = +(asked.get("t") ?? 0), playing = !asked.has("t"), speed = 1, last = null;
 const scrub = document.getElementById("scrub"), time = document.getElementById("time");
 const beatBox = document.getElementById("beats");
 function beatAt(n) { let b = beats[0]; for (const q of beats) if (q.t <= n) b = q; return b; }
@@ -351,6 +328,7 @@ for (const b of document.querySelectorAll("[data-speed]")) b.onclick = () => {
 scrub.oninput = () => seek(scrub.value / 1000 * END);
 load().then(() => {
   for (const [i, b] of beats.entries()) {
+    if (i && beats[i - 1].t === b.t) continue;
     const next = i + 1 < beats.length ? beats[i + 1].t : END;
     const el = document.createElement("button");
     el.textContent = b.name; el.title = b.name; el.dataset.t = b.t;

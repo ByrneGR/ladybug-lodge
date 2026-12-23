@@ -18,16 +18,16 @@ import 'thing_sprite.dart';
 ///
 /// It's pinned to the build's end: [timeAt] is how far into the story it
 /// is, counting back from when the thing's ready ([readyAt]) in real
-/// seconds (garden seconds over the play rate), played with [loops] more
-/// times through its loop to fill the build, or, if the build's shorter
-/// than walking in and the story, played that much quicker ([pace], up
-/// to [quickest]), so they never get there partway in. So opened
-/// mid-build it's wherever it'd be, and it ends as the thing's built.
+/// seconds (garden seconds over the play rate), cut to fill the build
+/// ([cut]: which of its gags it plays), or, if the build's shorter than
+/// walking in and the story, played that much quicker ([pace], up to
+/// [quickest]), so they never get there partway in. So opened mid-build
+/// it's wherever it'd be, and it ends as the thing's built.
 class BuildShow {
   BuildShow({
     required this.story,
     required this.thing,
-    required this.loops,
+    required this.cut,
     required this.readyAt,
     this.pace = 1,
     this.arriveIn = 0,
@@ -41,8 +41,8 @@ class BuildShow {
   final BuildStory story;
   final ThingSprite thing;
 
-  /// How many more times through its loop it plays.
-  final int loops;
+  /// The story as this build plays it.
+  final StoryCut cut;
 
   /// How much quicker than written it plays (1: as written).
   final double pace;
@@ -51,15 +51,22 @@ class BuildShow {
   /// allows has them get there partway in.
   static const quickest = 1.6;
 
+  /// The slowest, taking its time over the seconds no gag fits.
+  static const slowest = 0.9;
+
   /// Fitted to [time] seconds from their getting there to the thing's
-  /// being ready: [loops] more times through its loop if there's time to
-  /// spare, else the [pace] it plays at.
-  static ({int loops, double pace}) fit(BuildStory story, double time) => (
-    loops: story.loopsFor(time),
-    pace: time >= story.seconds || time <= 0
-        ? (time <= 0 ? quickest : 1.0)
-        : math.min(quickest, story.seconds / time),
-  );
+  /// being ready: with the gags there's time for, picked by [seed], and
+  /// the [pace] that then fills it.
+  static ({StoryCut cut, double pace}) fit(
+    BuildStory story,
+    double time, {
+    int seed = 0,
+  }) {
+    final cut = story.cutFor(time, seed: seed);
+    if (time <= 0) return (cut: cut, pace: quickest);
+    final pace = cut.lengthOf(story) / time;
+    return (cut: cut, pace: pace.clamp(slowest, quickest));
+  }
 
   /// When the thing's ready, on the garden's clock.
   final DateTime readyAt;
@@ -68,7 +75,7 @@ class BuildShow {
   final StorySqueeze squeeze;
 
   /// Its length as it plays, in its own seconds.
-  double get length => story.lengthWith(loops);
+  double get length => cut.lengthOf(story);
 
   /// How far into it, played as it plays, it is at garden time [now] with
   /// the garden's clock running [rate] times as fast.
@@ -77,9 +84,9 @@ class BuildShow {
     return length - left / math.max(rate, 1e-6) * pace;
   }
 
-  /// [timeAt] as it is in the story played once.
+  /// [timeAt] as it is in the story's own time, gags and all.
   double storyTime(DateTime now, double rate) =>
-      story.timeIn(math.max(0, timeAt(now, rate)), loops);
+      cut.timeIn(story, math.max(0, timeAt(now, rate)));
 
   /// Sets what each of [ants] (by their kind's id) is doing at [t] into
   /// the story played once, and the thing's frame and wobble; with [still]
@@ -143,7 +150,7 @@ class BuildProps extends PositionComponent
   double get footY => site.dy + (front ? frontBy : -behindBy);
 
   /// The colors: the tape's gold and its underside, a pencil mark, the
-  /// pebble, the stakes' wood, light and flag, the leaf, a spark.
+  /// pebble, the stakes' wood, light and flag, the leaf, a spark, dust.
   static const tape = Palette.bark14;
   static const tapeUnder = Palette.bark5;
   static const mark = Palette.wood4;
@@ -155,6 +162,20 @@ class BuildProps extends PositionComponent
   static const leaf = Palette.fern3;
   static const leafUnder = Palette.fern1;
   static const spark = Palette.cream3;
+  static const sparkGold = Palette.bark16;
+  static const dust = Palette.cream1;
+  static const dustLit = Palette.cream2;
+
+  /// The ways a whack's lines burst.
+  static const _rays = [
+    (0.0, -1.0),
+    (0.7, -0.7),
+    (1.0, 0.0),
+    (0.7, 0.5),
+    (-0.7, 0.5),
+    (-1.0, 0.0),
+    (-0.7, -0.7),
+  ];
 
   /// How tall a stake stands, art pixels.
   static const stakeHeight = 7;
@@ -195,8 +216,43 @@ class BuildProps extends PositionComponent
       }
       for (final tap in s.taps) {
         final x = sx + tap.x, y = sy - sparkUp;
-        for (final d in const [(0, -2), (-2, 0), (2, 0), (0, 2)]) {
-          dot(x + d.$1, y + d.$2, spark);
+        if (!tap.big) {
+          for (final d in const [(0, -2), (-2, 0), (2, 0), (0, 2)]) {
+            dot(x + d.$1, y + d.$2, spark);
+          }
+          continue;
+        }
+        // A whack: a white flash, then lines bursting out of it, thinning.
+        final out = 1 - tap.fade;
+        if (out < 0.25) {
+          paint.color = spark;
+          canvas
+            ..drawRect(ui.Rect.fromLTWH(x - 3, y - 2, 7, 5), paint)
+            ..drawRect(ui.Rect.fromLTWH(x - 2, y - 3, 5, 7), paint);
+        }
+        for (final (i, d) in _rays.indexed) {
+          final reach = i.isEven ? 10.0 : 7.0;
+          final from = 3 + reach * out, to = 4 + reach * math.sqrt(out);
+          if (to <= from) continue;
+          line(
+            ui.Offset(x + d.$1 * from, y + d.$2 * from),
+            ui.Offset(x + d.$1 * to, y + d.$2 * to),
+            i.isEven ? spark : sparkGold,
+          );
+        }
+      }
+      for (final p in s.puffs) {
+        // Little round clouds rolling out both ways, up and thinning.
+        final out = 1 - p.fade * p.fade;
+        for (final (i, way) in const [-1.0, -0.45, 0.45, 1.0].indexed) {
+          final r = (3.0 * p.fade + (i.isEven ? 1 : 0)).roundToDouble();
+          if (r <= 0) continue;
+          final x = (sx + p.x + way * (4 + 13 * out)).roundToDouble();
+          final y = (sy - 1 - (way.abs() < 0.6 ? 7 : 3) * out).roundToDouble();
+          paint.color = i.isEven ? dust : dustLit;
+          canvas
+            ..drawRect(ui.Rect.fromLTWH(x - r, y - r / 2, r * 2, r), paint)
+            ..drawRect(ui.Rect.fromLTWH(x - r / 2, y - r, r, r * 2), paint);
         }
       }
       return;

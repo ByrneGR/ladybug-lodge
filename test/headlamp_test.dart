@@ -54,10 +54,12 @@ void main() {
     expect(randy.headlampIn('rest')!.way, HeadlampWay.side);
     expect(randy.headlampIn('climb1')!.way, HeadlampWay.back);
     expect(randy.headlampIn('carry1')!.way, HeadlampWay.front);
-    // Its rows wearing one are the sheet's last two.
+    // Wearing one, it's drawn on the sheet's last rows: right, left, then
+    // right and left again with it on, each as many rows as its frames need.
+    final rows = (randy.frames.length / randy.columns).ceil();
     expect(
       randy.cellOf('rest', left: true, headlamp: true),
-      randy.frames.length * 3,
+      randy.columns * rows * 3,
     );
   });
 

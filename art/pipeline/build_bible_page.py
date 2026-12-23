@@ -64,10 +64,18 @@ def colors_of(images):
     return out
 
 
-def sheet(src, name, rows=1):
+def sheet(src, name, strip=None):
+    """Copies a sheet for the page; [strip], a frame's size and how many of
+    them, lays the first of one in rows out side by side."""
     im = load(src)
-    if rows > 1:
-        im = im.crop((0, 0, im.width, im.height // rows))
+    if strip:
+        (w, h), n = strip
+        columns = im.width // w
+        row = Image.new('RGBA', (w * n, h))
+        for i in range(n):
+            x, y = i % columns * w, i // columns * h
+            row.paste(im.crop((x, y, x + w, y + h)), (i * w, 0))
+        im = row
     im.save(IMG / f'{name}.png')
     return im
 
@@ -94,7 +102,7 @@ data['bugs']['ladybug'] = {'name': lb['name'], 'price': lb['price'], 'eats': lb[
 ants = []
 for f in ['ant_randy', 'ant_chip']:
     m = man(f'visitors/{f}.json')
-    im = sheet(A / f'visitors/{f}.png', f, rows=4)
+    im = sheet(A / f'visitors/{f}.png', f, strip=(m['size'], len(m['frames'])))
     bug_images.append(im)
     jobs = m.get('jobs') or [{'work': m['work'], 'fidgets': m['fidgets']}]
     ants.append({'id': f, 'name': m['name'], 'size': m['size'], 'foot': m['foot'], 'frames': m['frames'],

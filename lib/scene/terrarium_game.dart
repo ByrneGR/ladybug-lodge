@@ -6644,6 +6644,7 @@ class TerrariumGame extends FlameGame {
           work: kind.work,
           cheer: kind.cheer,
           hop: kind.cheerHop,
+          water: thing.kind.waterAt(site),
           there: !arrive,
           still: reduceMotion,
           delay: trip.upIn + i * builderFollows,
@@ -6674,11 +6675,13 @@ class TerrariumGame extends FlameGame {
       final fit = BuildShow.fit(
         story,
         build / math.max(playRate, 1e-6) - arriveIn,
+        // Its own way each build, and the same one opened again partway.
+        seed: ready.millisecondsSinceEpoch ~/ 1000,
       );
       final show = BuildShow(
         story: story,
         thing: thing,
-        loops: fit.loops,
+        cut: fit.cut,
         pace: fit.pace,
         readyAt: ready,
         arriveIn: arriveIn,
@@ -6823,7 +6826,7 @@ class TerrariumGame extends FlameGame {
     );
   });
 
-  /// A visitor's frames, a row facing right then a row facing left.
+  /// A visitor's frames, rows facing right then rows facing left.
   Future<SpriteBatch> _visitorBatch(VisitorKind kind) =>
       _batch('visitor:${kind.id}', () async {
         final colors = await images.load(kind.sheet);
@@ -6834,7 +6837,7 @@ class TerrariumGame extends FlameGame {
           occlusion: await images.load(kind.occlusion),
           haze: await images.load(kind.haze),
           cell: kind.size,
-          columns: kind.frames.length,
+          columns: kind.columns,
           footRow: kind.foot.dy,
         );
       });

@@ -36,6 +36,7 @@ from build_plants import OUTLINE_HAZE, encode, encode_gray, load  # noqa: E402
 from content import manifests  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "source"))
+from draw_carpenter_ants import COLUMNS  # noqa: E402
 from draw_ladder import FRAMES as LADDER_FRAMES, SIZE as LADDER_SIZE  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -104,7 +105,12 @@ def build(source: str, size: tuple[int, int], frames: int, rows: int = 2) -> dic
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     out_dir = Path(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv else None
-    sources = [(k["id"], f"visitor_{k['id']}", tuple(k["size"]), len(k["frames"]), 4) for k in manifests("visitors")]
+    sources = []
+    for k in manifests("visitors"):
+        # Each of its four looks takes as many rows as its frames need.
+        columns = min(COLUMNS, len(k["frames"]))
+        rows = -(-len(k["frames"]) // columns) * 4
+        sources.append((k["id"], f"visitor_{k['id']}", tuple(k["size"]), columns, rows))
     sources.append(("ladder", "ladder", LADDER_SIZE, len(LADDER_FRAMES), 2))
     for name, source, size, frames, rows in sources:
         sheets = build(source, size, frames, rows)

@@ -239,13 +239,15 @@ void main() {
         want[name] = sheet;
       }
     }
-    // Visitors: their frames side by side, a row facing right then left,
-    // then the same wearing their headlamps.
+    // Visitors: their frames in rows, facing right then left, then the same
+    // wearing their headlamps.
     for (final kind in testContent.visitors) {
       final sheet = ui.Size(
-        kind.size.width * kind.frames.length,
-        kind.size.height * 4,
+        kind.size.width * kind.columns,
+        kind.size.height * 4 * (kind.frames.length / kind.columns).ceil(),
       );
+      // No side past what every phone's graphics chip takes.
+      expect(sheet.longestSide, lessThanOrEqualTo(4096), reason: kind.id);
       for (final name in [kind.sheet, kind.normal, kind.occlusion, kind.haze]) {
         want[name] = sheet;
       }

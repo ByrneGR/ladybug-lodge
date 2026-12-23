@@ -1,7 +1,9 @@
 # The carpenter ants: who they are, and a build as a little story
 
-**Status: a storyboard, outside the app** (`docs/ant-build-story/`, open
-its `index.html`). Once it reads right it goes into the game as data (below).
+**Status: in the game**, for the trampoline, the bed and the waterfall
+(`docs/features/things.md`, **Building**). `docs/ant-build-story/index.html`
+plays all three outside it. What follows is the plan as it was first agreed;
+**The acting pass** at the end is what they do now.
 
 Agreed so far: the comedy is gentle (fumbles and "oops" faces, never big
 falls or stars-round-the-head bonks), it's all physical (no speech, no
@@ -119,5 +121,19 @@ Beside a wall it plays mirrored if that keeps them from covering each
 other, and the parts of it furthest out are drawn in so it stays on the
 moss.
 
-**Later:** stretch the build by more than hammering (a fidget, a tea break),
-and stories for other things.
+## The acting pass
+
+The first version in the game filled a long build with one swing of the
+mallet, over and over, and its poses snapped from one to the next. Now:
+
+- **Every thing has a story**, and a longer build fills up with gags in
+  place of the loop, different ones each time.
+- **Moves have weight:** a wind-up before, a smear through the fast part, a
+  squash as it lands, and hats, antennae and saw settling after.
+- **Faces think first:** eyes go to a thing before the body does, and each
+  takes the other in. Randy's are set, smug, straining, caught out; Chip's
+  nervous, wincing, relieved, quietly pleased.
+- **The comedy's still gentle:** a big swing that misses, a hat over the
+  eyes, a yawn that spreads, never a hard fall.
+
+**Later:** stories for other things as they come.

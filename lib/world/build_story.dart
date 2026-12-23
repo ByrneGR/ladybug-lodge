@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-/// One of an ant's keys in a [BuildStory]: from [t] seconds in, it shows
-/// [frames] (one, or cycled at [fps]) at ([x], [y]) from the thing's foot,
-/// facing left or not, walking across to [to] by [by] if it's going
-/// somewhere, hopping [lift] if it does.
+/// One of an ant's keys in a [BuildStory]: from [t] seconds in, it's at
+/// ([x], [y]) from the thing's foot, facing left or not, showing [frames]:
+/// each for its own time in [holds], keeping the last (acting), or cycled
+/// at [fps], or, walking to ([to], [toY]) by [by], one every [stride] it
+/// covers, easing off and in, so its feet keep to the ground. It hops
+/// [lift] if it does.
 class StoryKey {
   const StoryKey({
     required this.t,
@@ -13,7 +15,10 @@ class StoryKey {
     this.y = 0,
     this.left = false,
     this.fps = 6,
+    this.holds = const [],
+    this.stride = 0,
     this.to,
+    this.toY,
     this.by,
     this.lift = 0,
   });
@@ -25,7 +30,10 @@ class StoryKey {
     y: _num(map['y']),
     left: map['left'] == true,
     fps: _num(map['fps'], 6),
+    holds: [for (final d in (map['d'] as List?) ?? const []) _num(d)],
+    stride: _num(map['stride']),
     to: map['to'] == null ? null : _num(map['to']),
+    toY: map['toY'] == null ? null : _num(map['toY']),
     by: map['by'] == null ? null : _num(map['by']),
     lift: _num(map['lift']),
   );
@@ -36,9 +44,53 @@ class StoryKey {
   final double y;
   final bool left;
   final double fps;
+  final List<double> holds;
+  final double stride;
   final double? to;
+  final double? toY;
   final double? by;
   final double lift;
+
+  /// Where it is [since] seconds into it, and how far it's walked.
+  ({double x, double y, double walked}) placeAt(double since) {
+    final to = this.to;
+    if (to == null) return (x: x, y: y, walked: 0);
+    final by = this.by ?? t;
+    final s = by > t ? eased(since / (by - t)) : 1.0;
+    final way = Offset(to - x, (toY ?? y) - y);
+    return (x: x + way.dx * s, y: y + way.dy * s, walked: way.distance * s);
+  }
+
+  /// The frame it shows [since] seconds into it, [walked] so far.
+  String frameAt(double since, double walked) {
+    if (frames.length == 1) return frames.first;
+    if (stride > 0) return frames[(walked / stride).floor() % frames.length];
+    if (holds.isEmpty) return frames[(since * fps).floor() % frames.length];
+    var left = since;
+    for (final (i, d) in holds.indexed) {
+      if (left < d) return frames[i];
+      left -= d;
+    }
+    return frames.last;
+  }
+
+  /// How it holds still (Reduce Motion): acting, how it ends up; walking,
+  /// its first step.
+  String get heldFrame => holds.isEmpty ? frames.first : frames.last;
+
+  /// How much of a walk it takes to get going, and to stop.
+  static const ease = 0.2;
+
+  /// How far along a walk [s] of its time in is (`eased` in
+  /// `art/pipeline/build_story.py`).
+  static double eased(double s) {
+    if (s <= 0) return 0;
+    if (s >= 1) return 1;
+    const top = 1 / (1 - ease);
+    if (s < ease) return top * s * s / (2 * ease);
+    if (s > 1 - ease) return 1 - top * (1 - s) * (1 - s) / (2 * ease);
+    return top * (s - ease / 2);
+  }
 }
 
 /// What a story's prop does at its time.
@@ -66,8 +118,11 @@ enum StoryPropKind {
   leaf,
   noLeaf,
 
-  /// The mallet landing: a spark where it hits.
+  /// The mallet landing: a spark where it hits, a burst if it's [StoryProp.big].
   tap,
+
+  /// A puff of dust kicked up off the ground.
+  puff,
 
   /// The thing shows [StoryProp.frame] from now on.
   build,
@@ -85,6 +140,7 @@ class StoryProp {
     this.seconds = 0,
     this.frame,
     this.wobble = false,
+    this.big = false,
   });
 
   factory StoryProp.fromJson(Map<String, Object?> map) {
@@ -100,6 +156,7 @@ class StoryProp {
       seconds: _num(map['dur']),
       frame: map['frame'] as String?,
       wobble: map['wobble'] == true,
+      big: map['big'] == true,
     );
   }
 
@@ -124,10 +181,18 @@ class StoryProp {
 
   /// Whether the thing wobbles as it changes (springing into place).
   final bool wobble;
+
+  /// Whether a tap is a whack.
+  final bool big;
 }
 
 /// A named stretch of a [BuildStory], for the plan and the storyboard.
 typedef StoryBeat = ({double t, String name, String text});
+
+/// A stretch of a [BuildStory] a build plays only if it has time to: a gag
+/// that begins and ends with the ants as they stand there, so the story
+/// reads on without it.
+typedef StoryGag = ({double from, double to, String name});
 
 /// Where an ant is in a [BuildStory] and what it shows: its feet across
 /// and down from the thing's foot, its frame, its facing, how high it hops.
@@ -146,6 +211,7 @@ class StoryScene {
     this.stakes = const [],
     this.leaf,
     this.taps = const [],
+    this.puffs = const [],
     this.frame = 'build0',
     this.wobble = 0,
   });
@@ -164,8 +230,12 @@ class StoryScene {
   /// The leaf held between their hands, if it is.
   final ({Offset from, Offset to})? leaf;
 
-  /// Where the mallet's just landed (x), its spark fading (1 to 0).
-  final List<({double x, double fade})> taps;
+  /// Where the mallet's just landed (x), its spark fading (1 to 0), and
+  /// whether it was a whack.
+  final List<({double x, double fade, bool big})> taps;
+
+  /// Dust kicked up (x), blowing away (1 to 0).
+  final List<({double x, double fade})> puffs;
 
   /// The thing's frame.
   final String frame;
@@ -177,8 +247,8 @@ class StoryScene {
 /// What the carpenter ants do while they build a thing, beat by beat: the
 /// thing's manifest's `story`, written by `art/pipeline/build_story.py`
 /// (the storyboard plays the same). It starts as they get to the spot and
-/// ends as the thing's built; [loop] is a stretch of it (one swing of the
-/// mallet) played over and over to fill a longer build ([lengthWith]).
+/// ends as the thing's built. [seconds] is all of it, its [gags] too; a
+/// build plays it with as many of those as it has time for ([cutFor]).
 /// Each ant (by its visitor id) has its [keys]; [props] are the tape, the
 /// marks, the leaf and the thing's own frames; [hands] is where each ant's
 /// near hand is from its feet in each frame, facing right, so the tape
@@ -188,7 +258,7 @@ class StoryScene {
 class BuildStory {
   BuildStory({
     required this.seconds,
-    required this.loop,
+    this.gags = const [],
     required this.beats,
     required this.keys,
     required this.props,
@@ -196,12 +266,18 @@ class BuildStory {
   });
 
   factory BuildStory.fromJson(Map<String, Object?> map) {
-    final loop = map['loop']! as List;
     final keys = map['keys']! as Map<String, Object?>;
     final hands = map['hands']! as Map<String, Object?>;
     return BuildStory(
       seconds: _num(map['seconds']),
-      loop: (from: _num(loop[0]), to: _num(loop[1])),
+      gags: [
+        for (final g in (map['gags'] as List?) ?? const [])
+          (
+            from: _num((g as Map)['from']),
+            to: _num(g['to']),
+            name: g['name'] as String,
+          ),
+      ]..sort((a, b) => a.from.compareTo(b.from)),
       beats: [
         for (final b in map['beats']! as List)
           (
@@ -232,17 +308,16 @@ class BuildStory {
     );
   }
 
-  /// How long it is, played once through.
+  /// How long it is with every gag, seconds: the time its keys and props
+  /// are in.
   final double seconds;
 
-  /// The stretch played over and over to fill a longer build.
-  final ({double from, double to}) loop;
+  /// Its gags, in order, none overlapping.
+  final List<StoryGag> gags;
   final List<StoryBeat> beats;
   final Map<String, List<StoryKey>> keys;
   final List<StoryProp> props;
   final Map<String, Map<String, Offset>> hands;
-
-  double get loopTime => loop.to - loop.from;
 
   /// Every frame each ant shows in it.
   Map<String, Set<String>> get frames => {
@@ -250,26 +325,29 @@ class BuildStory {
       key: {for (final k in value) ...k.frames},
   };
 
-  /// How long it is with [loops] more times through its loop.
-  double lengthWith(int loops) => seconds + loops * loopTime;
-
-  /// How many more times through its loop fill [time] seconds (none if
-  /// it's longer than that).
-  int loopsFor(double time) =>
-      loopTime <= 0 ? 0 : math.max(0, ((time - seconds) / loopTime).floor());
-
-  /// Where [t] seconds into it, played with [loops] more times through
-  /// its loop, falls in it played once.
-  double timeIn(double t, int loops) {
-    if (t < loop.to || loops <= 0) return t;
-    final extra = loops * loopTime;
-    if (t < loop.to + extra) return loop.from + (t - loop.from) % loopTime;
-    return t - extra;
+  /// The cut a build with [time] seconds to fill plays: with whichever of
+  /// its gags fit, picked by [seed] so each build goes its own way, none
+  /// twice until they've all been seen (a long build).
+  StoryCut cutFor(double time, {int seed = 0}) {
+    final random = math.Random(seed);
+    final picked = <StoryGag>[];
+    var left = time - const StoryCut([]).lengthOf(this);
+    while (gags.isNotEmpty) {
+      final before = left;
+      for (final g in [...gags]..shuffle(random)) {
+        final d = g.to - g.from;
+        if (d <= 0 || d > left) continue;
+        picked.add(g);
+        left -= d;
+      }
+      if (left == before) break;
+    }
+    return StoryCut(picked);
   }
 
   /// Where ant [who] is and what it shows [t] seconds into it played once
   /// (before it starts, as it starts). With [still] (Reduce Motion) it
-  /// doesn't hop and holds the first of frames it'd cycle.
+  /// doesn't hop, and holds one pose a key ([StoryKey.heldFrame]).
   StoryPose? poseOf(
     String who,
     double t, {
@@ -284,21 +362,14 @@ class BuildStory {
       k = q;
     }
     final since = math.max(0.0, t - k.t);
-    var x = k.x;
-    if (k.to case final to?) {
-      final by = k.by ?? k.t;
-      final s = by > k.t ? (since / (by - k.t)).clamp(0.0, 1.0) : 1.0;
-      x += (to - k.x) * s;
-    }
-    final frame = still || k.frames.length == 1
-        ? k.frames.first
-        : k.frames[(since * k.fps).floor() % k.frames.length];
+    final place = k.placeAt(since);
+    final frame = still ? k.heldFrame : k.frameAt(since, place.walked);
     var lift = 0.0;
     if (!still && k.lift > 0 && since < hopTime) {
       lift = (k.lift * math.sin(math.pi * since / hopTime)).roundToDouble();
     }
     return (
-      at: Offset(squeeze.of(x), k.y),
+      at: Offset(squeeze.of(place.x), place.y),
       frame: frame,
       left: k.left != squeeze.flip,
       lift: lift,
@@ -338,7 +409,8 @@ class BuildStory {
     var leaf = false;
     var frame = 'build0';
     var wobbleAt = double.negativeInfinity;
-    final taps = <({double x, double fade})>[];
+    final taps = <({double x, double fade, bool big})>[];
+    final puffs = <({double x, double fade})>[];
     for (final p in props) {
       if (p.t > t) break;
       switch (p.kind) {
@@ -363,8 +435,14 @@ class BuildStory {
         case StoryPropKind.noLeaf:
           leaf = false;
         case StoryPropKind.tap:
-          if (!still && t - p.t < tapTime) {
-            taps.add((x: squeeze.of(p.x), fade: 1 - (t - p.t) / tapTime));
+          final lasts = p.big ? whackTime : tapTime;
+          if (!still && t - p.t < lasts) {
+            final fade = 1 - (t - p.t) / lasts;
+            taps.add((x: squeeze.of(p.x), fade: fade, big: p.big));
+          }
+        case StoryPropKind.puff:
+          if (!still && t - p.t < puffTime) {
+            puffs.add((x: squeeze.of(p.x), fade: 1 - (t - p.t) / puffTime));
           }
         case StoryPropKind.build:
           frame = p.frame ?? frame;
@@ -409,6 +487,7 @@ class BuildStory {
           ? (from: hand('ant_randy')!, to: near)
           : null,
       taps: taps,
+      puffs: puffs,
       frame: frame,
       wobble: still || wob >= wobbleTime
           ? 0
@@ -416,10 +495,13 @@ class BuildStory {
     );
   }
 
-  /// How long a stake takes to pop up, a tap's spark lasts, and the thing
+  /// How long a stake takes to pop up, a tap's spark, a whack's burst
+  /// and a puff of dust last, and the thing
   /// wobbles springing into place.
   static const stakeTime = 0.15;
   static const tapTime = 0.12;
+  static const whackTime = 0.21;
+  static const puffTime = 0.45;
   static const wobbleTime = 0.5;
 
   /// How long, played through [squeeze], two of the ants stand closer
@@ -463,6 +545,53 @@ class BuildStory {
       if (p.pebble case final x?) see(x);
     }
     return (left: -lo, right: hi);
+  }
+}
+
+/// A [BuildStory] as one build plays it: its story, with [gags] of it (in
+/// the order they were picked) let in where they come. At one spot they
+/// play as picked; one picked again plays again.
+class StoryCut {
+  const StoryCut(this.gags);
+
+  final List<StoryGag> gags;
+
+  /// How long [story] is so cut, seconds.
+  double lengthOf(BuildStory story) {
+    var length = story.seconds;
+    for (final g in story.gags) {
+      length -= g.to - g.from;
+    }
+    for (final g in gags) {
+      length += g.to - g.from;
+    }
+    return length;
+  }
+
+  /// Where [t] seconds into it, so cut, falls in [story]'s own time.
+  double timeIn(BuildStory story, double t) {
+    var at = 0.0, left = t;
+    final all = story.gags;
+    for (var i = 0; i < all.length;) {
+      // The gags one after another here, as one spot.
+      var end = i + 1;
+      while (end < all.length && all[end].from - all[end - 1].to < 1e-3) {
+        end++;
+      }
+      final here = all.sublist(i, end);
+      final before = here.first.from - at;
+      if (left < before) return at + left;
+      left -= before;
+      for (final g in gags) {
+        if (!here.contains(g)) continue;
+        final d = g.to - g.from;
+        if (left < d) return g.from + left;
+        left -= d;
+      }
+      at = here.last.to;
+      i = end;
+    }
+    return math.min(at + left, story.seconds);
   }
 }
 

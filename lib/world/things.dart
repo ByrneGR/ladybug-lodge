@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import '../content/content.dart';
@@ -130,6 +131,19 @@ class ThingKind implements Placeable, WallBound {
 
   /// How many [flowFrames] it shows a second.
   static const flowRate = 8.0;
+
+  /// The box round its [pool] and its front rim, with its foot at [site]; none if it
+  /// has no pool. The carpenter ants go round it leaving.
+  Rect? waterAt(Offset site) => switch (pool) {
+    final p? => Rect.fromLTRB(
+      p.middle.dx - p.half.width - 2,
+      p.middle.dy - p.half.height,
+      p.middle.dx + p.half.width + 2,
+      // Out past the pebbles round its front.
+      size.height + 4,
+    ).shift(site - foot),
+    _ => null,
+  };
 
   /// Whether [at] (on its canvas) is in its [pool], [margin] art pixels
   /// out past its edge.
@@ -491,11 +505,20 @@ class VisitorKind {
 
   /// Its frame [name]'s cell on its sheet, facing left if [left] (the
   /// first, `rest`, if it has none called that).
-  /// The sheet's next two rows are the same wearing a [headlamp].
-  int cellOf(String name, {bool left = false, bool headlamp = false}) =>
-      frames.indexOf(name).clamp(0, frames.length - 1) +
-      (left ? frames.length : 0) +
-      (headlamp ? frames.length * 2 : 0);
+  /// Then the sheet has the same again wearing a [headlamp]; each of those
+  /// looks starts a row of its own.
+  int cellOf(String name, {bool left = false, bool headlamp = false}) {
+    final look = (left ? 1 : 0) + (headlamp ? 2 : 0);
+    final rows = (frames.length / columns).ceil();
+    return frames.indexOf(name).clamp(0, frames.length - 1) +
+        look * rows * columns;
+  }
+
+  /// How many frames its sheet has to a row, so it's never wider than a
+  /// phone's textures can be (`COLUMNS` in
+  /// `art/source/draw_carpenter_ants.py`).
+  int get columns => math.min(mostColumns, math.max(1, frames.length));
+  static const mostColumns = 56;
 
   /// Where its headlamp is in its frame [name], if it has one to wear.
   HeadlampSpot? headlampIn(String name) => headlampSpots[id]?[name];

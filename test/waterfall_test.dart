@@ -6,6 +6,7 @@ import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/thing_sprite.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
+import 'package:little_critters/world/build_visit.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/terraces.dart';
 import 'package:little_critters/world/terrarium_map.dart';
@@ -29,6 +30,47 @@ void main() {
     for (final p in bed.plots)
       if (p.wallBase != null) p.id,
   ];
+
+  test('its builders go round the water leaving, not through it', () {
+    final story = waterfall.story!;
+    final way = [
+      const Offset(10, 600),
+      const Offset(10, 560),
+      const Offset(137, 499),
+    ];
+    for (final site in [const Offset(175, 463), const Offset(252, 463)]) {
+      final water = waterfall.waterAt(site)!;
+      for (final id in TerrariumGame.builderIds) {
+        // In by the paths to its spot, and on to where the story starts it.
+        final visit = BuildVisit(
+          way: [
+            ...way,
+            site + const Offset(-60, 4),
+            site + story.poseOf(id, 0)!.at,
+          ],
+          site: site,
+          speed: 40,
+          water: water,
+          there: true,
+        )..acting = story.poseOf(id, story.seconds);
+        expect(water.contains(visit.at), isFalse, reason: id);
+        visit.finish();
+        var last = visit.at;
+        for (var t = 0.0; t < 40 && !visit.done; t += 1 / 30) {
+          visit.update(1 / 30);
+          expect((visit.at - last).distance, lessThan(3), reason: '$id at $t');
+          expect(
+            water.deflate(0.5).contains(visit.at),
+            isFalse,
+            reason: '$id at $t, ${visit.at}',
+          );
+          last = visit.at;
+        }
+        expect(visit.done, isTrue, reason: id);
+        expect(visit.at, way.first);
+      }
+    }
+  });
 
   group('the content', () {
     test('it goes against a wall, has running water and a pool', () {

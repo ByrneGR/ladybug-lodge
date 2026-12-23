@@ -36,11 +36,14 @@ Future<int> _count(
   final w = (manifest['size'] as List)[0] as int;
   final i = (manifest['frames'] as List).indexOf(frame);
   expect(i, isNot(-1), reason: '$id has no $frame');
+  final columns = width ~/ w;
+  final h = (manifest['size'] as List)[1] as int;
+  final (left, top) = (i % columns * w, i ~/ columns * h);
   final wanted = colors.map((c) => c.toARGB32() & 0xFFFFFF).toSet();
   var n = 0;
   for (var y = y0; y <= y1; y++) {
     for (var x = x0; x <= x1; x++) {
-      final at = (y * width + i * w + x) * 4;
+      final at = ((top + y) * width + left + x) * 4;
       if (px[at + 3] == 0) continue;
       final rgb = px[at] << 16 | px[at + 1] << 8 | px[at + 2];
       if (wanted.contains(rgb)) n++;
@@ -50,7 +53,9 @@ Future<int> _count(
 }
 
 void main() {
-  const walk = ['walk1', 'walk2', 'walk3', 'walk4'];
+  final walk = [
+    for (final i in [1, 2, 3, 4]) ...['walk$i', 'walk${i}b'],
+  ];
 
   test('Chip walks with his saw slung on his back, not in his hand', () async {
     const steel = [
@@ -93,7 +98,7 @@ void main() {
     const boot = [Palette.wood4, Palette.wood8, Palette.wood13, Palette.wood15];
     // Behind him on the moss, facing right: his back boot, standing on its
     // toe, with his knee down beside it. Standing, both boots are under him.
-    for (final frame in ['hold', 'flinch']) {
+    for (final frame in ['steady', 'brace', 'jolted']) {
       expect(
         await _count('ant_chip', frame, boot, 14, 24, 76, 87),
         isPositive,

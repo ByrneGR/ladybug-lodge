@@ -257,7 +257,10 @@ def main() -> None:
         "middle": [float(xs.min() + xs.max() + 1) / 2, float(ys.min() + ys.max() + 1) / 2],
         "half": [float(xs.max() - xs.min() + 1) / 2, float(ys.max() - ys.min() + 1) / 2],
     }
-    MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n")
+    # Left as it's laid out if nothing's new, so its story (build_story.py)
+    # keeps a line for each key.
+    if manifest != json.load(open(MANIFEST)):
+        MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"wrote art/source/thing_waterfall.png: {len(frames)} frames of {w} x {h}; pool {manifest['pool']}")
     if "--preview" in sys.argv:
         out_dir = Path(sys.argv[sys.argv.index("--preview") + 1])

@@ -34,9 +34,9 @@ lean forward or back of its body, and little extras may pop up round it
 Chip sneezes and gets his saw stuck, tugs it free and stares as it twangs (their manifests'
 `fidgets`).
 
-Its frames are its manifest's `frames`, facing right, then a row of the same
-facing left: drawn again mirrored and shaded afresh, so its light stays on
-the sun's side. Then the same two rows again wearing a headlamp strapped
+Its frames are its manifest's `frames` (`sync_frames` lists any new pose
+there), up to `COLUMNS` to a row, facing right, then rows of the same facing left: drawn again mirrored and shaded afresh, so its light stays on
+the sun's side. Then the same rows again wearing a headlamp strapped
 round the hard hat (`headlamp`), for coming in at night. Writes
 `art/source/visitor_<id>.png` and, laid out the same, its parts
 (`visitor_<id>_parts.png`: each pixel's part, `PARTS`, as a gray level);
@@ -49,7 +49,9 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+import re
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PIL import Image
@@ -198,13 +200,88 @@ EYES_5 = {
         ".KKK.",
         ".....",
     ],
+    # Eyes down on the work, the lids lowered over them.
+    "down": [
+        ".....",
+        ".....",
+        ".....",
+        "KKKKK",
+        "KkkkK",
+        "KhShK",
+        ".KKK.",
+    ],
+    # Set on it: the lid slanting down to the nose (as the near eye;
+    # the far one's mirrored), and worried, slanting the other way.
+    "glare": [
+        ".....",
+        "KK...",
+        "KKKK.",
+        "KkSKK",
+        "KkkhK",
+        "KhohK",
+        ".KKK.",
+    ],
+    "sad": [
+        ".....",
+        "...KK",
+        ".KKKK",
+        "KKSkK",
+        "KkkhK",
+        "KhohK",
+        ".KKK.",
+    ],
+    # A look out of the corner of its eyes, the white showing: ahead
+    # (`side`) or behind it (`back`), both the same way (`SAME_WAY`).
+    "side": [
+        ".....",
+        "KKKKK",
+        "KwkkK",
+        "KwkSK",
+        "KwkhK",
+        ".KKK.",
+        ".....",
+    ],
+    "back": [
+        ".....",
+        "KKKKK",
+        "KkkwK",
+        "KSkwK",
+        "KhkwK",
+        ".KKK.",
+        ".....",
+    ],
+    # Shining with delight, and shut soft, the lashes curling down.
+    "sparkle": [
+        ".KKK.",
+        "KFFkK",
+        "KFkkK",
+        "KkkFK",
+        "KhohK",
+        "KoFoK",
+        ".KKK.",
+    ],
+    "soft": [
+        ".....",
+        ".....",
+        ".....",
+        "K...K",
+        ".KKK.",
+        ".....",
+        ".....",
+    ],
 }
+# Eyes that both look the one way, rather than each mirroring the other.
+SAME_WAY = ("side", "back")
 FACE_KEY = {
     "K": "chitin0",
     "k": "chitin1",
     "h": "shell0",
     "o": "coral0",
     "F": "cream3",
+    # A shine in the middle of an eye, and the white of one: mirrored with
+    # it, so a slanting lid or a look aside reads the right way round.
+    "S": "cream3",
+    "w": "cream3",
     "d": "shell0",
     "p": "blush0",
     "b": "blush0",
@@ -249,6 +326,38 @@ MOODS = {
     # Randy pleased, in his way: a small smile under the mustache, his
     # eyes half shut.
     "content": ("happy", "blink", "blink"),
+    # ---- Acting: the eyes on what it's doing, the brows and mouth on how
+    # it feels about it. Set on the work and putting its back into it,
+    # eyes open on the mark; sizing it up with one eye shut.
+    "set": ("set", "glare", "glare"),
+    "strain": ("strain", "glare", "glare"),
+    "aim": ("aim", "open", "squeeze"),
+    "heave": ("wince", "squeeze", "squeeze"),
+    "intent": ("intent", "down", "down"),
+    # Bracing for it, one eye peeking; it's over; let a breath go.
+    "wince": ("wince", "squeeze", "sad"),
+    "jolt": ("jolt", "wide", "wide"),
+    "relief": ("relief", "soft", "soft"),
+    "nervous": ("nervous", "sad", "sad"),
+    # Out of the corner of its eye, ahead or behind.
+    "glance": ("glance", "side", "side"),
+    "glanceback": ("glance", "back", "back"),
+    # Delight, from a smirk to beaming; quiet pride.
+    "smirk": ("smirk", "squint", "squint"),
+    "awe": ("awe", "sparkle", "sparkle"),
+    "beam": ("beam", "happy", "happy"),
+    "proud": ("proud", "soft", "soft"),
+    "giggle": ("beam", "squeeze", "squeeze"),
+    # A yawn coming, wide, and heavy eyes after.
+    "yawn": ("yawn", "blink", "blink"),
+    "sleepy": ("sleepy", "down", "down"),
+    "shush": ("shush", "side", "side"),
+    "ahhsleep": ("relief", "blink", "blink"),
+    # Rattled, both eyes screwed up; then one open to see.
+    "squash": ("wince", "squeeze", "squeeze"),
+    "peek": ("nervous", "squeeze", "open"),
+    "puffed": ("puffed", "squint", "squint"),
+    "hum": ("hum", "soft", "soft"),
 }
 
 
@@ -269,12 +378,12 @@ def mood_map(brows: list[str], mouth: list[str], w: int, h: int) -> list[str]:
     return rows
 
 
-def randy_map(brows, mouth):
-    return mood_map(brows, mouth, 21, 14)
+def randy_map(brows, mouth, h=14):
+    return mood_map(brows, mouth, 21, h)
 
 
-def chip_map(brows, mouth):
-    return mood_map(brows, mouth, 17, 13)
+def chip_map(brows, mouth, h=13):
+    return mood_map(brows, mouth, 17, h)
 
 
 # Randy's brows: bushy and a warm silver gray (`G` their shade, `g` their
@@ -311,6 +420,40 @@ STACHE_UP = [
     ".....MMMMMMMMMMM.....",
     "....MnnmmmmmmmnnM....",
     "...MmmmM.....MmmmM...",
+]
+
+# One corner of it hitched up in a smirk, and drooping, unimpressed.
+STACHE_SMIRK = [
+    ".............MMMM....",
+    ".......MMMMMMnnnM....",
+    ".....MMnmmmmmmmM.....",
+    "....MmmmmMMMMMM......",
+]
+STACHE_DROOP = [
+    ".......MMMMMMM.......",
+    ".....MMnmmmmmnMM.....",
+    "....MnmmmmmmmmmnM....",
+    "....MmmmM...MmmmM....",
+]
+# His brows acting: one cocked, both up in the middle (tender, or tired),
+# and pressed right down on his eyes.
+RANDY_COCK = [
+    "............gGGGg....",
+    "...........GG...G....",
+    "...ggg...............",
+    "....GGGGG............",
+]
+RANDY_TENDER = [
+    ".......gg...gg.......",
+    ".....gGG.....GGg.....",
+    "....GG.........GG....",
+    ".....................",
+]
+RANDY_PRESS = [
+    ".....................",
+    "...gg...........gg...",
+    "...GGGG.......GGGG...",
+    "......GGG...GGG......",
 ]
 
 # Randy's: an older ant, gruff but kind: bushy brows set low, a walrus
@@ -358,6 +501,28 @@ RANDY_FACE = Face(
             RANDY_HIGH,
             STACHE + ["............KdK......", "............KKK......"],
         ),
+        "set": randy_map(RANDY_PRESS, STACHE_DROOP),
+        "strain": randy_map(RANDY_PRESS, STACHE_UP + ["......KFFKFFKFK......", ".......KKKKKKK......."]),
+        "aim": randy_map(RANDY_COCK, STACHE_SMIRK),
+        "intent": randy_map(RANDY_SET, STACHE + [".........KKK........."]),
+        "jolt": randy_map(RANDY_HIGH, STACHE_UP + ["........KdddK........", "........KdddK........", ".........KKK........."], 15),
+        "wince": randy_map(RANDY_KNIT, STACHE_UP + ["......KFKFKFKFK......", ".......KKKKKKK......."]),
+        "relief": randy_map(RANDY_TENDER, STACHE + [".........KdK.........", ".........KKK........."], 15),
+        "glance": randy_map(RANDY_SET, STACHE_DROOP),
+        "smirk": randy_map(RANDY_COCK, STACHE_SMIRK + ["..........KKKK......."], 14),
+        "awe": randy_map(RANDY_HIGH, STACHE_UP + [".......KdddddK.......", "........KpppK........", ".........KKK........."], 15),
+        "beam": randy_map(
+            RANDY_HIGH,
+            STACHE_UP + ["......KFFFFFFFK......", ".......KdpppdK.......", "........KKKKK........"],
+            15,
+        ),
+        "proud": randy_map(RANDY_HIGH, STACHE_UP + [".......K.....K.......", "........KKKKK........"]),
+        "yawn": randy_map(
+            RANDY_TENDER,
+            STACHE_UP + [".......KKKKKKK.......", ".......KdddddK.......", ".......KdpppdK.......", "........KKKKK........"],
+            16,
+        ),
+        "sleepy": randy_map(RANDY_TENDER, STACHE + ["........KKK.........."]),
     },
     eyes=((4, 3), (12, 3)),
     eye=EYES_RANDY,
@@ -365,6 +530,7 @@ RANDY_FACE = Face(
 
 CHIP_WORRY = ["...KK.......KK...", ".KK...........KK."]
 CHIP_HIGH = [".KKK.......KKK...", "................."]
+CHIP_PRESS = [".................", ".KK...........KK.", "...KK.......KK..."]
 CHIP_SMILE = ["......KKKKK......", "bB....KdppK....Bb", "bb.....KKK.....bb"]
 
 # Chip's: brows up in the middle, worried, and a small smile; his tongue
@@ -390,6 +556,31 @@ CHIP_FACE = Face(
             [".................", "..KK.......KK....", "....K.....K......"],
             ["......KKKKK......", "bB...KdddddK...Bb", "bb....KKKKK....bb"],
         ),
+        "set": chip_map(CHIP_PRESS, [".................", "bB....KKKKK....Bb", "bb.............bb"]),
+        "strain": chip_map(CHIP_PRESS, [".....KKKKKKK.....", "bB...KFKFKFK...Bb", "bb....KKKKK....bb"]),
+        "aim": chip_map(CHIP_PRESS, [".................", "bB....KKKKK....Bb", "bb.......Kpp...bb"]),
+        "intent": chip_map(
+            [".................", "..KKK.....KKK....", "................."],
+            [".................", "bB....KKKKK....Bb", "bb.......KppK..bb", "..........KK....."],
+            14,
+        ),
+        "wince": chip_map(CHIP_WORRY, [".....KKKKKKK.....", "bB...KFKFKFK...Bb", "bb...KKKKKKK...bb"]),
+        "jolt": chip_map(CHIP_HIGH, ["......KKKKK......", "bB....KdddK....Bb", "bb....KdddK....bb", ".......KKK......."], 14),
+        "relief": chip_map(CHIP_WORRY, [".................", "bB......KKK....Bb", "bb......KdK....bb", "........KKK......"], 14),
+        "nervous": chip_map(CHIP_WORRY, [".................", "bB...KK..KK....Bb", "bb.....KK..K...bb"]),
+        "glance": chip_map(CHIP_HIGH, [".................", "bB.....KKKK....Bb", "bb.............bb"]),
+        "smirk": chip_map(
+            ["..........KKK....", "..KKK............"],
+            [".................", "bB....K....KK..Bb", "bb.....KKKK....bb"],
+        ),
+        "awe": chip_map(CHIP_HIGH, [".....KKKKKKK.....", "bB...KdddddK...Bb", "bb....KpppK....bb", ".......KKK......."], 14),
+        "beam": chip_map(CHIP_HIGH, [".....KKKKKKK.....", "bB...KFFFFFK...Bb", "bb...KdpppdK...bb", "......KKKKK......"], 14),
+        "proud": chip_map([".................", ".KKK.......KKK..."], ["......K...K......", "bBB....KKK....BBb", "bbb...........bbb"]),
+        "yawn": chip_map(CHIP_WORRY, ["......KKKKK......", "bB...KdddddK...Bb", "bb...KdpppdK...bb", "......KKKKK......"], 14),
+        "sleepy": chip_map(CHIP_WORRY, [".................", "bB......KK.....Bb", "bb.............bb"]),
+        "puffed": chip_map(CHIP_WORRY, [".................", "BBb.....KKK...bBB", "BBb.....KdK...bBB", "........KKK......"], 14),
+        "hum": chip_map([".................", ".KKK.......KKK..."], [".................", "bB.....KKK.....Bb", "bb.....KdK.....bb", ".......KKK......."], 14),
+        "shush": chip_map(CHIP_HIGH, [".................", "bB......KKK....Bb", "bb......KdK....bb", "........KKK......"], 14),
     },
     eyes=((2, 3), (10, 3)),
     eye=EYES_5,
@@ -421,9 +612,15 @@ EXTRAS = {
     # Wood curls flung off a drill bit, two ways as it turns.
     "curls": (["g...G", ".G.g.", "..g..", "G...."], False),
     "curls2": (["..G..", "g...g", ".G...", "...G."], False),
+    # A "z", nodding off.
+    "zed": (["KKK", "..K", ".K.", "KKK"], True),
     # The drill's whirr when it starts up again.
     "whirr": (["K.K.K", ".....", "K.K.K"], True),
 }
+
+
+def _whole(x: float) -> int:
+    return math.floor(x + 0.5)
 
 
 def lit(nx: float, ny: float, ramp: list[str], left: bool) -> str:
@@ -435,6 +632,11 @@ def lit(nx: float, ny: float, ramp: list[str], left: bool) -> str:
     d = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]
     i = int(round((d + 0.15) / 1.15 * (len(ramp) - 1)))
     return ramp[max(0, min(len(ramp) - 1, i))]
+
+
+def leant(lean: float, hip: float, shoulder: float, y: float) -> int:
+    """How far across row [y] goes, leaning [lean] at the shoulders."""
+    return _whole(lean * max(0.0, min(1.0, (hip - y) / (hip - shoulder))))
 
 
 class Figure:
@@ -450,11 +652,24 @@ class Figure:
         # its lens's middle on the canvas and which way it shines.
         self.lamp = lamp
         self.lamp_at: tuple[float, float, str] | None = None
+        # Its line of action (`lean_by`): rows moved across, none at its
+        # hips, all of it from its shoulders up.
+        self.lean, self.hip, self.shoulder = 0.0, 1.0, 0.0
         self.color = [["" for _ in range(self.w)] for _ in range(self.h)]
         self.part = [["none" for _ in range(self.w)] for _ in range(self.h)]
 
+    def lean_by(self, lean: float, hip: float, shoulder: float) -> None:
+        """Leans what's drawn from now on [lean] pixels forward (back if
+        less than 0) at its shoulders, bending up from its hips."""
+        self.lean, self.hip, self.shoulder = lean, hip, shoulder
+
+    def leant(self, y: float) -> int:
+        """How far across row [y] is, leaning: whole pixels, so it bends in
+        crisp steps and its head and hat move as one."""
+        return leant(self.lean, self.hip, self.shoulder, y)
+
     def _xy(self, x: int, y: int) -> tuple[int, int]:
-        x, y = x + self.at[0], y + self.at[1]
+        x, y = x + self.at[0] + self.leant(y), y + self.at[1]
         return (self.w - 1 - x if self.left else x), y
 
     def put(self, x: int, y: int, name: str, what: str) -> None:
@@ -563,14 +778,29 @@ class Pose:
     # its two phases; None: still, stalled).
     drill: tuple[float, float] | None = None
     spin: int | None = 0
+    # The acting: how far it leans at the shoulders, bending from the hips
+    # (its line of action; back if less than 0), how squashed it is (its
+    # head and body wider and lower; stretched if less than 0), how far its
+    # hat's off its head, left behind or jolted up, its head's nod (rows
+    # down) and where on its head its face looks (across, down); and the
+    # arc its mallet's swept through, blurred behind it (`smear`: the way
+    # it pointed, from its hand).
+    lean: float = 0
+    squash: float = 0
+    hat: float = 0
+    nod: float = 0
+    look: tuple[float, float] = (0, 0)
+    smear: tuple[float, float] | None = None
 
 
 def antennae(f: Figure, roots, bob: int, sway: int) -> None:
     """Elbowed antennae from the hat's grommets, out and up to pink balls."""
     for (x, y), side in zip(roots, (-1, 1)):
         y += bob
-        tip = (x + side * 5 + sway, y - 7)
-        elbow = (x + side * 2, y - 4)
+        # Off his feet they trail behind him, bent down, not off the top.
+        top = 2.5 - f.at[1]
+        tip = (x + side * 5 + sway, max(y - 7, top))
+        elbow = (x + side * 2, max(y - 4, top + 1))
         f.capsule([(x + 0.5, y + 0.5), (elbow[0] + 0.5, elbow[1] + 0.5), (tip[0] + 0.5, tip[1] + 0.5)], 0.6, ["chitin1", "shell0"], "leg")
         f.blob(tip[0] + side * 0.5 + 0.5, tip[1] - 0.5, 1.7, 1.7, PINK, "mark")
     for x, y in roots:
@@ -607,7 +837,7 @@ def headlamp(f: Figure, cx, cy, way: str) -> None:
                     continue
                 ring = max(abs(dx), abs(dy))
                 f.put(int(x) + dx, y0 + dy, LENS[2 - ring], "lens")
-    f.lamp_at = (x + f.at[0], y0 + 0.5 + f.at[1], way)
+    f.lamp_at = (x + f.at[0] + f.leant(y0), y0 + 0.5 + f.at[1], way)
 
 
 def hat(f: Figure, cx, cy, rx, ry, brim, panel=False, way="side") -> None:
@@ -635,7 +865,7 @@ def face(f: Figure, look: Face, x0: int, y0: int, mood: str) -> None:
     for (ex, ey), which, side in zip(look.eyes, (near, far), (0, 1)):
         eye = look.eye[which]
         shine = any("F" in row for row in eye)
-        if not shine and side == 1:
+        if not shine and side == 1 and which not in SAME_WAY:
             eye = [row[::-1] for row in eye]
         f.stamp(eye, x0 + ex, y0 + ey, FACE_KEY, unmirrored=shine)
 
@@ -802,6 +1032,8 @@ def prop(f: Figure, name: str, hand, at=None) -> None:
     elif name == "pencil":
         f.capsule([(hx - 1, hy - 3), (hx + 2.5, hy + 2.5)], 0.7, ["bark12", "bark16"], "hammer")
         f.put(int(hx + 3), int(hy + 3), "chitin0", "outline")
+    elif name in ("thumb", "up"):
+        f.capsule([(hx, hy - 1.5), (hx, hy - (4.5 if name == "thumb" else 5.5))], 0.8, MAROON, "leg")
     elif name == "finger":
         f.capsule([(hx, hy), (hx + 2.5, hy + 2.5)], 0.7, MAROON, "leg")
     elif name.startswith("blueprint"):
@@ -830,8 +1062,71 @@ def prop(f: Figure, name: str, hand, at=None) -> None:
                 f.put(lx, hoop + (-k if up else k), INK[0], "mark")
 
 
+# ---- In-betweens --------------------------------------------------------
+
+def _lerp(a, b, t):
+    if isinstance(a, tuple):
+        return tuple(_lerp(x, y, t) for x, y in zip(a, b))
+    return a + (b - a) * t
+
+
+def _turn(a, b, t):
+    """A way [t] of the way round from [a] to [b], the short way, as a unit
+    vector: a tool swings through its arc rather than shrinking across it."""
+    if a is None or b is None:
+        return b if t >= 0.5 else a
+    u, v = math.atan2(a[1], a[0]), math.atan2(b[1], b[0])
+    d = (v - u + math.pi) % (2 * math.pi) - math.pi
+    w = u + d * t
+    return (round(math.cos(w), 3), round(math.sin(w), 3))
+
+
+def tween(a: Pose, b: Pose, t: float = 0.5, **over) -> Pose:
+    """An in-between [t] of the way from [a] to [b]: everything that moves
+    eased between them, what can't be (its face, its extras and props, which
+    arm's in front) the nearer one's. [over] sets any of it outright: a
+    breakdown favors an arc, drags its antennae or changes its face early."""
+    near = b if t >= 0.5 else a
+    fields = {k: getattr(near, k) for k in Pose.__dataclass_fields__}
+    for k in ("near", "far", "feet", "reach", "kneel", "lean", "squash", "look"):
+        fields[k] = _lerp(getattr(a, k), getattr(b, k), t)
+    for k in ("bob", "antennae", "head_dx", "hat", "nod"):
+        fields[k] = _whole(_lerp(getattr(a, k), getattr(b, k), t))
+    for k in ("tool", "drill"):
+        fields[k] = _turn(getattr(a, k), getattr(b, k), t)
+    if a.stowed is not None and b.stowed is not None:
+        fields["stowed"] = _lerp(a.stowed, b.stowed, t)
+    if a.prop_at is not None and b.prop_at is not None:
+        fields["prop_at"] = _lerp(a.prop_at, b.prop_at, t)
+    fields["smear"] = None
+    fields.update(over)
+    return Pose(**fields)
+
+
+def smear(f: Figure, hand, came, way) -> None:
+    """The blur of a mallet swung round [hand] from pointing [came] to
+    [way]: an arc of its gold thinning out behind it, streaked so it reads
+    as speed."""
+    u, v = math.atan2(came[1], came[0]), math.atan2(way[1], way[0])
+    if v < u:
+        v += 2 * math.pi
+    seen = set()
+    for i in range(140):
+        k = i / 139
+        a = u + (v - u) * k
+        wide = 1 + 6 * k
+        for j in range(int(wide * 2) + 1):
+            r = 13.5 - j / 2
+            q = (int(hand[0] + math.cos(a) * r), int(hand[1] + math.sin(a) * r))
+            if q in seen or ((j // 2) % 2 and k < 0.75):
+                continue
+            seen.add(q)
+            f.put(*q, GOLD[3] if j < 3 else GOLD[2] if k > 0.5 else "cream2", "hammer")
+
+
 # ---- Randy: short and round, facing right; his feet on row 64 ---------------
 
+RANDY_HIP = 50.0
 RANDY_SHOULDERS = ((9.0, 37.0), (25.0, 37.0))
 HIP = ((5, 41), (8.5, 45.5))
 RANDY = {
@@ -909,33 +1204,6 @@ RANDY = {
     # ---- The build's story (docs/ant-build-story-plan.md) ----
     # Skidding to a stop, leaning back, arms out; then hands on his hips.
     "hips": Pose(near=((32, 41), (28, 45)), far=HIP),
-    # A grand point at the spot.
-    "point": Pose(near=((31, 33), (37, 29)), far=HIP, prop="finger", head_dx=1),
-    # Crouched, holding the tape's end; then looking off, whistling, as it
-    # slips out of his fingers.
-    "crouch": Pose(near=((31, 48), (33, 53)), far=HIP, prop="tab", bob=6, feet=((-2, 0), (3, 0)), head_dx=1),
-    "crouchlook": Pose(
-        near=((31, 48), (34, 52)), far=HIP, bob=6, feet=((-2, 0), (3, 0)), head_dx=-2, face="whistle",
-        extras=(("note", -6, 12),),
-    ),
-    # Caught out: a hand to his cheek, a wide sheepish grin; a shrug.
-    "oops": Pose(near=((30, 41), (28, 33)), far=HIP, face="oops", antennae=-1),
-    "shrug": Pose(near=((31, 40), (35, 37)), far=((3, 40), (0, 37)), face="oops", bob=-1, antennae=1),
-    # Pencilling an X, crouched.
-    "mark1": Pose(near=((31, 48), (33, 53)), far=HIP, prop="pencil", bob=6, feet=((-2, 0), (3, 0)), head_dx=1),
-    "mark2": Pose(near=((31, 48), (35, 52)), far=HIP, prop="pencil", bob=6, feet=((-2, 0), (3, 0)), head_dx=1),
-    # Admiring his work, chin up.
-    "proud": Pose(near=((32, 41), (28, 45)), far=HIP, bob=-1, head_dx=-1, face="content"),
-    "surprised": Pose(
-        near=((30, 37), (33, 32)), far=((4, 38), (1, 33)), head_dx=-2, face="surprised", antennae=-2
-    ),
-    # Pulling the leaf over, leaning back; and stumbling back as it slips.
-    "pull1": Pose(near=((31, 44), (35, 45)), far=((24, 46), (33, 47)), feet=((-3, 0), (2, 0)), head_dx=-2, face="grit"),
-    "pull2": Pose(
-        near=((31, 40), (35, 38)), far=((3, 40), (0, 37)), feet=((-5, 0), (-1, 2)), head_dx=-3, bob=-1,
-        face="surprised", antennae=-2,
-    ),
-    # Pressing the leaf proudly; it springs his hands up.
     # Moving a thing with Chip, like a couch: both hands out in front
     # under its end, gritting his teeth, shuffling (`lug1` to `lug4`),
     # then crouched setting it down (`lugdown`).
@@ -944,17 +1212,141 @@ RANDY = {
     "lug3": Pose(near=((30, 41), (35, 41)), far=((13, 41), (31, 42)), feet=((-2, 0), (2, 0)), face="grit", antennae=-1),
     "lug4": Pose(near=((30, 41), (35, 41)), far=((13, 41), (31, 42)), feet=((0, 0), (0, 1)), bob=1, face="grit"),
     "lugdown": Pose(near=((31, 45), (35, 47)), far=((14, 45), (31, 48)), bob=4, feet=((-2, 0), (3, 0)), head_dx=1, face="hup"),
-    "press": Pose(near=((32, 46), (37, 51)), far=((24, 48), (34, 52)), head_dx=2, bob=1, face="content"),
-    "sprung": Pose(
-        near=((30, 34), (33, 27)), far=((6, 36), (4, 29)), head_dx=-1, bob=-1, face="surprised", antennae=2
-    ),
 }
+
+
+# ---- Randy's acting: his build stories' key poses, then the breakdowns
+# between them. Each action is staged the same way: it gathers itself the
+# other way first (anticipation), goes through its arc, lands past where it
+# stops (squashed, his hat and antennae still coming) and settles.
+
+UPHIP = ((32, 41), (28, 45))
+RANDY.update({
+    # The big swing. Sizing it up, one eye shut, the mallet's head laid on
+    # the mark; sinking as he gathers it up; right back on his heels, all of
+    # him stretched behind it; then round and down on it.
+    "aim": Pose(near=((31, 41), (35, 43)), far=HIP, tool=(1, 0.5), lean=2, nod=1, look=(1, 1), face="aim"),
+    "gather": Pose(near=((29, 45), (30, 49)), far=((6, 43), (11, 48)), tool=(0.75, 0.65), bob=3, squash=1.5, lean=1, look=(1, 1), face="set", antennae=1),
+    "heft": Pose(near=((33, 36), (35, 30)), far=((6, 42), (12, 45)), tool=(0.75, -0.7), behind=True, bob=0, lean=-1, look=(1, 0), face="set", antennae=2),
+    "cocked": Pose(near=((36, 29), (38, 22)), far=((8, 41), (17, 43)), tool=(0.1, -1), behind=True, bob=-1, squash=-1.5, lean=-4, look=(2, 1), face="strain", antennae=-1, feet=((0, 0), (1, 2))),
+    "cocked2": Pose(near=((36, 28), (38, 20)), far=((8, 41), (18, 42)), tool=(-0.25, -1), behind=True, bob=-1, squash=-2, lean=-5, look=(2, 1), face="strain", antennae=-3, feet=((0, 0), (1, 3))),
+    "wham1": Pose(near=((33, 33), (38, 35)), far=((5, 41), (4, 46)), tool=(0.95, -0.2), bob=0, squash=-1, lean=3, look=(2, 1), face="strain", antennae=-4, smear=(-0.1, -1), feet=((-1, 0), (1, 0))),
+    "wham": Pose(near=((31, 43), (36, 47)), far=((4, 41), (1, 46)), tool=(1, 0.4), bob=3, squash=2, hat=3, lean=5, look=(1, 1), face="hup", antennae=-2, feet=((-2, 0), (1, 0))),
+    "wham2": Pose(near=((31, 43), (36, 46)), far=((4, 41), (3, 46)), tool=(1, 0.3), bob=2, squash=1, hat=0, lean=4, look=(1, 1), face="hup", antennae=3, feet=((-2, 0), (1, 0))),
+    "bounce": Pose(near=((32, 38), (36, 37)), far=((4, 41), (6, 46)), tool=(0.85, -0.5), bob=0, lean=1, look=(1, 1), face="intent", antennae=-1),
+    # Little taps, quick and light, from the wrist.
+    "tapup": Pose(near=((31, 40), (35, 40)), far=HIP, tool=(0.8, -0.6), lean=2, look=(1, 1), face="intent"),
+    "tapdown": Pose(near=((31, 42), (36, 44)), far=HIP, tool=(1, 0.4), lean=3, nod=1, look=(1, 1), face="intent", antennae=1),
+    # A twirl of the mallet round his fingers, pleased with himself.
+    "twirl1": Pose(near=((31, 40), (34, 38)), far=HIP, tool=(0.7, -0.7), lean=-1, face="smirk"),
+    "twirl2": Pose(near=((31, 40), (34, 37)), far=HIP, tool=(0.8, 0.6), lean=-1, face="smirk", smear=(0.7, -0.7)),
+    "twirl3": Pose(near=((31, 40), (34, 38)), far=HIP, tool=(-0.7, 0.7), lean=-1, face="smirk", smear=(0.8, 0.6), antennae=1),
+    "twirl4": Pose(near=((31, 40), (34, 38)), far=HIP, tool=(-0.6, -0.8), lean=-1, face="smirk", smear=(-0.7, 0.7)),
+    # Looking the spot over under his hand; then a point, wound up for.
+    "shade": Pose(near=((33, 34), (30, 24)), far=HIP, lean=3, head_dx=1, look=(2, 0), face="glance", antennae=1),
+    "shade2": Pose(near=((33, 34), (29, 24)), far=HIP, lean=1, head_dx=-1, look=(-1, 0), face="glanceback", antennae=-1),
+    "pointback": Pose(near=((29, 42), (22, 40)), far=HIP, bob=1, squash=1, lean=-2, look=(1, 0), face="set"),
+    "pointout": Pose(near=((33, 37), (41, 35)), far=HIP, prop="finger", lean=4, squash=-1, look=(2, 1), face="set", antennae=-2),
+    "pointhold": Pose(near=((33, 37), (39, 36)), far=HIP, prop="finger", lean=3, look=(2, 1), face="set", antennae=1),
+    # Hands on hips, rocking on his heels; a curt nod.
+    "sure": Pose(near=UPHIP, far=HIP, lean=-1, squash=-0.5, face="proud", feet=((0, 0), (0, 1))),
+    "nodup": Pose(near=UPHIP, far=HIP, lean=-1, nod=-1, look=(1, -1), face="rest"),
+    "noddown": Pose(near=UPHIP, far=HIP, lean=1, nod=2, look=(1, 1), face="blink", antennae=2),
+    # Down with the tape's end, eyes on it, then watching Chip go.
+    "sink": Pose(near=((31, 45), (32, 51)), far=HIP, prop="tab", bob=3, squash=1, lean=2, look=(1, 1), face="intent", feet=((-1, 0), (2, 0))),
+    "watch": Pose(near=((31, 48), (33, 53)), far=HIP, prop="tab", bob=6, feet=((-2, 0), (3, 0)), lean=1, look=(2, -1), face="glance", antennae=1),
+    "scribe1": Pose(near=((31, 48), (33, 53)), far=HIP, prop="pencil", bob=6, feet=((-2, 0), (3, 0)), lean=3, look=(1, 1), face="intent"),
+    "scribe2": Pose(near=((31, 48), (36, 52)), far=HIP, prop="pencil", bob=6, feet=((-2, 0), (3, 0)), lean=3, look=(2, 1), face="intent", antennae=1),
+    # The mallet on his thumb: it lands, nothing for a beat, then it does.
+    "numb": Pose(near=((31, 43), (36, 46)), far=((14, 44), (28, 47)), tool=(1, 0.35), over=True, bob=2, lean=3, face="jolt", hat=1, antennae=0),
+    "swell": Pose(near=((29, 45), (30, 50)), far=((12, 41), (22, 38)), tool=(0.2, 1), over=True, thumb=True, bob=1, squash=1.5, lean=-1, look=(1, 1), face="strain", antennae=-2),
+    "yow": Pose(near=((28, 45), (30, 50)), far=((3, 34), (4, 24)), tool=(0.2, 1), bob=-1, squash=-1.5, lean=-3, hat=2, feet=((0, 4), (0, 5)), face="ouch", antennae=-3, extras=(("star", -3, 18), ("star", 8, 14), ("star", -6, 28))),
+    "yow2": Pose(near=((28, 45), (31, 50)), far=((2, 37), (0, 29)), tool=(0.2, 1), bob=1, squash=1, lean=2, feet=((0, 3), (0, 0)), face="ouch", antennae=3, extras=(("star", -5, 22), ("star", 2, 17))),
+    "blowing": Pose(near=((28, 45), (30, 50)), far=((14, 42), (23, 34)), tool=(0.2, 1), over=True, thumb=True, lean=1, nod=1, look=(1, 1), face="blow", extras=(("puff", 26, 25),)),
+    # Oho, and caught at it: a real grin, then a cough and back to gruff.
+    "startled": Pose(near=((31, 36), (36, 31)), far=((3, 37), (-1, 32)), bob=-2, squash=-2, hat=3, lean=-4, face="jolt", antennae=-3, feet=((0, 2), (0, 3))),
+    "delight": Pose(near=((32, 34), (35, 26)), far=((2, 35), (-1, 27)), bob=-2, squash=-1, hat=1, lean=-1, face="beam", antennae=2, feet=((0, 1), (0, 2))),
+    "delight2": Pose(near=((32, 36), (36, 30)), far=((2, 37), (-2, 31)), bob=1, squash=1.5, lean=0, face="beam", antennae=-2),
+    "ahem": Pose(near=((30, 40), (25, 34)), far=HIP, lean=-1, squash=0.5, look=(1, 0), face="glance"),
+    "stroke1": Pose(near=((30, 39), (26, 33)), far=HIP, lean=-2, look=(1, 0), face="proud"),
+    "stroke2": Pose(near=((31, 39), (30, 34)), far=HIP, lean=-2, look=(1, 0), face="proud", antennae=1),
+    # Wiping his brow: along under the brim, and flicking it off.
+    "wipe1": Pose(near=((33, 34), (28, 23)), far=HIP, lean=-1, squash=0.5, face="relief"),
+    "wipe2": Pose(near=((31, 32), (17, 22)), far=HIP, lean=-2, squash=0.5, nod=1, face="relief", antennae=-1),
+    "wipe3": Pose(near=((33, 40), (39, 44)), far=HIP, lean=1, face="relief", antennae=2, extras=(("sweat", 40, 47),)),
+    # Heave: leaning in to it, then right back with all of him.
+    "heave1": Pose(near=((32, 44), (38, 45)), far=((24, 46), (36, 47)), feet=((-3, 0), (2, 0)), lean=4, bob=2, squash=1.5, look=(1, 1), face="set", antennae=1),
+    "heave2": Pose(near=((31, 43), (33, 44)), far=((22, 45), (31, 46)), feet=((-4, 0), (2, 1)), lean=-6, bob=1, squash=-1, look=(1, 0), face="strain", antennae=-3),
+    # Whistling as he works: his whole round self swaying to it.
+    "sway1": Pose(near=((30, 44), (33, 46)), far=HIP, tool=(0.2, 1), lean=-2, face="whistle", antennae=2, feet=((0, 0), (0, 2)), extras=(("note", 33, 14),)),
+    "sway2": Pose(near=((30, 45), (33, 47)), far=HIP, tool=(0.2, 1), lean=2, bob=1, squash=1, face="whistle", antennae=-2, extras=(("note", 32, 8),)),
+    # A yawn that takes him over, and shaking it off.
+    "yawn1": Pose(near=((30, 40), (26, 36)), far=((4, 38), (2, 32)), lean=-2, squash=-1, face="ahhsleep", antennae=-1),
+    "yawn2": Pose(near=((30, 38), (28, 33)), far=((2, 33), (1, 23)), lean=-4, bob=-1, squash=-2.5, look=(0, -1), face="yawn", antennae=-3),
+    "drowse": Pose(near=((31, 44), (31, 49)), far=((5, 43), (6, 49)), lean=2, bob=2, squash=1.5, nod=2, look=(1, 1), face="sleepy", antennae=2, extras=(("zed", 34, 12),)),
+    # A hand out to steady his hat as Chip sneezes it off him.
+    "clutch": Pose(near=((33, 30), (30, 16)), far=((3, 41), (0, 45)), lean=-4, bob=1, squash=1, face="wince", antennae=-4),
+    "sideeye": Pose(near=((31, 41), (28, 45)), far=HIP, lean=-1, look=(2, 0), face="glance"),
+    # Pressing it to see; it throws him.
+    "lay": Pose(near=((32, 43), (37, 46)), far=((22, 44), (34, 47)), lean=4, bob=1, look=(1, 1), face="intent"),
+    "bear": Pose(near=((32, 47), (37, 51)), far=((24, 48), (34, 52)), lean=5, bob=3, squash=2, look=(1, 1), face="set", antennae=2),
+    # Patting stones or earth down with the flat of his hands.
+    "pat1": Pose(near=((32, 46), (35, 47)), far=((20, 48), (31, 53)), bob=6, lean=4, feet=((-2, 0), (3, 0)), look=(1, 1), face="intent"),
+    "pat2": Pose(near=((32, 49), (36, 54)), far=((20, 45), (31, 47)), bob=6, lean=4, feet=((-2, 0), (3, 0)), look=(1, 1), face="intent", antennae=1),
+})
+
+
+def between(poses: dict, new: str, a: str, b: str, t: float = 0.5, **over) -> None:
+    poses[new] = tween(poses[a], poses[b], t, **over)
+
+
+between(RANDY, "rest>gather", "rest", "gather", 0.55, antennae=-1)
+between(RANDY, "aim>gather", "aim", "gather")
+between(RANDY, "gather>heft", "gather", "heft", 0.45, tool=(1, 0.05), antennae=2)
+between(RANDY, "heft>cocked", "heft", "cocked", 0.55, tool=(0.1, -1), antennae=2)
+between(RANDY, "bounce>rest", "bounce", "rest", 0.5, squash=0.5)
+between(RANDY, "rest>aim", "rest", "aim", 0.5, nod=1)
+between(RANDY, "hips>shade", "hips", "shade", 0.5, face="blink")
+between(RANDY, "shade>shade2", "shade", "shade2", 0.5, nod=1, face="blink")
+between(RANDY, "hips>pointback", "hips", "pointback", 0.5)
+between(RANDY, "pointhold>sure", "pointhold", "sure", 0.5, near=((33, 43), (35, 46)), prop=None, face="blink")
+between(RANDY, "sure>sink", "sure", "sink", 0.5, face="blink", nod=1)
+between(RANDY, "sink>watch", "sink", "watch", 0.6)
+between(RANDY, "scribe>sure", "scribe2", "sure", 0.5, prop=None, nod=1, antennae=-2)
+between(RANDY, "rest>sure", "rest", "sure", 0.5, tool=(0.3, 0.9), near=((32, 43), (31, 47)))
+between(RANDY, "startled>delight", "startled", "delight", 0.5, face="awe")
+between(RANDY, "delight>sure", "delight2", "sure", 0.5, near=((33, 40), (34, 42)), far=((3, 41), (4, 43)))
+between(RANDY, "ahem>stroke", "ahem", "stroke1", 0.5, face="blink")
+between(RANDY, "sure>heave", "sure", "heave1", 0.5, nod=1)
+between(RANDY, "heave12", "heave1", "heave2", 0.45, face="strain", antennae=3)
+between(RANDY, "heave21", "heave2", "heave1", 0.5, face="strain", antennae=-2)
+between(RANDY, "sway12", "sway1", "sway2", 0.5, bob=-1, antennae=2, extras=(("note", 34, 11),))
+between(RANDY, "sway21", "sway2", "sway1", 0.5, bob=-1, antennae=-2, extras=(("note", 31, 5),))
+between(RANDY, "lay>bear", "lay", "bear", 0.5)
+between(RANDY, "sure>lay", "sure", "lay", 0.5, near=((33, 42), (34, 43)))
+between(RANDY, "yow>yow2", "yow", "yow2", 0.5, antennae=0, hat=1)
+between(RANDY, "yow2>blowing", "yow2", "blowing", 0.5, extras=())
+between(RANDY, "blowing>rest", "blowing", "rest", 0.5, near=((31, 43), (33, 46)), tool=(1, 0.1), face="glance", over=False)
+between(RANDY, "wipe>rest", "wipe3", "rest", 0.5, tool=(0.8, -0.4), extras=())
+between(RANDY, "rest>wipe", "rest", "wipe1", 0.45, tool=None, nod=1)
+between(RANDY, "wipe12", "wipe1", "wipe2", 0.5)
+between(RANDY, "yawn12", "yawn1", "yawn2", 0.5, face="ahhsleep")
+between(RANDY, "yawn2>drowse", "yawn2", "drowse", 0.55, extras=())
+between(RANDY, "sure>yawn", "sure", "yawn1", 0.5, face="sleepy")
+between(RANDY, "clutch>sideeye", "clutch", "sideeye", 0.5, near=((34, 38), (35, 40)), face="blink")
+between(RANDY, "sideeye>rest", "sideeye", "rest", 0.5, tool=(0.8, 0.4), face="blink")
+between(RANDY, "sure>pat", "sure", "pat1", 0.5, nod=1)
+# His walk's passing steps, between its four.
+for i in range(1, 5):
+    between(RANDY, f"walk{i}b", f"walk{i}", f"walk{i % 4 + 1}", 0.5, squash=0.5 if i % 2 == 0 else -0.5)
 
 
 def draw_randy(f: Figure, frame: str) -> None:
     pose = RANDY[frame]
     b = pose.bob
+    q = pose.squash
     (bf, bu), (ff, fu) = pose.feet
+    f.lean_by(pose.lean, RANDY_HIP + b, RANDY_SHOULDERS[0][1] + b)
     # The gaster, peeking out behind.
     f.blob(5.5, 47 + b, 5.0, 5.5, MAROON, "gaster")
     # Boots and rolled cuffs, the back one first.
@@ -962,11 +1354,11 @@ def draw_randy(f: Figure, frame: str) -> None:
         boot(f, x + dx, 61 - up)
         f.capsule([(x - 2 + dx, 57.5 - up), (x + 2.5 + dx, 57.5 - up)], 1.3, CUFF, "pants")
     # Round baggy trousers, split between the legs.
-    f.blob(17.5, 50.5 + b, 11.5, 6.2, SAGE, "pants", p=2.3)
+    f.blob(17.5, 50.5 + b + q * 0.4, 11.5 + q * 0.6, 6.2 - q * 0.4, SAGE, "pants", p=2.3)
     for y in range(53 + b, 57):
         f.put(17, y, OUTLINE, "outline")
     # The shirt, the bib and its straps, a patch on it.
-    f.blob(17.5, 40 + b, 9.5, 6.5, SAGE, "thorax", p=2.6)
+    f.blob(17.5, 40 + b + q * 0.3, 9.5 + q * 0.5, 6.5 - q * 0.3, SAGE, "thorax", p=2.6)
     for x in range(12, 24):
         f.put(x, 35 + b, "sage0", "thorax")
     for y in range(35 + b, 45 + b):
@@ -1006,6 +1398,8 @@ def draw_randy(f: Figure, frame: str) -> None:
     def near_arm() -> None:
         hx, hy = pose.near[1]
         if pose.tool is not None:
+            if pose.smear is not None:
+                smear(f, (hx, hy + b), pose.smear, pose.tool)
             mallet(f, (hx, hy + b), pose.tool)
         sx, sy = RANDY_SHOULDERS[1]
         arm(f, (sx, sy + b), (pose.near[0][0], pose.near[0][1] + b), (hx, hy + b))
@@ -1017,17 +1411,19 @@ def draw_randy(f: Figure, frame: str) -> None:
         near_arm()
     # The head: a maroon hood round a cream face, then the hat and antennae.
     d = pose.head_dx
-    head = (17.0 + d, 23.5 + b, 13.5, 11.0)
+    n, h = pose.nod + max(0, _whole(q * 0.7)), pose.hat - _whole(q * 0.7)
+    lx, ly = _whole(pose.look[0]), _whole(pose.look[1])
+    head = (17.0 + d, 23.5 + b + n, 13.5 + q * 0.7, 11.0 - q * 0.7)
     f.blob(*head, MAROON, "head", p=2.1)
 
     def in_head(x, y):
         u, v = (x + 0.5 - head[0]) / head[2], (y + 0.5 - head[1]) / head[3]
         return abs(u) ** 2.1 + abs(v) ** 2.1 <= 1
 
-    f.blob(18.0 + d, 26.5 + b, 10.8, 8.6, CREAM, "head", keep=in_head, outline=False, soft=0.6)
-    face(f, RANDY_FACE, 8 + d, 18 + b, pose.face)
-    hat(f, 17 + d, 15 + b, 12, 9, (4 + d, 31 + d))
-    antennae(f, ((12 + d, 8), (22 + d, 8)), b, pose.antennae)
+    f.blob(18.0 + d + lx * 0.5, 26.5 + b + n, 10.8 + q * 0.5, 8.6 - q * 0.4, CREAM, "head", keep=in_head, outline=False, soft=0.6)
+    face(f, RANDY_FACE, 8 + d + lx, 18 + b + n + ly, pose.face)
+    hat(f, 17 + d, 15 + b + n - h, 12, 9, (4 + d, 31 + d))
+    antennae(f, ((12 + d, 8), (22 + d, 8)), b + n - h, pose.antennae)
     if pose.over:
         far_arm()
     if not pose.behind:
@@ -1037,6 +1433,7 @@ def draw_randy(f: Figure, frame: str) -> None:
 
 # ---- Chip: tall and lanky, facing right; his feet on row 86 ----------------
 
+CHIP_HIP = 57.0
 CHIP_SHOULDERS = ((7.5, 41.0), (19.5, 41.0))
 HANG = ((5, 48), (5.5, 54))
 HOLD = ((23, 47), (21, 51))
@@ -1156,24 +1553,11 @@ CHIP = {
     "phew": Pose(near=HOLD, far=((0, 34), (9, 21)), face="sheepish", tool=DOWN, extras=(("sweat", 26, 18),)),
     # ---- The build's story (docs/ant-build-story-plan.md) ----
     # The blueprint, upside down, puzzling; turned round; a little nod.
-    "blueprint": Pose(near=((22, 49), (25, 46)), far=((9, 49), (13, 46)), prop="blueprint", prop_at=(19, 45), face="puzzled", head_dx=1),
-    "blueprint2": Pose(near=((22, 49), (25, 46)), far=((9, 49), (13, 46)), prop="blueprint2", prop_at=(19, 45), face="happy", head_dx=1),
     "nod": Pose(near=((21, 49), (22, 54)), far=HANG, far_front=False, bob=1, head_dx=1, face="happy", antennae=1),
     # Walking the tape out, small steps, the case held out; holding it.
     "tape1": Pose(near=((23, 48), (27, 50)), far=HANG, far_front=False, prop="tape", feet=((2, 0), (-2, 0)), antennae=1),
     "tape2": Pose(near=((23, 48), (27, 50)), far=HANG, far_front=False, prop="tape", feet=((0, 1), (0, 0)), bob=-1, antennae=-1),
     "tapehold": Pose(near=((23, 48), (27, 50)), far=HANG, far_front=False, prop="tape"),
-    # The tape zips back: a little hop, arms up.
-    "startle": Pose(
-        near=((22, 41), (25, 35)), far=((4, 41), (2, 35)), prop="tape", feet=((0, 2), (0, 3)), bob=-2,
-        face="surprised", antennae=3,
-    ),
-    # Face to face in the middle: a bead of sweat.
-    "sweat": Pose(near=((23, 48), (27, 50)), far=HANG, far_front=False, prop="tape", face="sheepish", extras=(("sweat", 25, 19),)),
-    # Crouched, hooking the tape on a pebble; reading it; a small proud nod.
-    "hook": Pose(near=((24, 56), (28, 62)), far=HANG, far_front=False, prop="tab", bob=8, knelt=True, head_dx=2, face="focus"),
-    "read": Pose(near=((22, 46), (24, 42)), far=HANG, far_front=False, prop="tape", head_dx=1, face="focus"),
-    "prouder": Pose(near=((21, 49), (22, 54)), far=HANG, far_front=False, bob=-1, head_dx=-1, face="happy", antennae=-1),
     # Down on one knee holding a leg steady; flinching away from the mallet.
     # Moving a thing with Randy: stooped, his long arms down in front
     # under its end, his tongue out (`lug1` to `lug4`), then kneeling to
@@ -1183,21 +1567,120 @@ CHIP = {
     "lug3": Pose(near=((22, 50), (26, 56)), far=((12, 52), (24, 57)), bob=4, kneel=2, feet=((-3, 0), (3, 0)), head_dx=1, face="focus", antennae=-1),
     "lug4": Pose(near=((22, 50), (26, 56)), far=((12, 52), (24, 57)), bob=5, kneel=2, feet=((0, 0), (0, 2)), head_dx=1, face="focus"),
     "lugdown": Pose(near=((24, 56), (28, 61)), far=((14, 58), (26, 62)), bob=8, knelt=True, head_dx=1, face="happy"),
-    "hold": Pose(near=((26, 52), (31, 58)), far=((18, 56), (30, 64)), bob=8, knelt=True, head_dx=1, face="rest"),
-    "flinch": Pose(near=((26, 52), (31, 58)), far=((18, 56), (30, 64)), bob=8, knelt=True, head_dx=-3, face="bonk", antennae=-2),
-    # Pulling the leaf over; it slips out of his hands.
-    "pull": Pose(near=((24, 54), (28, 59)), far=((14, 56), (26, 60)), bob=6, kneel=7, feet=((-3, 0), (2, 0)), head_dx=-2, face="focus"),
-    "slip": Pose(near=((23, 46), (27, 43)), far=((5, 46), (3, 42)), head_dx=-1, face="sheepish", extras=(("sweat", 26, 18),)),
     # One finger on the leaf, timidly.
     "poke": Pose(near=((24, 55), (28, 62)), far=HANG, far_front=False, prop="finger", bob=8, knelt=True, head_dx=2, face="shy"),
-    # Shy: tugging his hat brim down.
-    "shy": Pose(near=((21, 49), (22, 54)), far=((2, 36), (6, 18)), face="shy", head_dx=-1),
 }
+
+
+# ---- Chip's acting: careful, limber, a beat behind and always watching
+# Randy; more of him bends, so he leans further and settles slower.
+
+KNEEL = dict(bob=8, knelt=True)
+GRASP = dict(near=((26, 52), (31, 58)), far=((18, 56), (30, 64)))
+CHIP.update({
+    # Unrolling the plan, reading down it, looking over its top at the
+    # spot, and seeing it there.
+    "plan1": Pose(near=((22, 49), (25, 46)), far=((9, 49), (13, 46)), prop="blueprint2", prop_at=(19, 45), lean=1, nod=2, look=(1, 1), face="intent"),
+    "plan2": Pose(near=((22, 50), (25, 48)), far=((9, 50), (13, 48)), prop="blueprint2", prop_at=(19, 47), lean=3, nod=-1, look=(2, 0), face="glance", antennae=1),
+    "plan3": Pose(near=((22, 48), (25, 45)), far=((9, 48), (13, 45)), prop="blueprint2", prop_at=(19, 44), lean=-1, bob=-1, squash=-1, face="awe", antennae=-2),
+    # A quick eager nod.
+    "yes1": Pose(near=((22, 48), (23, 53)), far=HANG, far_front=False, nod=-1, lean=-1, look=(1, -1), face="beam", antennae=-1),
+    "yes2": Pose(near=((22, 48), (23, 53)), far=HANG, far_front=False, nod=3, lean=2, look=(1, 1), face="beam", antennae=3),
+    # Reading the tape: held close, then the number got.
+    "read1": Pose(near=((24, 46), (25, 41)), far=HANG, far_front=False, prop="tape", lean=2, nod=2, look=(1, 1), face="intent"),
+    "read2": Pose(near=((24, 46), (26, 41)), far=((6, 40), (9, 34)), prop="tape", lean=-1, bob=-1, squash=-1, face="awe", antennae=-2),
+    # The tape snaps home: he's off the ground.
+    "snap": Pose(near=((24, 41), (28, 35)), far=((3, 41), (0, 35)), prop="tape", feet=((-1, 3), (1, 4)), bob=-3, squash=-2, hat=3, lean=-3, face="jolt", antennae=-3),
+    "snap2": Pose(near=((23, 46), (27, 45)), far=((4, 46), (2, 48)), prop="tape", bob=2, squash=1.5, kneel=2, lean=1, face="nervous", antennae=3),
+    # Down on a knee holding it for Randy: eyes on the leg; shrinking from
+    # the mallet with one eye open; the jolt of it, hat and all; and a look
+    # to see it's over.
+    "steady": Pose(**KNEEL, **GRASP, lean=2, look=(1, 1), face="intent"),
+    "brace": Pose(**KNEEL, **GRASP, lean=-4, squash=1.5, nod=2, look=(-1, 0), face="wince", antennae=-3),
+    "jolted": Pose(knelt=True, bob=5, **GRASP, lean=-2, squash=-2, hat=5, look=(0, 0), face="jolt", antennae=3),
+    "jolted2": Pose(**KNEEL, **GRASP, lean=-2, squash=1.5, hat=0, look=(0, 1), face="squash", antennae=-3),
+    "peek": Pose(**KNEEL, **GRASP, lean=0, nod=0, look=(1, 0), face="peek", antennae=1),
+    "eased": Pose(**KNEEL, **GRASP, lean=1, nod=1, look=(1, 0), face="relief"),
+    # Sawing from his heels to his fingertips: right back, right through.
+    "saw1": Pose(near=((15, 49), (19, 54)), far=STEADY, tool=SAW, reach=20, lean=-3, look=(1, 1), face="intent", antennae=2, feet=((-3, 0), (2, 0))),
+    "saw3": Pose(near=((26, 50), (31, 57)), far=STEADY, tool=SAW, reach=14, lean=4, bob=2, squash=1, look=(2, 1), face="set", antennae=-2, feet=((-3, 1), (2, 0)), extras=(("dust", 36, 68),)),
+    # Down to blow the dust off his cut, cheeks out.
+    "huff1": Pose(near=((22, 50), (24, 55)), far=STEADY, tool=(0.3, 1), lean=-1, nod=-1, squash=-1, face="ahh", antennae=-1),
+    "huff2": Pose(near=((22, 50), (24, 55)), far=STEADY, tool=(0.3, 1), lean=6, bob=2, nod=2, look=(2, 1), face="puffed", antennae=2, extras=(("spray", 29, 34), ("puff", 36, 38))),
+    # Leaning into the drill, shaken by it.
+    "bore1": Pose(near=((24, 50), (28, 56)), far=((14, 49), (25, 51)), drill=DRILL_WAY, stowed=0, lean=2, look=(1, 1), face="set", antennae=2, extras=(("curls", 37, 46),)),
+    "bore2": Pose(near=((24, 50), (29, 56)), far=((14, 49), (26, 51)), drill=DRILL_WAY, spin=1, stowed=0, lean=4, bob=1, look=(1, 1), face="set", antennae=-2, extras=(("curls2", 36, 44),)),
+    "bored": Pose(near=((23, 46), (25, 41)), far=HANG, far_front=False, drill=(0.5, -1), spin=None, stowed=0, lean=-2, look=(1, 0), face="smirk"),
+    # Hands together, delighted; clapping.
+    "clap1": Pose(near=((25, 45), (23, 38)), far=((4, 45), (8, 38)), lean=-1, bob=-1, squash=-1, face="awe", antennae=2),
+    "clap2": Pose(near=((23, 46), (17, 40)), far=((6, 46), (14, 40)), lean=1, bob=1, squash=1, nod=1, face="beam", antennae=-2),
+    # Giggling behind his hand at Randy.
+    "titter1": Pose(near=((22, 45), (20, 35)), far=HANG, far_front=False, lean=2, nod=1, squash=1, look=(1, 0), face="giggle", antennae=2),
+    "titter2": Pose(near=((22, 44), (20, 34)), far=HANG, far_front=False, lean=1, bob=-1, squash=-0.5, look=(1, 0), face="giggle", antennae=-2),
+    # Wiping his brow with his sleeve; a small shy thumbs up.
+    "mop1": Pose(near=HOLD, far=((0, 35), (4, 22)), tool=DOWN, lean=-1, face="relief", antennae=-1),
+    "mop2": Pose(near=HOLD, far=((1, 33), (15, 22)), tool=DOWN, lean=1, nod=1, face="relief", antennae=1, extras=(("sweat", 26, 18),)),
+    "aye": Pose(near=((24, 47), (27, 42)), far=HANG, far_front=False, prop="thumb", lean=-1, squash=-0.5, look=(1, 0), face="smirk"),
+    # Humming along, side to side.
+    "hum1": Pose(near=HOLD, far=HANG, far_front=False, tool=DOWN, lean=-3, look=(-1, 0), face="hum", antennae=3, feet=((0, 0), (0, 2)), extras=(("note", 27, 8),)),
+    "hum2": Pose(near=HOLD, far=HANG, far_front=False, tool=DOWN, lean=3, bob=1, look=(1, 0), face="hum", antennae=-3, feet=((0, 2), (0, 0)), extras=(("note", 30, 4),)),
+    # A sneeze: his whole length drawn up and back, and let go.
+    "ah1": Pose(near=((22, 46), (21, 40)), far=HANG, far_front=False, lean=-2, nod=-1, squash=-1, look=(0, -1), face="ahh", antennae=-2),
+    "ah2": Pose(near=((23, 44), (22, 37)), far=((3, 47), (0, 51)), lean=-6, bob=-2, nod=-2, squash=-2.5, look=(0, -1), face="ahh2", antennae=-4),
+    "chooh": Pose(near=((25, 52), (24, 58)), far=((4, 47), (-2, 50)), lean=8, bob=5, nod=3, squash=2.5, hat=3, kneel=3, look=(1, 1), face="choo", antennae=5, feet=((-3, 0), (1, 0)), extras=(("spray", 32, 36), ("spray", 36, 31), ("spray", 35, 40))),
+    "sniff": Pose(near=((23, 44), (21, 34)), far=HANG, far_front=False, lean=1, nod=1, look=(1, 1), face="nervous", antennae=-1),
+    # Reaching out, all worry, to poor Randy's thumb.
+    "ohno": Pose(near=((24, 42), (22, 34)), far=((4, 42), (7, 34)), lean=-3, squash=-1, bob=-1, face="nervous", antennae=-2),
+    "gasp": Pose(near=((25, 40), (24, 32)), far=((2, 40), (4, 32)), lean=-4, squash=-2, hat=2, bob=-2, face="jolt", antennae=3, feet=((0, 1), (0, 2))),
+    # Hauling: in low, then back with his whole long self.
+    "haul1": Pose(near=((25, 52), (31, 57)), far=((15, 54), (29, 58)), bob=5, kneel=5, lean=4, squash=1, look=(1, 1), face="set", feet=((-3, 0), (2, 0))),
+    "haul2": Pose(near=((23, 51), (26, 55)), far=((13, 53), (24, 56)), bob=5, kneel=8, lean=-7, squash=-1, look=(1, 0), face="heave", antennae=-3, feet=((-4, 0), (3, 1))),
+    # A finger to his lips: shh.
+    "shh": Pose(near=((24, 44), (23, 35)), far=((3, 47), (0, 51)), prop="up", lean=3, nod=1, look=(1, 0), face="shush"),
+    # Coming up off his knee.
+    "carry": Pose(near=((23, 50), (28, 54)), far=((13, 52), (26, 55)), lean=-2, bob=2, kneel=2, face="relief", antennae=1),
+})
+between(CHIP, "plan12", "plan1", "plan2", 0.5, face="blink")
+between(CHIP, "plan23", "plan2", "plan3", 0.5, nod=1, face="blink")
+between(CHIP, "plan>yes", "plan3", "yes1", 0.6, prop=None)
+between(CHIP, "yes12", "yes1", "yes2", 0.5)
+between(CHIP, "read12", "read1", "read2", 0.5, face="blink")
+between(CHIP, "snap12", "snap", "snap2", 0.5, hat=4, antennae=0)
+between(CHIP, "snap>rest", "snap2", "tapehold", 0.5, face="relief")
+between(CHIP, "kneel1", "nod", "steady", 0.45, knelt=False, kneel=5, nod=1, face="intent")
+between(CHIP, "steady>brace", "steady", "brace", 0.5)
+between(CHIP, "brace>jolted", "jolted", "jolted2", 0.5, face="jolt", hat=4, antennae=0)
+between(CHIP, "jolted>peek", "jolted2", "peek", 0.5, face="squash")
+between(CHIP, "rise", "steady", "rest", 0.5, knelt=False, kneel=4, tool=None, nod=1, face="blink", antennae=-2)
+between(CHIP, "saw2", "saw1", "saw3", 0.5, bob=1, extras=(("dust", 38, 67),))
+between(CHIP, "saw4", "saw3", "saw1", 0.5, bob=0, antennae=-2, extras=())
+between(CHIP, "saw>huff", "saw4", "huff1", 0.5, face="blink")
+between(CHIP, "huff12", "huff1", "huff2", 0.5, face="puffed", extras=())
+between(CHIP, "bore>bored", "bore1", "bored", 0.5, spin=None, extras=())
+between(CHIP, "clap12", "clap1", "clap2", 0.5)
+between(CHIP, "rest>mop", "rest", "mop1", 0.5, face="blink")
+between(CHIP, "mop12", "mop1", "mop2", 0.5)
+between(CHIP, "hum12", "hum1", "hum2", 0.5, bob=-1, antennae=3, feet=((0, 0), (0, 0)), extras=(("note", 29, 6),))
+between(CHIP, "hum21", "hum2", "hum1", 0.5, bob=-1, antennae=-3, feet=((0, 0), (0, 0)), extras=(("note", 28, 1),))
+between(CHIP, "rest>ah", "rest", "ah1", 0.5, tool=None)
+between(CHIP, "ah12", "ah1", "ah2", 0.5)
+between(CHIP, "choo>sniff", "chooh", "sniff", 0.5, face="squash", extras=())
+between(CHIP, "sniff>rest", "sniff", "rest", 0.5, tool=None)
+between(CHIP, "gasp>ohno", "gasp", "ohno", 0.5)
+between(CHIP, "haul12", "haul1", "haul2", 0.45, antennae=3)
+between(CHIP, "haul21", "haul2", "haul1", 0.5, antennae=-2)
+between(CHIP, "rest>haul", "nod", "haul1", 0.5, nod=1)
+for i in range(1, 5):
+    between(CHIP, f"walk{i}b", f"walk{i}", f"walk{i % 4 + 1}", 0.5)
+CHIP["tape3"] = replace(CHIP["tape1"], feet=((-2, 0), (2, 0)), antennae=-1, look=(1, 0))
+CHIP["tape4"] = replace(CHIP["tape2"], feet=((0, 0), (0, 1)), antennae=1, look=(1, 0))
 
 
 def draw_chip(f: Figure, frame: str) -> None:
     pose = CHIP[frame]
     b = pose.bob
+    q = pose.squash
+    f.lean_by(pose.lean, CHIP_HIP + b, CHIP_SHOULDERS[0][1] + b)
 
     def far_arm() -> None:
         sx, sy = CHIP_SHOULDERS[0]
@@ -1242,7 +1725,7 @@ def draw_chip(f: Figure, frame: str) -> None:
         f.capsule([(foot[0] - 2.5, foot[1] + 0.5), (foot[0] + 2.5, foot[1] + 0.5)], 1.3, CUFF, "leg")
         boot(f, foot[0] + 0.5, foot[1] + 5.2)
     # The jumpsuit's top: buttons, a chest pocket, the belt, a pouch.
-    f.blob(13.5, 47.5 + b, 7.5, 9.5, SAGE, "thorax", p=3.0, soft=0.7)
+    f.blob(13.5, 47.5 + b + q * 0.4, 7.5 + q * 0.5, 9.5 - q * 0.4, SAGE, "thorax", p=3.0, soft=0.7)
     for y in range(43, 53, 3):
         f.put(13, y + b, GOLD[2], "mark")
     for xx in range(15, 19):
@@ -1260,23 +1743,25 @@ def draw_chip(f: Figure, frame: str) -> None:
     # The neck and the collar round it, the head: a maroon hood round a
     # cream face, then the hat and antennae.
     d = pose.head_dx
-    f.capsule([(13.5 + d, 34 + b), (13.5, 39 + b)], 1.8, MAROON, "head")
+    n, h = pose.nod + max(0, _whole(q * 0.7)), pose.hat - _whole(q * 0.7)
+    lx, ly = _whole(pose.look[0]), _whole(pose.look[1])
+    f.capsule([(13.5 + d, 34 + b + min(n, 3)), (13.5, 39 + b)], 1.8, MAROON, "head")
     for i in range(3):
         f.put(11 + i, 38 + b + i, "sage3", "thorax")
         f.put(16 - i, 38 + b + i, "sage3", "thorax")
         f.put(11 + i, 39 + b + i, "sage1", "thorax")
         f.put(16 - i, 39 + b + i, "sage1", "thorax")
-    head = (14.0 + d, 25.0 + b, 11.0, 10.5)
+    head = (14.0 + d, 25.0 + b + n, 11.0 + q * 0.7, 10.5 - q * 0.7)
     f.blob(*head, MAROON, "head", p=2.1)
 
     def in_head(x, y):
         u, v = (x + 0.5 - head[0]) / head[2], (y + 0.5 - head[1]) / head[3]
         return abs(u) ** 2.1 + abs(v) ** 2.1 <= 1
 
-    f.blob(15.5 + d, 29 + b, 8.6, 7.0, CREAM, "head", keep=in_head, outline=False, soft=0.6)
-    face(f, CHIP_FACE, 7 + d, 21 + b, pose.face)
-    hat(f, 14 + d, 17 + b, 11.5, 9, (2 + d, 27 + d), panel=True)
-    antennae(f, ((9 + d, 10), (19 + d, 10)), b, pose.antennae)
+    f.blob(15.5 + d + lx * 0.5, 29 + b + n, 8.6 + q * 0.4, 7.0 - q * 0.3, CREAM, "head", keep=in_head, outline=False, soft=0.6)
+    face(f, CHIP_FACE, 7 + d + lx, 21 + b + n + ly, pose.face)
+    hat(f, 14 + d, 17 + b + n - h, 11.5, 9, (2 + d, 27 + d), panel=True)
+    antennae(f, ((9 + d, 10), (19 + d, 10)), b + n - h, pose.antennae)
     if pose.far_front:
         far_arm()
     # The saw and the near arm.
@@ -1671,37 +2156,98 @@ CREW = {
 }
 
 
+# How many frames to a row of its sheet: a texture no wider than any phone
+# can hold. Each look (facing right, left, each wearing its headlamp) starts
+# a row of its own (`VisitorKind.columns`).
+COLUMNS = 56
+
+
+def hand_of(who: str, frame: str) -> tuple[float, float] | None:
+    """Where its near hand is from its feet in [frame], facing right,
+    leaning and all, for the props the game draws to it."""
+    _, _, poses, middle, ground = CREW[who]
+    pose = poses.get(frame)
+    if pose is None:
+        return None
+    hip, shoulder = (RANDY_HIP, RANDY_SHOULDERS[0][1]) if who == "ant_randy" else (CHIP_HIP, CHIP_SHOULDERS[0][1])
+    hx, hy = pose.near[1]
+    fx = json.load(open(ROOT / f"assets/content/visitors/{who}.json"))["foot"][0]
+    x = hx + leant(pose.lean, hip, shoulder, hy) + round(fx - middle) - fx
+    return (_whole(x * 2) / 2, _whole((hy + pose.bob - ground) * 2) / 2)
+
+
+def sync_frames(who: str) -> None:
+    """Lists [who]'s frames in its manifest: those it has, in their places,
+    then any new pose."""
+    path = ROOT / f"assets/content/visitors/{who}.json"
+    text = path.read_text()
+    poses = CREW[who][2]
+    was = json.loads(text)["frames"]
+    have = [f for f in was if f in poses or f in CLIMBS]
+    have += [f for f in (*poses, *CLIMBS) if f not in have]
+    if have == was:
+        return
+    rows, line = [], ""
+    for f in have:
+        bit = json.dumps(f) + ", "
+        if len(line) + len(bit) > 92:
+            rows.append(line.rstrip())
+            line = ""
+        line += bit
+    rows.append(line.rstrip(", "))
+    block = '"frames": [\n' + "\n".join("    " + r for r in rows) + "\n  ]"
+    path.write_text(re.sub(r'"frames": \[.*?\]', lambda _: block, text, count=1, flags=re.S))
+    print(f"listed {len(have)} frames in {path.name}")
+
+
+def draw_look(job):
+    """One look of an ant (facing left or not, its headlamp on or not):
+    each of its frames' colors, parts and headlamp spot."""
+    who, frames, (W, H), at, left, lamp = job
+    draw, climbing = CREW[who][:2]
+    rgba = {"": b"\0\0\0\0"} | {n: bytes.fromhex(h.lstrip("#")) + b"\xff" for n, h in PAL.items()}
+    cells = []
+    for frame in frames:
+        fig = Figure((W, H), at, left, lamp)
+        if frame in CLIMBS:
+            climbing["carry" if frame.startswith("dash") else frame[:-1]](fig, frame)
+        else:
+            draw(fig, frame)
+        cells.append((
+            b"".join(rgba[n] for line in fig.color for n in line),
+            bytes(PARTS.index(p) * 20 for line in fig.part for p in line),
+            fig.lamp_at,
+        ))
+    return left, lamp, cells
+
+
 def write(who: str) -> dict[str, tuple[float, float, str]]:
     """Writes [who]'s sheet and parts, and returns where its headlamp is in
     each frame, facing right (`headlamp`)."""
+    sync_frames(who)
     manifest = json.load(open(ROOT / f"assets/content/visitors/{who}.json"))
-    draw, climbing, poses, middle, ground = CREW[who]
+    _, _, poses, middle, ground = CREW[who]
     frames = manifest["frames"]
     if set(frames) != set(poses) | set(CLIMBS):
         raise SystemExit(f"{who}.json's frames must be its poses and {CLIMBS}: {sorted(poses)}")
     W, H = manifest["size"]
     fx, fy = manifest["foot"]
     at = (round(fx - middle), fy - ground)
-    sheet = Image.new("RGBA", (W * len(frames), H * 4), (0, 0, 0, 0))
+    columns = min(COLUMNS, len(frames))
+    rows = -(-len(frames) // columns)
+    sheet = Image.new("RGBA", (W * columns, H * 4 * rows), (0, 0, 0, 0))
     parts = Image.new("L", sheet.size, 0)
     lamps = {}
-    for row, (left, lamp) in enumerate(((False, False), (True, False), (False, True), (True, True))):
-        for i, frame in enumerate(frames):
-            fig = Figure((W, H), at, left, lamp)
-            if frame in CLIMBS:
-                climbing["carry" if frame.startswith("dash") else frame[:-1]](fig, frame)
-            else:
-                draw(fig, frame)
+    # Each look on its own, side by side: they don't depend on each other.
+    with ProcessPoolExecutor(4) as pool:
+        looks = pool.map(draw_look, [(who, frames, (W, H), at, left, lamp) for lamp in (False, True) for left in (False, True)])
+    for row, (left, lamp, cells) in enumerate(looks):
+        for i, (frame, (color, part, spot)) in enumerate(zip(frames, cells)):
+            xy = (i % columns * W, (row * rows + i // columns) * H)
+            sheet.paste(Image.frombytes("RGBA", (W, H), color), xy)
+            parts.paste(Image.frombytes("L", (W, H), part), xy)
             if lamp and not left:
-                lamps[frame] = fig.lamp_at
-            for y in range(H):
-                for x in range(W):
-                    xy = (i * W + x, row * H + y)
-                    name = fig.color[y][x]
-                    if name:
-                        h = PAL[name].lstrip("#")
-                        sheet.putpixel(xy, tuple(int(h[k : k + 2], 16) for k in (0, 2, 4)) + (255,))
-                    parts.putpixel(xy, PARTS.index(fig.part[y][x]) * 20)
+                lamps[frame] = spot
     sheet.save(ROOT / f"art/source/visitor_{who}.png")
     parts.save(ROOT / f"art/source/visitor_{who}_parts.png")
     print(f"wrote art/source/visitor_{who}.png and its parts")

@@ -38,37 +38,123 @@ void main() {
     expect(done.t, lessThan(story.seconds));
   });
 
-  test('its loop is a swing of the mallet, and fills a longer build', () {
-    expect(story.loopTime, greaterThan(0.3));
-    expect(story.loopsFor(story.seconds - 1), 0);
-    final loops = story.loopsFor(story.seconds + 10);
-    expect(story.lengthWith(loops), lessThanOrEqualTo(story.seconds + 10));
-    expect(story.lengthWith(loops + 1), greaterThan(story.seconds + 10));
-    // Before the loop as written, then round it, then the rest shifted.
-    final l = story.loop;
-    expect(story.timeIn(l.from - 1, 3), l.from - 1);
-    final round = story.timeIn(l.to + story.loopTime * 1.5, 3);
-    expect(round, closeTo(l.from + story.loopTime / 2, 1e-9));
-    expect(story.timeIn(story.lengthWith(3), 3), closeTo(story.seconds, 1e-9));
-    // Round the loop, Randy swings as he does in it.
-    for (var k = 0.0; k < story.loopTime; k += 0.05) {
-      final once = story.poseOf('ant_randy', l.from + k)!;
-      final again = story.poseOf(
-        'ant_randy',
-        story.timeIn(l.to + story.loopTime * 2 + k, 3),
-      )!;
-      expect(again.frame, once.frame);
-      expect(again.at, once.at);
+  final stories = {
+    for (final id in ['trampoline', 'bed', 'waterfall'])
+      id: ThingKind.fromJson(_json('assets/content/things/$id.json')),
+  };
+
+  test('each thing they build has a story, of frames there are', () {
+    for (final MapEntry(key: id, value: kind) in stories.entries) {
+      final s = kind.story!;
+      for (final MapEntry(key: who, value: frames) in s.frames.entries) {
+        expect(ants[who]!.frames, containsAll(frames), reason: '$id: $who');
+      }
+      for (final p in s.props) {
+        if (p.frame case final f?) expect(kind.frames, contains(f), reason: id);
+      }
+      // Its water runs only once it's built.
+      if (id == 'waterfall') {
+        expect(s.props.map((p) => p.frame), isNot(contains('rest')));
+      }
+      for (final k in s.keys.values.expand((ks) => ks)) {
+        if (k.holds.isNotEmpty) expect(k.holds.length, k.frames.length);
+      }
     }
   });
 
-  test('a build with time to spare loops; a short one plays quicker', () {
-    final spare = BuildShow.fit(story, story.seconds + story.loopTime * 3.5);
-    expect(spare, (loops: 3, pace: 1.0));
-    final short = BuildShow.fit(story, story.seconds * 0.8);
-    expect(short.loops, 0);
+  test('a gag leaves them as it found them, so any cut runs on', () {
+    for (final MapEntry(key: id, value: kind) in stories.entries) {
+      final s = kind.story!;
+      expect(s.gags.length, greaterThanOrEqualTo(5), reason: id);
+      for (final g in s.gags) {
+        for (final who in ants.keys) {
+          final before = s.poseOf(who, g.from - 1e-3)!;
+          final after = s.poseOf(who, g.to - 1e-3)!;
+          final reason = '$id: $who in ${g.name}';
+          expect((after.at - before.at).distance, lessThan(1), reason: reason);
+          expect(after.left, before.left, reason: reason);
+        }
+      }
+      // Played through with some of them, nobody jumps across.
+      final cut = s.cutFor(const StoryCut([]).lengthOf(s) + 9, seed: 4);
+      for (final who in ants.keys) {
+        var last = s.poseOf(who, 0)!.at;
+        for (var t = 0.0; t < cut.lengthOf(s); t += 1 / 30) {
+          final at = s.poseOf(who, cut.timeIn(s, t))!.at;
+          expect((at - last).distance, lessThan(6), reason: '$id: $who at $t');
+          last = at;
+        }
+      }
+    }
+  });
+
+  test('a longer build has more gags, not the same again', () {
+    final bare = const StoryCut([]).lengthOf(story);
+    expect(story.cutFor(bare).gags, isEmpty);
+    expect(story.cutFor(bare - 5).gags, isEmpty);
+    final spare = story.cutFor(bare + 10);
+    expect(spare.gags.length, greaterThanOrEqualTo(2));
+    expect(spare.gags.toSet(), hasLength(spare.gags.length));
+    expect(spare.lengthOf(story), lessThanOrEqualTo(bare + 10));
+    // Which ones differ from build to build, and don't for the same one.
+    String named(int seed) =>
+        [for (final g in story.cutFor(bare + 10, seed: seed).gags) g.name]
+            .join(' ');
+    expect({for (var i = 0; i < 12; i++) named(i)}.length, greaterThan(3));
+    expect(named(5), named(5));
+    // Only a very long one sees any again, and once it's seen them all.
+    final long = story.cutFor(story.seconds + 12);
+    expect(long.gags.length, greaterThan(story.gags.length));
+    expect(long.gags.toSet(), hasLength(story.gags.length));
+  });
+
+  test('a cut plays the story on from start to end', () {
+    final bare = const StoryCut([]);
+    final first = story.gags.first;
+    expect(bare.timeIn(story, first.from - 0.5), first.from - 0.5);
+    expect(
+      bare.timeIn(story, bare.lengthOf(story)),
+      closeTo(story.seconds, 1e-6),
+    );
+    // With one, it's let in where it comes and the rest follows it.
+    final last = story.gags.last;
+    final one = StoryCut([last]);
+    final length = one.lengthOf(story);
+    expect(length, closeTo(bare.lengthOf(story) + last.to - last.from, 1e-9));
+    expect(one.timeIn(story, length), closeTo(story.seconds, 1e-6));
+    final seen = [for (var t = 0.0; t < length; t += 0.1) one.timeIn(story, t)];
+    expect(seen.any((t) => t > last.from && t < last.to), isTrue);
+    expect(
+      seen.any((t) => t > first.from + 0.1 && t < first.to - 0.1),
+      isFalse,
+    );
+  });
+
+  test('a build with time to spare has gags; a short one plays quicker', () {
+    final bare = const StoryCut([]).lengthOf(story);
+    final spare = BuildShow.fit(story, bare + 9);
+    expect(spare.cut.gags, isNotEmpty);
+    expect(spare.pace, inInclusiveRange(BuildShow.slowest, 1));
+    final short = BuildShow.fit(story, bare * 0.8);
+    expect(short.cut.gags, isEmpty);
     expect(short.pace, closeTo(1.25, 1e-9));
     expect(BuildShow.fit(story, 1).pace, BuildShow.quickest);
+  });
+
+  test('no one\'s left standing: they act right through', () {
+    for (final MapEntry(key: id, value: kind) in stories.entries) {
+      final s = kind.story!;
+      for (final who in ants.keys) {
+        var held = 0.0;
+        var last = '';
+        for (var t = 0.0; t < s.seconds; t += 0.05) {
+          final frame = s.poseOf(who, t)!.frame;
+          held = frame == last ? held + 0.05 : 0;
+          last = frame;
+          expect(held, lessThan(1.3), reason: '$id: $who, $frame at $t');
+        }
+      }
+    }
   });
 
   test('walking, an ant moves across and steps', () {
@@ -78,6 +164,11 @@ void main() {
     final b = story.poseOf('ant_chip', mid)!;
     expect((b.at.dx - walk.x).abs(), greaterThan(1));
     expect(b.at.dx, closeTo((walk.x + walk.to!) / 2, 1));
+    // It eases off and in.
+    double at(double s) =>
+        story.poseOf('ant_chip', walk.t + (walk.by! - walk.t) * s)!.at.dx;
+    expect((at(0.1) - at(0)).abs(), lessThan((at(0.55) - at(0.45)).abs() / 2));
+    expect((at(1) - at(0.9)).abs(), lessThan((at(0.55) - at(0.45)).abs() / 2));
     final seen = {
       for (var t = walk.t; t < walk.by!; t += 0.05)
         story.poseOf('ant_chip', t)!.frame,

@@ -280,7 +280,7 @@ class WorkLoop {
 /// it doing ([acting], set each frame by the game: `BuildStory`); then it
 /// cheers where it stands ([cheerFor], its [cheer], hopping [hopHeight]
 /// if it [hop]s) and goes back out the way it came: back to its way's end
-/// if the story took it elsewhere, down the ladder, back to where it set
+/// if the story took it elsewhere (round the thing's [water], if it has some), down the ladder, back to where it set
 /// off, done (the trip takes it from there). Its work starts [workFrom] of a loop in (a half: the pair take
 /// turns). With [still] (Reduce Motion) it walks but doesn't work its
 /// tool or hop. In art pixels and seconds; [frame] is the manifest frame
@@ -296,6 +296,7 @@ class BuildVisit {
     this.work = WorkLoop.hammer,
     this.cheer = defaultCheer,
     this.hop = true,
+    this.water,
     bool there = false,
     this.still = false,
     double delay = 0,
@@ -358,6 +359,10 @@ class BuildVisit {
   /// Whether it hops for joy as it cheers.
   final bool hop;
 
+  /// The water in the thing once it's built (a waterfall's pool), if any:
+  /// it goes round the front of it leaving.
+  final Rect? water;
+
   /// What the thing's story has it doing now, from the thing's foot
   /// ([site]), while it's building (the game sets it each frame); none,
   /// it works its [work] loop at its way's end.
@@ -367,6 +372,9 @@ class BuildVisit {
   /// leaving, when the story left it somewhere else; null once it's
   /// back on its way.
   Offset? _off;
+
+  /// The points it walks by, from there, to where it's back on its way.
+  final List<Offset> _back = [];
 
   /// How far it's walked back to its way, for its legs.
   double _offWalked = 0;
@@ -494,15 +502,14 @@ class BuildVisit {
 
   /// The frame it shows now (its manifest's).
   String get frame => switch (_phase) {
-    BuildPhase.leaving when _off != null =>
-      'walk${(_offWalked / stride).floor() % 4 + 1}',
+    BuildPhase.leaving when _off != null => _walkFrameAt(_offWalked),
     BuildPhase.building when _acting != null => _acting!.frame,
     BuildPhase.arriving || BuildPhase.leaving =>
       climbing
           ? 'climb${_climbFrame + 1}'
           : overRim
           ? _overFrame
-          : 'walk${_walkFrame + 1}',
+          : _walkFrameAt(_along),
     BuildPhase.building => still ? 'rest' : work.frameAt(_clock + _workFrom),
     BuildPhase.cheering => still ? 'happy' : _cheerFrame,
     BuildPhase.done => 'rest',
@@ -525,7 +532,12 @@ class BuildVisit {
     return from < 0.5 ? 'over1' : 'over2';
   }
 
-  int get _walkFrame => (_along / stride).floor() % 4;
+  /// Its walk [walked] along: a step every [stride], the passing step
+  /// (`walk1b`) halfway to the next.
+  String _walkFrameAt(double walked) {
+    final half = (walked * 2 / stride).floor();
+    return 'walk${half ~/ 2 % 4 + 1}${half.isOdd ? 'b' : ''}';
+  }
 
   /// Which hand's up: it swaps halfway up each rung.
   int get _climbFrame => (_gaitAt(_along).into / rung).round() % 2;
@@ -570,12 +582,52 @@ class BuildVisit {
     // Cheering where the story left it, then back to its way from there.
     final here = at;
     if (_acting case final a?) _left = a.left;
-    if ((here - _way.last).distance > 0.5) {
+    final joins = _joinsAt;
+    if ((here - _way[joins]).distance > 0.5) {
       _off = here;
       _offWalked = 0;
+      _back
+        ..clear()
+        ..addAll(_roundWater(here, _way[joins]));
+      _along = _length(_way.sublist(0, joins + 1));
     }
     _phase = BuildPhase.cheering;
     _clock = 0;
+  }
+
+  /// Which point of its way it goes back to leaving: its end, or, with
+  /// water lying across it now, the last before that.
+  int get _joinsAt {
+    final first = math.min(gaits.length, _way.length - 1);
+    for (var i = first; i < _way.length - 1; i++) {
+      if (_wet(_way[i], _way[i + 1])) return i;
+    }
+    return _way.length - 1;
+  }
+
+  /// Whether going straight from [a] to [b] crosses the [water].
+  bool _wet(Offset a, Offset b) {
+    final water = this.water;
+    if (water == null) return false;
+    final steps = math.max(1, (b - a).distance.ceil());
+    return [for (var i = 0; i <= steps; i++) Offset.lerp(a, b, i / steps)!]
+        .any(water.contains);
+  }
+
+  /// The points to walk by from [from] to [to]: straight there, or round
+  /// the front of the [water] if that's in between.
+  List<Offset> _roundWater(Offset from, Offset to) {
+    if (!_wet(from, to)) return [to];
+    final water = this.water!;
+    Offset corner(Offset near) => Offset(
+      near.dx < water.center.dx
+          ? math.min(near.dx, water.left)
+          : math.max(near.dx, water.right),
+      water.bottom,
+    );
+    final first = corner(from), second = Offset(to.dx, water.bottom);
+    if (to.dy >= water.bottom) return [first, to];
+    return [first, if (!_wet(second, to)) second else corner(to), to];
   }
 
   void update(double dt) {
@@ -602,15 +654,16 @@ class BuildVisit {
         if (_clock >= cheerFor) _phase = BuildPhase.leaving;
       case BuildPhase.leaving:
         if (_off case final from?) {
-          // Back to its way's end first, a walk.
-          final to = _way.last;
+          // Back to its way first, a walk.
+          final to = _back.first;
           final d = (to - from).distance;
           final step = speed * dt;
           _offWalked += math.min(step, d);
           if (d > 0.01) _left = to.dx < from.dx;
           if (step >= d) {
-            _off = null;
-            _walk(dt - d / speed, forward: false);
+            _back.removeAt(0);
+            _off = _back.isEmpty ? null : to;
+            if (_off == null) _walk(dt - d / speed, forward: false);
           } else {
             _off = from + (to - from) * (step / d);
           }

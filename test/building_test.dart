@@ -602,8 +602,10 @@ void main() {
         final fit = BuildShow.fit(
           show.story,
           trampoline.buildTime.inMilliseconds / 1000 - show.arriveIn,
+          seed: show.readyAt.millisecondsSinceEpoch ~/ 1000,
         );
-        expect((loops: show.loops, pace: show.pace), fit);
+        expect(show.cut.gags, fit.cut.gags);
+        expect(show.pace, fit.pace);
         expect(show.timeAt(game.gardenTime, game.playRate), lessThan(1));
         game.update(1 / 30);
         for (final b in builders) {
