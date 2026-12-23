@@ -102,17 +102,18 @@ CURL = ["..KKK.",
         "KoK.K.",
         ".K....."]
 CURL_AT = (15, 5)
-# A little one: a gold shield over its mouth, a cream ring hanging under
-# it.
-PACIFIER = [".KKKKKKK.",
-            "KyyyGGGgK",
-            ".KKKyKKK.",
-            "...KgK...",
-            "..KFFFK..",
-            "..KF.cK..",
-            "..KcccK..",
-            "...KKK..."]
-PACIFIER_AT = (14, 32)
+# Kept simple so it reads at a glance: a wide, rounded mint shield over its
+# mouth (mint, so it doesn't read as a beak on its warm face) with a round
+# cream button in its middle.
+dl.KEY.update({"t": "lacquer2", "T": "lacquer3", "w": "lacquer4"})
+PACIFIER = ["..KKKKKKK..",
+            ".KwwwwwTTK.",
+            "KwFwKKKwTTK",
+            "KwwKFFCKTTK",
+            "KwTKFCcKTtK",
+            ".KTTKKKTtK.",
+            ".KKKKKKKKK."]
+PACIFIER_AT = (13, 32)
 PACIFIED = {"rest", "half", "shut", "curious", "happy", "hide"}
 
 
@@ -189,8 +190,7 @@ def head(face_name, sway):
         for dy, row in enumerate(PACIFIER):
             for dx, ch in enumerate(row):
                 if ch != ".":
-                    part = "small_dome" if dy < 2 else "flat"
-                    out[(PACIFIER_AT[0] + dx, PACIFIER_AT[1] + dy)] = (ch, part, False)
+                    out[(PACIFIER_AT[0] + dx, PACIFIER_AT[1] + dy)] = (ch, "small_dome", False)
     return {(x + HX, y + HY): v for (x, y), v in out.items()}
 
 
@@ -363,7 +363,7 @@ def frames():
 # height). Only its rows from [LYING_TOP] (its manifest's `chin`, where the
 # game stops drawing its head: above its tail's first segment, which pokes
 # up beside its chin standing) for `draw_ladybug.py`'s [LYING_ROWS]; the
-# bottom of its head (its chin and pacifier's ring) is drawn over them.
+# bottom of its head (its chin and pacifier) is drawn over them.
 LYING_TOP = 37
 LYING_SEGMENTS = [(54.0, 39.0, 10.5, 5.6), (54.0, 43.4, 8.6, 3.6),
                   (54.0, 46.4, 6.6, 2.5), (54.0, 48.2, 4.4, 1.4)]

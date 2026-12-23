@@ -308,27 +308,27 @@ void main() {
     final px = await bytesOf(await decode(baby.look.sprite));
     final w = baby.size.width.toInt();
     final sheet = w * baby.poses.length;
-    final gold = {
-      for (final c in [Palette.glow0, Palette.glow1, Palette.glow2])
+    final mint = {
+      for (final c in [Palette.lacquer2, Palette.lacquer3, Palette.lacquer4])
         c.toARGB32(),
     };
-    // Its pacifier's gold shield and knob, over its mouth.
+    // Its pacifier's mint shield, over its mouth.
     int pacifierIn(CritterPose pose) {
       var n = 0;
       final left = baby.frameLeft(pose).toInt();
-      for (var y = 34; y < 46; y++) {
+      for (var y = 32; y < 37; y++) {
         for (var x = 48; x < 62; x++) {
           final i = (y * sheet + left + x) * 4;
           final argb =
               px[i + 3] << 24 | px[i] << 16 | px[i + 1] << 8 | px[i + 2];
-          if (gold.contains(argb)) n++;
+          if (mint.contains(argb)) n++;
         }
       }
       return n;
     }
 
-    expect(pacifierIn(CritterPose.rest), greaterThan(4));
-    expect(pacifierIn(CritterPose.happy), greaterThan(4));
+    expect(pacifierIn(CritterPose.rest), greaterThan(15));
+    expect(pacifierIn(CritterPose.happy), greaterThan(15));
     expect(pacifierIn(CritterPose.gulp), 0);
     expect(pacifierIn(CritterPose.munch), 0);
   });
