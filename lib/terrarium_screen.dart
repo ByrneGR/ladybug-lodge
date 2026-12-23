@@ -2159,6 +2159,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   /// ([LongWait.of]): its pill says the jar's caught up for now.
   Duration? _milestoneWait;
 
+  /// Whether the caught-up pill has blown away; it's back the next time the
+  /// jar's caught up, once a quest has shown in between.
+  bool _caughtUpDusted = false;
+
   /// Keeps the quest on show and [_milestoneWait] up to date: while the
   /// next in order waits on time, a quest of a thing the jar has shows in
   /// its place ([QuestQueue.aside]); with none to do, a long wait's pill.
@@ -2176,6 +2180,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       if (m != null && aside == null && !_milestones.ready) {
         wait = LongWait.of(m, waits);
       }
+      if (m != null && wait == null) _caughtUpDusted = false;
     }
     String? said(Duration? d) => d == null ? null : LongWait.later(d);
     if (said(wait) == said(_milestoneWait)) {
@@ -2951,6 +2956,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                     bug: _firstBugName,
                     food: _firstFood,
                     wait: _milestoneWait,
+                    dusted: _caughtUpDusted,
+                    onDusted: () => setState(() => _caughtUpDusted = true),
                     onCollect: _collectMilestone,
                     onDemo: demoFor(_milestones.current) == null
                         ? null

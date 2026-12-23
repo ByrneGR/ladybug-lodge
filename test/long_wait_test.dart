@@ -181,5 +181,90 @@ void main() {
       expect(find.text('Grow Dotty'), findsOneWidget);
       expect(find.text(LongWait.title), findsNothing);
     });
+
+    for (final still in [false, true]) {
+      testWidgets('blows away once read, and stays gone till the next wait'
+          '${still ? ' (Reduce Motion)' : ''}', (tester) async {
+        var dusted = false;
+        var tapsBehind = 0;
+        Future<void> show(Duration? wait) => tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: still),
+              child: Scaffold(
+                body: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => tapsBehind++,
+                      ),
+                    ),
+                    StatefulBuilder(
+                      builder: (context, setState) => Align(
+                        alignment: Alignment.topCenter,
+                        child: MilestoneCard(
+                          milestones: m,
+                          bug: 'Dotty',
+                          wait: wait,
+                          dusted: dusted,
+                          onDusted: () => setState(() => dusted = true),
+                          onCollect: (_) {},
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await show(const Duration(hours: 3));
+        await tester.pump(const Duration(seconds: 1));
+        final at = tester.getCenter(find.text(LongWait.title));
+        await tester.pump(const Duration(milliseconds: 1500));
+        expect(dusted, isFalse, reason: 'time to read it');
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(dusted, still, reason: 'with Reduce Motion it just goes');
+        await tester.tapAt(at);
+        expect(tapsBehind, 1, reason: 'a tap reaches the jar through dust');
+        await tester.pumpAndSettle();
+        expect(dusted, isTrue);
+        expect(find.text(LongWait.title), findsNothing);
+        await show(null);
+        await tester.pumpAndSettle();
+        expect(find.text('Grow Dotty'), findsOneWidget);
+      });
+    }
+
+    testWidgets('waits while its help is open over it', (tester) async {
+      var dusted = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MilestoneCard(
+              milestones: m,
+              bug: 'Dotty',
+              wait: const Duration(hours: 3),
+              onDusted: () => dusted = true,
+              onCollect: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(LongWait.title));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(dusted, isFalse);
+      await tester.tap(find.text(MilestoneHelp.gotIt));
+      await tester.pumpAndSettle();
+      await tester.pump(MilestoneCard.caughtUpFor);
+      await tester.pumpAndSettle();
+      expect(dusted, isTrue);
+    });
   });
 }

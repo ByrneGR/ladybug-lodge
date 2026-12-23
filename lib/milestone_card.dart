@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'art/palette.dart';
 import 'bank.dart';
+import 'dust_away.dart';
 import 'field_book_view.dart';
 import 'world/long_wait.dart';
 import 'world/milestones.dart';
@@ -30,6 +31,8 @@ class MilestoneCard extends StatefulWidget {
     required this.bug,
     this.food = 'food',
     this.wait,
+    this.dusted = false,
+    this.onDusted,
     required this.onCollect,
     this.onDemo,
     super.key,
@@ -44,6 +47,14 @@ class MilestoneCard extends StatefulWidget {
   /// and a tap says the jar keeps going while the player's away, so come
   /// back later (no clock: [LongWait.later]).
   final Duration? wait;
+
+  /// Whether the caught-up pill has had its say and blown away, so nothing
+  /// shows till there's a quest again. The screen keeps it ([onDusted]), as
+  /// this is taken down whenever a card or the shop opens.
+  final bool dusted;
+
+  /// The caught-up pill has just blown away ([DustAway]).
+  final VoidCallback? onDusted;
 
   final Milestones milestones;
 
@@ -73,6 +84,10 @@ class MilestoneCard extends StatefulWidget {
 
   /// How long one collected takes to leave and the next to drop in.
   static const swapTime = Duration(milliseconds: 750);
+
+  /// How long the caught-up pill shows, its drop in ([swapTime]) and a
+  /// moment to read it, before it crumbles into dust.
+  static const caughtUpFor = Duration(seconds: 3);
 
   /// How solid the pill is while its milestone isn't done: a little
   /// see-through, so the window's view shows behind it. Done, it's solid.
@@ -132,6 +147,14 @@ class _MilestoneCardState extends State<MilestoneCard> {
     });
   }
 
+  /// The caught-up pill's blown away, unless a quest has since come back.
+  void _dusted() {
+    final m = widget.milestones;
+    if (m.current == null || (!m.ready && widget.wait != null)) {
+      widget.onDusted?.call();
+    }
+  }
+
   void _collectNow() {
     _collect?.cancel();
     _collect = null;
@@ -164,7 +187,11 @@ class _MilestoneCardState extends State<MilestoneCard> {
         MediaQuery.disableAnimationsOf(context);
     final ready = milestones.ready;
     final wait = ready ? null : widget.wait;
-    final Key key = m == null
+    final caughtUp = m == null || wait != null;
+    final gone = caughtUp && widget.dusted;
+    final Key key = gone
+        ? const ValueKey('dusted')
+        : m == null
         ? const ValueKey('caughtUp')
         : wait != null
         ? const ValueKey('waiting')
@@ -172,10 +199,18 @@ class _MilestoneCardState extends State<MilestoneCard> {
     final shown = ConstrainedBox(
       key: key,
       constraints: const BoxConstraints.tightFor(width: MilestoneCard.width),
-      child: m == null
-          ? _CaughtUpPill(onTap: () => CaughtUpHelp.show(context))
+      child: gone
+          ? const SizedBox.shrink()
+          : m == null
+          ? _CaughtUpPill(
+              still: still,
+              onGone: _dusted,
+              onTap: () => CaughtUpHelp.show(context),
+            )
           : wait != null
           ? _CaughtUpPill(
+              still: still,
+              onGone: _dusted,
               title: LongWait.title,
               hint: LongWait.hint,
               onTap: () => CaughtUpHelp.show(
@@ -203,9 +238,11 @@ class _MilestoneCardState extends State<MilestoneCard> {
             ),
     );
     return Semantics(
-      liveRegion: true,
-      button: true,
-      label: m == null
+      liveRegion: !gone,
+      button: !gone,
+      label: gone
+          ? null
+          : m == null
           ? '${CaughtUpHelp.title}. ${CaughtUpHelp.hint}. '
                 '${MilestoneCard.helpHint}'
           : wait != null
@@ -820,11 +857,15 @@ class MilestoneHelp extends StatelessWidget {
 }
 
 /// What shows in the milestone's place once every one is collected: the
-/// jar is all caught up, and it keeps going while the player's away.
+/// jar is all caught up, and it keeps going while the player's away. It
+/// says so for a moment ([MilestoneCard.caughtUpFor]), then crumbles into
+/// dust.
 class _CaughtUpPill extends StatelessWidget {
   const _CaughtUpPill({
     this.title = CaughtUpHelp.title,
     this.hint = CaughtUpHelp.hint,
+    required this.still,
+    required this.onGone,
     required this.onTap,
   });
 
@@ -833,38 +874,48 @@ class _CaughtUpPill extends StatelessWidget {
   final String title;
   final String hint;
 
+  final bool still;
+  final VoidCallback onGone;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Palette.cream3.withValues(alpha: MilestoneCard.pendingAlpha),
-    shape: StadiumBorder(
-      side: BorderSide(color: Palette.cream0.withValues(alpha: 0.5)),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 5, 14, 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                color: MilestoneCard._ink,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) => DustAway(
+    hold: MilestoneCard.caughtUpFor,
+    still: still,
+    onGone: onGone,
+    child: Material(
+      color: Palette.cream3.withValues(alpha: MilestoneCard.pendingAlpha),
+      shape: StadiumBorder(
+        side: BorderSide(color: Palette.cream0.withValues(alpha: 0.5)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 5, 14, 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: MilestoneCard._ink,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-            const SizedBox(height: 1),
-            Text(
-              hint,
-              style: const TextStyle(color: MilestoneCard._soft, fontSize: 11),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+              const SizedBox(height: 1),
+              Text(
+                hint,
+                style: const TextStyle(
+                  color: MilestoneCard._soft,
+                  fontSize: 11,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
         ),
       ),
     ),
