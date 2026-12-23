@@ -53,11 +53,14 @@ GROWN = list(dl.BODY)
 # upper left, a little toward the viewer.
 LIGHT = (-0.55, -0.65, 0.52)
 # The shell's apricots, darkest first, and where along the light (-1 to 1)
-# the darkest starts and the shine begins (only the brightest few pixels of
-# each half, so it reads as gloss, not a patch).
+# the darkest starts and the brightest ends.
 RAMP = "rsSR"
 DARKEST = -0.3
-GLOSS_FROM = 0.93
+BRIGHTEST = 0.93
+# Its shine: one streak on its upper left, where the grown one's is, in
+# the palest pink (one of its manifest's `paintedLight`, so it stays on the
+# sun's side facing left), by body row: (first column, last column).
+SHINE = {46: (5, 7), 47: (4, 6), 48: (3, 4), 49: (3, 3)}
 # The head's lowest row (its outline under the chin): above it the head
 # wins over the shell.
 HEAD_TO = 46
@@ -140,7 +143,9 @@ def clean_shell(rows):
     for y in range(HEAD_TO - 1, h):
         x = seam_at(y)
         if out[y][x] == "S":
-            out[y][x] = "K"
+            # a mark, as the grown one's: the shell is one dome, so facing
+            # left its shine stays on its upper left
+            out[y][x] = "k"
     shade(out)
     for mx, my, r in SPOTS:
         for y in range(int(my - r) - 1, int(my + r) + 2):
@@ -153,7 +158,7 @@ def clean_shell(rows):
 def shade(out):
     """The shell's pixels (still "S") shaded as two smooth domes, one a
     half either side of the seam, lit from the upper left like the rest of
-    the bug, the shine ([GLOSS_FROM]) where the light's strongest."""
+    the bug, then its one shine ([SHINE])."""
     halves = {-1: [], 1: []}
     for y, row in enumerate(out):
         for x, ch in enumerate(row):
@@ -170,11 +175,12 @@ def shade(out):
             ny = (y + 0.5 - cy) / ry
             nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
             d = nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]
-            if d >= GLOSS_FROM:
-                out[y][x] = "L"
-                continue
-            i = int((d - DARKEST) / (GLOSS_FROM - DARKEST) * len(RAMP))
+            i = int((d - DARKEST) / (BRIGHTEST - DARKEST) * len(RAMP))
             out[y][x] = RAMP[max(0, min(len(RAMP) - 1, i))]
+    for y, (a, b) in SHINE.items():
+        for x in range(a, b + 1):
+            if out[y][x] in RAMP:
+                out[y][x] = "L"
 
 
 # Its shell is shorter than the grown one's: these rows of its middle go,
@@ -186,7 +192,7 @@ LIFT = len(DROP)
 # Its shell's soft apricot, before it reddens (by the shell's letters,
 # darkest first, then its shine), and the grown one's spots coming in on
 # it, dark, at this share of their size ([coming_in]).
-APRICOT = {"r": "shell4", "s": "glow1", "S": "glow2", "R": "glow3", "L": "cream3"}
+APRICOT = {"r": "shell4", "s": "glow1", "S": "glow2", "R": "glow3", "L": "blush2"}
 # A younger head: each antenna's stalk a row shorter (this row of it
 # goes, the tip above coming down and in to meet it), and a little curl
 # of hair on top (the baby's, smaller), its top-left at [CURL_AT].

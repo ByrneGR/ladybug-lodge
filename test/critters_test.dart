@@ -185,6 +185,44 @@ void main() {
     },
   );
 
+  test(
+    'the adolescent\'s shine is on its upper left, either way round',
+    () async {
+      final shine = Palette.blush2.toARGB32() & 0xFFFFFF;
+      for (final name in ['ladybug_adolescent', 'ladybug_adolescent_left']) {
+        final image = await decode('critters/$name.png');
+        final all = await bytesOf(image);
+        final xs = [
+          // its shell, standing: under its chin, in the sheet's first cell
+          for (var y = 44; y < 68; y++)
+            for (var x = 0; x < 76; x++)
+              if (all[(y * image.width + x) * 4 + 3] != 0 &&
+                  (all[(y * image.width + x) * 4] << 16 |
+                          all[(y * image.width + x) * 4 + 1] << 8 |
+                          all[(y * image.width + x) * 4 + 2]) ==
+                      shine)
+                x,
+        ];
+        expect(xs, isNotEmpty, reason: name);
+        expect(xs.reduce(math.max), lessThan(34), reason: name);
+      }
+    },
+  );
+
+  test('the adolescent\'s open shell shows no gap over its belly', () async {
+    final image = await decode('critters/ladybug_adolescent.png');
+    final all = await bytesOf(image);
+    // its six-frame wing beat, under its chin down to its belly
+    for (var frame = 20; frame < 26; frame++) {
+      for (var y = 50; y < 61; y++) {
+        for (var x = 35; x < 41; x++) {
+          final alpha = all[(y * image.width + frame * 76 + x) * 4 + 3];
+          expect(alpha, 255, reason: 'frame $frame ($x, $y)');
+        }
+      }
+    }
+  });
+
   testWithGame<TerrariumGame>(
     'flying, its open shell keeps its dark outline all round',
     () => TerrariumGame(random: math.Random(1), plants: const [starterFern]),

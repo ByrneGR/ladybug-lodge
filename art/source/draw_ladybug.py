@@ -372,10 +372,29 @@ def spread_at(spread, y):
     return math.ceil(spread * (y - HINGE) / (60 - HINGE))
 
 
+def spots_of(cells, halves):
+    """The shell's spots, each a set of its pixels: the marks in its
+    [halves] that touch."""
+    left = {p for p in halves if cells[p][2]}
+    out = []
+    while left:
+        todo, spot = [left.pop()], set()
+        while todo:
+            x, y = todo.pop()
+            spot.add((x, y))
+            for p in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if p in left:
+                    left.remove(p)
+                    todo.append(p)
+        out.append(spot)
+    return out
+
+
 def open_shell(cells, spread):
     """[cells] with the shell's halves swung apart about their hinge: each
     half moves out by up to [spread] pixels at its bottom; the dark body
-    shows between them (`flat`)."""
+    shows between them (`flat`). Each spot moves as one, by its middle's
+    share, so it keeps its shape."""
     if not spread:
         return cells
     out, halves = {}, {}
@@ -394,8 +413,26 @@ def open_shell(cells, spread):
             continue
         for x in range(s - k, s + k + 1):
             out[(x, y)] = ("H" if abs(x - s) < k - 1 else "h", "flat", False)
+    # under the belly's row too, where a shorter shell's bottom parts
+    for x in range(BELLY[0], BELLY[1] + 1):
+        out.setdefault((x, BELLY[2] - 1), ("h", "flat", False))
+    spots = spots_of(cells, halves)
+    marked = set().union(*spots)
+    plain = [p for p in halves if p not in marked and cells[p][0] != "K"]
     for (x, y), side in halves.items():
-        out[(x + side * spread_at(spread, y), y)] = cells[(x, y)]
+        v = cells[(x, y)]
+        if (x, y) in marked:
+            # the shell's own color, under the spot
+            v = cells[min((p for p in plain if halves[p] == side),
+                          key=lambda p: (abs(p[0] - x) + abs(p[1] - y), p))]
+        out[(x + side * spread_at(spread, y), y)] = v
+    for spot in spots:
+        ys = [y for _, y in spot]
+        k = spread_at(spread, (min(ys) + max(ys)) / 2)
+        for x, y in spot:
+            at = (x + halves[(x, y)] * k, y)
+            if at in out and out[at][1] == "dome" and out[at][0] != "K":
+                out[at] = cells[(x, y)]
     # the halves' inner edges outlined again
     for (x, y), side in halves.items():
         nx = x + side * spread_at(spread, y)
