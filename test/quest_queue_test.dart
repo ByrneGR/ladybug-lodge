@@ -189,11 +189,11 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'a bug resting from its last go: not now',
+      'a bug resting from its last go: still, as it can be called over',
       () => jar(jumpedAt: arrived.subtract(const Duration(minutes: 1))),
       (game) async {
         await game.ready();
-        expect(game.itemQuests.single.usable, isFalse);
+        expect(game.itemQuests.single.usable, isTrue);
       },
     );
   });

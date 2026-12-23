@@ -41,6 +41,7 @@ import 'scene/sowing_sprite.dart';
 import 'scene/stress.dart';
 import 'scene/tap_hint.dart';
 import 'scene/terrarium_game.dart';
+import 'scene/thing_sprite.dart';
 import 'world/bounce.dart';
 import 'scene/watering.dart';
 import 'settings.dart';
@@ -73,6 +74,7 @@ import 'world/terraces.dart';
 import 'world/things.dart';
 import 'world/tuck_in.dart';
 import 'terrain_picker.dart';
+import 'thing_button.dart';
 import 'welcome_back_card.dart';
 import 'world/wallet.dart';
 
@@ -957,6 +959,54 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   /// Whether no tool that drags is out (the rake, the shears, Move, the
   /// Terrain tool), so a drag on the bed can pull its covers.
   bool get _noDragTool => !_raking && !_trimming && !_moving && !_terraining;
+
+  /// The thing tapped, its [ThingButton] showing over it, or null. It goes
+  /// with the next tap on the jar, or after [thingButtonFor].
+  ThingSprite? _thingUp;
+  Timer? _thingReset;
+  static const thingButtonFor = Duration(seconds: 6);
+
+  /// Shows [thing]'s button, or puts it away (null).
+  void _showThing(ThingSprite? thing) {
+    _thingReset?.cancel();
+    if (thing != _thingUp) setState(() => _thingUp = thing);
+    if (thing == null) return;
+    HapticFeedback.selectionClick();
+    _thingReset = Timer(thingButtonFor, () {
+      if (mounted) setState(() => _thingUp = null);
+    });
+  }
+
+  /// Whether the quest on show, not yet done, is done with [thing].
+  bool _questWith(ThingSprite thing) =>
+      _keepsMilestones &&
+      !_milestones.ready &&
+      thing.kind.quests.contains(_milestones.current);
+
+  /// [thing]'s button: a bug comes over to play on it.
+  void _callTo(ThingSprite thing) {
+    _showThing(null);
+    final (:bug, :why) = game.callTo(thing);
+    if (bug == null) return _showNote(why!);
+    HapticFeedback.lightImpact();
+    final name = game.nameOf(bug);
+    _showNote(
+      thing.kind.isBed
+          ? '$name is coming for a nap'
+          : '$name is coming! Tap as it lands',
+      forHow: const Duration(seconds: 5),
+    );
+  }
+
+  /// Where [thing]'s button points: the middle of its top, kept on screen
+  /// and under the quest.
+  Offset _buttonSpot(ThingSprite thing, Offset top) {
+    final size = MediaQuery.sizeOf(context);
+    return Offset(
+      top.dx.clamp(70, math.max(70, size.width - 70)),
+      math.max(top.dy - 6, MediaQuery.paddingOf(context).top + 160),
+    );
+  }
 
   /// How to tuck the sleepy bug in, for a moment over the buttons.
   void _tuckHint() {
@@ -2296,6 +2346,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   /// there while painting, feeds a bug there while feeding, otherwise a
   /// critter there cheers.
   Future<void> _tap(Offset at) async {
+    final wasUp = _thingUp;
+    if (wasUp != null) _showThing(null);
     if (game.hideAndSeek != null) return _seekTap(at);
     // The bug asking to play: a tap says yes.
     if (game.seekInviter case final bug?
@@ -2402,6 +2454,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
         if (pick.note case final note?) _showNote(note);
         return;
       }
+      // The trampoline or a bed: its button comes up, to call a bug over;
+      // tapped again, it goes.
+      if (game.callableAt(at) case final thing?) {
+        if (!identical(thing, wasUp)) _showThing(thing);
+        return;
+      }
       final plant = game.plantAtScreen(at);
       if (plant == null) return;
       // A seed half sown picks up where it was; one patted down wants water.
@@ -2475,6 +2533,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     WidgetsBinding.instance.removeObserver(this);
     _readyTick?.cancel();
     _hintReset?.cancel();
+    _thingReset?.cancel();
     _noteReset?.cancel();
     _feedHintReset?.cancel();
     _cardTick?.cancel();
@@ -2852,6 +2911,33 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                 ),
               ),
             ),
+            // The thing tapped: a button over it calls a bug to it.
+            if (_thingUp case final thing?
+                when game.canCallTo(thing) &&
+                    _activeTool == null &&
+                    game.hideAndSeek == null &&
+                    !_cardOpen &&
+                    !_bookOpen &&
+                    !_namingOpen)
+              if (game.fit case final fit?)
+                if (_buttonSpot(
+                      thing,
+                      fit.toScreen((thing.topLeft & thing.kind.size).topCenter),
+                    )
+                    case final spot)
+                  Positioned(
+                    left: spot.dx,
+                    top: spot.dy,
+                    child: FractionalTranslation(
+                      translation: const Offset(-0.5, -1),
+                      child: ThingButton(
+                        key: ObjectKey(thing),
+                        label: thing.kind.isBed ? 'Nap time' : 'Bounce',
+                        quest: _questWith(thing),
+                        onTap: () => _callTo(thing),
+                      ),
+                    ),
+                  ),
             // The field book sits in the top right corner, the debug
             // buttons and the play speed in a row to its left.
             if (showsBook)

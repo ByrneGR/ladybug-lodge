@@ -2233,15 +2233,29 @@ class Wander {
     idle.putOffSmile();
   }
 
+  /// Whether it's only just left its node on a walk, too near it still to
+  /// turn off that walk back to it ([walkTo]).
+  bool get _justSetOff =>
+      travelling && (_at - map.node(_node).at).distance < 0.05;
+
   /// Goes for a go on the trampoline whose foot is [onto], its leaf
   /// [surface] art pixels above it: walks to the free path node nearest it
   /// (of [prefer], if one's free), hops on and bounces ([Bounce]), then
   /// hops back off and rests. Only from rest, on the ground and not busy
-  /// (cheering, looking at something, held for feeding). Returns whether
-  /// it went.
-  bool jumpOn(Offset onto, double surface, {List<String> prefer = const []}) {
-    if (travelling ||
+  /// (cheering, looking at something, held for feeding); [called] over by
+  /// the player, it turns off a walk it's on too, [hurry] times its pace.
+  /// Returns whether it went.
+  bool jumpOn(
+    Offset onto,
+    double surface, {
+    List<String> prefer = const [],
+    bool called = false,
+    double hurry = 1,
+  }) {
+    if ((travelling && !called) ||
+        _justSetOff ||
         _onAThing ||
+        flying ||
         _flutter != null ||
         _cheer != null ||
         _turnLeft > 0 ||
@@ -2259,16 +2273,16 @@ class Wander {
     _endGlance();
     _visit = null;
     _jumpTo = (onto: onto, surface: surface);
-    if (node == _node) {
+    if (node == _node && !travelling) {
       _startBounce(onto, surface);
       return true;
     }
     final route = map.route(_node, node);
-    if (route == null || route.length < 2) {
+    if (route == null || (route.length < 2 && !travelling)) {
       _jumpTo = null;
       return false;
     }
-    walkTo(node, pauses: false);
+    walkTo(node, pauses: false, hurry: hurry);
     return true;
   }
 
@@ -2281,8 +2295,11 @@ class Wander {
     Offset bed,
     TuckIn Function(Offset from) start, {
     List<String> prefer = const [],
+    bool called = false,
+    double hurry = 1,
   }) {
-    if (travelling ||
+    if ((travelling && !called) ||
+        _justSetOff ||
         _onAThing ||
         grazing ||
         flying ||
@@ -2303,16 +2320,16 @@ class Wander {
     _visit = null;
     _tuckTo = start;
     _bedSide = bed.dx < map.node(node).at.dx ? Facing.left : Facing.right;
-    if (node == _node) {
+    if (node == _node && !travelling) {
       _startTuck(start);
       return true;
     }
     final route = map.route(_node, node);
-    if (route == null || route.length < 2) {
+    if (route == null || (route.length < 2 && !travelling)) {
       _tuckTo = null;
       return false;
     }
-    walkTo(node, pauses: false);
+    walkTo(node, pauses: false, hurry: hurry);
     return true;
   }
 

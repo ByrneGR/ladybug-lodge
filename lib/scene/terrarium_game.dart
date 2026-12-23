@@ -3171,20 +3171,164 @@ class TerrariumGame extends FlameGame {
           Milestone.terrain,
         ];
 
-  /// Whether a bug would have a go on a built [kind] now, or is having one:
-  /// not while they're all resting from the last, or full of what it fills.
-  /// A dance needs no rest.
-  bool _usable(ThingKind kind) {
+  /// Whether a bug could have a go on a built [kind] now: any out of its
+  /// egg, rested or not, as the player can call one over ([callTo]).
+  bool _usable(ThingKind kind) => kind.playable && _anyHatched;
+
+  /// The built thing at [screenPoint] a bug can be called over to
+  /// ([callTo]: the trampoline, a bed), or null; not one behind a plant
+  /// there.
+  ThingSprite? callableAt(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded) return null;
+    final at = f.toArt(screenPoint);
+    final thing = thingAt(at), plant = plantAt(at);
+    if (thing == null || !canCallTo(thing)) return null;
+    return plant == null || thing.footY >= plant.footY ? thing : null;
+  }
+
+  /// Whether [thing] is one bugs are called over to, built and in the jar.
+  bool canCallTo(ThingSprite thing) =>
+      thing.ready &&
+      (thing.kind.bounces || thing.kind.isBed) &&
+      thingSprites.contains(thing);
+
+  /// The bug called over and still to set off: it finishes what it can't
+  /// drop (a flight, a bite) first, for at most [callFor] seconds.
+  ({CritterSprite bug, ThingSprite thing, double left})? _called;
+  static const callFor = 20.0;
+
+  /// The bugs having a go the player called them over for that they weren't
+  /// due: just for fun, it fills nothing.
+  final _forFun = <CritterSprite>{};
+
+  /// Calls a bug over to [thing] to play: to the trampoline, one that wants
+  /// a go if any does, else the nearest that's free; to a bed, the bug
+  /// whose it is. It comes even if it's resting, hungry or full of what
+  /// [thing] fills, but then just for fun. Returns the bug, or why none
+  /// can come.
+  ({CritterSprite? bug, String? why}) callTo(ThingSprite thing) {
+    ({CritterSprite? bug, String? why}) no(String why) => (bug: null, why: why);
+    if (!isLoaded || !canCallTo(thing)) return no('Nobody can play just now');
+    if (_called case final c? when identical(c.thing, thing)) {
+      return (bug: c.bug, why: null);
+    }
+    final bed = thing.kind.isBed;
+    final hatched = [
+      for (final (i, n) in _nurslings.indexed)
+        if (n != null &&
+            critterSprites[i].egg == null &&
+            !n.isEggIn(critterSprites[i].type) &&
+            (!bed || thing.thing.owner == i))
+          i,
+    ];
+    if (hatched.isEmpty) return no('Hatch your egg first');
+    if (bed && sleeper != null) return no('Someone is napping');
+    if (!bed && critterSprites.any((c) => c.wander.jumping)) {
+      return no('Someone is already on the way');
+    }
+    bool free(int i) {
+      final c = critterSprites[i], w = c.wander;
+      return !w.inGame &&
+          !w.jumping &&
+          !w.tucking &&
+          !w.dancer &&
+          !_firstFlightsDue.contains(c);
+    }
+
     final at = gardenTime;
-    bool any(bool Function(int i) test) =>
-        Iterable<int>.generate(critterSprites.length).any(test);
-    if (kind.bounces) {
-      return any(
-        (i) => critterSprites[i].wander.jumping || _wantsToJump(i, at),
+    bool wants(int i) => bed ? _wantsANap(i, at) : _wantsToJump(i, at);
+    final can = hatched.where(free).toList()
+      ..sort((a, b) {
+        if (wants(a) != wants(b)) return wants(a) ? -1 : 1;
+        double far(int i) => (critterSprites[i].at - thing.foot).distance;
+        return far(a).compareTo(far(b));
+      });
+    if (can.isEmpty) {
+      return no(
+        hatched.length == 1
+            ? '${nameOf(critterSprites[hatched.single])} is busy just now'
+            : 'Everyone is busy just now',
       );
     }
-    if (kind.isBed) return sleeper != null || any((i) => _wantsANap(i, at));
-    return kind.playable && _anyHatched;
+    final bug = critterSprites[can.first];
+    if (identical(_inviter, bug)) _endInvite();
+    _called = (bug: bug, thing: thing, left: callFor);
+    return (bug: bug, why: null);
+  }
+
+  /// Each frame: the bug called over ([callTo]) sets off as soon as it can.
+  void _updateCalled(double dt) {
+    final call = _called;
+    if (call == null) return;
+    final (:bug, :thing, :left) = call;
+    final i = critterSprites.indexOf(bug), w = bug.wander;
+    if (i < 0 ||
+        left <= 0 ||
+        !canCallTo(thing) ||
+        thing.lifted ||
+        w.jumping ||
+        w.tucking ||
+        _feeding ||
+        _seek != null ||
+        sowing != null) {
+      _called = null;
+      return;
+    }
+    _called = (bug: bug, thing: thing, left: left - dt);
+    if (!w.canJoinGame) return;
+    w
+      ..dropEverything()
+      ..endCheer();
+    final at = gardenTime;
+    final bed = thing.kind.isBed;
+    final due = bed ? _wantsANap(i, at) : _wantsToJump(i, at);
+    if (!(bed
+        ? _sendToBed(i, thing, called: true)
+        : _sendToJump(i, thing, called: true))) {
+      return;
+    }
+    _called = null;
+    if (!due) _forFun.add(bug);
+  }
+
+  /// The nodes beside [t]'s plot, to use it from.
+  List<String> _besides(ThingSprite t) => [
+    for (final side in PlantSide.values) ?map.spotNode(t.thing.plot, side)?.id,
+  ];
+
+  /// How much faster a bug the player [called] comes.
+  double _callHurry(bool called) =>
+      called && !reduceMotion ? BallGame.scamper : 1;
+
+  /// Sends the critter at [i] for a go on [t] (`Wander.jumpOn`). Returns
+  /// whether it went.
+  bool _sendToJump(int i, ThingSprite t, {bool called = false}) {
+    final c = critterSprites[i];
+    final went = c.wander.jumpOn(
+      t.foot,
+      t.kind.bounceHeight,
+      prefer: _besides(t),
+      called: called,
+      hurry: _callHurry(called),
+    );
+    if (went) _forFun.remove(c);
+    return went;
+  }
+
+  /// Sends the critter at [i] for a nap in [b] (`Wander.tuckIn`). Returns
+  /// whether it went.
+  bool _sendToBed(int i, ThingSprite b, {bool called = false}) {
+    final c = critterSprites[i];
+    final went = c.wander.tuckIn(
+      b.foot,
+      (from) => _tuckFor(c, b, from),
+      prefer: _besides(b),
+      called: called,
+      hurry: _callHurry(called),
+    );
+    if (went) _forFun.remove(c);
+    return went;
   }
 
   /// Whether any bug being raised is out of its egg.
@@ -3349,16 +3493,11 @@ class TerrariumGame extends FlameGame {
   void _sendJumpers(DateTime at) {
     final t = trampoline;
     if (t == null || _feeding || sowing != null) return;
-    if (critterSprites.any((c) => c.wander.jumping)) return;
-    final spots = [
-      for (final side in PlantSide.values)
-        ?map.spotNode(t.thing.plot, side)?.id,
-    ];
+    if (critterSprites.any((c) => c.wander.jumping) || _called != null) return;
     for (var i = 0; i < critterSprites.length; i++) {
       if (!_wantsToJump(i, at)) continue;
       if (_firstFlightsDue.contains(critterSprites[i])) continue;
-      final wander = critterSprites[i].wander;
-      if (wander.jumpOn(t.foot, t.kind.bounceHeight, prefer: spots)) return;
+      if (_sendToJump(i, t)) return;
     }
   }
 
@@ -3370,7 +3509,13 @@ class TerrariumGame extends FlameGame {
     t.sag = critterSprites.any((c) => c.wander.bouncing?.sag ?? false);
     _updateCombo(t);
     for (var i = 0; i < critterSprites.length; i++) {
-      if (critterSprites[i].wander.takeJumped()) _jumped(i, t.kind);
+      final c = critterSprites[i];
+      if (!c.wander.takeJumped()) continue;
+      if (_forFun.remove(c)) {
+        c.wander.cheer(toward: c.wander.facing);
+      } else {
+        _jumped(i, t.kind);
+      }
     }
   }
 
@@ -3520,23 +3665,13 @@ class TerrariumGame extends FlameGame {
   /// tucked in (`Wander.tuckIn`), one at a time, and not while a tool's
   /// out that wants them still (feeding, sowing).
   void _sendSleepers(DateTime at) {
-    if (_feeding || sowing != null || sleeper != null) return;
+    if (_feeding || sowing != null || sleeper != null || _called != null) {
+      return;
+    }
     for (var i = 0; i < critterSprites.length; i++) {
       if (!_wantsANap(i, at)) continue;
-      final b = _bedAt(i)!;
-      final spots = [
-        for (final side in PlantSide.values)
-          ?map.spotNode(b.thing.plot, side)?.id,
-      ];
-      final c = critterSprites[i];
-      if (_firstFlightsDue.contains(c)) continue;
-      if (c.wander.tuckIn(
-        b.foot,
-        (from) => _tuckFor(c, b, from),
-        prefer: spots,
-      )) {
-        return;
-      }
+      if (_firstFlightsDue.contains(critterSprites[i])) continue;
+      if (_sendToBed(i, _bedAt(i)!)) return;
     }
   }
 
@@ -3599,7 +3734,7 @@ class TerrariumGame extends FlameGame {
     t.rate = playRate;
     for (var e = t.takeEvent(); e != null; e = t.takeEvent()) {
       final i = critterSprites.indexOf(c);
-      if (b != null && i >= 0) {
+      if (b != null && i >= 0 && !_forFun.contains(c)) {
         if (e == TuckEvent.asleep) _napped(i, b.kind, 1);
         if (e == TuckEvent.dozed) _napped(i, b.kind, Nursling.dozeShare);
       }
@@ -8256,6 +8391,7 @@ class TerrariumGame extends FlameGame {
       _updateWarming();
       _updateHatching();
       _updateBuilding();
+      _updateCalled(dt);
       _updateJumping();
       _updateParty(dt);
       _updateNapping();

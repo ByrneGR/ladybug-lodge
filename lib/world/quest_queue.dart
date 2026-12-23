@@ -6,7 +6,7 @@ import 'stats.dart';
 /// milestones done with it ([quests], in the order they come up: a
 /// thing's from its manifest, `ThingKind.quests`; the ball's,
 /// `Ball.quests`) and whether they could be done with it now ([usable]:
-/// it's built, and a bug would have a go on it).
+/// it's built, and there's a bug to call over to it).
 typedef ItemQuests = ({List<Milestone> quests, bool usable});
 
 /// How the quest on show shows now ([QuestQueue.showing]): the bug it's

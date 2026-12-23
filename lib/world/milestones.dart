@@ -216,8 +216,8 @@ enum Milestone {
         move => 'Tap Move, then drag a plant',
         power => 'Hold the ball till its ring is full',
         catchBall => 'Hold the ball as it flies back',
-        flip => 'Tap as it comes down, three in a row',
-        nap => 'Get a bed, then swipe its covers',
+        flip => 'Tap it, then Bounce',
+        nap => 'Get a bed, then tap it',
         seek => 'Play hide and seek',
         feed => 'Tap Feed, then ${bug ?? 'your bug'}',
         mist => 'Tap Mist, then spray a plant all over',
@@ -340,7 +340,7 @@ enum Milestone {
             'lands.',
       ],
       flip => [
-        'Wait for $who to hop on the trampoline.',
+        'Tap the trampoline, then Bounce. $who comes right over.',
         'Tap the trampoline just as $who comes down, three bounces in '
             'a row, and it flips.',
       ],
@@ -348,8 +348,8 @@ enum Milestone {
         'Tap Shop (or the dewdrops up top) to open the shop, and get '
             'a bed under Items.',
         'Set it on a spot. The carpenter ants build it.',
-        'When $who is sleepy by the bed, swipe down on the bed to pull '
-            'the covers back.',
+        'Tap the bed, then Nap time. $who comes over, sleepy.',
+        'Swipe down on the bed to pull the covers back.',
         'Once $who lies down, swipe up to tuck it in.',
       ],
       seek => [
