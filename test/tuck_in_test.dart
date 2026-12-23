@@ -413,9 +413,8 @@ void main() {
         until(game, () => t.phase == TuckPhase.inBed);
         expect(c.wander.tuck!.lyingDown, isTrue);
         // Lying, its body (its lying frame, lit beside its face) runs from
-        // its chin down the mattress, and its feet poke out past the
-        // mattress's front, a row from it at most (under the folded quilt).
-        final front = t.climbOn.dy - c.y;
+        // its chin down the mattress and ends under the quilt: nothing of
+        // it shows at the foot of the bed.
         expect(c.lyingSlot, isNotNull);
         expect(
           c.lyingSlot!.cell,
@@ -423,14 +422,10 @@ void main() {
         );
         expect(c.lyingBody.top, c.headPart.bottom);
         expect(c.lyingBody.height, CritterSprite.lyingRows);
-        expect(c.lyingFeet.top, front + CritterSprite.feetPast);
-        expect(c.lyingFeet.top, lessThanOrEqualTo(c.lyingBody.bottom + 1));
-        expect(c.feetPart.bottom, c.stage.footFacing(Facing.right).dy);
-        final bedLeft = game.bed!.topLeft.dx - c.x;
-        expect(c.lyingFeet.left, greaterThanOrEqualTo(bedLeft));
+        final bedTop = game.bed!.topLeft.dy - c.y;
         expect(
-          c.lyingFeet.right,
-          lessThanOrEqualTo(bedLeft + game.bed!.kind.size.width),
+          c.lyingBody.bottom,
+          lessThanOrEqualTo(bedTop + game.bed!.kind.nap!.cover.bottom),
         );
         expect(game.bed!.beckoning, isTrue, reason: 'calls for the swipe up');
         expect(t.grab(), isTrue);

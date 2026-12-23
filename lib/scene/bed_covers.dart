@@ -5,7 +5,6 @@ import 'package:flame/components.dart';
 import '../world/things.dart';
 import '../world/tuck_in.dart';
 import 'bed_pulse.dart';
-import 'critter_sprite.dart';
 import 'depth.dart';
 import 'sprite_batch.dart';
 import 'thing_sprite.dart';
@@ -14,17 +13,10 @@ import 'thing_sprite.dart';
 /// the bed's own made-up look (`rest`, lit in its batch), drawn over the
 /// bed's covers-off look (`sheet`) and the bug in it, slid back as far as
 /// [TuckIn.cover] says: its turned-down band rides down to the foot and
-/// the quilt under it folds away. Over it, while the bug lies there, its
-/// feet poke out at the foot of the bed ([CritterSprite.renderLyingFeet]).
-/// It sorts just in front of the bug, which sorts just in front of the
+/// the quilt under it folds away. It sorts just in front of the bug, which sorts just in front of the
 /// bed.
 class BedCovers extends PositionComponent with DepthSorted {
-  BedCovers({
-    required this.bed,
-    required this.slot,
-    required this.tuck,
-    required this.critter,
-  }) {
+  BedCovers({required this.bed, required this.slot, required this.tuck}) {
     final p = bed.topLeft;
     position = Vector2(p.dx, p.dy);
     size = Vector2(bed.kind.size.width, bed.kind.size.height);
@@ -42,9 +34,6 @@ class BedCovers extends PositionComponent with DepthSorted {
 
   /// The nap it covers.
   final TuckIn tuck;
-
-  /// The bug napping under it.
-  final CritterSprite critter;
 
   BedNap get _nap => bed.kind.nap!;
 
@@ -77,13 +66,6 @@ class BedCovers extends PositionComponent with DepthSorted {
     // The band, slid down.
     final band = ui.Rect.fromLTRB(0, c.top.toDouble(), w, c.top + c.band + .0);
     slot.batch.renderPart(canvas, slot, band, band.shift(ui.Offset(0, d)));
-    if (tuck.lyingDown) {
-      canvas
-        ..save()
-        ..translate(critter.x - x, critter.y - y);
-      critter.renderLyingFeet(canvas);
-      canvas.restore();
-    }
   }
 
   @override

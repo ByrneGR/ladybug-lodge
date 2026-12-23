@@ -3569,13 +3569,8 @@ class TerrariumGame extends FlameGame {
         _covers = null;
         _napEffects = null;
       }
-      if (t != null && _covers == null) {
-        final covers = BedCovers(
-          bed: b,
-          slot: b.slot.batch.add(),
-          tuck: t,
-          critter: c!,
-        );
+      if (c != null && t != null && _covers == null) {
+        final covers = BedCovers(bed: b, slot: b.slot.batch.add(), tuck: t);
         _covers = covers;
         _napEffects = NapEffects(bed: b, critter: c, tuck: t);
         world
