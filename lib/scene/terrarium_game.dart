@@ -4011,6 +4011,11 @@ class TerrariumGame extends FlameGame {
   String? _rallyNode;
   bool _rallySent = false;
 
+  /// A ball thrown while every bug was up in the air: the bug that'll go
+  /// after it once it's down ([_playsLater]), the node to play it from,
+  /// and when it's left lying ([_clockSeconds]).
+  ({CritterSprite bug, String node, double until})? _rallyLater;
+
   /// When the bug gives up getting to it ([_clockSeconds]).
   double _rallyUntil = 0;
 
@@ -4096,6 +4101,25 @@ class TerrariumGame extends FlameGame {
       case null:
         break;
     }
+    if (_rallyLater case final later?) {
+      if (_clockSeconds > later.until) {
+        _rallyLater = null;
+      } else if (b.mode == BallMode.lying &&
+          !b.charging &&
+          _canPlay(later.bug)) {
+        // Down again: off it goes after it.
+        _rallyLater = null;
+        later.bug.wander
+          ..endCheer()
+          ..dropEverything()
+          ..playing = true;
+        _rallier = later.bug;
+        _rallyNode = later.node;
+        _rallyHurry = BallGame.scamper;
+        _rallyUntil =
+            _clockSeconds + _chaseTime(_walkFrom(later.bug, later.node));
+      }
+    }
     final c = _rallier;
     if (c == null) return;
     if (!_canPlay(c)) return _endRally();
@@ -4131,6 +4155,13 @@ class TerrariumGame extends FlameGame {
       // they get there together, and the bug springs for it just in time.
       final move = _rallyMove ?? _defaultMove(c, b.touch);
       final lead = move.contactAt;
+      // Held up on the way (someone to get by), it runs faster to make it.
+      if (w.travelling &&
+          !reduceMotion &&
+          w.arrivesIn + lead + BallGame.settleFor >
+              left / BallGame.planSlack(b.touch)) {
+        w.hurryUp(1 + BallGame.catchUp * dt, most: BallGame.sprintFor(b.touch));
+      }
       // (There but still beaming at something else, it holds back.)
       // (There and waiting, it comes on a little quicker, so the bug isn't
       // left standing about under it.)
@@ -4208,6 +4239,7 @@ class TerrariumGame extends FlameGame {
   }
 
   void _endRally() {
+    _rallyLater = null;
     _rallier?.wander.playing = false;
     _rallier = null;
     _rallyNode = null;
@@ -4915,6 +4947,33 @@ class TerrariumGame extends FlameGame {
         !_firstFlightsDue.contains(c);
   }
 
+  /// How long a bug gets to go [walk] far after a ball lying still.
+  double _chaseTime(double walk) =>
+      BallGame.chaseSlack +
+      math.max(
+        BallGame.chaseFor,
+        walk.isFinite
+            ? walk / (Wander.speed * BallGame.scamper * BallGame.chasePace)
+            : 0,
+      );
+
+  /// With no bug to play now, the nearest that's only up in the air
+  /// (flying or trying its wings) and can once it's down.
+  CritterSprite? _playsLater(Ball b) {
+    final up = [
+      for (final (i, c) in critterSprites.indexed)
+        if (_nurslings[i] case final n?
+            when c.egg == null &&
+                !n.isEggIn(c.type) &&
+                !_firstFlightsDue.contains(c) &&
+                (c.wander.flying || c.wander.fluttering != null))
+          c,
+    ];
+    if (up.isEmpty) return null;
+    double gap(CritterSprite c) => (c.wander.at - b.at).distance;
+    return up.reduce((a, c) => gap(c) < gap(a) ? c : a);
+  }
+
   /// The bug to play with: the one already playing, else the nearest that
   /// [_canPlay] and isn't walking somewhere, else the nearest walking.
   CritterSprite? _pickPlayer(Ball b) {
@@ -4975,6 +5034,10 @@ class TerrariumGame extends FlameGame {
     final b = _ball;
     if (b == null || !b.catchable) return false;
     final c = _pickPlayer(b);
+    final later = c == null ? _playsLater(b) : null;
+    // Whatever it was looking at, the ball's better: the throw's planned
+    // for it to set off at once.
+    c?.wander.dropEverything();
     final taken = c?.wander.claimed ?? <String>{};
     // As far from where it is as the power says, any way.
     final reach = BallGame.reachOf(power);
@@ -5031,6 +5094,18 @@ class TerrariumGame extends FlameGame {
           if (off(n) <= BallGame.spread * 2) n,
       ];
       final meets = {for (final n in near) n: _touchesAt(c, b, n, power)};
+      if (meets.values.every((m) => m.isEmpty)) {
+        // Too far for it any of those ways: the ball goes nearer it, as
+        // near as far as the power says as it can get to in time.
+        near.clear();
+        for (final n in [...free]..sort((a, b) => off(a).compareTo(off(b)))) {
+          final ways = _touchesAt(c, b, n, power);
+          if (ways.isEmpty) continue;
+          near.add(n);
+          meets[n] = ways;
+          if (near.length >= BallGame.nearerSpots) break;
+        }
+      }
       // Each spot as likely as the ways it can be met there (so a hard
       // throw's likelier to come down where it can be headed), the ones
       // just as far as the power says twice as likely.
@@ -5080,8 +5155,7 @@ class TerrariumGame extends FlameGame {
       } else {
         // Nowhere it can get to in time: the nearest to it, rolling slowly
         // for it to catch up.
-        final from = near.isEmpty ? spots : near;
-        node = from.reduce(
+        node = spots.reduce(
           (a, n) =>
               (walks[n.id] ?? double.infinity) <
                   (walks[a.id] ?? double.infinity)
@@ -5093,7 +5167,9 @@ class TerrariumGame extends FlameGame {
     }
     final fallback = c == null ? null : _defaultMove(c, BallTouch.rest);
     final (to, facing) = c == null
-        ? (node.at, Facing.right)
+        ? later == null
+              ? (node.at, Facing.right)
+              : _kickSpot(later, b, node, _defaultMove(later, BallTouch.rest))
         : plan == null
         ? _kickSpot(c, b, node, fallback!)
         : (plan.at, plan.facing);
@@ -5133,6 +5209,13 @@ class TerrariumGame extends FlameGame {
             BallGame.chaseSlack +
                 walk / (Wander.speed * BallGame.scamper * BallGame.chasePace),
           );
+    }
+    if (later != null) {
+      _rallyLater = (
+        bug: later,
+        node: node.id,
+        until: _clockSeconds + BallGame.laterFor,
+      );
     }
     onBallThrown?.call(power);
     return true;

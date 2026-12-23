@@ -721,14 +721,14 @@ void main() {
               expect(ball.height, lessThan(Ball.volleyHigh + 6));
             }
           };
-          const throws = 18;
+          const throws = 36;
           var kicks = 0, forward = 0;
           // A flying kick's only now and then on a hard throw: a few more
           // hard ones, till it's been seen.
           bool flown() => moves.contains('airKick');
           final flies = bug.stage.ballMoves.any((m) => m.airborne);
           var core = -1;
-          for (var i = 0; i < throws || (flies && !flown() && i < 60); i++) {
+          for (var i = 0; i < throws || (flies && !flown() && i < 78); i++) {
             if (i == throws) core = touches.length;
             power = i < throws
                 ? [0.0, 0.5, 1.0][i % 3]
@@ -792,6 +792,83 @@ void main() {
         },
       );
     }
+
+    TerrariumGame jarOf(List<int> stages, int seed) => TerrariumGame(
+      content: testContent,
+      plants: const [],
+      nursery: Nursery([
+        for (final (i, stage) in stages.indexed)
+          Nursling(
+            'ladybug',
+            stage: stage,
+            checkedAt: arrived,
+            arrivedAt: arrived,
+            name: 'Bug $i',
+          ),
+      ]),
+      now: FakeClock(arrived).call,
+      random: math.Random(seed),
+    );
+
+    for (final stages in [
+      [1],
+      [3],
+      [1, 1],
+    ]) {
+      testWithGame<TerrariumGame>(
+        'thrown again the moment it stops, a bug still looking at it is '
+        'there in time (stages $stages)',
+        () => jarOf(stages, 3),
+        (game) async {
+          await game.ready();
+          game.giveBall();
+          final ball = game.ball!;
+          for (var t = 0.0; t < 3; t += dt) {
+            game.update(dt);
+          }
+          var met = 0, back = false;
+          game.onBallTouched = (_, _) => met++;
+          game.onBallReturned = (_) => back = true;
+          const throws = 16;
+          for (var i = 0; i < throws; i++) {
+            back = false;
+            game.throwBall(power: [0.0, 0.3, 0.6, 1.0][i % 4]);
+            for (var t = 0.0; t < 20 && !back; t += dt) {
+              game.update(dt);
+            }
+            expect(back, isTrue, reason: 'throw $i');
+            for (var t = 0.0; t < 12 && ball.moving; t += dt) {
+              game.update(dt);
+            }
+          }
+          expect(met, greaterThanOrEqualTo(throws - 1));
+        },
+      );
+    }
+
+    testWithGame<TerrariumGame>(
+      'thrown while the only bug is flying, it goes after it once it lands',
+      () => jarOf([3], 3),
+      (game) async {
+        await game.ready();
+        game.giveBall();
+        for (var t = 0.0; t < 3; t += dt) {
+          game.update(dt);
+        }
+        final w = game.critterSprites.single.wander;
+        w.flyTo(game.map.nodes.firstWhere((n) => n.id != w.node).id);
+        game.update(dt);
+        expect(w.flying, isTrue);
+        var returns = 0;
+        game.onBallReturned = (_) => returns++;
+        expect(game.throwBall(), isTrue);
+        expect(game.rallier, isNull);
+        for (var t = 0.0; t < 40 && returns == 0; t += dt) {
+          game.update(dt);
+        }
+        expect(returns, 1);
+      },
+    );
 
     testWithGame<TerrariumGame>(
       'held longer, it flies farther',

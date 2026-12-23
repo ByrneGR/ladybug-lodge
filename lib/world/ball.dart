@@ -584,6 +584,18 @@ abstract final class BallGame {
 
   static const headerSprint = 6.5;
 
+  /// How quickly a bug that's running late picks up speed: this share of
+  /// its pace more each second, up to its sprint ([sprintFor]).
+  static const catchUp = 3.0;
+
+  /// With nowhere as far as the power says that a bug can get to in time,
+  /// how many of the next best spots it can get to a throw's picked from.
+  static const nearerSpots = 3;
+
+  /// How long a ball thrown while every bug's in the air is worth going
+  /// after, for one that comes down.
+  static const laterFor = 20.0;
+
   /// How a bug meets a throw ([BallTouch]), at random, weighted: mostly
   /// it lands and the bug runs to it and kicks it on the bounce or the
   /// roll; the harder it's thrown, the higher it comes and the likelier a

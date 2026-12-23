@@ -617,6 +617,27 @@ class Wander {
     _sinceCheer = 0;
   }
 
+  /// Leaves whatever it's looking at, or stopped for on a walk, so it can
+  /// set off at once (after a ball).
+  void dropEverything() {
+    _endGlance();
+    _noticeLeft = 0;
+    _noticeVisit = false;
+    _visitLeft = 0;
+    _visit = null;
+    _pauseLeft = 0;
+    _waitLeft = 0;
+  }
+
+  /// Walks [by] times as fast from here on, up to [most] times its usual
+  /// pace.
+  void hurryUp(double by, {required double most}) {
+    if (!walking || _hurry >= most) return;
+    final to = math.min(most, _hurry * by);
+    _pace *= to / _hurry;
+    _hurry = to;
+  }
+
   /// About how long till it gets where it's walking, in seconds (0 if it
   /// isn't): what's left of its way at its pace, a [stopCost] for each
   /// turn round on it, and slowing to a stop at the end.
