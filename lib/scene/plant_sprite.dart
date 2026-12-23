@@ -46,7 +46,8 @@ import 'terrarium_game.dart';
 /// whole physical pixels, still crisp; the scene follows
 /// (`TerrariumGame.plantGrew`). Watered, it's drawn growing at once to
 /// where that watering will grow it (`Plant.wateredPosition`), short of the
-/// next stage, after [soakDelay] (and after a seed's sprout). With Reduce Motion it's shown as grown at
+/// next stage (well short of its last, `PlantType.drawnAt`), after
+/// [soakDelay] (and after a seed's sprout). With Reduce Motion it's shown as grown at
 /// once, without the pop.
 ///
 /// Grown, it shows the bites out of it ([bitten]): its kind's bitten look

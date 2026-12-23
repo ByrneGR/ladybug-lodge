@@ -69,6 +69,14 @@ void main() {
     );
   });
 
+  test('mist over one still growing says how long it has left', () {
+    expect(growingNote('Fern'), 'Fern · Still growing');
+    expect(
+      growingNote('Fern', left: const Duration(hours: 3)),
+      'Fern · Still growing · 3h left',
+    );
+  });
+
   group('in the jar', () {
     TerrariumGame jar(List<Plant> plants, {FakeClock? clock}) => TerrariumGame(
       critters: const [],

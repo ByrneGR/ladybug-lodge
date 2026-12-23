@@ -145,6 +145,36 @@ void main() {
       expect(m.frameAt(last.wateredPosition(m)), (stage: 0, frame: 15));
     });
 
+    test('one growing into its last stage never looks grown till it is', () {
+      for (final id in ['fern', 'fittonia']) {
+        final type = testContent.plant(id);
+        final last = type.stages.length - 1;
+        final p = Plant(
+          id,
+          plot: Garden.startingPlot,
+          stage: last - 1,
+          plantedAt: planted,
+          growth: type.growthTo(last - 1),
+        );
+        expect(p.grownIn(type, planted), isNull, reason: 'dry');
+        final wet = p.watered(type, planted);
+        const held = PlantType.nearlyGrown;
+        expect(wet.wateredPosition(type), closeTo(last - 1 + held, 1e-3));
+        final time = type.stages[last - 1].growTime!;
+        expect(wet.grownIn(type, planted), time);
+        final nearly = planted.add(time * 0.99);
+        expect(wet.canMist(type, nearly), isFalse);
+        expect(wet.positionAt(type, nearly), lessThan(last - 1 + held));
+        // Seen nearly grown, it opens held short too.
+        final seen = wet.copyWith(seen: type.growthOf(last - 0.01));
+        expect(seen.seenPosition(type), last - 1 + held);
+        final there = planted.add(time);
+        expect(wet.canMist(type, there), isTrue);
+        expect(wet.positionAt(type, there), last);
+        expect(wet.grownIn(type, there), isNull);
+      }
+    });
+
     test('what the player has seen is saved, and a bad one is none', () {
       const plant = Plant(
         'mushroom',

@@ -590,6 +590,19 @@ class PlantType implements Placeable {
     return stage + (growth - start).inMicroseconds / time.inMicroseconds;
   }
 
+  /// How far toward its last stage a plant still growing into it is drawn:
+  /// held here till it's really there, so one still growing never looks
+  /// grown, and it fills out as it grows up.
+  static const nearlyGrown = 0.5;
+
+  /// Where a plant grown to [position] ([positionOf]) is drawn: there, but
+  /// growing into its last stage only [nearlyGrown] of the way.
+  double drawnAt(double position) {
+    final from = stages.length - 2;
+    if (position <= from || position >= from + 1) return position;
+    return from + (position - from) * nearlyGrown;
+  }
+
   /// The wet growth it takes to be grown to [position] ([positionOf]).
   Duration growthOf(double position) {
     final last = stages.length - 1;
@@ -1012,6 +1025,13 @@ class Plant {
     return at.add(grown ? type.grownWetTime : type.stepEnd(growth) - growth);
   }
 
+  /// How long until it's all grown, or null if it is already or its last
+  /// watering doesn't take it that far (it needs more).
+  Duration? grownIn(PlantType type, DateTime now) {
+    final grown = grownAt(type);
+    return grown != null && grown.isAfter(now) ? grown.difference(now) : null;
+  }
+
   /// How long its soil was wet between [from] and [to].
   Duration wetBetween(PlantType type, DateTime from, DateTime to) {
     final at = wateredAt, until = wetUntil(type);
@@ -1258,25 +1278,28 @@ class Plant {
     final seen = this.seen;
     if (seen == null || at == last) return at.toDouble();
     final p = type.positionOf(seen);
-    return p < at ? at.toDouble() : math.min(p, at + 1 - 1e-9);
+    final most = at == last - 1 ? at + PlantType.nearlyGrown : at + 1 - 1e-9;
+    return p < at ? at.toDouble() : math.min(p, most);
   }
 
-  /// How far grown it is at [now], in stages ([PlantType.positionOf] of
-  /// [growthAt]), never less than its [stage].
+  /// How far grown it's drawn at [now], in stages ([PlantType.positionOf]
+  /// of [growthAt], as [PlantType.drawnAt] shows it), never less than its
+  /// [stage].
   double positionAt(PlantType type, DateTime now) => math.max(
     stage.clamp(0, type.stages.length - 1).toDouble(),
-    type.positionOf(growthAt(type, now)),
+    type.drawnAt(type.positionOf(growthAt(type, now))),
   );
 
   /// How far grown it's drawn just after a watering ([watered]), in
   /// stages: where that watering's growth ends ([PlantType.stepEnd]), so
   /// the player sees it grow at once, as in v1; but short of its next
-  /// stage, which it's drawn reaching (with its pop) only once it has.
+  /// stage, which it's drawn reaching (with its pop) only once it has, and
+  /// well short of its last ([PlantType.drawnAt]).
   double wateredPosition(PlantType type) {
     final stage = type.stageAt(growth);
     final end = type.positionOf(type.stepEnd(growth));
     if (stage >= type.stages.length - 1) return end;
-    return math.min(end, stage + 1 - 1e-6);
+    return type.drawnAt(math.min(end, stage + 1 - 1e-6));
   }
 
   Plant copyWith({

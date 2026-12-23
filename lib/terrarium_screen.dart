@@ -1309,15 +1309,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   /// The mist passed over a plant still growing: the hint says so.
   void _mistGrowing(PlantSprite plant) {
     if (!mounted) return;
+    final left = plant.plant.grownIn(plant.type, game.gardenTime);
     _hintReset?.cancel();
-    setState(() => _hint = growingNote(plant.type.name));
+    setState(() => _hint = growingNote(plant.type.name, left: left));
     _hintReset = Timer(const Duration(milliseconds: 1800), () {
       if (mounted && _misting) setState(() => _hint = mistHint);
     });
   }
-
-  /// What the hint says as the mist passes over a plant still growing.
-  static String growingNote(String name) => '$name · Still growing';
 
   /// What the hint says as [name] is misted.
   /// [link] is its link of a dew chain ([DewChain]), said from the second.

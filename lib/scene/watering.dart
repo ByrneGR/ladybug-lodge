@@ -193,6 +193,12 @@ String soilNote(PlantType type, Plant plant, DateTime now) {
   return 'Needs water';
 }
 
+/// What the hint says as the mist passes over a plant still growing, with
+/// how long is [left] if its last watering will see it all grown.
+String growingNote(String name, {Duration? left}) => left == null
+    ? '$name · Still growing'
+    : '$name · Still growing · ${WateringTap.waitLabel(left)} left';
+
 /// A run of waterings: each one within [gap] of the last is a step up (a
 /// wider splash, more drops, more sparkles, bubbles from the third on, a
 /// firmer tap), and a run [cheerAt] long has the jar's bugs cheer.
