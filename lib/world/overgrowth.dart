@@ -169,11 +169,13 @@ extension Overgrowing on Plant {
   /// Its pieces drying or dried out at [now], by index into its kind's
   /// [PlantOvergrowth.pieces], and how far each is (above 0, up to 1,
   /// whole). Those already sawn off ([snipped]) are left out. None while
-  /// it's a seed, isn't grown or doesn't overgrow.
+  /// it's a seed, isn't grown, has a bite out of it or doesn't overgrow:
+  /// a nibbled plant's drying shows only once it has grown back whole.
   Map<int, double> overgrowthAt(PlantType type, DateTime now) {
     final over = type.overgrowth;
     if (over == null || isSeed) return const {};
     if (stageAt(type, now) < type.stages.length - 1) return const {};
+    if (bittenAt(type, now).total > 0) return const {};
     final since = tidySince(type);
     if (since == null || !now.isAfter(since)) return const {};
     final spell = over.tidyTimeOn(plot);
@@ -206,11 +208,12 @@ extension Overgrowing on Plant {
 
   /// How long until its next drying-out is dried through at [now] (zero
   /// if it is; its pieces can be sawn off a little before: [toTrim]),
-  /// or null if it isn't grown or doesn't overgrow.
+  /// or null if it isn't grown, has a bite out of it or doesn't overgrow.
   Duration? overgrowsIn(PlantType type, DateTime now) {
     final over = type.overgrowth;
     if (over == null || isSeed) return null;
     if (stageAt(type, now) < type.stages.length - 1) return null;
+    if (bittenAt(type, now).total > 0) return null;
     final since = tidySince(type);
     if (since == null) return null;
     final left = over.tidyTimeOn(plot) - now.difference(since);

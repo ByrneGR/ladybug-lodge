@@ -290,11 +290,13 @@ class PlantSprite extends PositionComponent
   }
 
   /// It's eaten: it shows [eaten] (the same plant with a bite out of it,
-  /// `Plant.eaten`) and its bites at [now], popping if [animate].
+  /// `Plant.eaten`) and its bites at [now], popping if [animate]. Its
+  /// overgrowth goes till it's whole again.
   void eat(Plant eaten, DateTime now, {bool animate = true}) {
     assert(eaten.plot == _plant.plot && eaten.type == _plant.type);
     _plant = eaten.copyWith(stage: math.max(eaten.stage, stage));
     showBites(_plant.bittenAt(type, now), animate: animate);
+    showOvergrowth(_plant.overgrowthAt(type, now));
   }
 
   /// The plant it shows, at the stage it's grown to.
@@ -365,12 +367,13 @@ class PlantSprite extends PositionComponent
   ]..sort();
 
   /// Shows [pieces] (`Overgrowing.overgrowthAt`): each dried piece in the
-  /// look of how far it's dried. None until it's drawn grown, or while a
-  /// seed.
+  /// look of how far it's dried. None until it's drawn grown and whole (a
+  /// bite still growing back counts as out of it), or while a seed.
   void showOvergrowth(Map<int, double> pieces) {
     final over = type.overgrowth;
-    final grown = stage >= type.stages.length - 1 && !_plant.isSeed;
-    final now = over == null || !grown ? const <int, double>{} : pieces;
+    final whole =
+        stage >= type.stages.length - 1 && !_plant.isSeed && _bitten.total == 0;
+    final now = over == null || !whole ? const <int, double>{} : pieces;
     for (final gone
         in _pieces.keys.where((p) => !now.containsKey(p)).toList()) {
       _pieces.remove(gone)!.remove();

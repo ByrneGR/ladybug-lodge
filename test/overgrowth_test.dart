@@ -137,6 +137,18 @@ void main() {
       expect(watered.tidySince(fern), planted);
     });
 
+    test('one with a bite out of it isn\'t overgrown till it\'s whole', () {
+      final p = grownFern();
+      final at = wholeAt(p);
+      expect(p.overgrown(fern, at), isTrue);
+      final bitten = p.eaten(fern, at, PlantSide.left);
+      expect(bitten.overgrowthAt(fern, at), isEmpty);
+      expect(bitten.overgrown(fern, at), isFalse);
+      expect(bitten.overgrowsIn(fern, at), isNull);
+      final whole = bitten.copyWith(bites: Bitten.none);
+      expect(whole.toTrim(fern, at), p.toTrim(fern, at));
+    });
+
     test('a plant growing up is tidy from when it got there', () {
       final crook = fern.stages.length - 2;
       final p = Plant(
@@ -447,6 +459,20 @@ void main() {
         );
         expect(game.wallet!.dew, dew + pieces.length * Earning.trimmed.dew);
         expect(game.gardenNow.plants.single.tidyAt, sprite.plant.tidyAt);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'a bite out of an overgrown fern hides its dried pieces at once',
+      jar,
+      (game) async {
+        await game.ready();
+        final sprite = game.plantSprites.single;
+        expect(sprite.toTrim, isNotEmpty);
+        game.bite(sprite, PlantSide.left);
+        expect(sprite.dried, isEmpty);
+        expect(game.anyToTrim, isFalse);
+        expect(game.startTrimming(), isFalse);
       },
     );
 
