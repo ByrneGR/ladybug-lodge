@@ -8,6 +8,7 @@ import 'package:little_critters/main.dart';
 import 'package:little_critters/save/save_store.dart';
 import 'package:little_critters/settings.dart';
 import 'package:little_critters/terrarium_screen.dart';
+import 'package:little_critters/world/garden_clock.dart';
 import 'package:little_critters/world/wallet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -55,6 +56,40 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Clock: 1h ahead'));
     await tester.pump();
     expect(find.text('+2h'), findsOneWidget);
+  });
+
+  testWidgets('the debug day button reopens the same jar on a later day', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: const LittleCrittersApp(),
+      ),
+    );
+    await tester.pump();
+    final clock = SaveStore(prefs).read(GardenClock.section);
+    final started = GardenClock.startedAt(clock);
+    expect(started, isNotNull, reason: 'day 1 is kept');
+
+    await tester.tap(find.bySemanticsLabel('Day 1: jump to a later day'));
+    await tester.pump();
+    // Not back, nor the day it is.
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.tap(find.text('Go'));
+    await tester.pump();
+    expect(find.text('A day from 2 to 30'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '3');
+    await tester.tap(find.text('Go'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Day 3: jump to a later day'), findsOneWidget);
+    final after = SaveStore(prefs).read(GardenClock.section);
+    expect(GardenClock.devSkip(after), const Duration(days: 2));
+    expect(GardenClock.startedAt(after), started);
   });
 
   testWidgets('the play speed button steps the rate up a tap', (tester) async {

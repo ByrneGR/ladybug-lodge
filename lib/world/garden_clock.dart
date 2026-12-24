@@ -49,4 +49,60 @@ abstract final class GardenClock {
 
   /// [ahead] to save, in seconds.
   static Map<String, Object?> toJson(Duration ahead) => withAhead({}, ahead);
+
+  /// When the jar was first opened, as saved: its day 1 ([dayAt]); null
+  /// if none is saved or it can't be read.
+  static DateTime? startedAt(Map<String, Object?> json) =>
+      switch (json['startedAt']) {
+        final String t => DateTime.tryParse(t)?.toUtc(),
+        _ => null,
+      };
+
+  /// [json] with the jar first opened at [at].
+  static Map<String, Object?> withStartedAt(
+    Map<String, Object?> json,
+    DateTime at,
+  ) => {...json, 'startedAt': at.toUtc().toIso8601String()};
+
+  /// Debug: how far the day button has moved the calendar on
+  /// ([skipToDay]), kept so the jar stays on its day at the next launch;
+  /// none if there's none or it can't be read (never negative).
+  static Duration devSkip(Map<String, Object?> json) =>
+      switch (json['devSkip']) {
+        final num s when s.isFinite && s > 0 => Duration(
+          milliseconds: (s * 1000).round(),
+        ),
+        _ => Duration.zero,
+      };
+
+  /// [json] with the calendar moved on by [skip], in seconds.
+  static Map<String, Object?> withDevSkip(
+    Map<String, Object?> json,
+    Duration skip,
+  ) => {...json, 'devSkip': skip.inMilliseconds / 1000};
+
+  /// The last day the day button jumps to.
+  static const lastDay = 30;
+
+  /// Which day of the jar [at] falls on, counting the day it [started]
+  /// as 1 and turning over at each local midnight (never less than 1).
+  static int dayAt(DateTime started, DateTime at) {
+    final from = started.toLocal();
+    final to = at.toLocal();
+    final days = DateTime.utc(
+      to.year,
+      to.month,
+      to.day,
+    ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
+    return days < 0 ? 1 : days + 1;
+  }
+
+  /// How far to move the calendar on from [at] to reach [day] of a jar
+  /// that [started] then, at the same time of day: whole days, or null
+  /// if [day] isn't ahead of [at]'s or is past [lastDay].
+  static Duration? skipToDay(int day, DateTime started, DateTime at) {
+    final today = dayAt(started, at);
+    if (day <= today || day > lastDay) return null;
+    return Duration(days: day - today);
+  }
 }

@@ -2706,7 +2706,19 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     final store = ref.read(saveStoreProvider);
     final garden = Garden.fromJson(store.read(Garden.section));
     _firstJar = garden == null;
+    final skip = _devSkip = GardenClock.devSkip(
+      store.read(GardenClock.section),
+    );
+    DateTime now() => DateTime.now().add(skip);
+    _started = GardenClock.startedAt(store.read(GardenClock.section)) ?? now();
+    if (GardenClock.startedAt(store.read(GardenClock.section)) == null) {
+      store.write(
+        GardenClock.section,
+        GardenClock.withStartedAt(store.read(GardenClock.section), _started),
+      );
+    }
     return TerrariumGame(
+      now: now,
       plants: garden?.plants,
       things: garden?.things ?? const [],
       ball: garden?.ball,
@@ -2715,12 +2727,10 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       terrain: garden?.terrain ?? const {},
       // A first jar's first drift waits for its "tidy up" step to call it
       // in (`_breezeForTidying`).
-      litter:
-          garden?.litter ??
-          LitterState(next: DateTime.now().add(Litter.firstWait)),
+      litter: garden?.litter ?? LitterState(next: now().add(Litter.firstWait)),
       nursery:
           Nursery.fromJson(store.read(Nursery.section)) ??
-          Nursery.starting(DateTime.now()),
+          Nursery.starting(now()),
       ahead: GardenClock.read(store.read(GardenClock.section)),
       lastOpen: GardenClock.lastOpen(store.read(GardenClock.section)),
       onOpen: (at) => store.write(
@@ -2771,6 +2781,62 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
 
   /// Whether the welcome-back summary is up, so it's never shown twice.
   bool _welcomeOpen = false;
+
+  /// Debug: how far the day button has moved the calendar on, as saved
+  /// ([GardenClock.devSkip]); the jar's clock runs that far ahead of the
+  /// wall's.
+  Duration _devSkip = Duration.zero;
+
+  /// When the jar was first opened ([GardenClock.startedAt]): its day 1.
+  DateTime _started = DateTime.now();
+
+  /// Debug: which day of the jar it is ([GardenClock.dayAt]).
+  int get _day => GardenClock.dayAt(_started, game.calendarTime);
+
+  /// Debug: asks for a day and jumps the jar to it ([_jumpToDay]).
+  Future<void> _askDay() async {
+    final day = await showDialog<int>(
+      context: context,
+      builder: (_) => _DayDialog(today: _day),
+    );
+    if (day != null && mounted) _jumpToDay(day);
+  }
+
+  /// Debug: reopens the jar as saved on [day], as if it had been closed
+  /// until then: the calendar moves on whole days (kept in the save, so
+  /// it stays there at the next launch) and the jar loads anew, so
+  /// what happens while away happens and the welcome back shows. Only
+  /// forward, to [GardenClock.lastDay] at most.
+  void _jumpToDay(int day) {
+    final by = GardenClock.skipToDay(day, _started, game.calendarTime);
+    if (by == null || _stress != null) return;
+    final store = ref.read(saveStoreProvider);
+    // Closed as of now, with any hours skipped kept, so nothing runs back.
+    store.write(
+      GardenClock.section,
+      GardenClock.withDevSkip(
+        GardenClock.withOpenAt(
+          store.read(GardenClock.section),
+          game.calendarTime,
+        ),
+        _devSkip + game.skipped + by,
+      ),
+    );
+    setState(() {
+      _trayOpen = false;
+      game = _jarGame();
+      game.openTerraces = Terraces.openAt(_milestones.level);
+      game.holdsWelcome = WelcomeBackCard.enabled;
+      _configure();
+    });
+    game.loaded.then((_) {
+      if (!mounted) return;
+      _didInJar();
+      _revealTools();
+      _welcomeBack();
+      setState(() {});
+    });
+  }
 
   /// Debug: moves the jar's clock an hour on, so the plants grow.
   void _skipHour() {
@@ -2993,6 +3059,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                 top: devTop + 92,
                 left: 10,
                 child: _HurryCat(onTap: () => game.roomCat.hurry()),
+              ),
+            if (!kReleaseMode && _stress == null)
+              Positioned(
+                top: devTop + 92,
+                left: 52,
+                child: _DayJump(day: _day, onTap: _askDay),
               ),
             // In release builds too, while the rate is being tuned.
             Positioned(
@@ -3590,6 +3662,96 @@ class _NextDay extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+/// Debug: shows which day of the jar it is; a tap asks for a later one
+/// to jump to (`_TerrariumScreenState._jumpToDay`).
+class _DayJump extends StatelessWidget {
+  const _DayJump({required this.day, required this.onTap});
+  final int day;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    excludeSemantics: true,
+    label: 'Day $day: jump to a later day',
+    child: Material(
+      color: Colors.black.withValues(alpha: 0.3),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: 36,
+          child: Center(
+            child: Text(
+              'D$day',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Debug: asks which day to jump the jar to, after [today] and up to
+/// [GardenClock.lastDay]; pops with it, or with nothing if it's closed.
+class _DayDialog extends StatefulWidget {
+  const _DayDialog({required this.today});
+  final int today;
+
+  @override
+  State<_DayDialog> createState() => _DayDialogState();
+}
+
+class _DayDialogState extends State<_DayDialog> {
+  final _text = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _go() {
+    final day = int.tryParse(_text.text.trim());
+    if (day == null || day <= widget.today || day > GardenClock.lastDay) {
+      setState(() => _error = 'A day from ${widget.today + 1} to $_last');
+      return;
+    }
+    Navigator.of(context).pop(day);
+  }
+
+  static const _last = GardenClock.lastDay;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Day ${widget.today}. Jump to day:'),
+    content: TextField(
+      controller: _text,
+      autofocus: true,
+      keyboardType: TextInputType.number,
+      decoration: InputDecoration(
+        hintText: '${widget.today + 1} to $_last',
+        errorText: _error,
+      ),
+      onSubmitted: (_) => _go(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      TextButton(onPressed: _go, child: const Text('Go')),
+    ],
   );
 }
 
