@@ -364,8 +364,9 @@ class BuildVisit {
   final Rect? water;
 
   /// What the thing's story has it doing now, from the thing's foot
-  /// ([site]), while it's building (the game sets it each frame); none,
-  /// it works its [work] loop at its way's end.
+  /// ([site]), used while it's building (the game sets it each frame,
+  /// on its way too, so it's in it the frame it gets there); none, it
+  /// works its [work] loop at its way's end.
   StoryPose? acting;
 
   /// Where it stands cheering, and walks back from to its way's end

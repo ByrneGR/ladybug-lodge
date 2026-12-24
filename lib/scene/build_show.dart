@@ -98,7 +98,10 @@ class BuildShow {
     final poses = <String, StoryPose>{};
     for (final a in ants) {
       final p = story.poseOf(a.kind.id, t, still: still, squeeze: squeeze);
-      a.visit.acting = a.visit.building ? p : null;
+      // Set even while it's on its way (it's used only once it's there),
+      // so the frame it gets there it's already in the story, with no
+      // flicker of its work loop first.
+      a.visit.acting = p;
       if (p != null && a.visit.building) poses[a.kind.id] = p;
     }
     ui.Offset? hand(String who) {

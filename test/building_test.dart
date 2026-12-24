@@ -595,6 +595,8 @@ void main() {
         for (final b in builders) {
           final first = show.story.poseOf(b.kind.id, 0, squeeze: show.squeeze)!;
           expect((b.visit.at - (site + first.at)).distance, lessThan(1.5));
+          // From the frame it gets there: no flicker of its saw first.
+          expect(b.visit.frame, first.frame);
         }
         // It's pinned to when the thing's ready: here, the clock still,
         // they've got to it about as it starts, fitted to the rest of the
