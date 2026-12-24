@@ -783,3 +783,211 @@ class LevelCard extends StatelessWidget {
     );
   }
 }
+
+/// One thing a level up brings, as a row on [LevelUpCard]: an [icon], what
+/// it is ([title]) and what that means for the player ([detail]).
+class LevelGain {
+  const LevelGain({required this.icon, required this.title, this.detail});
+
+  /// A terrace opening ([Terraces]) with [plots] plots on it.
+  LevelGain.terrace(int terrace, {required int plots})
+    : this(
+        icon: Icons.grass_rounded,
+        title: Terraces.gainTitle(terrace),
+        detail: Terraces.gainDetail(plots),
+      );
+
+  final IconData icon;
+  final String title;
+  final String? detail;
+}
+
+/// What a level up that brings something shows: the new level and what it
+/// gives ([gains], a row each), then what the next level brings
+/// ([LevelCard.comingAt]), if anything. A tap anywhere, or
+/// [LevelCard.gotIt], closes it.
+class LevelUpCard extends StatelessWidget {
+  const LevelUpCard({required this.level, required this.gains, super.key});
+
+  final int level;
+  final List<LevelGain> gains;
+
+  /// What it says over the level.
+  static const heading = 'Level up!';
+
+  /// What it says over the gains.
+  static const youGot = 'New for you';
+
+  /// Opens it over the screen, till it's closed.
+  static Future<void> show(
+    BuildContext context, {
+    required int level,
+    required List<LevelGain> gains,
+  }) {
+    final still =
+        MediaQuery.reduceMotionOf(context) ||
+        MediaQuery.disableAnimationsOf(context);
+    return showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: LevelCard.gotIt,
+      barrierColor: Palette.wood0.withValues(alpha: 0.4),
+      transitionDuration: still
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      pageBuilder: (context, _, _) => LevelUpCard(level: level, gains: gains),
+      transitionBuilder: (context, animation, _, child) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween(begin: 0.9, end: 1.0).animate(
+            CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  static const _ink = Palette.wood2;
+  static const _soft = Palette.wood10;
+
+  @override
+  Widget build(BuildContext context) {
+    final coming = LevelCard.comingAt(level);
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: Material(
+              color: Palette.cream3,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: const BorderSide(color: Palette.wood8, width: 2),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Transform.scale(
+                          scale: 1.25,
+                          child: LevelBadge(
+                            exp: Caretaker.expFor(level),
+                            onTap: () {},
+                            bar: false,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                heading,
+                                style: TextStyle(
+                                  color: _soft,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                              Text(
+                                'Caretaker level $level',
+                                style: const TextStyle(
+                                  color: _ink,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      youGot,
+                      style: TextStyle(
+                        color: _soft,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                    for (final gain in gains) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: Palette.cream1,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(gain.icon, size: 20, color: _ink),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  gain.title,
+                                  style: const TextStyle(
+                                    color: _ink,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                if (gain.detail case final detail?)
+                                  Text(
+                                    detail,
+                                    style: const TextStyle(
+                                      color: _ink,
+                                      fontSize: 13,
+                                      height: 1.25,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (coming != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        'Next: $coming',
+                        style: const TextStyle(color: _soft, fontSize: 13),
+                      ),
+                    ],
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: TextButton.styleFrom(
+                          foregroundColor: _ink,
+                          textStyle: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        child: const Text(LevelCard.gotIt),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

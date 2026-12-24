@@ -333,7 +333,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   }
 
   /// A collected milestone's dew is all in the bank: its [exp] goes to
-  /// the level badge, and a level up says so.
+  /// the level badge, and a level up says so: with what it brings on a
+  /// card ([LevelUpCard]), or, bringing nothing, in a note with what the
+  /// next level will.
   void _milestoneLanded(bool levelled, int exp) {
     setState(() => _expInFlight -= exp);
     if (levelled) {
@@ -341,19 +343,47 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       final level = _milestones.level;
       final was = game.openTerraces, open = Terraces.openAt(level);
       game.openTerraces = open;
-      // A terrace opening shows where the new room is.
-      for (var t = was; t < open; t++) {
-        game.openTerrace(t);
+      final gains = [
+        for (var t = was; t < open; t++)
+          LevelGain.terrace(t, plots: game.plotsOf(t).length),
+      ];
+      if (gains.isEmpty) {
+        final coming = LevelCard.comingAt(level);
+        _showNote(
+          coming == null ? levelNote(level) : '${levelNote(level)} $coming',
+          forHow: Duration(seconds: coming == null ? 3 : 4),
+        );
+        return;
       }
-      _showNote(
-        open > was
-            ? '${levelNote(level)} ${Terraces.openedNote(open - 1)}'
-            : levelNote(level),
-        forHow: Duration(seconds: open > was ? 4 : 3),
-      );
+      _showLevelUp(level, gains, () {
+        // A terrace opening shows where the new room is.
+        for (var t = was; t < open; t++) {
+          game.openTerrace(t);
+        }
+      });
     } else {
       HapticFeedback.mediumImpact();
     }
+  }
+
+  /// The level up card waiting on the badge's burst.
+  Timer? _levelUpSoon;
+
+  /// Shows what [level] brought ([LevelUpCard]) once the badge's burst
+  /// has played (at once with Reduce Motion), then [then] as it closes.
+  void _showLevelUp(int level, List<LevelGain> gains, VoidCallback then) {
+    final still =
+        MediaQuery.reduceMotionOf(context) ||
+        MediaQuery.disableAnimationsOf(context);
+    _levelUpSoon?.cancel();
+    _levelUpSoon = Timer(
+      still ? Duration.zero : LevelBadge.levelTime,
+      () async {
+        if (!mounted) return;
+        await LevelUpCard.show(context, level: level, gains: gains);
+        if (mounted) then();
+      },
+    );
   }
 
   /// The bank's dewdrop, for collected milestones' drops to fly to.
@@ -2630,6 +2660,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     _noteReset?.cancel();
     _feedHintReset?.cancel();
     _cardTick?.cancel();
+    _levelUpSoon?.cancel();
     for (final f in _flights) {
       f.remove();
     }

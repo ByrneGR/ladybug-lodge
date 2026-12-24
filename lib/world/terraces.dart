@@ -37,4 +37,12 @@ abstract final class Terraces {
   /// What the level card says is coming at [terrace]'s level.
   static String comingNote(int terrace) =>
       'Level ${opensAt[terrace]} opens the ${names[terrace]} terrace';
+
+  /// What [terrace] is called on the level up card.
+  static String gainTitle(int terrace) => 'The ${names[terrace]} terrace';
+
+  /// What a terrace opening with [plots] plots gives, on the level up
+  /// card.
+  static String gainDetail(int plots) =>
+      plots == 1 ? '1 more spot to plant' : '$plots more spots to plant';
 }

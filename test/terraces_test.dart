@@ -186,6 +186,49 @@ void main() {
     expect(find.textContaining('terrace'), findsNothing);
   });
 
+  testWidgets('the level up card says what the level brought and what the '
+      'next will, and closes', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => LevelUpCard.show(
+                context,
+                level: 3,
+                gains: [LevelGain.terrace(1, plots: 6)],
+              ),
+              child: const Text('up'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('up'));
+    await tester.pumpAndSettle();
+    expect(find.text('Caretaker level 3'), findsOneWidget);
+    expect(find.text('The middle terrace'), findsOneWidget);
+    expect(find.text('6 more spots to plant'), findsOneWidget);
+    expect(find.text('Next: ${Terraces.comingNote(2)}'), findsOneWidget);
+    await tester.tap(find.text(LevelCard.gotIt));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelUpCard), findsNothing);
+  });
+
+  testWidgets('the last terrace\'s level up card promises nothing more', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LevelUpCard(level: 4, gains: [LevelGain.terrace(2, plots: 5)]),
+        ),
+      ),
+    );
+    expect(find.text('The back terrace'), findsOneWidget);
+    expect(find.textContaining('Next:'), findsNothing);
+  });
+
   test('every node is on the terrace of the plots it walks among', () {
     final map = TerrariumMap.planter;
     int at(String id) => map.terraceOf(map.node(id).at);
