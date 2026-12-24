@@ -72,11 +72,11 @@ def palette_colors() -> np.ndarray:
 
 def sprite_only() -> np.ndarray:
     """Which palette colors no other color steps into: the sprite-only cream,
-    blush, coral, shell, chitin, fern, nerve (the fittonia's greens), sage (the carpenter ants' work suits) and lacquer (lacquered looks) ramps, and the ink outline ramp."""
+    blush, coral, shell, chitin, fern, nerve (the fittonia's greens), sage (the carpenter ants' work suits) lacquer (lacquered looks), slate, iris and peach (the Roly Poly's shell, eyes and face) ramps, and the ink outline ramp."""
     import json
 
     data = json.loads(PALETTE.read_text())
-    return np.array([c["name"].startswith(("cream", "ink", "blush", "coral", "shell", "chitin", "fern", "nerve", "sage", "lacquer")) for c in data["colors"]])
+    return np.array([c["name"].startswith(("cream", "ink", "blush", "coral", "shell", "chitin", "fern", "nerve", "sage", "lacquer", "slate", "iris", "peach")) for c in data["colors"]])
 
 
 def lab(rgb: np.ndarray) -> np.ndarray:
@@ -100,6 +100,9 @@ SCENE_ONLY = ("turf", "dirt", "pebble", "rock", "bark", "room")
 # whatever else in the palette is near (the room's peach, the town's lime
 # trees), which speckles a sunlit patch.
 OWN_RAMP = ("turf",)
+# Families whose shade stays cool, down through these: the Roly Poly's slate
+# would otherwise darken into the town's ink, then wood's brown.
+SHADE_INTO = {"slate": ("slate", "iris", "chitin")}
 
 
 def light_ramps() -> np.ndarray:
@@ -125,6 +128,8 @@ def light_ramps() -> np.ndarray:
             if scene_only[j] and sprite[i]:
                 continue
             if (fam[i] in OWN_RAMP or fam[j] in OWN_RAMP) and fam[j] != fam[i]:
+                continue
+            if not up and fam[j] not in SHADE_INTO.get(fam[i], (fam[j],)):
                 continue
             gap = lum[j] - lum[i] if up else lum[i] - lum[j]
             if gap < RAMP_MIN_GAP:

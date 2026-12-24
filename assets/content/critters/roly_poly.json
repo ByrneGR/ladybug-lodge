@@ -1,0 +1,82 @@
+{
+  "id": "roly_poly",
+  "name": "Roly Poly",
+  "eats": ["fern", "fittonia"],
+  "names": [
+    "Pebble",
+    "Marble",
+    "Meatball",
+    "Dumpling",
+    "Chickpea",
+    "Pea",
+    "Gumball",
+    "Tater Tot",
+    "Truffle",
+    "Doughnut",
+    "Bon Bon",
+    "Nugget",
+    "Biscuit",
+    "Coconut",
+    "Tumble",
+    "Rollo",
+    "Wheelie",
+    "Peekaboo",
+    "Hush",
+    "Bashful Bob",
+    "Mr. Roundsworth",
+    "Sir Rolls-a-Lot",
+    "Little Armadillo",
+    "Otto",
+    "Bo",
+    "Lulu",
+    "Mo",
+    "Theo",
+    "Ozzie",
+    "Wally",
+    "Gus",
+    "Tuppence",
+    "Olive",
+    "Cosmo",
+    "Dougie",
+    "Moss",
+    "Bun",
+    "Juniper"
+  ],
+  "about": "A shy little roly-poly standing upright, as tall as the ladybug: a big round slate hood sunk into its shell with no neck, a warm face with small round violet eyes, low and wide apart, under worried brows, a tiny smile and rosy cheeks, thick drooping antennae, a stack of curved front plates, three plates round each side and two small feet. It has no arms and doesn't fly: glad, its side plates puff out; shy or counting, it pulls its shell up over its face. Drawn facing both ways (leftSource, leftParts), so its light stays on the sun's side. Only its grown stage is drawn so far.",
+  "stages": [
+    {
+      "name": "grown",
+      "fact": "A roly-poly isn't an insect at all. It's a cousin of shrimp and crabs, and it breathes with gills!",
+      "sheet": "roly_poly",
+      "source": "roly_poly.png",
+      "parts": "roly_poly_parts.png",
+      "leftSource": "roly_poly_left.png",
+      "leftParts": "roly_poly_left_parts.png",
+      "size": [76, 70],
+      "foot": [38, 70],
+      "mouth": [39, 39],
+      "chin": 45,
+      "front": 18,
+      "head": [38, 14],
+      "shadow": { "halfWidth": 17, "halfHeight": 5, "offset": [2, 0] },
+      "poses": [
+        "rest", "breatheHalf", "breathe", "blinkHalf", "blink", "twitchHalf", "twitch",
+        "front", "walk0", "walk1", "walk2", "walk3", "walk4", "walk5", "walk6", "walk7",
+        "happy", "crouch", "stretch", "squash", "curious", "wink", "surprised",
+        "gulp", "munch", "munchDown", "yum",
+        "reach", "chomp", "tug",
+        "kickWindup", "kick", "kickFollow",
+        "hide", "peek", "giggle0", "giggle1", "coverEyes0", "coverEyes1", "lying"
+      ],
+      "ball": [
+        {
+          "name": "kick",
+          "touches": ["volley", "bounce", "roll", "rest"],
+          "steps": [["kickWindup", 0.18], ["kick", 0.34], ["kickFollow", 0.6], ["happy", 1.1]],
+          "contact": 0.2,
+          "reach": [57, 65]
+        }
+      ]
+    }
+  ]
+}

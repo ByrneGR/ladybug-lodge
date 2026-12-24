@@ -1,12 +1,12 @@
-"""Draws the ladybug's close-up sheets: the many frames it moves through on
+"""Draws the bugs' close-up sheets: the many frames it moves through on
 its card (`BugPortrait`, `lib/bug_portrait.dart`).
 
     .venv/bin/python art/source/draw_ladybug_closeup.py [--gif <dir>]
 
 On its card a bug is shown three times the jar's size, where the jar's few
 poses would jerk. So here each stage's own drawing (`draw_ladybug.py`,
-`draw_ladybug_adolescent.py`, `draw_ladybug_baby.py`) is posed by curves
-instead of picked poses, [FPS] times a second:
+`draw_ladybug_adolescent.py`, `draw_ladybug_baby.py`,
+`draw_roly_poly.py`) is posed by curves instead of picked poses, [FPS] times a second:
 
 - [idle], a loop: it breathes (its body swells a row at a time up to its
   head, its antennae trailing behind), blinks, flicks an antenna, beams;
@@ -19,7 +19,7 @@ Every pixel stays whole and on the palette. Only different frames are kept,
 in rows of [COLUMNS], in `assets/images/critters/<sheet>_closeup.png` (no
 light maps: a card isn't lit), and which one shows when is written to
 `lib/art/bug_closeups.dart`. `--gif` also writes each one moving. Rerun it
-after changing it or any of the three drawings.
+after changing it or any of the drawings.
 """
 
 import importlib.util
@@ -50,6 +50,7 @@ def module(name):
 grown = module("draw_ladybug")
 adolescent = module("draw_ladybug_adolescent")
 baby = module("draw_ladybug_baby")
+roly = module("draw_roly_poly")
 
 # --- The eyes, from open to shut to a happy curve: a lid's way down.
 SHUT, HAPPY = 4, 6
@@ -250,6 +251,7 @@ STAGES = [  # its sheet, its drawing's module, its canvas and how it's drawn
     ("ladybug_baby", baby.dl, (baby.CW, baby.CH), larva),
     ("ladybug_adolescent", adolescent.dl, (grown.CW, grown.CH), upright(adolescent.dl)),
     ("ladybug", grown, (grown.CW, grown.CH), upright(grown)),
+    ("roly_poly", roly, (roly.CW, roly.CH), roly.closeup),
 ]
 MOVES = {"idle": (idle, LOOP), "cheer": (cheer, CHEER), "nap": (nap, NAP)}
 

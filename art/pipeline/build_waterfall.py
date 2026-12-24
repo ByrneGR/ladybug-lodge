@@ -73,7 +73,8 @@ PARTS = ["none", "top", "rim", "skirt", "leg", "pom", "outline"]
 
 
 def palette() -> tuple[np.ndarray, list[str]]:
-    colors = json.load(open(PALETTE_JSON))["colors"]
+    # the Roly Poly's colors stay out of the water
+    colors = [c for c in json.load(open(PALETTE_JSON))["colors"] if not c["name"].startswith(("slate", "iris", "peach"))]
     rgb = np.array([[int(c["hex"][i : i + 2], 16) for i in (1, 3, 5)] for c in colors], float)
     return rgb, [c["name"] for c in colors]
 

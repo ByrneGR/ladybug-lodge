@@ -9,7 +9,8 @@ side by side, drawn on the palette: checked here) to
 `build_plants.py`'s formats, with each frame's maps in the same place on
 the sheet (each frame's shapes found on its own), and the same again
 facing left as `<name>_left*.png` (`face_left`: mirrored, with the painted
-light kept on the sun's side):
+light kept on the sun's side; or from its own source facing left, if its
+stage has one, `leftSource` and `leftParts`):
 - `<name>_normal.png`: the facing and how much the light changes each pixel;
 - `<name>_occlusion.png`: contact shadows (light-ramp steps over SHADE_MAX);
 - `<name>_haze.png`: each pixel's share of the critter's haze.
@@ -61,6 +62,8 @@ OUT = ROOT / "assets/images/critters"
 # (facing right) are the written sheet's, in the jar's pixels.
 CRITTERS = {m["sheet"]: SOURCE / m["source"] for m in critter_stages()}
 PARTS_SHEETS = {m["sheet"]: SOURCE / m["parts"] for m in critter_stages()}
+# A stage drawn both ways: its source and parts sheet facing left.
+LEFT = {m["sheet"]: (SOURCE / m["leftSource"], SOURCE / m["leftParts"]) for m in critter_stages() if "leftSource" in m}
 FRAME = {m["sheet"]: tuple(int(v) for v in m["size"]) for m in critter_stages()}
 FOOT = {m["sheet"]: tuple(m["foot"]) for m in critter_stages()}
 POSES = {m["sheet"]: len(m["poses"]) for m in critter_stages()}
@@ -265,23 +268,35 @@ def preview(name: str, rgba, names, part, n, response, shade, haze, width: int, 
     save(lit, "lit")
 
 
+def source(critter: str, path: Path, parts_path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+    """[critter]'s source sheet at [path] and its parts sheet: its palette
+    names, parts, marks and scale (`scale_of`)."""
+    _, names = load(path)
+    k = scale_of(critter, names.shape[1], names.shape[0])
+    part, mark = P.read(np.array(Image.open(parts_path).convert("RGBA")))
+    if part.shape != names.shape:
+        sys.exit(f"{parts_path.name} is not the size of {path.name}")
+    if ((part != 0) != (names != "")).any():
+        sys.exit(f"{parts_path.name} doesn't cover exactly {path.name}'s pixels")
+    return names, part, mark, k
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     out_dir = Path(sys.argv[sys.argv.index("--preview") + 1]) if "--preview" in sys.argv else None
     for critter, path in CRITTERS.items():
-        right, right_names = load(path)
-        k = scale_of(critter, right_names.shape[1], right_names.shape[0])
+        right_names, part, mark, k = source(critter, path, PARTS_SHEETS[critter])
         # Shaped at the source's own pixels, then scaled up (`write`).
         width = FRAME[critter][0] // k
-        part, mark = P.read(np.array(Image.open(PARTS_SHEETS[critter]).convert("RGBA")))
-        if part.shape != right_names.shape:
-            sys.exit(f"{PARTS_SHEETS[critter].name} is not the size of {path.name}")
-        if ((part != 0) != (right_names != "")).any():
-            sys.exit(f"{PARTS_SHEETS[critter].name} doesn't cover exactly {path.name}'s pixels")
-        cols = frames(right_names, width)
-        left_names = np.concatenate([face_left(right_names[:, c], part[:, c], PAINTED[critter], mark[:, c]) for c in cols], axis=1)
-        left_part = np.concatenate([part[:, c][:, ::-1] for c in cols], axis=1)
-        left_mark = np.concatenate([mark[:, c][:, ::-1] for c in cols], axis=1)
+        if critter in LEFT:
+            left_names, left_part, left_mark, left_k = source(critter, *LEFT[critter])
+            if left_k != k:
+                sys.exit(f"{critter}'s two sources are drawn at different pixels")
+        else:
+            cols = frames(right_names, width)
+            left_names = np.concatenate([face_left(right_names[:, c], part[:, c], PAINTED[critter], mark[:, c]) for c in cols], axis=1)
+            left_part = np.concatenate([part[:, c][:, ::-1] for c in cols], axis=1)
+            left_mark = np.concatenate([mark[:, c][:, ::-1] for c in cols], axis=1)
         for name, names, p, m in ((critter, right_names, part, mark), (f"{critter}_left", left_names, left_part, left_mark)):
             write(name, colors(names), names, p, m, width, k, out_dir)
     if out_dir:

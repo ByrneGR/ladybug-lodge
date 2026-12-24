@@ -366,6 +366,38 @@
       "hex": "#6cc4a6"
     },
     {
+      "name": "slate0",
+      "hex": "#61578c"
+    },
+    {
+      "name": "slate1",
+      "hex": "#776ca4"
+    },
+    {
+      "name": "slate2",
+      "hex": "#8d84bb"
+    },
+    {
+      "name": "slate3",
+      "hex": "#a79fd0"
+    },
+    {
+      "name": "slate4",
+      "hex": "#dcd7ec"
+    },
+    {
+      "name": "iris0",
+      "hex": "#34206e"
+    },
+    {
+      "name": "iris1",
+      "hex": "#6350c4"
+    },
+    {
+      "name": "peach0",
+      "hex": "#fddcb3"
+    },
+    {
       "name": "turf0",
       "hex": "#416b33"
     },
