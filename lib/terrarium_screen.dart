@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'art/palette.dart';
 import 'bank.dart';
+import 'bounce_buttons.dart';
 import 'bug_card.dart';
 import 'bullseye_banner.dart';
 import 'leaf_hands.dart';
@@ -1745,14 +1746,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     if (_warmPointer != null || _ballPointer != null) return;
     _heldEgg = null;
     if (_activeTool != null) return;
-    // A bug on the trampoline: a tap counts as the finger comes down, so
-    // its timing is the finger's, not its lifting's.
-    if (game.hideAndSeek == null && !_planting) {
-      if (game.bounceTap(e.localPosition) case final good?) {
-        _bounceTappedAt = DateTime.now();
-        if (!good) HapticFeedback.selectionClick();
-        return;
-      }
+    // A bug on the trampoline: its game is played on its buttons, so a
+    // tap on it or the trampoline does nothing (and opens nothing).
+    if (_bounceUp && game.onBounce(e.localPosition)) {
+      _bounceTappedAt = DateTime.now();
+      return;
     }
     // On the ball, a finger held charges a throw; let go, it flies.
     if (game.ballHold(e.localPosition)) {
@@ -1780,20 +1778,68 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   DateTime? _bounceTappedAt;
   static const bounceTapGrace = Duration(milliseconds: 600);
 
-  /// A bouncing bug's combo moved on: each good tap bumps firmer, the
-  /// flip's rolls heavy into lighter ones, as does landing it.
+  /// Whether the trampoline's buttons are up, in the tool bar's place: a
+  /// bug is on it and nothing else has the jar.
+  bool get _bounceUp =>
+      game.bounceLive.value &&
+      game.hideAndSeek == null &&
+      _activeTool == null &&
+      !_planting;
+
+  /// The trampoline's game came on or went off: its buttons with it.
+  void _bounceLiveChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (!game.bounceLive.value) _bounceCall = null;
+    });
+  }
+
+  /// A press of one of the trampoline's buttons. (What came of it comes
+  /// back through [_bounceCombo].)
+  void _bounceHit(int button) => game.bounceHit(button);
+
+  /// The word over the trampoline's buttons, and how many there have been.
+  BounceCall? _bounceCall;
+  int _bounceCalls = 0;
+
+  /// What each trick is called as it's earned.
+  static const trickCalls = ['Flip!', 'Double flip!', 'Triple flip!', 'Ta-da!'];
+
+  void _call(String text, BounceCallHow how) =>
+      setState(() => _bounceCall = BounceCall(_bounceCalls++, text, how));
+
+  /// A bouncing bug's combo moved on: each good tap bumps firmer (a
+  /// perfect one as firm as can be), a trick's rolls heavy into lighter
+  /// ones, as does landing its finale.
   void _bounceCombo(CritterSprite bug, BounceEvent e) {
     switch (e.kind) {
+      case BounceEventKind.beat:
+        Sounds.instance.boing();
       case BounceEventKind.good when e.level >= Bounce.streakForFlip:
         _rollHaptics();
+        Sounds.instance.bounceTrick();
+        _call(
+          trickCalls[(e.tier - 1).clamp(0, trickCalls.length - 1)],
+          BounceCallHow.perfect,
+        );
       case BounceEventKind.good:
-        e.level >= 2
+        e.level >= 2 || e.perfect
             ? HapticFeedback.heavyImpact()
             : HapticFeedback.mediumImpact();
+        Sounds.instance.bounceHit(e.level, perfect: e.perfect);
+        e.perfect
+            ? _call('Perfect!', BounceCallHow.perfect)
+            : _call('Good!', BounceCallHow.good);
+      case BounceEventKind.miss:
+        HapticFeedback.selectionClick();
+        Sounds.instance.bounceMiss();
+        _call('Miss', BounceCallHow.miss);
       case BounceEventKind.lost:
         break;
       case BounceEventKind.landed:
         _rollHaptics();
+        Sounds.instance.bounceTrick();
+        _call('Stuck it!', BounceCallHow.perfect);
     }
   }
 
@@ -2662,6 +2708,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       ..onBallCaught = (() => _did(const [Milestone.catchBall]))
       ..onFlip = ((_) => _did(const [Milestone.flip]))
       ..onBounceCombo = _bounceCombo
+      ..bounceLive.removeListener(_bounceLiveChanged)
+      ..bounceLive.addListener(_bounceLiveChanged)
       ..onMoved = ((_) => _did(const [Milestone.move]))
       ..onThingMoved = ((_) => _did(const [Milestone.move]))
       ..onBallCharging = ((charge) => charge < 0.5
@@ -3160,7 +3208,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (_toolHint case final text?) ...[
+                    if (_bounceUp)
+                      BounceButtons(onHit: _bounceHit, call: _bounceCall)
+                    else if (_toolHint case final text?) ...[
                       _Note(key: const ValueKey('toolHint'), text: text),
                       const SizedBox(height: 10),
                     ],
@@ -3172,7 +3222,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                       ),
                       const SizedBox(height: 10),
                     ],
-                    if (game.hideAndSeek == null)
+                    if (game.hideAndSeek == null && !_bounceUp)
                       _ToolBar(
                         lit: _activeTool,
                         shown: (t) => _shownTools.contains(t) && !t.shelved,

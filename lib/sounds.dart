@@ -27,6 +27,12 @@ class Sounds {
 
   /// The plinks of a plant's mist zones filling, each a step higher.
   static const dropTakes = 4;
+
+  /// The trampoline's: a landing's boing, a good press's bell (a step
+  /// higher each in a row, [hitTakes] of them), a trick's run and a miss.
+  static const hitTakes = 3;
+  AudioPool? _boing, _trick, _miss;
+  final _hits = <AudioPool>[];
   Future<void>? _loading;
   final _random = math.Random();
   int _lastTake = -1;
@@ -72,6 +78,26 @@ class Sounds {
           ),
         );
       }
+      _boing = await AudioPool.createFromAsset(
+        path: 'sounds/bounce_boing.wav',
+        maxPlayers: 2,
+      );
+      for (var i = 0; i < hitTakes; i++) {
+        _hits.add(
+          await AudioPool.createFromAsset(
+            path: 'sounds/bounce_hit_$i.wav',
+            maxPlayers: 2,
+          ),
+        );
+      }
+      _trick = await AudioPool.createFromAsset(
+        path: 'sounds/bounce_trick.wav',
+        maxPlayers: 2,
+      );
+      _miss = await AudioPool.createFromAsset(
+        path: 'sounds/bounce_miss.wav',
+        maxPlayers: 2,
+      );
     } catch (e) {
       debugPrint('[sounds] not loaded: $e');
     }
@@ -100,6 +126,36 @@ class Sounds {
   void drop(int step) {
     if (!enabled || _drops.isEmpty) return;
     _play(_drops[step.clamp(0, _drops.length - 1)], 0.8);
+  }
+
+  /// A bug landing on the trampoline's leaf, its beat: a soft boing.
+  void boing() {
+    final s = _boing;
+    if (!enabled || s == null) return;
+    _play(s, 0.6);
+  }
+
+  /// A good press of one of the trampoline's buttons, the [step]th in a
+  /// row since the last trick (from 1): a bell a step higher each, with a
+  /// sparkle over it if it was [perfect].
+  void bounceHit(int step, {bool perfect = false}) {
+    if (!enabled || _hits.isEmpty) return;
+    _play(_hits[(step - 1).clamp(0, _hits.length - 1)], 0.8);
+    if (perfect) shimmer(volume: 0.45);
+  }
+
+  /// A trick earned on the trampoline, or its finale landed: a run up.
+  void bounceTrick() {
+    final s = _trick;
+    if (!enabled || s == null) return;
+    _play(s, 0.85);
+  }
+
+  /// A miss on the trampoline: a soft bonk.
+  void bounceMiss() {
+    final s = _miss;
+    if (!enabled || s == null) return;
+    _play(s, 0.7);
   }
 
   AudioPlayer? _song;

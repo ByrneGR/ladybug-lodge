@@ -12,7 +12,8 @@ import 'grown_finale.dart';
 
 /// The trampoline's combo (`TerrariumGame.bounceCombo`): what a good tap
 /// on a bouncing bug looks like, growing with the streak, so it's plain
-/// when a tap lands and that three in a row make a flip.
+/// when a tap lands, that three in a row make a flip and that the streak
+/// climbs on from there, a trick every three.
 ///
 /// Over the bug's head, a pip per good tap in a row ([pips]), lit gold as
 /// each lands with a little flash ([popFor]), fizzling out with dull specks
@@ -22,9 +23,14 @@ import 'grown_finale.dart';
 /// sent up by two in a row trails sparkles ([trailEvery]); the flip's tap
 /// flashes the leaf and throws a burst of sparks, a gold sunburst turns
 /// behind it as it spins ([raysOf]) and it trails gold, and landing it
-/// ([landed]) throws confetti. Whole coarse pixels in palette colors, over
-/// the ground ([Depth.guide]). With Reduce Motion taps do nothing, so none
-/// of it shows.
+/// ([landed]) throws confetti. A perfect tap ([good]'s `perfect`) lights
+/// its pip gold all round, rings twice and flings more sparks
+/// ([perfectSparks]). Each trick earned is a gold star over the pips
+/// ([stars]), which start over for the next; a later trick's ring, sparks,
+/// sunburst and confetti are bigger by its tier ([tierReach],
+/// [tierSparks], [tierRays], [tierConfetti]). Whole coarse pixels in
+/// palette colors, over the ground ([Depth.guide]). With Reduce Motion
+/// taps do nothing, so none of it shows.
 class BounceCombo extends Component {
   BounceCombo(this._random) : super(priority: Depth.guide);
 
@@ -60,8 +66,24 @@ class BounceCombo extends Component {
   /// fast it turns.
   static const raysOf = 8, raysReach = 26.0, raysTurn = 2.2;
 
+  /// The landing ring: while a press would be on the beat (from
+  /// [Bounce.goodFrom] of the way down) a ring closes in on where it'll
+  /// touch down, from [aimFrom] across to [aimTo] as it lands.
+  static const aimFrom = 18.0, aimTo = 5.0;
+
   /// The flip's flash over the leaf, and how long the confetti lasts.
   static const flashFor = 0.25, confettiLife = 2.4, confettiCount = 26;
+
+  /// A perfect tap's extra sparks; and what a trick adds a tier after the
+  /// first: to its ring's reach, its sparks, its sunburst's reach and the
+  /// confetti when it lands.
+  static const perfectSparks = 5;
+  static const tierReach = 5.0, tierSparks = 6, tierRays = 4.0;
+  static const tierConfetti = 8;
+
+  /// The stars, one a trick earned: how far over the pips (coarse pixels)
+  /// and how far apart.
+  static const starsAbove = 4, starGap = 4;
 
   static const sparkColors = [
     Palette.cream3,
@@ -72,7 +94,8 @@ class BounceCombo extends Component {
   static const goldColors = [Palette.glow3, Palette.glow2, Palette.cream3];
 
   double _time = 0;
-  int _lit = 0;
+  int _lit = 0, _stars = 0;
+  final List<bool> _perfect = List.filled(Bounce.streakForFlip, false);
   double? _poppedAt;
   double? _flashAt;
 
@@ -86,8 +109,16 @@ class BounceCombo extends Component {
   final List<_Spark> _fizz = [];
   final List<(ui.Offset, double, List<Confetti>)> _confetti = [];
 
-  /// Pips lit now.
+  /// Pips lit now, and how many of them by a perfect tap.
   int get lit => _lit;
+  int get perfects => _perfect.take(_lit).where((p) => p).length;
+
+  /// Stars showing: the tricks earned this go.
+  int get stars => _stars;
+
+  /// How much bigger the trick in the air's effects are: its tiers past
+  /// the first.
+  int get _tierOver => math.max(0, (bouncer?.wander.bouncing?.tier ?? 1) - 1);
 
   /// Whether anything's showing (tests).
   bool get busy =>
@@ -99,6 +130,20 @@ class BounceCombo extends Component {
 
   /// Whether the sunburst shows: the bug is mid-flip.
   bool get raying => bouncer?.wander.bouncing?.spinning ?? false;
+
+  /// The landing ring now: where on the leaf it closes in on and how far
+  /// closed it is, 0 to 1 (null: none, it isn't coming down on the leaf
+  /// or its run is over).
+  (ui.Offset, double)? get aim {
+    final bounce = bouncer?.wander.bouncing;
+    if (bounce == null || bounce.ending || bounce.landing) return null;
+    final k = bounce.airShare;
+    if (k < Bounce.goodFrom || bounce.flyingOff) return null;
+    return (
+      leaf + ui.Offset(bounce.lane * Bounce.laneGap, 0),
+      (k - Bounce.goodFrom) / (1 - Bounce.goodFrom),
+    );
+  }
 
   /// The pips' middles now: over the bug's head.
   List<ui.Offset> get pipsAt {
@@ -118,26 +163,38 @@ class BounceCombo extends Component {
   void play(BounceEvent e, {ui.Offset? at}) {
     switch (e.kind) {
       case BounceEventKind.good:
-        good(e.level);
+        good(e.level, tier: e.tier, perfect: e.perfect);
+      case BounceEventKind.beat || BounceEventKind.miss:
+        break;
       case BounceEventKind.lost:
         lose();
       case BounceEventKind.landed:
-        landed(at: at);
+        landed(at: at, tier: e.tier);
     }
   }
 
-  /// A good tap, [level] in a row (the last a flip).
-  void good(int level) {
+  /// A good tap, [level] in a row since the last trick (the last makes
+  /// one, the [tier]th), [perfect] if it came right on the landing.
+  void good(int level, {int tier = 0, bool perfect = false}) {
     _lit = level;
+    _perfect[(level - 1).clamp(0, _perfect.length - 1)] = perfect;
     _poppedAt = _time;
     final at = _feet;
-    _rings.add(_Ring(at, _time, level));
-    if (level >= Bounce.streakForFlip) {
-      _rings.add(_Ring(at, _time + 0.08, level - 1));
+    final trick = level >= Bounce.streakForFlip;
+    final over = trick ? math.max(0, tier - 1) : 0;
+    _stars = tier;
+    _rings.add(_Ring(at, _time, level, over * tierReach));
+    if (trick) {
+      _rings.add(_Ring(at, _time + 0.08, level - 1, over * tierReach));
       _flashAt = _time;
       _flashWhere = null;
+    } else if (perfect) {
+      _rings.add(_Ring(at, _time + 0.06, level + 1));
     }
-    final count = sparksOf[level.clamp(0, sparksOf.length - 1)];
+    final count =
+        sparksOf[level.clamp(0, sparksOf.length - 1)] +
+        over * tierSparks +
+        (perfect ? perfectSparks : 0);
     for (var i = 0; i < count; i++) {
       final way = -math.pi * (0.06 + 0.88 * (i + _random.nextDouble()) / count);
       final speed =
@@ -145,7 +202,7 @@ class BounceCombo extends Component {
           _random.nextDouble() *
               (sparkSpeed.$2 - sparkSpeed.$1) *
               (0.7 + 0.15 * level);
-      final colors = level >= 2 ? goldColors : sparkColors;
+      final colors = level >= 2 || perfect ? goldColors : sparkColors;
       _sparks.add(
         _Spark(
           at,
@@ -190,9 +247,11 @@ class BounceCombo extends Component {
 
   /// The flip landed [at] its feet on the moss: it hits with rings rushing
   /// out over the ground and dust kicked out both ways, confetti flies,
-  /// and the pips go out (spent).
-  void landed({ui.Offset? at}) {
+  /// more of it the more tricks ([tier]) the go had, and the pips and
+  /// stars go out (spent).
+  void landed({ui.Offset? at, int tier = 1}) {
     final feet = at ?? _feet;
+    final pieces = confettiCount + math.max(0, tier - 1) * tierConfetti;
     _rings
       ..add(_Ring(feet, _time, Bounce.streakForFlip))
       ..add(_Ring(feet, _time + 0.1, Bounce.streakForFlip - 1));
@@ -216,7 +275,7 @@ class BounceCombo extends Component {
       feet,
       _time,
       [
-        for (var i = 0; i < confettiCount; i++)
+        for (var i = 0; i < pieces; i++)
           Confetti(
             vx: (i.isEven ? 1 : -1) * (6 + 46 * _random.nextDouble()),
             vy: -(40 + 50 * _random.nextDouble()),
@@ -228,6 +287,7 @@ class BounceCombo extends Component {
       ],
     ));
     _lit = 0;
+    _stars = 0;
     _poppedAt = null;
   }
 
@@ -266,7 +326,10 @@ class BounceCombo extends Component {
     } else {
       _trailClock = 0;
     }
-    if (b == null || bounce == null || !bounce.onIt) _lit = 0;
+    if (b == null || bounce == null || !bounce.onIt) {
+      _lit = 0;
+      _stars = 0;
+    }
     _rings.removeWhere((r) => _time - r.start > ringLife);
     for (final list in [_sparks, _trail, _fizz]) {
       list.removeWhere((s) => _time - s.start > s.life);
@@ -315,6 +378,11 @@ class BounceCombo extends Component {
         _ring(canvas, _flashWhere ?? _feet, 4.0 * r + 10 * k, paint);
       }
     }
+    // The landing ring, closing in on where it comes down.
+    if (aim case (final at, final k)?) {
+      paint.color = Palette.cream3.withValues(alpha: 0.35 + 0.55 * k);
+      _ring(canvas, at, aimFrom + (aimTo - aimFrom) * k, paint);
+    }
     // The sunburst behind it, mid-flip.
     if (b != null && raying) {
       final middle = ui.Offset(
@@ -322,10 +390,11 @@ class BounceCombo extends Component {
         b.physicalAt.dy - b.stage.size.height * 0.45,
       );
       final turn = _time * raysTurn;
+      final reach = raysReach + _tierOver * tierRays;
       for (var r = 0; r < raysOf; r++) {
         final a = turn + 2 * math.pi * r / raysOf;
-        for (var d = 10.0; d < raysReach; d += px) {
-          final fade = 1 - (d - 10) / (raysReach - 10);
+        for (var d = 10.0; d < reach; d += px) {
+          final fade = 1 - (d - 10) / (reach - 10);
           paint.color = (r.isEven ? Palette.glow3 : Palette.cream3).withValues(
             alpha: 0.6 * fade,
           );
@@ -341,7 +410,7 @@ class BounceCombo extends Component {
       final k = ((_time - r.start) / ringLife).clamp(0.0, 1.0);
       if (_time < r.start) continue;
       final eased = 1 - (1 - k) * (1 - k);
-      final reach = 4 + (ringReach[r.level.clamp(0, 3)] - 4) * eased;
+      final reach = 4 + (ringReach[r.level.clamp(0, 3)] + r.more - 4) * eased;
       paint.color = (r.level >= 2 ? Palette.glow3 : Palette.cream3).withValues(
         alpha: 1 - k,
       );
@@ -383,8 +452,12 @@ class BounceCombo extends Component {
     for (var i = 0; i < pips.length; i++) {
       final at = pips[i];
       final on = i < _lit;
-      // A round pip, three coarse pixels across: ink round a dot.
-      paint.color = Palette.ink0.withValues(alpha: on ? 0.9 : 0.35);
+      // A round pip, three coarse pixels across: ink round a dot, or
+      // gold round a cream one if a perfect tap lit it.
+      final perfect = on && _perfect[i];
+      paint.color = perfect
+          ? Palette.glow2
+          : Palette.ink0.withValues(alpha: on ? 0.9 : 0.35);
       for (final o in const [
         ui.Offset(-1, 0),
         ui.Offset(1, 0),
@@ -393,7 +466,11 @@ class BounceCombo extends Component {
       ]) {
         _dot(canvas, at + o * px, paint);
       }
-      paint.color = on ? Palette.glow3 : Palette.cream0.withValues(alpha: 0.4);
+      paint.color = perfect
+          ? Palette.cream3
+          : on
+          ? Palette.glow3
+          : Palette.cream0.withValues(alpha: 0.4);
       _dot(canvas, at, paint);
       if (i == popping) {
         // Just lit: a cream cross flashes out round it.
@@ -412,14 +489,37 @@ class BounceCombo extends Component {
         _dot(canvas, at, paint);
       }
     }
+    // A star a trick earned, in a row over the pips: a gold plus with a
+    // cream heart.
+    if (_stars == 0 || pips.isEmpty) return;
+    final middle = pips[pips.length ~/ 2];
+    for (var i = 0; i < _stars; i++) {
+      final at =
+          middle +
+          ui.Offset((i - (_stars - 1) / 2) * starGap * px, -starsAbove * px);
+      paint.color = Palette.glow3;
+      for (final o in const [
+        ui.Offset(-1, 0),
+        ui.Offset(1, 0),
+        ui.Offset(0, -1),
+        ui.Offset(0, 1),
+      ]) {
+        _dot(canvas, at + o * px, paint);
+      }
+      paint.color = Palette.cream3;
+      _dot(canvas, at, paint);
+    }
   }
 }
 
 class _Ring {
-  _Ring(this.at, this.start, this.level);
+  _Ring(this.at, this.start, this.level, [this.more = 0]);
   final ui.Offset at;
   final double start;
   final int level;
+
+  /// How much further it reaches than its level's.
+  final double more;
 }
 
 class _Spark {

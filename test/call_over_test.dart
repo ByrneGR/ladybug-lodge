@@ -73,7 +73,7 @@ void main() {
       game.onFlip = (_) => flipped = true;
       until(game, () {
         final b = c.wander.bouncing;
-        if (b != null && b.sag) game.bounceTap(at);
+        if (b != null && b.sag) game.bounceHit(b.want);
         return !c.wander.jumping;
       });
       expect(flipped, isTrue);

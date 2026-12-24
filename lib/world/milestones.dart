@@ -244,7 +244,7 @@ enum Milestone {
         '$who needs to be ${short.more} before it can grow up.',
         switch (short) {
           Stat.happy =>
-            'Play ball with it, or tap the trampoline as it bounces.',
+            'Play ball with it, or steer it on the trampoline as it bounces.',
           Stat.cozy =>
             'Get a bed in the shop, under Items. When $who is sleepy, pull '
                 'the covers back, then tuck it in.',
@@ -341,8 +341,8 @@ enum Milestone {
       ],
       flip => [
         'Tap the trampoline, then Bounce. $who comes right over.',
-        'Tap the trampoline just as $who comes down, three bounces in '
-            'a row, and it flips.',
+        'As $who comes down, press the button that steers it back to the '
+            'middle. Three in a row and it flips.',
       ],
       nap => [
         'Tap Shop (or the dewdrops up top) to open the shop, and get '

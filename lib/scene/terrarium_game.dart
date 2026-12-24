@@ -5,7 +5,8 @@ import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
 import 'package:flame/game.dart';
-import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show ValueNotifier, debugPrint, visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../content/content.dart';
@@ -3528,13 +3529,12 @@ class TerrariumGame extends FlameGame {
   }
 
   /// The trampoline's combo ([BounceCombo]): it follows the bug on the
-  /// leaf and plays what its bounce reports. The flip's tap thumps the
-  /// view; landing it, the bugs nearby cheer. The screen hears of each
+  /// leaf and plays what its bounce reports. A trick's tap thumps the
+  /// view; landing its finale, the bugs nearby cheer. The screen hears of each
   /// ([onBounceCombo]) for its haptics.
   void _updateCombo(ThingSprite t) {
-    final bouncer = critterSprites
-        .where((c) => c.wander.bouncing?.onIt ?? false)
-        .firstOrNull;
+    final bouncer = this.bouncer;
+    bounceLive.value = bouncer != null && !reduceMotion;
     bounceCombo
       ..bouncer = bouncer
       ..leaf = t.foot - ui.Offset(0, t.kind.bounceHeight);
@@ -3834,32 +3834,47 @@ class TerrariumGame extends FlameGame {
   /// screen to show.
   void Function(CritterSprite critter, Stat stat)? onStatFilled;
 
-  /// A tap at [screenPoint] while a bug is on the trampoline: on the bug,
-  /// or on or over the trampoline, it's a tap on its bounce
-  /// ([Bounce.tap]). Null if no bug is bouncing or the tap missed;
-  /// otherwise whether it was a good one.
-  bool? bounceTap(ui.Offset screenPoint) {
-    final f = fit, t = trampoline;
-    if (f == null || t == null || !isLoaded) return null;
-    final bouncer = critterSprites
-        .where((c) => c.wander.bouncing?.onIt ?? false)
-        .firstOrNull;
-    if (bouncer == null) return null;
-    final at = f.toArt(screenPoint);
-    final over = ui.Rect.fromLTRB(
-      t.topLeft.dx - 8,
-      t.topLeft.dy - Bounce.flipHeight - bouncer.size.y,
-      t.topLeft.dx + t.kind.size.width + 8,
-      t.foot.dy + 4,
-    );
-    if (!over.contains(at) && critterAt(at) != bouncer) return null;
+  /// The bug on the trampoline (null: nobody's on it).
+  CritterSprite? get bouncer =>
+      critterSprites.where((c) => c.wander.bouncing?.onIt ?? false).firstOrNull;
+
+  /// Whether the trampoline's game is on: a bug is on it and its buttons
+  /// are up (never with Reduce Motion, where presses do nothing). Set each
+  /// frame ([_updateCombo]), for the screen to listen to.
+  final bounceLive = ValueNotifier<bool>(false);
+
+  /// A press of one of the trampoline's buttons (-1 left, 0 middle, 1
+  /// right) while a bug is on it ([Bounce.hit]). Null if no bug is
+  /// bouncing; otherwise whether it was a good one.
+  bool? bounceHit(int button) {
+    final bouncer = this.bouncer;
+    if (bouncer == null || !isLoaded) return null;
     final bounce = bouncer.wander.bouncing!;
-    final good = bounce.tap();
+    final good = bounce.hit(button);
     if (good && bounce.flipComing) onFlip?.call(bouncer);
     return good;
   }
 
-  /// Called as a streak of good taps sends a bouncing bug into a flip.
+  /// Whether [screenPoint] is on the bug on the trampoline, or on or over
+  /// the trampoline while one is: a tap there does nothing (its game is
+  /// played on its buttons), so the screen swallows it.
+  bool onBounce(ui.Offset screenPoint) {
+    final f = fit, t = trampoline;
+    if (f == null || t == null || !isLoaded) return false;
+    final bouncer = this.bouncer;
+    if (bouncer == null) return false;
+    final at = f.toArt(screenPoint);
+    final over = ui.Rect.fromLTRB(
+      t.topLeft.dx - 8,
+      t.topLeft.dy - Bounce.topHeight - bouncer.size.y,
+      t.topLeft.dx + t.kind.size.width + 8,
+      t.foot.dy + 4,
+    );
+    return over.contains(at) || critterAt(at) == bouncer;
+  }
+
+  /// Called as a streak of good taps sends a bouncing bug into a flip (or
+  /// a later trick).
   void Function(CritterSprite bug)? onFlip;
 
   /// Whether [critter] is an egg being raised that's ready to hatch now.

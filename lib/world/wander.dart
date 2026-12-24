@@ -2427,6 +2427,7 @@ class Wander {
       onto: onto,
       surface: surface,
       gentle: reduceMotion,
+      random: _random,
     );
   }
 

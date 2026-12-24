@@ -17,6 +17,17 @@ Writes `assets/sounds/`:
 - `mist_shimmer.wav`: a soft glassy sparkle as a plant is misted: three
   high bell notes (C, E, G, two octaves up) a moment apart, quickly fading.
 
+- `bounce_boing.wav`: a bug landing on the trampoline's leaf, its beat: a
+  soft springy "boing", a low note dipping as the leaf gives and springing
+  up past where it started, wobbling as it settles.
+- `bounce_hit_<n>.wav` (`HIT_NOTES`): a good press of one of its buttons,
+  a bright little bell, each a step up a major chord, so three in a row
+  climb to the trick.
+- `bounce_trick.wav`: a trick earned: the chord run up quickly to its
+  octave and left ringing.
+- `bounce_miss.wav`: a miss: a short dull "bonk" sliding down, soft so it
+  never scolds.
+
 - `cd_<id>.wav`, one a CD (`assets/content/cds/<id>.json`): its song,
   synthesized from its `song` (`style`, `bpm`, `beatsPerBar`, `loopBeats`)
   by the style's composer (`STYLES`: `shuffle`, `disco`, `waltz`, `funk`),
@@ -100,6 +111,64 @@ def shimmer() -> np.ndarray:
         ring = np.sin(2 * np.pi * freq * k) + 0.25 * np.sin(2 * np.pi * freq * 2.01 * k)
         out += on * ring * np.exp(-k / 0.16) * np.clip(k / 0.004, 0, 1)
     out *= 0.05
+    out[-200:] *= np.linspace(1, 0, 200)
+    return out
+
+
+def boing() -> np.ndarray:
+    n = int(RATE * 0.26)
+    t = np.arange(n) / RATE
+    # Down as the leaf gives, then up past the start, the wobble dying away.
+    dip = -0.35 * np.exp(-t / 0.018)
+    rise = 0.9 * (1 - np.exp(-t / 0.07))
+    wobble = 0.06 * np.sin(2 * np.pi * 24 * t) * np.exp(-t / 0.09)
+    freq = 150.0 * (1 + dip + rise + wobble)
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    tone = np.sin(phase) + 0.3 * np.sin(2 * phase) + 0.1 * np.sin(3 * phase)
+    env = np.clip(t / 0.004, 0, 1) * np.exp(-t / 0.075)
+    out = 0.16 * tone * env
+    out[-200:] *= np.linspace(1, 0, 200)
+    return out
+
+
+HIT_NOTES = (1046.5, 1318.5, 1568.0)  # C6, E6, G6
+
+
+def bell(freq: float, seconds: float = 0.3, ring: float = 0.07) -> np.ndarray:
+    n = int(RATE * seconds)
+    t = np.arange(n) / RATE
+    tone = np.sin(2 * np.pi * freq * t) + 0.3 * np.sin(2 * np.pi * freq * 2 * t) + 0.12 * np.sin(2 * np.pi * freq * 3.01 * t)
+    out = tone * np.clip(t / 0.002, 0, 1) * np.exp(-t / ring)
+    out[-200:] *= np.linspace(1, 0, 200)
+    return out
+
+
+def hit(freq: float) -> np.ndarray:
+    return 0.085 * bell(freq)
+
+
+def trick() -> np.ndarray:
+    n = int(RATE * 0.75)
+    out = np.zeros(n)
+    notes = (*HIT_NOTES, 2093.0)  # ... and C7
+    for i, freq in enumerate(notes):
+        last = i == len(notes) - 1
+        note = bell(freq, 0.5 if last else 0.3, 0.16 if last else 0.06)
+        at = int(RATE * 0.06 * i)
+        out[at : at + len(note)] += note[: n - at]
+    out *= 0.075
+    out[-200:] *= np.linspace(1, 0, 200)
+    return out
+
+
+def miss() -> np.ndarray:
+    n = int(RATE * 0.16)
+    t = np.arange(n) / RATE
+    freq = 230.0 - 90.0 * np.clip(t / 0.12, 0, 1)
+    phase = 2 * np.pi * np.cumsum(freq) / RATE
+    # A triangle-ish tone: dull, with no ring to it.
+    tone = np.sin(phase) + 0.11 * np.sin(3 * phase)
+    out = 0.1 * tone * np.clip(t / 0.003, 0, 1) * np.exp(-t / 0.045)
     out[-200:] *= np.linspace(1, 0, 200)
     return out
 
@@ -339,6 +408,11 @@ def main() -> None:
     write("mist_shimmer.wav", shimmer())
     for i, freq in enumerate(DROP_NOTES):
         write(f"mist_drop_{i}.wav", drop(freq))
+    write("bounce_boing.wav", boing())
+    for i, freq in enumerate(HIT_NOTES):
+        write(f"bounce_hit_{i}.wav", hit(freq))
+    write("bounce_trick.wav", trick())
+    write("bounce_miss.wav", miss())
     for path in sorted(CDS.glob("*.json")):
         cd = json.loads(path.read_text())
         write(f"cd_{cd['id']}.wav", song(cd), SONG_RATE)

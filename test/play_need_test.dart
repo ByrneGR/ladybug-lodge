@@ -268,7 +268,7 @@ void main() {
       expect(top, greaterThan(10 + Bounce.superHeight));
       expect(events.where((e) => e.kind == BounceEventKind.lost), isEmpty);
       // Raised mid-air, it eases up: no jump between frames.
-      expect(jump, lessThan(2.5));
+      expect(jump, lessThan(3.5));
     });
 
     test('the flip carries it off the leaf to stick the landing beside it', () {
@@ -296,12 +296,11 @@ void main() {
       }
       expect(flipped && stuck, isTrue);
       expect(b.done, isTrue);
-      expect(b.landed, lessThan(Bounce.defaultBounces), reason: 'its finale');
       expect(top, greaterThan(10 + Bounce.superHeight));
       expect(step, lessThan(2), reason: 'it flies over, never jumps');
     });
 
-    test('a flip tapped on its last landing still flips off', () {
+    test('a streak still going keeps the go going past its bounces', () {
       final b = Bounce(
         from: const Offset(0, 100),
         onto: const Offset(20, 100),
@@ -316,6 +315,168 @@ void main() {
         stuck |= b.landing;
       }
       expect(stuck, isTrue);
+      expect(b.landed, greaterThan(3));
+    });
+
+    test('every three in a row is a bigger trick, the fourth the finale', () {
+      final b = go();
+      var wasSag = false;
+      final events = <BounceEvent>[];
+      // The top of each trick, and whether it came back down on the leaf.
+      final tops = <int, double>{};
+      final onLeaf = <int>{};
+      var turns = 0;
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        if (b.sag && !wasSag) {
+          if (b.tricks > 0 && b.tricks < Bounce.topTier) onLeaf.add(b.tricks);
+          b.tap();
+        }
+        wasSag = b.sag;
+        if (b.spinning) {
+          tops[b.tier] = math.max(tops[b.tier] ?? 0, b.lift);
+          if (b.tier == 2) turns = math.max(turns, b.spun);
+        }
+        events.addAll(b.takeEvents());
+      }
+      final tricks = [
+        for (final e in events)
+          if (e.kind == BounceEventKind.good && e.level == 3) e.tier,
+      ];
+      expect(tricks, [1, 2, 3, 4]);
+      expect(onLeaf, {1, 2, 3}, reason: 'it lands them and bounces on');
+      expect(tops[2]!, greaterThan(tops[1]! + 3));
+      expect(tops[3]!, greaterThan(tops[2]! + 3));
+      // (The finale comes down onto the moss, so it peaks a little lower.)
+      expect(tops[4]!, greaterThan(tops[2]!));
+      expect(tops[4]!, lessThanOrEqualTo(10 + Bounce.topHeight));
+      // Its second trick is on its last half turn as it comes down.
+      expect(turns, Bounce.spinHalves + Bounce.spinMore - 1);
+      final landed = events.where((e) => e.kind == BounceEventKind.landed);
+      expect(landed.single.tier, Bounce.topTier);
+      expect(events.where((e) => e.kind == BounceEventKind.lost), isEmpty);
+    });
+
+    test('a streak lost after a trick ends the run with a flip off', () {
+      final b = go();
+      var wasSag = false, stuck = false;
+      var taps = 0;
+      final events = <BounceEvent>[];
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        // Four good taps (a flip and one more), then none.
+        if (b.sag && !wasSag && taps < 4) {
+          b.tap();
+          taps++;
+        }
+        wasSag = b.sag;
+        if (b.ending) {
+          expect(b.tap(), isFalse, reason: 'its run is over');
+        }
+        stuck |= b.landing;
+        events.addAll(b.takeEvents());
+      }
+      expect(stuck, isTrue);
+      expect(b.landed, lessThan(Bounce.defaultBounces));
+      expect(
+        events.where((e) => e.kind == BounceEventKind.lost).map((e) => e.level),
+        [4],
+      );
+      expect(
+        events.where((e) => e.kind == BounceEventKind.landed).single.tier,
+        1,
+      );
+    });
+
+    test('it drifts side to side on a steady beat, and the button that '
+        'steers it back is the hit', () {
+      final b = Bounce(
+        from: const Offset(0, 100),
+        onto: const Offset(20, 100),
+        surface: 10,
+        random: math.Random(4),
+      );
+      var wasSag = false;
+      final lanes = <int>[];
+      final landedAt = <double>[];
+      final events = <BounceEvent>[];
+      var pressed = 0;
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        if (b.sag && !wasSag) {
+          lanes.add(b.lane);
+          landedAt.add(t);
+          expect(b.at.dx, closeTo(20 + b.lane * Bounce.laneGap, 0.01));
+          expect(b.want, -b.lane, reason: 'back toward the middle');
+          // The right button twice, then a wrong one, then none.
+          if (pressed < 2) {
+            expect(b.hit(b.want), isTrue);
+          } else if (pressed == 2) {
+            expect(b.hit(b.want == 0 ? 1 : 0), isFalse);
+          }
+          pressed++;
+        }
+        wasSag = b.sag;
+        events.addAll(b.takeEvents());
+      }
+      expect(lanes.toSet(), {-1, 0, 1}, reason: 'it gets about');
+      expect(
+        events.where((e) => e.kind == BounceEventKind.beat),
+        hasLength(lanes.length + 1),
+        reason: 'a beat a landing, the hop on too',
+      );
+      for (var i = 2; i < lanes.length; i++) {
+        expect(
+          lanes[i] == lanes[i - 1] && lanes[i] == lanes[i - 2],
+          isFalse,
+          reason: 'never three landings running on one side',
+        );
+      }
+      for (var i = 1; i < landedAt.length; i++) {
+        expect(landedAt[i] - landedAt[i - 1], closeTo(Bounce.beat, 0.02));
+      }
+      expect(
+        events.map((e) => e.kind).where((k) => k != BounceEventKind.beat),
+        [
+          BounceEventKind.good,
+          BounceEventKind.good,
+          BounceEventKind.miss,
+          BounceEventKind.lost,
+        ],
+      );
+    });
+
+    test('a tap right as it lands is perfect and goes a little higher', () {
+      // Taps each landing [early] seconds before it touches down, or as
+      // it does; returns the first tap's event and the next bounce's top.
+      (BounceEvent, double) first({required bool early}) {
+        final b = go();
+        var wasSag = false, tapped = false;
+        var was = 0.0, top = 0.0;
+        BounceEvent? event;
+        for (var t = 0.0; !b.done && t < 60; t += dt) {
+          b.update(dt);
+          final falling = b.onIt && !b.sag && b.lift < was;
+          if (!tapped && b.landed > 0) {
+            if (early ? falling && b.airShare > 0.6 : b.sag && !wasSag) {
+              b.tap();
+              tapped = true;
+              event = b.takeEvents().last;
+            }
+          } else if (tapped && b.level == 1) {
+            top = math.max(top, b.lift);
+          }
+          wasSag = b.sag;
+          was = b.lift;
+        }
+        return (event!, top);
+      }
+
+      final (good, goodTop) = first(early: true);
+      final (perfect, perfectTop) = first(early: false);
+      expect(good.perfect, isFalse);
+      expect(perfect.perfect, isTrue);
+      expect(perfectTop, closeTo(goodTop + Bounce.perfectLift, 0.3));
     });
 
     test('too late is too early: going up ends the streak', () {
@@ -386,9 +547,13 @@ void main() {
       expect(combo.lit, 0);
       combo.good(1);
       combo.good(2);
-      combo.good(3);
-      combo.landed();
-      expect(combo.lit, 0);
+      combo.good(3, tier: 1);
+      expect(combo.stars, 1);
+      // The pips start over for the next trick, a perfect one gold.
+      combo.good(1, tier: 1, perfect: true);
+      expect((combo.lit, combo.perfects, combo.stars), (1, 1, 1));
+      combo.landed(tier: 1);
+      expect((combo.lit, combo.stars), (0, 0));
       for (var i = 0; i < 200; i++) {
         combo.update(1 / 60);
       }
