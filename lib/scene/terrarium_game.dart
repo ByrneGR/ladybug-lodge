@@ -3546,8 +3546,14 @@ class TerrariumGame extends FlameGame {
           bounceCombo.play(e, at: ui.Offset(c.at.dx, c.physicalAt.dy));
         }
         onBounceCombo?.call(c, e);
-        if (e.kind == BounceEventKind.good && e.level >= Bounce.streakForFlip) {
-          thump(pixels: 3);
+        if (e.kind == BounceEventKind.good) {
+          // A trick thumps the view, a later one harder; once a streak's
+          // had one, so does each perfect press, lightly.
+          if (e.level >= Bounce.streakForFlip) {
+            thump(pixels: e.tier >= 2 ? 4 : 3);
+          } else if (e.perfect && e.tier >= 1) {
+            thump(pixels: 1);
+          }
         }
         if (e.kind == BounceEventKind.landed) {
           // Flipped off and stuck the landing on the moss: the big thump.

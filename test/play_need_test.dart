@@ -344,6 +344,14 @@ void main() {
           if (e.kind == BounceEventKind.good && e.level == 3) e.tier,
       ];
       expect(tricks, [1, 2, 3, 4]);
+      expect(
+        [
+          for (final e in events)
+            if (e.kind == BounceEventKind.good) e.streak,
+        ],
+        [for (var i = 1; i <= 12; i++) i],
+        reason: 'each hit says how many in a row',
+      );
       expect(onLeaf, {1, 2, 3}, reason: 'it lands them and bounces on');
       expect(tops[2]!, greaterThan(tops[1]! + 3));
       expect(tops[3]!, greaterThan(tops[2]! + 3));

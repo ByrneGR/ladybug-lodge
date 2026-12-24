@@ -23,7 +23,8 @@ import 'grown_finale.dart';
 /// sent up by two in a row trails sparkles ([trailEvery]); the flip's tap
 /// flashes the leaf and throws a burst of sparks, a gold sunburst turns
 /// behind it as it spins ([raysOf]) and it trails gold, and landing it
-/// ([landed]) throws confetti. A perfect tap ([good]'s `perfect`) lights
+/// ([landed]) throws confetti. Once a streak has had a trick, every
+/// bounce of it trails gold till it's lost. A perfect tap ([good]'s `perfect`) lights
 /// its pip gold all round, rings twice and flings more sparks
 /// ([perfectSparks]). Each trick earned is a gold star over the pips
 /// ([stars]), which start over for the next; a later trick's ring, sparks,
@@ -301,12 +302,18 @@ class BounceCombo extends Component {
     _time += dt;
     final b = bouncer;
     final bounce = b?.wander.bouncing;
-    // Two or more in a row: it trails sparkles on its way up and down.
-    if (b != null && bounce != null && bounce.level >= 2) {
+    // Two or more in a row, or any bounce of a streak that's had a trick:
+    // it trails sparkles on its way up and down.
+    final hot =
+        bounce != null &&
+        bounce.tricks > 0 &&
+        bounce.streak > 0 &&
+        !bounce.ending;
+    if (b != null && bounce != null && (bounce.level >= 2 || hot)) {
       _trailClock += dt;
       while (_trailClock >= trailEvery) {
         _trailClock -= trailEvery;
-        final colors = bounce.level >= Bounce.streakForFlip
+        final colors = bounce.level >= Bounce.streakForFlip || hot
             ? goldColors
             : sparkColors;
         _trail.add(

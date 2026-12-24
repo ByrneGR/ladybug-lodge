@@ -27,4 +27,36 @@ void main() {
     expect(hits, [-1, 0, 1]);
     await tester.pumpAndSettle();
   });
+
+  testWidgets('a streak shows its count from two in a row, with a flash on '
+      'the button pressed and the fever\'s glow', (tester) async {
+    Widget buttons(int streak, {BounceFlash? flash}) => MaterialApp(
+      home: Stack(
+        children: [
+          if (streak >= 3) const BounceFever(tier: 1),
+          Center(
+            child: BounceButtons(
+              onHit: (_) {},
+              streak: streak,
+              tier: streak ~/ 3,
+              flash: flash,
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(buttons(1));
+    expect(find.textContaining('×'), findsNothing);
+    await tester.pumpWidget(
+      buttons(5, flash: const BounceFlash(0, 1, good: true)),
+    );
+    expect(find.text('×5'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(
+      buttons(0, flash: const BounceFlash(1, -1, good: false)),
+    );
+    expect(find.textContaining('×'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

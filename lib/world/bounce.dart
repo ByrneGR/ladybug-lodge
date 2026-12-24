@@ -410,7 +410,13 @@ class Bounce {
       _next = hop;
     }
     _events.add(
-      BounceEvent(BounceEventKind.good, step, tier: tier, perfect: perfect),
+      BounceEvent(
+        BounceEventKind.good,
+        step,
+        tier: tier,
+        perfect: perfect,
+        streak: _streak,
+      ),
     );
     return true;
   }
@@ -546,10 +552,14 @@ class BounceEvent {
     this.level, {
     this.tier = 0,
     this.perfect = false,
+    this.streak = 0,
   });
 
   final BounceEventKind kind;
   final int level, tier;
+
+  /// For a good press, how many there have been in a row, tricks and all.
+  final int streak;
   final bool perfect;
 
   @override

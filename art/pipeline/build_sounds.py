@@ -21,8 +21,9 @@ Writes `assets/sounds/`:
   soft springy "boing", a low note dipping as the leaf gives and springing
   up past where it started, wobbling as it settles.
 - `bounce_hit_<n>.wav` (`HIT_NOTES`): a good press of one of its buttons,
-  a bright little bell, each a step up a major chord, so three in a row
-  climb to the trick.
+  a bright little bell, each a step up a pentatonic scale over two and a
+  bit octaves, one a press in a row, so a streak climbs all the way to
+  its finale.
 - `bounce_trick.wav`: a trick earned: the chord run up quickly to its
   octave and left ringing.
 - `bounce_miss.wav`: a miss: a short dull "bonk" sliding down, soft so it
@@ -36,6 +37,12 @@ Writes `assets/sounds/`:
   from shaped noise), `loopBeats` long and seamless: whatever rings past
   its end is folded back onto its start, so it loops. At `SONG_RATE`, to
   keep them small.
+
+- `bounce_song.wav`: the trampoline's song, played while a bug's on it: a
+  springy two-step in C by the same band (`bounce`), at `BOUNCE_BPM`, two
+  beats to a landing (`Bounce.beat` in `lib/world/bounce.dart` is a second:
+  change them together), with its kick on every landing. `BOUNCE_BEATS`
+  long and seamless.
 
 Quiet on purpose (peaks well under full scale): the game plays them under
 whatever else is going on. Mono, 16-bit, 44.1 kHz. Rerun after changing
@@ -131,7 +138,8 @@ def boing() -> np.ndarray:
     return out
 
 
-HIT_NOTES = (1046.5, 1318.5, 1568.0)  # C6, E6, G6
+# C5 up the pentatonic scale (C D E G A) to D7: one a press in a row.
+HIT_NOTES = tuple(440.0 * 2 ** ((m - 69) / 12) for m in (72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96, 98))
 
 
 def bell(freq: float, seconds: float = 0.3, ring: float = 0.07) -> np.ndarray:
@@ -150,7 +158,7 @@ def hit(freq: float) -> np.ndarray:
 def trick() -> np.ndarray:
     n = int(RATE * 0.75)
     out = np.zeros(n)
-    notes = (*HIT_NOTES, 2093.0)  # ... and C7
+    notes = (1046.5, 1318.5, 1568.0, 2093.0)  # C6, E6, G6, C7
     for i, freq in enumerate(notes):
         last = i == len(notes) - 1
         note = bell(freq, 0.5 if last else 0.3, 0.16 if last else 0.06)
@@ -391,6 +399,51 @@ def funk(b: Band, bars: int) -> None:
                 b.pulse(at + beat, length * 0.9, note, 0.08, 0.35, wah=True)
 
 
+# The trampoline's song: two beats to a landing (`Bounce.beat`, a second).
+BOUNCE_BPM = 120
+BOUNCE_BEATS = 32
+
+
+def bounce(b: Band, bars: int) -> None:
+    """A springy two-step in C: a kick on every landing (beats one and
+    three), a bass that jumps its octave like a bounce, offbeat hats, a
+    soft clap between, a bell arpeggio and a hopping staccato tune."""
+    prog = [(48, MAJOR), (41, MAJOR), (43, MAJOR), (48, MAJOR), (45, MINOR), (41, MAJOR), (43, SEVENTH), (48, MAJOR)]
+    tune = [
+        [(0, 0.5, 76), (0.5, 0.5, 79), (1, 0.5, 84), (2, 0.5, 79), (3, 0.5, 76)],
+        [(0, 0.5, 77), (0.5, 0.5, 81), (1, 1, 84), (2.5, 0.5, 81), (3, 0.5, 77)],
+        [(0, 0.5, 74), (0.5, 0.5, 79), (1, 0.5, 83), (2, 0.5, 79), (3, 0.5, 74)],
+        [(0, 1, 76), (1, 0.5, 72), (2, 1.5, 79)],
+        [(0, 0.5, 76), (0.5, 0.5, 81), (1, 0.5, 84), (2, 0.5, 81), (3, 0.5, 76)],
+        [(0, 0.5, 77), (0.5, 0.5, 81), (1, 1, 84), (2.5, 0.5, 81), (3, 0.5, 77)],
+        [(0, 0.5, 74), (0.5, 0.5, 77), (1, 0.5, 79), (1.5, 0.5, 83), (2, 0.5, 86), (3, 0.5, 83)],
+        [(0, 2, 84)],
+    ]
+    for bar in range(bars):
+        root, kind = prog[bar % len(prog)]
+        at = bar * 4
+        for k in (0, 2):
+            b.kick(at + k, 0.4)
+            b.bass(at + k, 0.45, root - 12, 0.22)
+            b.bass(at + k + 0.5, 0.4, root, 0.18)
+            b.bass(at + k + 1, 0.45, root - 5, 0.2)
+            b.bass(at + k + 1.5, 0.4, root, 0.16)
+            b.clap(at + k + 1, 0.07)
+        for k in range(4):
+            b.hat(at + k + 0.5, 0.04)
+        tones = chord_tones(root + 24, kind)
+        for k in range(8):
+            b.bell(at + k / 2, tones[k % len(tones)], 0.018, 0.14)
+        for beat, length, note in tune[bar % len(tune)]:
+            b.pulse(at + beat, length * 0.6, note, 0.075, 0.25)
+
+
+def bounce_song() -> np.ndarray:
+    band = Band(BOUNCE_BPM, BOUNCE_BEATS, seed=7)
+    bounce(band, BOUNCE_BEATS // 4)
+    return band.mix(0.36)
+
+
 STYLES = {"shuffle": shuffle, "disco": disco, "waltz": waltz, "funk": funk}
 
 
@@ -413,6 +466,7 @@ def main() -> None:
         write(f"bounce_hit_{i}.wav", hit(freq))
     write("bounce_trick.wav", trick())
     write("bounce_miss.wav", miss())
+    write("bounce_song.wav", bounce_song(), SONG_RATE)
     for path in sorted(CDS.glob("*.json")):
         cd = json.loads(path.read_text())
         write(f"cd_{cd['id']}.wav", song(cd), SONG_RATE)

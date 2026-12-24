@@ -1790,13 +1790,40 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   void _bounceLiveChanged() {
     if (!mounted) return;
     setState(() {
-      if (!game.bounceLive.value) _bounceCall = null;
+      if (!game.bounceLive.value) {
+        if (_bounceSong) unawaited(Sounds.instance.stopBounceSong());
+        _bounceSong = false;
+        _bounceCall = null;
+        _bounceFlash = null;
+        _bounceStreak = 0;
+        _bounceTier = 0;
+      }
     });
   }
 
   /// A press of one of the trampoline's buttons. (What came of it comes
-  /// back through [_bounceCombo].)
-  void _bounceHit(int button) => game.bounceHit(button);
+  /// back through [_bounceCombo], which flashes the button.)
+  void _bounceHit(int button) {
+    _bouncePressed = button;
+    game.bounceHit(button);
+    _bouncePressed = null;
+  }
+
+  /// The button being pressed just now, the last one's flash, the streak
+  /// and its tricks, and how many landings there have been (the fever
+  /// glow pulses on each).
+  /// Whether the trampoline's song is playing.
+  bool _bounceSong = false;
+  int? _bouncePressed;
+  BounceFlash? _bounceFlash;
+  int _bounceStreak = 0, _bounceTier = 0, _bounceBeats = 0;
+
+  /// The pressed button flashes: gold for a hit, blush for a miss.
+  void _flash({required bool good}) {
+    if (_bouncePressed case final button?) {
+      _bounceFlash = BounceFlash(_bounceCalls, button, good: good);
+    }
+  }
 
   /// The word over the trampoline's buttons, and how many there have been.
   BounceCall? _bounceCall;
@@ -1815,9 +1842,19 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     switch (e.kind) {
       case BounceEventKind.beat:
         Sounds.instance.boing();
+        // Its song starts on its first landing, so it's on the beat; not
+        // over the boombox's.
+        if (!_bounceSong && _bounceUp && game.party == null) {
+          _bounceSong = true;
+          unawaited(Sounds.instance.playBounceSong());
+        }
+        if (_bounceTier > 0) setState(() => _bounceBeats++);
       case BounceEventKind.good when e.level >= Bounce.streakForFlip:
         _rollHaptics();
         Sounds.instance.bounceTrick();
+        _bounceStreak = e.streak;
+        _bounceTier = e.tier;
+        _flash(good: true);
         _call(
           trickCalls[(e.tier - 1).clamp(0, trickCalls.length - 1)],
           BounceCallHow.perfect,
@@ -1826,19 +1863,28 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
         e.level >= 2 || e.perfect
             ? HapticFeedback.heavyImpact()
             : HapticFeedback.mediumImpact();
-        Sounds.instance.bounceHit(e.level, perfect: e.perfect);
+        Sounds.instance.bounceHit(e.streak, perfect: e.perfect);
+        _bounceStreak = e.streak;
+        _bounceTier = e.tier;
+        _flash(good: true);
         e.perfect
             ? _call('Perfect!', BounceCallHow.perfect)
             : _call('Good!', BounceCallHow.good);
       case BounceEventKind.miss:
         HapticFeedback.selectionClick();
         Sounds.instance.bounceMiss();
+        _flash(good: false);
         _call('Miss', BounceCallHow.miss);
       case BounceEventKind.lost:
-        break;
+        setState(() {
+          _bounceStreak = 0;
+          _bounceTier = 0;
+        });
       case BounceEventKind.landed:
         _rollHaptics();
         Sounds.instance.bounceTrick();
+        _bounceStreak = 0;
+        _bounceTier = 0;
         _call('Stuck it!', BounceCallHow.perfect);
     }
   }
@@ -2575,6 +2621,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
 
   @override
   void dispose() {
+    if (_bounceSong) unawaited(Sounds.instance.stopBounceSong());
     _terrainWhyReset?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _readyTick?.cancel();
@@ -2646,6 +2693,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   }
 
   void _configure() {
+    // Loaded with the jar, so the first sound isn't lost to loading (the
+    // trampoline's come without a tool being taken out first).
+    Sounds.instance.load();
     game
       ..onPileGrew = _pileGrew
       ..onPiled = _piled
@@ -3025,6 +3075,17 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                 ),
               ),
             ),
+            // The trampoline's fever: once a streak's had a trick, gold
+            // glows in from the screen's edges, pulsing on each landing.
+            if (_bounceUp && _bounceTier > 0)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: BounceFever(
+                    key: ValueKey(_bounceBeats),
+                    tier: _bounceTier,
+                  ),
+                ),
+              ),
             // The thing tapped: a button over it calls a bug to it.
             if (_thingUp case final thing?
                 when game.canCallTo(thing) &&
@@ -3209,7 +3270,13 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_bounceUp)
-                      BounceButtons(onHit: _bounceHit, call: _bounceCall)
+                      BounceButtons(
+                        onHit: _bounceHit,
+                        call: _bounceCall,
+                        flash: _bounceFlash,
+                        streak: _bounceStreak,
+                        tier: _bounceTier,
+                      )
                     else if (_toolHint case final text?) ...[
                       _Note(key: const ValueKey('toolHint'), text: text),
                       const SizedBox(height: 10),

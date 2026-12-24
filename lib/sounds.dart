@@ -30,7 +30,7 @@ class Sounds {
 
   /// The trampoline's: a landing's boing, a good press's bell (a step
   /// higher each in a row, [hitTakes] of them), a trick's run and a miss.
-  static const hitTakes = 3;
+  static const hitTakes = 12;
   AudioPool? _boing, _trick, _miss;
   final _hits = <AudioPool>[];
   Future<void>? _loading;
@@ -135,12 +135,12 @@ class Sounds {
     _play(s, 0.6);
   }
 
-  /// A good press of one of the trampoline's buttons, the [step]th in a
-  /// row since the last trick (from 1): a bell a step higher each, with a
-  /// sparkle over it if it was [perfect].
-  void bounceHit(int step, {bool perfect = false}) {
+  /// A good press of one of the trampoline's buttons, the [streak]th in a
+  /// row (from 1): a bell a step up the scale each, so a streak climbs,
+  /// with a sparkle over it if it was [perfect].
+  void bounceHit(int streak, {bool perfect = false}) {
     if (!enabled || _hits.isEmpty) return;
-    _play(_hits[(step - 1).clamp(0, _hits.length - 1)], 0.8);
+    _play(_hits[(streak - 1).clamp(0, _hits.length - 1)], 0.8);
     if (perfect) shimmer(volume: 0.45);
   }
 
@@ -174,6 +174,36 @@ class Sounds {
       await player.play(AssetSource(asset));
     } catch (e) {
       debugPrint('[sounds] song not played: $e');
+    }
+  }
+
+  AudioPlayer? _bounceSong;
+
+  /// The trampoline's song (`sounds/bounce_song.wav`), looped from its
+  /// start, on a player of its own. Its tempo is the bounce's: two beats
+  /// to a landing, so started on a landing its kick stays on them.
+  Future<void> playBounceSong({double volume = 0.55}) async {
+    if (!enabled) return;
+    await load();
+    try {
+      final player = _bounceSong ??= AudioPlayer(playerId: 'bounce');
+      await player.stop();
+      await player.setReleaseMode(ReleaseMode.loop);
+      await player.setVolume(volume);
+      await player.play(AssetSource('sounds/bounce_song.wav'));
+    } catch (e) {
+      debugPrint('[sounds] bounce song not played: $e');
+    }
+  }
+
+  /// The trampoline's song stops.
+  Future<void> stopBounceSong() async {
+    final player = _bounceSong;
+    if (!enabled || player == null) return;
+    try {
+      await player.stop();
+    } catch (e) {
+      debugPrint('[sounds] bounce song not stopped: $e');
     }
   }
 
