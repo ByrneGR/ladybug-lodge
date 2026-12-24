@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/scene/critter_sprite.dart';
 import 'package:little_critters/world/critters.dart';
 
@@ -83,5 +84,27 @@ void main() {
       expect(count, greaterThan(10), reason: '$facing');
       expect(sum / count, lessThan(s.footFacing(facing).dx), reason: '$facing');
     }
+  });
+
+  test('in the sun its shell never bleaches to its shine, and a contact '
+      'shadow on it stays slate', () async {
+    final ramps = await decode('sprite_ramps.png');
+    final px = await bytesOf(ramps);
+    final slate = [
+      for (final c in Palette.ramps['slate']!) c.toARGB32() & 0xFFFFFF,
+    ];
+    final middle = ramps.height ~/ 2;
+    int lit(int step, int row) {
+      final column = Palette.all.indexOf(Palette.ramps['slate']![step]);
+      final i = (row * ramps.width + column) * 4;
+      return (px[i] << 16) | (px[i + 1] << 8) | px[i + 2];
+    }
+
+    for (var step = 0; step < 4; step++) {
+      for (var row = middle; row < ramps.height; row++) {
+        expect(slate.sublist(0, 4), contains(lit(step, row)));
+      }
+    }
+    expect(lit(0, middle - 1), slate[0]);
   });
 }

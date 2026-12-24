@@ -103,6 +103,9 @@ OWN_RAMP = ("turf",)
 # Families whose shade stays cool, down through these: the Roly Poly's slate
 # would otherwise darken into the town's ink, then wood's brown.
 SHADE_INTO = {"slate": ("slate", "iris", "chitin")}
+# Colors that hold a step before shading past their family: a contact shadow
+# on its darkest slate stays slate, not its eyes' violet.
+SHADE_HOLD = ("slate0",)
 
 
 def light_ramps() -> np.ndarray:
@@ -145,9 +148,15 @@ def light_ramps() -> np.ndarray:
     rows = np.zeros((2 * RAMP_STEPS + 1, len(pal)), int)
     for i in range(len(pal)):
         rows[RAMP_STEPS, i] = i
+        held = False
         for k in range(1, RAMP_STEPS + 1):
             rows[RAMP_STEPS + k, i] = up[rows[RAMP_STEPS + k - 1, i]]
-            rows[RAMP_STEPS - k, i] = down[rows[RAMP_STEPS - k + 1, i]]
+            j = rows[RAMP_STEPS - k + 1, i]
+            if names[j] in SHADE_HOLD and not held:
+                held = True
+                rows[RAMP_STEPS - k, i] = j
+            else:
+                rows[RAMP_STEPS - k, i] = down[j]
     return pal[rows]
 
 

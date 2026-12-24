@@ -397,6 +397,9 @@ def haze_share(part: np.ndarray, line: np.ndarray) -> np.ndarray:
     return np.where(line, OUTLINE_HAZE, 1.0) * (part != 0)
 
 
+LIGHT_HOLDS = ("slate3",)
+
+
 def sprite_ramps() -> np.ndarray:
     """`light_ramps()` with steps up kept within each color's own family or
     its sprite-only highlights (HIGHLIGHTS), holding where there's none."""
@@ -426,6 +429,11 @@ def sprite_ramps() -> np.ndarray:
         return i
 
     steps = [up(i) for i in range(len(pal))]
+    # A color that holds at the light, its family's lightest being only for
+    # its painted shine: the Roly Poly's slate, which would bleach in the sun.
+    for i, c in enumerate(data["colors"]):
+        if c["name"] in LIGHT_HOLDS:
+            steps[i] = i
     out = ramps.copy()
     for col in range(len(pal)):
         k, held = col, 0
