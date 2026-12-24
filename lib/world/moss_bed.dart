@@ -34,8 +34,8 @@ abstract interface class Placeable implements Footprint {
 }
 
 /// Something that may stand only against a terrace wall (the waterfall):
-/// on a plot right under one ([Plot.wallBase]), once the terrace above it
-/// is open too.
+/// on two plots side by side right under one ([Plot.wallBase],
+/// [Plot.wallNext]), once the terrace above it is open too.
 abstract interface class WallBound {
   /// Whether it goes only against a wall.
   bool get againstWall;
@@ -55,12 +55,17 @@ class Plot {
     required this.maxHeight,
     this.terrace = 0,
     this.wallBase,
+    this.wallNext,
   });
 
-  /// The `baseY` of the terrace wall right behind it, if it's one of the
-  /// spots a waterfall may stand on ([WallBound]: `WALL_SPOTS` in
+  /// The `baseY` of the terrace wall right behind it, if it's the left of
+  /// two plots a waterfall may stand on ([WallBound]: `WALL_SPOTS` in
   /// `build_planter.py`); null for any other plot.
   final double? wallBase;
+
+  /// The id of the plot to its right, which a waterfall standing here
+  /// takes too; null if none may stand here.
+  final String? wallNext;
 
   /// Saved with the plant on it, so it never changes.
   final String id;
@@ -119,6 +124,28 @@ class MossBed {
   /// Where a plant's foot goes on the plot called [id].
   Offset footOf(String id) => plot(id).foot;
 
+  /// The plots [plant] takes standing on the one called [id]: just that
+  /// one, or it and the one to its right ([Plot.wallNext]) for a
+  /// [WallBound] thing.
+  List<String> plotsFor(Footprint plant, String id) => [
+    id,
+    if (_wallBound(plant)) ?plotOrNull(id)?.wallNext,
+  ];
+
+  /// Where [plant]'s foot goes on the plot called [id]: the plot's own, or
+  /// midway between the two it takes ([plotsFor]), on a whole pixel.
+  Offset siteOf(Footprint plant, String id) {
+    final on = plotsFor(plant, id);
+    final a = footOf(on.first), b = footOf(on.last);
+    return Offset(((a.dx + b.dx) / 2).floorToDouble(), a.dy);
+  }
+
+  /// The ground [plant] takes on the plot called [id]: every patch of
+  /// [plotsFor] and what's between.
+  Rect patchFor(Footprint plant, String id) =>
+      [for (final p in plotsFor(plant, id)) plot(p).patch]
+          .reduce((a, b) => a.expandToInclude(b));
+
   /// The most of a plant's height a taller neighbor in front of it may
   /// hide ([crowding]): a fern in front of a fittonia hides 38% (lost under
   /// the fronds). Plants as tall or shorter in front may hide more: a fern
@@ -154,9 +181,26 @@ class MossBed {
   String? crowding(Footprint plant, String id, Map<String, Footprint> growing) {
     final here = plotOrNull(id);
     if (here == null) return null;
+    final own = plotsFor(plant, id);
+    if (own.length > 1) {
+      for (final p in own) {
+        final why = _crowdingOn(plant, plot(p), growing);
+        if (why != null) return why;
+      }
+      return null;
+    }
+    return _crowdingOn(plant, here, growing);
+  }
+
+  /// [crowding], on the one plot [here].
+  String? _crowdingOn(
+    Footprint plant,
+    Plot here,
+    Map<String, Footprint> growing,
+  ) {
     for (final MapEntry(key: other, value: neighbor) in growing.entries) {
       final there = plotOrNull(other);
-      if (there == null || other == id) continue;
+      if (there == null || other == here.id) continue;
       if (plant.height > neighbor.height &&
           hiddenShare(plant, here, neighbor, there) > maxHidden) {
         return "It'd hide the plant behind it";
@@ -196,7 +240,7 @@ class MossBed {
     final p = plotOrNull(id);
     if (p == null) return 'No room to grow here';
     final wall = _wallBound(plant);
-    if (wall && p.wallBase == null) return 'It goes against a wall';
+    if (wall && p.wallNext == null) return 'It goes against a wall';
     if (open != null && p.terrace >= open) {
       return Terraces.lockedNote(p.terrace);
     }
@@ -205,8 +249,15 @@ class MossBed {
     if (wall && open != null && p.terrace + 1 >= open) {
       return Terraces.lockedNote(p.terrace + 1);
     }
-    if (taken.contains(id)) return 'Something is already here';
-    if (plant.height > p.maxHeight) return 'Too tall for here';
+    final own = plotsFor(plant, id);
+    if (own.any(taken.contains)) {
+      return own.length > 1
+          ? 'It needs two open spots here'
+          : 'Something is already here';
+    }
+    if (own.any((o) => plant.height > plot(o).maxHeight)) {
+      return 'Too tall for here';
+    }
     if (crowding(plant, id, growing) case final why?) return why;
     return null;
   }
@@ -244,13 +295,44 @@ class MossBed {
     String? best;
     var nearest = double.infinity;
     for (final id in openSpots(plant, taken)) {
-      final d = (footOf(id) - at).distanceSquared;
+      final d = (siteOf(plant, id) - at).distanceSquared;
       if (d < nearest) {
         nearest = d;
         best = id;
       }
     }
     return best;
+  }
+
+  /// The plot [plant] would go on for a finger at [at] (art pixels):
+  /// [plotNear]'s, or for a thing that takes two ([WallBound]) the left of
+  /// the pair under the finger. A plot can be in two pairs: one that
+  /// [fits] comes first, then the one whose middle is nearest.
+  String? spotNear(
+    Footprint plant,
+    Offset at, {
+    double reach = 12,
+    bool Function(String id)? fits,
+  }) {
+    final under = plotNear(at, reach: reach);
+    if (!_wallBound(plant)) return under;
+    String? best;
+    var nearest = double.infinity;
+    var bestFits = false;
+    for (final p in plots) {
+      if (p.wallNext == null) continue;
+      if (!patchFor(plant, p.id).inflate(reach).contains(at)) continue;
+      final ok = fits?.call(p.id) ?? true;
+      final d = (siteOf(plant, p.id) - at).distanceSquared;
+      if (best == null ||
+          (ok && !bestFits) ||
+          (ok == bestFits && d < nearest)) {
+        best = p.id;
+        nearest = d;
+        bestFits = ok;
+      }
+    }
+    return best ?? under;
   }
 
   /// The plot under a finger at [at] (art pixels): the one whose soil patch

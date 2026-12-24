@@ -3294,8 +3294,15 @@ class TerrariumGame extends FlameGame {
 
   /// The nodes beside [t]'s plot, to use it from.
   List<String> _besides(ThingSprite t) => [
-    for (final side in PlantSide.values) ?map.spotNode(t.thing.plot, side)?.id,
+    for (final side in PlantSide.values) ?_nodeBeside(t, side)?.id,
   ];
+
+  /// The node beside [t] on its [side]: of its plot, or of the one it
+  /// takes on that side if it takes two (`MossBed.plotsFor`).
+  PathNode? _nodeBeside(ThingSprite t, PlantSide side) {
+    final on = map.bed.plotsFor(t.kind, t.thing.plot);
+    return map.spotNode(side == PlantSide.left ? on.first : on.last, side);
+  }
 
   /// How much faster a bug the player [called] comes.
   double _callHurry(bool called) =>
@@ -6215,14 +6222,15 @@ class TerrariumGame extends FlameGame {
   /// The plots the jar's plants take.
   Set<String> get takenPlots => {
     for (final s in plantSprites) s.plant.plot,
-    for (final t in thingSprites) t.thing.plot,
+    for (final t in thingSprites) ...map.bed.plotsFor(t.kind, t.thing.plot),
   };
 
   /// What stands on each taken plot, for the planting rules' crowding
   /// ([MossBed.crowding]).
   Map<String, Footprint> get growingPlots => {
     for (final s in plantSprites) s.plant.plot: content.plant(s.plant.type),
-    for (final t in thingSprites) t.thing.plot: t.kind,
+    for (final t in thingSprites)
+      for (final id in map.bed.plotsFor(t.kind, t.thing.plot)) id: t.kind,
   };
 
   /// The most plants of one kind the garden holds at once, seeds and all,
@@ -6358,7 +6366,12 @@ class TerrariumGame extends FlameGame {
     // another plot), that one; otherwise the nearest patch within reach.
     final plot = picked != null && guide.ghostRect(picked).contains(at)
         ? picked
-        : map.bed.plotNear(at, reach: plantReach);
+        : map.bed.spotNear(
+            type,
+            at,
+            reach: plantReach,
+            fits: openSpotsFor(type).contains,
+          );
     if (plot == null) return const PlantingTap.missed();
     if (type is BallSpot) {
       if (plot == picked) {
@@ -6545,7 +6558,13 @@ class TerrariumGame extends FlameGame {
   String? moveOver(ui.Offset at) {
     final guide = _moveGuide;
     if (!holding || guide == null) return null;
-    final plot = map.bed.plotNear(at + _grab, reach: plantReach);
+    final thing = _heldThing;
+    final plot = map.bed.spotNear(
+      guide.type,
+      at + _grab,
+      reach: plantReach,
+      fits: thing == null ? null : (id) => whyNotMoveThingTo(thing, id) == null,
+    );
     if (plot == null) {
       guide.picked = null;
       return null;
@@ -6563,11 +6582,12 @@ class TerrariumGame extends FlameGame {
   /// null: the planting rules, as if [from] were empty ([MossBed.whyNot]).
   String? _whyNotFrom(String from, Footprint footprint, String plot) {
     if (plot == from) return null;
+    final own = map.bed.plotsFor(footprint, from);
     return map.bed.whyNot(
       footprint,
       plot,
-      {...takenPlots}..remove(from),
-      growing: {...growingPlots}..remove(from),
+      {...takenPlots}..removeAll(own),
+      growing: {...growingPlots}..removeWhere((id, _) => own.contains(id)),
       open: openTerraces,
     );
   }
@@ -6641,10 +6661,10 @@ class TerrariumGame extends FlameGame {
       return false;
     }
     if (whyNotMoveThingTo(thing, plot) != null) return false;
-    final foot = map.bed.footOf(plot);
+    final foot = map.bed.siteOf(thing.kind, plot);
     thing.moveTo(plot, foot, animate: !reduceMotion);
     _closePools();
-    if (map.bed.plotOrNull(plot) case final p?) litter.plantedOn(p.patch);
+    litter.plantedOn(map.bed.patchFor(thing.kind, plot));
     _syncDebris();
     for (final c in critterSprites) {
       c.wander.notice(foot);
@@ -6725,7 +6745,7 @@ class TerrariumGame extends FlameGame {
       return Wallet.needMore(_wallet!.shortOf(kind.price!));
     }
     stopPlanting();
-    if (map.bed.plotOrNull(plot) case final p?) litter.plantedOn(p.patch);
+    litter.plantedOn(map.bed.patchFor(kind, plot));
     _syncDebris();
     await _addThing(
       Thing(
@@ -6752,7 +6772,7 @@ class TerrariumGame extends FlameGame {
   }) async {
     final kind = content.thing(thing.kind);
     if (kind == null) return;
-    final foot = map.bed.footOf(thing.plot);
+    final foot = map.bed.siteOf(kind, thing.plot);
     final batch = await _thingBatch(kind);
     final sprite = ThingSprite(
       thing: thing,
@@ -6850,9 +6870,7 @@ class TerrariumGame extends FlameGame {
       final (side, other) = i == 0
           ? (PlantSide.left, PlantSide.right)
           : (PlantSide.right, PlantSide.left);
-      final spot =
-          map.spotNode(thing.thing.plot, side) ??
-          map.spotNode(thing.thing.plot, other);
+      final spot = _nodeBeside(thing, side) ?? _nodeBeside(thing, other);
       final sign = side == PlantSide.left ? -1.0 : 1.0;
       final first = story?.poseOf(id, 0, squeeze: squeeze);
       final stand = first != null
@@ -6976,9 +6994,7 @@ class TerrariumGame extends FlameGame {
     final (side, other) = fromLeft
         ? (PlantSide.left, PlantSide.right)
         : (PlantSide.right, PlantSide.left);
-    final spot =
-        map.spotNode(thing.thing.plot, side) ??
-        map.spotNode(thing.thing.plot, other);
+    final spot = _nodeBeside(thing, side) ?? _nodeBeside(thing, other);
     final route = spot == null ? null : map.route(entry.id, spot.id);
     final rim = Ladder.sideOf(Ladder.top + Ladder.stepOver, left: fromLeft);
     final kinds = [for (final id in builderIds) content.visitor(id)];

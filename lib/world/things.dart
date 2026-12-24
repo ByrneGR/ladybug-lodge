@@ -103,8 +103,9 @@ class ThingKind implements Placeable, WallBound {
   final List<Milestone> quests;
 
   /// Whether it stands only against a terrace wall (the waterfall: its
-  /// manifest's `againstWall`), on a plot right under one
-  /// (`Plot.wallBase`), once the terrace above is open too.
+  /// manifest's `againstWall`), on two plots side by side right under one
+  /// (`Plot.wallNext`; `Thing.plot` is the left one), once the terrace
+  /// above is open too.
   @override
   final bool againstWall;
 
@@ -252,12 +253,14 @@ class ThingKind implements Placeable, WallBound {
   String get ghostSprite => sheet;
 
   /// The patch of moss it takes on its plot: a soil patch's, so the guide
-  /// shows the same ovals as for a plant.
+  /// shows the same ovals as for a plant; two plots' in one, for a thing
+  /// that takes two ([againstWall]).
   @override
-  Size get patchSize => const Size(52, 14);
+  Size get patchSize => againstWall ? const Size(130, 14) : const Size(52, 14);
 
   @override
-  Offset get patchFoot => const Offset(26, 6);
+  Offset get patchFoot =>
+      againstWall ? const Offset(65, 6) : const Offset(26, 6);
 }
 
 /// How bugs nap in a bed (its manifest's `nap`), on its canvas: how long

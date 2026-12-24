@@ -53,8 +53,8 @@ SOURCE = ROOT / "art/source"
 MANIFEST = ROOT / "assets/content/things/waterfall.json"
 PALETTE_JSON = ROOT / "art/palette/palette.json"
 
-# How wide it is in the jar: at 130 its rim stops short of the plots either
-# side of its own, so it takes just the one (at 150 it'd take three).
+# How wide it is in the jar: at 130 it fits on the two plots it takes (154
+# across), clear of the plants either side.
 WIDTH = 130
 
 # How far up from its canvas's bottom its plot's foot is: the pool's middle

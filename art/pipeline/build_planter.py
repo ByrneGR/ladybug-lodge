@@ -161,11 +161,13 @@ PLOT_ROWS = [
     ("r7", 535, THREES, 80, 0),
     ("r8", 571, FOURS, 80, 0),
 ]
-# The plots right under a wall a waterfall may stand on
-# (`docs/waterfall-plan.md`): each the back-row plot under a wall that a
-# waterfall 130 wide fits on clear of the stairs and the planter's sides.
-# Written with the wall's `baseY` behind it (`Plot.wallBase`).
-WALL_SPOTS = ("r3c2", "r5c2", "r5c3")
+# The spots right under a wall a waterfall may stand on
+# (`docs/waterfall-plan.md`): each two plots side by side in a terrace's
+# back row (left: right), which one 130 wide fits between clear of the plots
+# either side, the stairs and the planter's sides. The left one is written
+# with the wall's `baseY` behind it (`Plot.wallBase`) and the right one's id
+# (`Plot.wallNext`).
+WALL_SPOTS = {"r3c1": "r3c2", "r3c2": "r3c3", "r5c1": "r5c2", "r5c2": "r5c3"}
 EAT_REACH, EAT_FRONT = 38, 2
 PATCH_HALF = (26, 7)
 # Where critters rest and turn, besides each plant's eat spots: along the
@@ -842,7 +844,7 @@ def write_map(nodes, edges, occ) -> None:
                 for _, poly, base, _ in occ
                 if base < foot[1] and min(q[0] for q in poly) <= foot[0] <= max(q[0] for q in poly)
             ]
-            wall = f", wallBase: {max(behind):g}"
+            wall = f", wallBase: {max(behind):g}, wallNext: '{WALL_SPOTS[pid]}'"
         lines.append(f"    Plot('{pid}', foot: {off(foot)}, maxHeight: {tall}, terrace: {terrace}{wall}),")
     lines += ["  ],", "  occluders: ["]
     for oid, poly, base, _ in occ:

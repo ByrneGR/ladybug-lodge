@@ -240,8 +240,10 @@ class Garden {
   /// is dropped if there's no room.
   /// Things come after the plants: one of a kind [thingOf] doesn't know,
   /// on a plot that's gone, or on one a plant or another thing took, is
-  /// dropped (things don't move). Ground laid on a tile that's gone, or
-  /// of a terrain [terrainOf] doesn't know (or the base), is dropped.
+  /// dropped (things don't move), but for one that takes two plots (the
+  /// waterfall): it moves to the nearest two open ones, if there are any.
+  /// Ground laid on a tile that's gone, or of a terrain [terrainOf]
+  /// doesn't know (or the base), is dropped.
   Garden settled(
     MossBed bed,
     PlantType? Function(String id) kindOf, {
@@ -284,16 +286,35 @@ class Garden {
             ),
       );
     }
-    final kept = <Thing>[];
+    final settled = <Thing?>[];
     for (final t in things) {
-      if (thingOf != null && thingOf(t.kind) == null) continue;
-      if (bed.plotOrNull(t.plot) == null || !taken.add(t.plot)) continue;
-      kept.add(t);
+      final kind = thingOf?.call(t.kind);
+      final known = thingOf == null || kind != null;
+      final fits =
+          known &&
+          bed.plotOrNull(t.plot) != null &&
+          (kind != null && kind.againstWall
+              ? bed.canPlace(kind, t.plot, taken)
+              : !taken.contains(t.plot));
+      settled.add(fits ? t : null);
+      if (!fits) continue;
+      taken.addAll(kind == null ? [t.plot] : bed.plotsFor(kind, t.plot));
+    }
+    // What takes two plots and lost one settles once the rest have theirs.
+    for (final (i, t) in things.indexed) {
+      final kind = thingOf?.call(t.kind);
+      if (settled[i] != null || kind == null || !kind.againstWall) continue;
+      final had = bed.plotOrNull(t.plot);
+      if (had == null) continue;
+      final spot = bed.nearestSpot(kind, had.foot, taken);
+      if (spot == null) continue;
+      taken.addAll(bed.plotsFor(kind, spot));
+      settled[i] = t.on(spot);
     }
     return Garden(
       out,
       litter: litter,
-      things: kept,
+      things: [...settled.nonNulls],
       ball: ball,
       cds: cds,
       cd: cd,

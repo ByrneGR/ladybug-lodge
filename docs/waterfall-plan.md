@@ -18,21 +18,19 @@ back rocks bed into the wall's pebbles, as if the water came out of the
 terrace above, and its pool lies on the terrace below. (The mockup showed it
 looks fine out on the open moss too; against a wall was picked.)
 
-- **Three wall spots**, set in the map, not any plot: `WATERFALL_SPOTS` in
-  `build_planter.py`, generated into `planterMap` as `WallSpot`s (an id, the
-  wall, its middle across, and the one plot it takes). Each is the back-row
-  plot right under a wall that the waterfall (130 wide, below) fits on without
-  touching a stair or the planter's sides:
-  - **`r5c2`** and **`r5c3`**, the front terrace under the lower wall (its
-    base at 429; the stair is at x 20 to 67, so `r5c1` is out).
-  - **`r3c2`**, the middle terrace under the upper wall (its base at 297; the
-    stair is at x 282 to 328 and `r3c1` would cross the planter's side).
-    (`r3c3` clears the stair by 3 pixels: check it in the art and add it
-    if it reads right.)
-- **It takes just its own plot.** At 130 wide its rim stops about 12 pixels
-  short of the plots either side, so they stay free (at 150 it would take
-  three a spot). A fern beside it overlaps its rim a little, as ferns
-  overlap each other now.
+- **Four wall spots, two plots each**, set in the map: `WALL_SPOTS` in
+  `build_planter.py`, generated onto each pair's left `Plot` (`wallBase`,
+  `wallNext`). Each is two plots side by side in the back row under a wall,
+  and the waterfall stands midway between them, clear of the stairs and the
+  planter's sides:
+  - **`r5c1` and `r5c2`**, **`r5c2` and `r5c3`**, the front terrace under the
+    lower wall.
+  - **`r3c1` and `r3c2`**, **`r3c2` and `r3c3`**, the middle terrace under the
+    upper wall.
+- **Why two.** It first took one, and at 130 wide (plots are 77 apart) it
+  overlapped the plants either side by a fifth to a quarter and its pool
+  closed their near eating spots. Shrunk to fit one it lost its detail and no
+  longer reached the wall. On two it's clear of both.
 - **Placing it**: the `PlantingGuide` shows only the free wall spots whose
   terraces are open (`ThingKind.againstWall`, the manifest's flag; the other
   plots dimmed as a closed terrace's are). It's saved on its plot, as things

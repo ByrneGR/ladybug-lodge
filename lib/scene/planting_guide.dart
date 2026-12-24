@@ -99,18 +99,20 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
 
   /// How each plot of the bed looks now, by id, in the bed's order.
   Map<String, PlotLook> get looks {
-    final taken = {...game.takenPlots}..remove(from);
-    final growing = {...game.growingPlots}..remove(from);
     final bed = game.map.bed;
-    final wall = switch (type) {
-      final WallBound w => w.againstWall,
-      _ => false,
+    final own = switch (from) {
+      final from? => bed.plotsFor(type, from),
+      null => const <String>[],
     };
-    return {
+    final taken = {...game.takenPlots}..removeAll(own);
+    final growing = {...game.growingPlots}
+      ..removeWhere((id, _) => own.contains(id));
+    final wall = _wide;
+    final each = {
       for (final p in bed.plots)
-        p.id: taken.contains(p.id)
+        p.id: bed.plotsFor(type, p.id).any(taken.contains)
             ? PlotLook.taken
-            : wall && p.wallBase == null
+            : wall && p.wallNext == null
             ? PlotLook.offWall
             : bed.terraceNeeded(type, p) >= game.openTerraces && p.id != from
             ? PlotLook.locked
@@ -121,12 +123,36 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
             ? PlotLook.picked
             : PlotLook.open,
     };
+    if (!wall) return each;
+    // A plot can be in two pairs: it shows the best it's good for.
+    const best = [
+      PlotLook.picked,
+      PlotLook.open,
+      PlotLook.tooTall,
+      PlotLook.locked,
+    ];
+    return {
+      for (final p in bed.plots)
+        p.id: taken.contains(p.id)
+            ? PlotLook.taken
+            : best.firstWhere(
+                (look) => bed.plots.any(
+                  (q) =>
+                      q.wallNext != null &&
+                      each[q.id] == look &&
+                      bed.plotsFor(type, q.id).contains(p.id),
+                ),
+                orElse: () => PlotLook.offWall,
+              ),
+    };
   }
 
   /// The top-left of the soil patch on the plot called [plot], on the
   /// coarse grid the guide is drawn on ([TerrariumArt.coarse]).
-  ui.Offset patchAt(String plot) {
-    final f = game.map.bed.footOf(plot) - type.patchFoot;
+  ui.Offset patchAt(String plot) =>
+      _snap(game.map.bed.siteOf(type, plot) - type.patchFoot);
+
+  static ui.Offset _snap(ui.Offset f) {
     return ui.Offset(
       TerrariumArt.snapCoarse(f.dx),
       TerrariumArt.snapCoarse(f.dy),
@@ -135,7 +161,7 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
 
   /// Where the grown plant stands on the plot called [plot]: its canvas.
   ui.Rect ghostRect(String plot) {
-    final f = game.map.bed.footOf(plot) - type.foot;
+    final f = game.map.bed.siteOf(type, plot) - type.foot;
     return ui.Rect.fromLTWH(
       f.dx.roundToDouble(),
       f.dy.roundToDouble(),
@@ -167,10 +193,16 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
   /// The soil patch's oval, as the coarse pixels inside it and the rim of
   /// coarse pixels just outside them (as the guide was drawn before the art
   /// went fine), from its top-left, in coarse pixels.
-  late final (List<ui.Offset>, List<ui.Offset>) _oval = () {
+  late final _oval = _ovalOf(type.patchSize);
+
+  /// One plot's oval, for a [type] that takes two: each plot it could go
+  /// on shows as its own, the picked two as one wide one ([_oval]).
+  late final _plotOval = _ovalOf(_plotPatch);
+  static const _plotPatch = ui.Size(MossBed.plotWidth, 14);
+
+  static (List<ui.Offset>, List<ui.Offset>) _ovalOf(ui.Size size) {
     const c = TerrariumArt.coarse;
-    final w = (type.patchSize.width / c).round(),
-        h = (type.patchSize.height / c).round();
+    final w = (size.width / c).round(), h = (size.height / c).round();
     bool inside(int x, int y) {
       if (x < 0 || y < 0 || x >= w || y >= h) return false;
       final dx = (x + 0.5 - w / 2) / (w / 2), dy = (y + 0.5 - h / 2) / (h / 2);
@@ -191,20 +223,26 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
       }
     }
     return (fill, rim);
-  }();
+  }
 
   /// Every other pixel of the oval's rim, a dashed outline.
   late final List<ui.Offset> _dashed = [
-    for (final p in _oval.$2)
+    for (final p in (_wide ? _plotOval : _oval).$2)
       if ((p.dx + p.dy).round().isEven) p,
   ];
+
+  /// Whether [type] takes two plots (`MossBed.plotsFor`).
+  bool get _wide => switch (type) {
+    final WallBound w => w.againstWall,
+    _ => false,
+  };
 
   @override
   void update(double dt) => _time += dt;
 
   @override
   void render(ui.Canvas canvas) {
-    final (fill, rim) = _oval;
+    final (fill, rim) = _wide ? _plotOval : _oval;
     void dots(ui.Offset at, List<ui.Offset> pixels, ui.Color color) {
       final paint = ui.Paint()
         ..isAntiAlias = false
@@ -220,7 +258,9 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
 
     final a = opacity;
     for (final MapEntry(key: id, value: look) in looks.entries) {
-      final at = patchAt(id);
+      final at = _wide
+          ? _snap(game.map.bed.plot(id).patch.topLeft)
+          : patchAt(id);
       switch (look) {
         case PlotLook.taken || PlotLook.offWall:
           break;
@@ -232,9 +272,17 @@ class PlantingGuide extends Component with HasGameReference<TerrariumGame> {
           dots(at, fill, Palette.cream2.withValues(alpha: a * 0.45));
           dots(at, rim, Palette.cream3.withValues(alpha: a));
         case PlotLook.picked:
+          // The one oval over both plots, once, below.
+          if (_wide) break;
           dots(at, fill, Palette.cream1.withValues(alpha: 0.6));
           dots(at, rim, Palette.cream3);
       }
+    }
+    if (picked case final pick? when _wide) {
+      final (fill, rim) = _oval;
+      final at = patchAt(pick);
+      dots(at, fill, Palette.cream1.withValues(alpha: 0.6));
+      dots(at, rim, Palette.cream3);
     }
     if (picked case final pick?) renderPick(canvas, pick);
   }
@@ -278,7 +326,7 @@ enum PlotLook {
   /// A plant grows on it.
   taken,
 
-  /// Not against a wall, for a thing that goes only against one
-  /// (`WallBound`, the waterfall): not shown, so only the wall spots are.
+  /// Not one of two open plots against a wall, for a thing that goes only
+  /// there (`WallBound`, the waterfall): not shown, so only those are.
   offWall,
 }
