@@ -9,7 +9,7 @@ import 'depth.dart';
 import 'terrarium_game.dart';
 
 /// Where an aimed throw will land (`TerrariumGame.ballAimSpot`), while a
-/// finger holding the ball has slid off it: a row of cream dots from the
+/// finger holding the ball has pulled back off it: a row of cream dots from the
 /// ball's middle ([Ball.middle]) out to a small cream cross on the moss at the spot, each with a
 /// dark pixel under it so it shows on any ground. The cross moves out as
 /// the throw charges; nothing else moves. On whole coarse pixels, over

@@ -11,9 +11,9 @@ import 'milestones.dart';
 /// ball, and a finger can catch it any time along the way ([catchable]),
 /// or once it lies still.
 ///
-/// A throw is charged: a finger held on it ([startCharge]) powers it up
-/// over [chargeTime] (a ball caught on its way back stops where it is
-/// meanwhile), and let go ([release]) the power says how far and high it
+/// A throw is charged: a finger held on it ([startCharge]) and pulled
+/// back powers it up ([pull]; a ball caught on its way back stops where
+/// it is meanwhile), and let go ([release]) the power says how far and high it
 /// goes ([shoot]'s `power`).
 ///
 /// Everything it does lands on a point it's given (a path node, or beside
@@ -128,10 +128,8 @@ class Ball {
   /// power.
   static const knockPower = 0.6;
 
-  /// How long a held finger takes to charge it full.
-  static const chargeTime = 1.2;
-
-  /// How far it's charged (0 to 1), while a finger holds it.
+  /// How far it's charged (0 to 1), while a finger holds it: as far as
+  /// the finger's pulled back ([pull]).
   double get charge => _charge;
   double _charge = 0;
 
@@ -155,6 +153,16 @@ class Ball {
     _charge = 0;
     _fullFor = 0;
     return true;
+  }
+
+  /// The finger holding it is pulled back as far as [charge] (0 to 1):
+  /// that's its charge. Returns whether that just charged it full.
+  bool pull(double charge) {
+    if (!_charging) return false;
+    final was = _charge;
+    _charge = charge.clamp(0.0, 1.0);
+    if (_charge < 1) _fullFor = 0;
+    return was < 1 && _charge >= 1;
   }
 
   /// The finger lifted: its charge, for the throw (it's no longer
@@ -419,14 +427,9 @@ class Ball {
   /// Returns what happened, if anything.
   BallEvent? update(double dt, {bool still = false}) {
     if (_charging) {
-      final was = _charge;
-      _charge = (_charge + dt / chargeTime).clamp(0.0, 1.0);
       if (_charge >= 1) _fullFor += dt;
-      if (flying) {
-        // Caught on its way back, it stops where it is.
-        return was < 1 && _charge >= 1 ? BallEvent.charged : null;
-      }
-      if (was < 1 && _charge >= 1) return BallEvent.charged;
+      // Caught on its way back, it stops where it is.
+      if (flying) return null;
     }
     switch (_mode) {
       case BallMode.lying:
@@ -512,9 +515,6 @@ enum BallEvent {
   /// played, or [Ball.stopHere]. Left alone, it carries on.
   contact,
 
-  /// A finger holding it charged it full.
-  charged,
-
   /// It's come to rest on the moss.
   settled,
 }
@@ -531,7 +531,7 @@ abstract final class BallGame {
 
   /// How far a throw goes, with no charge and charged full (it lands by a
   /// path node about that far from where it was, [spread] either way).
-  static const near = 80.0, far = 280.0, spread = 20.0;
+  static const near = 40.0, far = 280.0, spread = 20.0;
 
   /// How far a throw with [power] goes.
   static double reachOf(double power) =>

@@ -214,7 +214,7 @@ enum Milestone {
         regrow => 'Water a plant with bites out of it',
         variety => "Tap Shop and pick one you haven't planted",
         move => 'Tap Move, then drag a plant',
-        power => 'Hold the ball till its ring is full',
+        power => 'Pull the ball back till its ring is full',
         catchBall => 'Hold the ball as it flies back',
         flip => 'Tap it, then Bounce',
         nap => 'Get a bed, then tap it',
@@ -297,8 +297,9 @@ enum Milestone {
       play => [
         'Tap Shop (or the dewdrops up top) to open the shop, and buy '
             'the ball under Items.',
-        'Hold a finger on the ball: the longer you hold, the hotter it '
-            'glows and the farther it flies. Let go to throw it.',
+        'Touch the ball and pull back, away from where you want it to '
+            'go. The farther you pull, the farther it flies. Let go to '
+            'throw it.',
         '$who runs over and kicks it back. Catch it before it stops '
             'rolling and throw it again.',
         'Three returns make $who happier.',
@@ -330,8 +331,8 @@ enum Milestone {
         'Drag a plant to a glowing spot and let go to plant it there.',
       ],
       power => [
-        'Hold a finger on the ball. Its ring fills as it charges.',
-        'Keep holding till the ring is full and flashing, then let go. '
+        'Touch the ball and pull back. Its ring fills as you pull.',
+        'Pull till the ring is full and flashing, then let go. '
             'It flies its farthest.',
       ],
       catchBall => [
@@ -406,7 +407,7 @@ enum Milestone {
         'Then watch it take its first flight.',
       ],
       header => [
-        'Hold a finger on the ball till its ring is nearly full.',
+        'Pull the ball back till its ring is nearly full.',
         'Let go. The harder the throw, the likelier $who heads it '
             'back.',
       ],

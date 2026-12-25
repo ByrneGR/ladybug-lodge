@@ -16,7 +16,7 @@ With Reduce Motion: no bob, drift or hop; instead of blinking, a ring of pixels 
 
 ## The power hold
 
-Hold a finger on the ball to charge the throw; let go to throw it. Over 1.2 s its halo fills clockwise from the top as a power meter, cream through gold and orange to deep red, the ball turns redder, trembles harder and draws sparks in, and the haptic ticks come closer together. Full, the ring flashes and a second ring pulses round it. Let go: it bursts off with sparks, as far as the power says (30 to 170 pixels, any way), higher and quicker the harder, trailing red sparks. A floating ball held hangs still and keeps its magic. A quick tap is the gentlest throw.
+Hold a finger on the ball and pull back to charge and aim the throw (the further the pull the harder, aimed the other way; `docs/features/food-loop.md`); let go to throw it. As it's pulled its halo fills clockwise from the top as a power meter, cream through gold and orange to deep red, the ball turns redder, trembles harder and draws sparks in, and the haptic ticks come closer together. Full, the ring flashes and a second ring pulses round it. Let go: it bursts off with sparks, as far as the power says (30 to 170 pixels, any way), higher and quicker the harder, trailing red sparks. A floating ball held hangs still and keeps its magic. A quick tap is the gentlest throw.
 
 ## Later
 

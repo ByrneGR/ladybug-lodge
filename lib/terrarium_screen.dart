@@ -1817,7 +1817,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       _bounceTappedAt = DateTime.now();
       return;
     }
-    // On the ball, a finger held charges a throw; let go, it flies.
+    // On the ball, a finger held and pulled back charges and aims a
+    // throw; let go, it flies.
     if (game.ballHold(e.localPosition)) {
       _ballPointer = e.pointer;
       return;
@@ -1836,7 +1837,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   void _pointerMove(PointerMoveEvent e) {
     if (e.pointer == _mistPointer) game.mistMove(e.localPosition);
     if (e.pointer == _warmPointer) game.warmMove(e.localPosition);
-    if (e.pointer == _ballPointer) game.ballAimAt(e.localPosition);
+    if (e.pointer == _ballPointer) game.ballPullTo(e.localPosition);
   }
 
   /// When a finger last came down on a bouncing bug ([_pointerDown]), so

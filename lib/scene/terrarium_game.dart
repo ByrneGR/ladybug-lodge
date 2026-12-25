@@ -4282,17 +4282,7 @@ class TerrariumGame extends FlameGame {
   void _updateBall(double dt) {
     final b = _ball;
     if (b == null) return;
-    if (b.charging) {
-      _chargeTick -= dt;
-      if (_chargeTick <= 0) {
-        final (slow, quick) = chargeTicks;
-        _chargeTick = slow + (quick - slow) * b.charge;
-        onBallCharging?.call(b.charge);
-      }
-    }
     switch (b.update(dt, still: reduceMotion)) {
-      case BallEvent.charged:
-        onBallCharged?.call();
       case BallEvent.settled:
         onGardenChanged?.call(gardenNow);
         if (b.hit) {
@@ -5710,29 +5700,36 @@ class TerrariumGame extends FlameGame {
     if (!ballAtScreen(screenPoint)) return false;
     final inAir = _ball!.flying;
     if (_ball!.startCharge()) {
-      _chargeTick = 0;
       _ballAim = null;
       if (inAir) onBallCaught?.call();
     }
     return true;
   }
 
-  /// The finger holding the ball slid to [screenPoint]: off the ball
-  /// ([aimFrom] times its catch area), the throw's aimed the way it lies
-  /// from the ball ([ballAim], [ballAimSpot]); back on it, it isn't.
-  void ballAimAt(ui.Offset screenPoint) {
+  /// The finger holding the ball pulled to [screenPoint], like drawing
+  /// back a cue: the throw's aimed the other way, straight away from the
+  /// finger through the ball ([ballAim], [ballAimSpot]), and charged as
+  /// far as it's pulled ([Ball.pull]: nothing within [pullFrom] screen
+  /// pixels of the ball's middle, full [pullFull] from it), with a tick
+  /// each [pullTicks]th of the way ([onBallCharging]). Back on the ball,
+  /// it's neither aimed nor charged.
+  void ballPullTo(ui.Offset screenPoint) {
     final f = fit, b = _ball;
     if (f == null || b == null || !b.charging) return;
-    final way = f.toArt(screenPoint) - b.middle;
-    final from =
-        math.max(ballGrab, CritterSprite.minTapSize / 2 / f.zoom) * aimFrom;
-    _ballAim = way.distance < from ? null : way / way.distance;
+    final way = screenPoint - f.toScreen(b.middle), far = way.distance;
+    final was = b.charge;
+    final charge = ((far - pullFrom) / (pullFull - pullFrom)).clamp(0.0, 1.0);
+    _ballAim = far < pullFrom ? null : -way / far;
+    if (b.pull(charge)) onBallCharged?.call();
+    if ((charge * pullTicks).floor() != (was * pullTicks).floor()) {
+      onBallCharging?.call(charge);
+    }
   }
 
-  static const aimFrom = 1.3;
+  static const pullFrom = 10.0, pullFull = 130.0, pullTicks = 10;
 
   /// The way the charging throw's aimed (a unit step on the moss), or
-  /// null: not aimed, it goes the bug's way.
+  /// null: not pulled, it goes the bug's way.
   ui.Offset? get ballAim => _ball?.charging ?? false ? _ballAim : null;
   ui.Offset? _ballAim;
 
@@ -5786,13 +5783,8 @@ class TerrariumGame extends FlameGame {
     throwBall(power: b.release(), aim: aim);
   }
 
-  /// Seconds till the next tick of a charging ball's haptic, and how far
-  /// apart they are, empty and full.
-  double _chargeTick = 0;
-  static const chargeTicks = (0.2, 0.05);
-
-  /// Called on each tick as the ball charges, with its charge: closer
-  /// together the fuller it is.
+  /// Called on each tick as the ball's pulled back or eased in, with its
+  /// charge.
   void Function(double charge)? onBallCharging;
 
   /// Called as the ball charges full.

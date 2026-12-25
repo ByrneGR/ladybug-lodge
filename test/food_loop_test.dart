@@ -423,16 +423,26 @@ void main() {
       expect(ball.catchable, isFalse);
     });
 
-    test('held, it charges full; caught on its way back, it stops where it '
-        'is', () {
+    test('held and pulled back, it charges as far as it\'s pulled; caught '
+        'on its way back, it stops where it is', () {
       final ball = Ball(Offset(mid, y));
+      expect(ball.pull(1), isFalse, reason: 'not held');
       expect(ball.startCharge(), isTrue);
       expect(ball.startCharge(), isFalse, reason: 'already held');
-      var charged = 0;
-      for (var t = 0.0; t < Ball.chargeTime * 2; t += dt) {
-        if (ball.update(dt) == BallEvent.charged) charged++;
-      }
-      expect(charged, 1);
+      // Holding alone charges nothing: it's the pull.
+      ball.update(5);
+      expect(ball.charge, 0);
+      expect(ball.pull(0.4), isFalse);
+      expect(ball.charge, 0.4);
+      expect(ball.pull(3), isTrue, reason: 'just charged full');
+      expect(ball.pull(1), isFalse);
+      ball.update(dt);
+      expect(ball.fullFor, greaterThan(0));
+      // Eased back in, it's less charged.
+      ball.pull(0.5);
+      expect(ball.charge, 0.5);
+      expect(ball.fullFor, 0);
+      ball.pull(1);
       expect(ball.charge, 1);
       expect(ball.release(), 1);
       expect(ball.charging, isFalse);
@@ -452,6 +462,7 @@ void main() {
       expect(ball.at, caughtAt);
       expect(ball.height, caughtHeight);
       expect(ball.mode, BallMode.shot);
+      ball.pull(1);
       expect(ball.release(), 1);
       ball.shoot(Offset(mid, y), power: 1);
       expect(ball.power, 1);
@@ -867,7 +878,7 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
-      'held longer, it flies farther',
+      'pulled back further, it flies farther',
       () => TerrariumGame(
         content: testContent,
         plants: const [],
@@ -884,8 +895,9 @@ void main() {
         for (var t = 0.0; t < 3; t += dt) {
           game.update(dt);
         }
-        final start = ball.at;
-        double flown(double hold) {
+        final start = ball.at, fit = game.fit!;
+        // Pulled [pull] screen pixels straight toward the front.
+        double flown(double pull) {
           ball
             ..shoot(start, power: 0)
             ..update(5);
@@ -894,11 +906,20 @@ void main() {
           }
           var ticks = 0;
           game.onBallCharging = (_) => ticks++;
-          expect(ball.startCharge(), isTrue);
-          for (var t = 0.0; t < hold; t += dt) {
+          final on = fit.toScreen(ball.middle);
+          expect(game.ballHold(on), isTrue);
+          // Holding it charges nothing by itself.
+          for (var t = 0.0; t < 2; t += dt) {
             game.update(dt);
           }
-          if (hold > 0.5) expect(ticks, greaterThan(2));
+          expect(ball.charge, 0);
+          for (var d = 0.0; d <= pull; d += 5) {
+            game.ballPullTo(on + Offset(0, d));
+          }
+          if (pull >= TerrariumGame.pullFull) {
+            expect(ball.charge, 1);
+            expect(ticks, greaterThan(2));
+          }
           game.ballRelease();
           expect(ball.mode, BallMode.shot);
           while (ball.mode == BallMode.shot) {
@@ -908,7 +929,9 @@ void main() {
         }
 
         final quick = [for (var i = 0; i < 4; i++) flown(0)];
-        final full = [for (var i = 0; i < 4; i++) flown(Ball.chargeTime)];
+        final full = [
+          for (var i = 0; i < 4; i++) flown(TerrariumGame.pullFull),
+        ];
         double mean(List<double> xs) => xs.reduce((a, b) => a + b) / xs.length;
         expect(mean(full), greaterThan(mean(quick) + 100));
         for (final d in quick) {
@@ -979,8 +1002,8 @@ void main() {
         (a.dx * b.dx + a.dy * b.dy) / (a.distance * b.distance);
 
     testWithGame<TerrariumGame>(
-      'a finger slid off the held ball aims it: it lands by the spot '
-      'that way',
+      'a finger pulled back off the held ball aims it the other way: it '
+      'lands by the spot that way',
       () => rallyGame(4),
       (game) async {
         await game.ready();
@@ -999,10 +1022,9 @@ void main() {
           }
           expect(game.ballHold(fit.toScreen(ball.middle)), isTrue);
           expect(game.ballAimSpot, isNull, reason: 'not aimed yet');
-          for (var t = 0.0; t < 0.6; t += dt) {
-            game.update(dt);
-          }
-          game.ballAimAt(fit.toScreen(ball.middle + way * 60));
+          // Pulled back the other way, about half way.
+          game.ballPullTo(fit.toScreen(ball.middle) - way * 70);
+          expect(ball.charge, closeTo(0.5, 0.01));
           final spot = game.ballAimSpot!;
           expect(cosOf(spot - start, way), greaterThan(0.8));
           game.ballRelease();
@@ -1012,7 +1034,7 @@ void main() {
           expect((ball.to - spot).distance, lessThan(40));
           expect(cosOf(ball.to - start, way), greaterThan(0.7));
         }
-        // Slid back onto it, it isn't aimed.
+        // Eased back onto it, it's neither aimed nor charged.
         ball
           ..shoot(start, power: 0)
           ..update(5);
@@ -1020,10 +1042,11 @@ void main() {
           ball.update(dt);
         }
         game.ballHold(fit.toScreen(ball.middle));
-        game.ballAimAt(fit.toScreen(ball.middle + const Offset(60, 0)));
-        expect(game.ballAim, isNotNull);
-        game.ballAimAt(fit.toScreen(ball.middle));
+        game.ballPullTo(fit.toScreen(ball.middle) + const Offset(60, 0));
+        expect(game.ballAim!.dx, closeTo(-1, 0.001), reason: 'the other way');
+        game.ballPullTo(fit.toScreen(ball.middle));
         expect(game.ballAim, isNull);
+        expect(ball.charge, 0);
       },
     );
 
