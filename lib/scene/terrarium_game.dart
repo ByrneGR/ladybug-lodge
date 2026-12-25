@@ -6043,6 +6043,7 @@ class TerrariumGame extends FlameGame {
       untilGrowUp: short != null || growUp == null ? null : real(growUp),
       untilGrown: short != null || grown == null ? null : real(grown),
       untilTrim: trim == null ? null : real(trim),
+      toTrim: anyToTrim,
       untilHungry: hungry == null ? null : real(hungry),
       untilThirsty: thirsty == null ? null : real(thirsty),
       untilDrift: litter.pieces.isNotEmpty

@@ -14,6 +14,7 @@ class JarWaits {
     this.untilGrowUp,
     this.untilGrown,
     this.untilTrim,
+    this.toTrim = false,
     this.untilHungry,
     this.untilThirsty,
     this.untilDrift,
@@ -44,6 +45,9 @@ class JarWaits {
 
   /// Until a grown plant has a dried piece to trim.
   final Duration? untilTrim;
+
+  /// Whether a plant has a dried piece to trim now.
+  final bool toTrim;
 
   /// Until a bug that grazes is hungry again, with something to eat.
   final Duration? untilHungry;

@@ -114,6 +114,45 @@ void main() {
     );
   });
 
+  test('the trim shows only once a plant has a piece to trim', () {
+    QuestShowing now(JarWaits w) => QuestQueue.showing(Milestone.trim, w);
+    expect(now(const JarWaits(busy: true, toTrim: true)), QuestQueue.asItIs);
+    for (final w in const [
+      JarWaits(),
+      JarWaits(busy: true, untilTrim: Duration(hours: 3)),
+      JarWaits(untilTrim: Duration(minutes: 2)),
+    ]) {
+      expect(now(w).wait, isNull);
+      expect(now(w).rests, isTrue);
+    }
+    const later = JarWaits(untilTrim: Duration(hours: 3));
+    expect(now(later).wait, const Duration(hours: 3));
+    expect(now(later).rests, isFalse);
+    // Meanwhile one that can be done now comes up in its place.
+    final m = Milestones(
+      claimed: Milestone.inPlay.takeWhile((q) => q != Milestone.trim).toSet(),
+    );
+    expect(m.next, Milestone.trim);
+    expect(
+      QuestQueue.aside(
+        m,
+        const JarWaits(busy: true),
+        const [],
+        open: const [Milestone.terrain, Milestone.dance],
+      ),
+      Milestone.dance,
+    );
+    expect(
+      QuestQueue.aside(
+        m,
+        const JarWaits(busy: true, toTrim: true),
+        const [],
+        open: const [Milestone.dance],
+      ),
+      isNull,
+    );
+  });
+
   test('while a bug grows, a quest that can be done now comes up', () {
     const open = [Milestone.mist, Milestone.terrain];
     var m = growing;

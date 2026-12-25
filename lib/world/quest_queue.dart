@@ -33,8 +33,13 @@ abstract final class QuestQueue {
   /// up ([Milestone.isGrowing]) shows only once the bug's ready, or as the
   /// stat it's short of; while it grows it makes way for the caught-up
   /// pill, or for nothing if the jar wants the player or it's nearly there.
+  /// The trim does the same until a plant has a piece to trim
+  /// ([JarWaits.toTrim]).
   static QuestShowing showing(Milestone m, JarWaits w) {
     final wait = LongWait.of(m, w);
+    if (m == Milestone.trim && !w.toTrim) {
+      return (bug: null, short: null, wait: wait, rests: wait == null);
+    }
     if (!m.isGrowing) {
       return (bug: null, short: null, wait: wait, rests: false);
     }
