@@ -3251,10 +3251,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                 left: 10,
                 child: _HurryCat(onTap: () => game.roomCat.hurry()),
               ),
-            if (!kReleaseMode && _stress == null)
+            // In release builds too, while the first days are being paced
+            // (beside the cat's button, or in its place where it's gone).
+            if (_stress == null)
               Positioned(
                 top: devTop + 92,
-                left: 52,
+                left: kReleaseMode ? 10 : 52,
                 child: _DayJump(day: _day, onTap: _askDay),
               ),
             // In release builds too, while the rate is being tuned.
@@ -3867,7 +3869,7 @@ class _NextDay extends StatelessWidget {
   );
 }
 
-/// Debug: shows which day of the jar it is; a tap asks for a later one
+/// For tuning (in every build for now): shows which day of the jar it is; a tap asks for a later one
 /// to jump to (`_TerrariumScreenState._jumpToDay`).
 class _DayJump extends StatelessWidget {
   const _DayJump({required this.day, required this.onTap});
