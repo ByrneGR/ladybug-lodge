@@ -68,6 +68,7 @@ import 'mover_ant.dart';
 import 'depth.dart';
 import 'dew_chain.dart';
 import 'ball_drop_guide.dart';
+import 'ball_aim_marker.dart';
 import 'ball_sprite.dart';
 import 'bed_covers.dart';
 import 'bed_pulse.dart';
@@ -1708,6 +1709,7 @@ class TerrariumGame extends FlameGame {
       rakeFlecks = RakeFlecks(random: random),
       pileGlow = PileGlow(),
       shootingLine = ShootingLine(),
+      BallAimMarker(),
       cutGuide = CutGuide(),
       mistZoneGuide = MistZoneGuide(),
       dewLightning = DewLightning(random: ambientRandom(41)),
@@ -4496,13 +4498,21 @@ class TerrariumGame extends FlameGame {
                 BallGame.detourSlack)
           n,
     ];
-    if (all.isEmpty) all = _ballSpots;
-    // As far as it should go; with none that far, the nearest to it.
+    // (Back where it was thrown from, it's gone over any wall once
+    // already.)
+    final home = _thrownFrom;
+    if (all.isEmpty || home != null) all = _ballSpots;
+    // Back to where it was thrown from, if it was; else as far as it
+    // should go (with none that far, the nearest to it).
     final best = all.isEmpty ? 0.0 : all.map(off).reduce(math.min);
     var spots = [
       for (final n in all)
-        if (off(n) <= best + 4) n.at,
+        if (home != null
+            ? (n.at - b.at).distance >= BallGame.backLeast
+            : off(n) <= best + 4)
+          n.at,
     ];
+    if (spots.isEmpty) spots = [for (final n in all) n.at];
     if (kick && spots.length > 1) {
       // Kicked, it flies on the way the kick (or the tail) sends it: away
       // from the bug, not back through it.
@@ -4520,7 +4530,14 @@ class TerrariumGame extends FlameGame {
         if (away.isNotEmpty) spots = away;
       }
     }
-    if (kick && spots.isNotEmpty) {
+    if (home != null && spots.isNotEmpty) {
+      // Back to the thrower: the spots nearest where it came from.
+      final nearest = spots.map((p) => (p - home).distance).reduce(math.min);
+      spots = [
+        for (final p in spots)
+          if ((p - home).distance <= nearest + BallGame.backSpread) p,
+      ];
+    } else if (kick && spots.isNotEmpty) {
       // Kicked, it comes your way: toward the front of the jar (or, with
       // nowhere much that way, as near the front as it can).
       double ahead(ui.Offset p) {
@@ -5214,10 +5231,12 @@ class TerrariumGame extends FlameGame {
 
   /// Throws the ball with [power] (0 to 1), if it's lying, or on its way
   /// back from a bug ([Ball.catchable]): to beside a path node as far from it as the power
-  /// says ([BallGame.reachOf]), any way, where the bug to play with
-  /// ([_pickPlayer]) scampers to head it back. Returns whether it threw
-  /// it.
-  bool throwBall({double power = 0.3}) {
+  /// says ([BallGame.reachOf]), where the bug to play with
+  /// ([_pickPlayer]) scampers to head it back: the way [aim] points (a
+  /// direction on the moss; it lands by the spot nearest that far that
+  /// way, [_aimedNode], wherever the bug is), or with none toward the
+  /// bug's side ([BallGame.towardBug]). Returns whether it threw it.
+  bool throwBall({double power = 0.3, ui.Offset? aim}) {
     final b = _ball;
     if (b == null || !b.catchable) return false;
     final c = _pickPlayer(b);
@@ -5249,6 +5268,17 @@ class TerrariumGame extends FlameGame {
             n,
       ];
     }
+    if (aim == null && c != null) {
+      // Not aimed, it goes the bug's way, if there's anywhere that way.
+      final way = c.wander.at - b.at;
+      if (way.distance >= BallGame.beside) {
+        final toward = [
+          for (final n in free)
+            if (_cosOf(n.at - b.at, way) >= BallGame.towardBug) n,
+        ];
+        if (toward.isNotEmpty) free = toward;
+      }
+    }
     double off(PathNode n) => ((n.at - b.at).distance - reach).abs();
     var spots = [
       for (final n in free)
@@ -5272,7 +5302,32 @@ class TerrariumGame extends FlameGame {
     if (spots.isEmpty) return false;
     var node = spots[_ballRandom.nextInt(spots.length)];
     _Touch? plan;
-    if (c != null && !reduceMotion) {
+    final aimed = aim == null ? null : _aimedNode(b, power, aim, taken);
+    if (aimed != null) {
+      // Aimed, it goes just where the marker said: the bug meets it on
+      // the move if it can get there, else the ball rolls on slowly for
+      // it or waits there.
+      node = aimed;
+      if (c != null && !reduceMotion) {
+        walks[node.id] ??= _walkFrom(c, node.id);
+        final options = _touchesAt(c, b, node, power);
+        if (options.isEmpty) {
+          plan = _slowRoll(c, b, node, power);
+        } else {
+          var pick =
+              _ballRandom.nextDouble() *
+              options.fold(0.0, (sum, o) => sum + o.weight);
+          plan = options.last;
+          for (final o in options) {
+            pick -= o.weight;
+            if (pick <= 0) {
+              plan = o;
+              break;
+            }
+          }
+        }
+      }
+    } else if (c != null && !reduceMotion) {
       // Wherever it goes is up to chance, so it goes where the bug can get
       // to it on the move: about as far as the power says (a little further
       // either way if that's what it takes), a spot it can meet it at.
@@ -5361,6 +5416,7 @@ class TerrariumGame extends FlameGame {
         ? _kickSpot(c, b, node, fallback!)
         : (plan.at, plan.facing);
     _endRally();
+    _thrownFrom = b.at;
     final walk = c == null ? 0.0 : walks[node.id] ?? 0;
     if (plan == null) {
       b.shoot(to, power: power, still: reduceMotion);
@@ -5634,9 +5690,66 @@ class TerrariumGame extends FlameGame {
     final inAir = _ball!.flying;
     if (_ball!.startCharge()) {
       _chargeTick = 0;
+      _ballAim = null;
       if (inAir) onBallCaught?.call();
     }
     return true;
+  }
+
+  /// The finger holding the ball slid to [screenPoint]: off the ball
+  /// ([aimFrom] times its catch area), the throw's aimed the way it lies
+  /// from the ball ([ballAim], [ballAimSpot]); back on it, it isn't.
+  void ballAimAt(ui.Offset screenPoint) {
+    final f = fit, b = _ball;
+    if (f == null || b == null || !b.charging) return;
+    final way = f.toArt(screenPoint) - b.middle;
+    final from =
+        math.max(ballGrab, CritterSprite.minTapSize / 2 / f.zoom) * aimFrom;
+    _ballAim = way.distance < from ? null : way / way.distance;
+  }
+
+  static const aimFrom = 1.3;
+
+  /// The way the charging throw's aimed (a unit step on the moss), or
+  /// null: not aimed, it goes the bug's way.
+  ui.Offset? get ballAim => _ball?.charging ?? false ? _ballAim : null;
+  ui.Offset? _ballAim;
+
+  /// Where an aimed throw would land let go now, for its marker
+  /// (`BallAimMarker`); null while it isn't aimed.
+  ui.Offset? get ballAimSpot {
+    final b = _ball, aim = ballAim;
+    if (b == null || aim == null) return null;
+    return _aimedNode(b, b.charge, aim, const {})?.at;
+  }
+
+  /// The spot a throw with [power] aimed along [aim] lands by: the open
+  /// one nearest that far that way (not one in [taken], nor a dribble,
+  /// [BallGame.least]).
+  PathNode? _aimedNode(Ball b, double power, ui.Offset aim, Set<String> taken) {
+    final at = b.at + aim * BallGame.reachOf(power);
+    PathNode? best;
+    var gap = double.infinity;
+    for (final n in _ballSpots) {
+      if (taken.contains(n.id)) continue;
+      if ((n.at - b.at).distance < BallGame.least) continue;
+      final d = (n.at - at).distance;
+      if (d < gap) {
+        gap = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  /// Where the ball was last thrown from: a bug knocks it back there
+  /// ([_header]).
+  ui.Offset? _thrownFrom;
+
+  /// The cosine of the angle between [a] and [b] (0 if either's nothing).
+  static double _cosOf(ui.Offset a, ui.Offset b) {
+    final len = a.distance * b.distance;
+    return len == 0 ? 0 : (a.dx * b.dx + a.dy * b.dy) / len;
   }
 
   /// Called as a finger catches the ball on its way back from a bug.
@@ -5647,7 +5760,9 @@ class TerrariumGame extends FlameGame {
   void ballRelease() {
     final b = _ball;
     if (b == null || !b.charging) return;
-    throwBall(power: b.release());
+    final aim = _ballAim;
+    _ballAim = null;
+    throwBall(power: b.release(), aim: aim);
   }
 
   /// Seconds till the next tick of a charging ball's haptic, and how far

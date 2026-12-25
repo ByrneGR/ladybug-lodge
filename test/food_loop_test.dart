@@ -545,7 +545,7 @@ void main() {
           game.update(dt);
           if (ball.flying &&
               ball.catchable &&
-              (ball.at - headedAt!).distance > BallGame.hitNear * 0.7) {
+              (ball.at - headedAt!).distance > BallGame.backLeast * 0.7) {
             // The bug knocks it well away, never just up.
             expect(game.throwBall(), isTrue);
           }
@@ -722,7 +722,7 @@ void main() {
             }
           };
           const throws = 36;
-          var kicks = 0, forward = 0;
+          var kicks = 0, back = 0;
           // A flying kick's only now and then on a hard throw: a few more
           // hard ones, till it's been seen.
           bool flown() => moves.contains('airKick');
@@ -733,7 +733,7 @@ void main() {
             power = i < throws
                 ? [0.0, 0.5, 1.0][i % 3]
                 : [0.65, 0.8, 0.9][i % 3];
-            final before = headed;
+            final before = headed, thrownFrom = ball.at;
             expect(game.throwBall(power: power), isTrue);
             for (var t = 0.0; t < 20 && headed == before; t += dt) {
               game.update(dt);
@@ -747,9 +747,9 @@ void main() {
             ) {
               game.update(dt);
             }
-            if (kickedFrom case final from?) {
+            if (kickedFrom != null) {
               kicks++;
-              if (ball.at.dy > from.dy) forward++;
+              if ((ball.at - thrownFrom).distance < 50) back++;
               kickedFrom = null;
             }
           }
@@ -772,12 +772,8 @@ void main() {
             (e) => e.$2 == BallTouch.bounce || e.$2 == BallTouch.roll,
           );
           expect(landed.length, greaterThan(mixed.length * 0.6));
-          // Kicked, it comes your way: toward the front.
-          expect(
-            forward,
-            greaterThan(kicks * 0.7),
-            reason: '$forward of $kicks',
-          );
+          // Kicked, it comes back to where it was thrown from.
+          expect(back, greaterThan(kicks * 0.7), reason: '$back of $kicks');
           // The harder, the likelier a header; at middling power, mostly
           // kicks on the ground.
           double w(BallTouch t, double p) => BallGame.touchWeight(t, p);
@@ -967,6 +963,104 @@ void main() {
         final gap = (ball.at - headedFrom!).distance;
         expect(gap, greaterThan(bug.stage.frontReach));
         expect(gap, lessThan(bug.stage.frontReach + 2 * BallGame.reachSlack));
+      },
+    );
+
+    TerrariumGame rallyGame(int seed) => TerrariumGame(
+      content: testContent,
+      plants: const [],
+      nursery: Nursery([
+        Nursling('ladybug', stage: 1, checkedAt: arrived, name: 'Dotty'),
+      ]),
+      now: FakeClock(arrived).call,
+      random: math.Random(seed),
+    );
+    double cosOf(Offset a, Offset b) =>
+        (a.dx * b.dx + a.dy * b.dy) / (a.distance * b.distance);
+
+    testWithGame<TerrariumGame>(
+      'a finger slid off the held ball aims it: it lands by the spot '
+      'that way',
+      () => rallyGame(4),
+      (game) async {
+        await game.ready();
+        game.giveBall();
+        final ball = game.ball!;
+        for (var t = 0.0; t < 3; t += dt) {
+          game.update(dt);
+        }
+        final start = ball.at, fit = game.fit!;
+        for (final way in const [Offset(1, 0), Offset(-1, 0)]) {
+          ball
+            ..shoot(start, power: 0)
+            ..update(5);
+          while (ball.moving) {
+            ball.update(dt);
+          }
+          expect(game.ballHold(fit.toScreen(ball.middle)), isTrue);
+          expect(game.ballAimSpot, isNull, reason: 'not aimed yet');
+          for (var t = 0.0; t < 0.6; t += dt) {
+            game.update(dt);
+          }
+          game.ballAimAt(fit.toScreen(ball.middle + way * 60));
+          final spot = game.ballAimSpot!;
+          expect(cosOf(spot - start, way), greaterThan(0.8));
+          game.ballRelease();
+          expect(game.ballAimSpot, isNull);
+          expect(ball.mode, BallMode.shot);
+          // By the marked spot (beside it, for the bug to stand on it).
+          expect((ball.to - spot).distance, lessThan(40));
+          expect(cosOf(ball.to - start, way), greaterThan(0.7));
+        }
+        // Slid back onto it, it isn't aimed.
+        ball
+          ..shoot(start, power: 0)
+          ..update(5);
+        while (ball.moving) {
+          ball.update(dt);
+        }
+        game.ballHold(fit.toScreen(ball.middle));
+        game.ballAimAt(fit.toScreen(ball.middle + const Offset(60, 0)));
+        expect(game.ballAim, isNotNull);
+        game.ballAimAt(fit.toScreen(ball.middle));
+        expect(game.ballAim, isNull);
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'thrown without aiming it goes the bug\'s way, and the bug knocks '
+      'it back to where it was thrown from',
+      () => rallyGame(6),
+      (game) async {
+        await game.ready();
+        final bug = game.critterSprites.single;
+        game.giveBall();
+        final ball = game.ball!;
+        for (var t = 0.0; t < 3; t += dt) {
+          game.update(dt);
+        }
+        var returns = 0;
+        game.onBallReturned = (_) => returns++;
+        for (var i = 0; i < 4; i++) {
+          final from = ball.at, way = bug.wander.at - from;
+          expect(game.throwBall(power: 0.2 + 0.2 * i), isTrue);
+          if (way.distance >= 30) {
+            expect(cosOf(ball.to - from, way), greaterThan(0.3), reason: '$i');
+          }
+          final had = returns;
+          for (var t = 0.0; t < 14 && returns == had; t += dt) {
+            game.update(dt);
+          }
+          expect(returns, had + 1);
+          expect(
+            (ball.to - from).distance,
+            lessThan(BallGame.backSpread + 30),
+            reason: 'throw $i came back',
+          );
+          for (var t = 0.0; t < 8 && ball.moving; t += dt) {
+            game.update(dt);
+          }
+        }
       },
     );
   });

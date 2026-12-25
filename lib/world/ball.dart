@@ -200,6 +200,9 @@ class Ball {
 
   // A shot's start, end and time.
   Offset _from = Offset.zero, _to = Offset.zero;
+
+  /// Where it's going: where its last shot was sent.
+  Offset get to => _to;
   double _fromHeight = 0, _for = 0, _t = 0, _peak = 0;
 
   // A shot's way along the moss, its speed in the air, its bounces' speeds
@@ -554,7 +557,17 @@ abstract final class BallGame {
   /// rest by a path node about that far away).
   static const hitNear = 100.0, hitFar = 220.0;
 
-  /// Kicked, it comes your way: toward the front of the jar, at least
+  /// Thrown without aiming, a ball goes the bug's way: to a spot at most
+  /// this far off the line to it (the cosine), if there is one.
+  static const towardBug = 0.6;
+
+  /// Knocked back, a thrown ball comes back to where it was thrown from:
+  /// to one of the spots within [backSpread] of the nearest to there, at
+  /// least [backLeast] from where it's hit.
+  static const backLeast = 50.0, backSpread = 16.0;
+
+  /// Kicked with nowhere it was thrown from (knocked up where it lay
+  /// before any throw), it comes your way: toward the front of the jar, at least
   /// this share of the way it goes (the cosine off straight at you).
   static const kickAhead = 0.35;
 

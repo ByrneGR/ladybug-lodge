@@ -1836,6 +1836,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
   void _pointerMove(PointerMoveEvent e) {
     if (e.pointer == _mistPointer) game.mistMove(e.localPosition);
     if (e.pointer == _warmPointer) game.warmMove(e.localPosition);
+    if (e.pointer == _ballPointer) game.ballAimAt(e.localPosition);
   }
 
   /// When a finger last came down on a bouncing bug ([_pointerDown]), so
