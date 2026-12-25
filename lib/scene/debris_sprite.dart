@@ -545,7 +545,10 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   ///
   /// Flung up, or near enough ([windowFrom]), it goes out the window
   /// ([windowGate]): each piece heads for the sill, then sails off into
-  /// the view ([outsideAt]).
+  /// the view ([outsideAt]). Its pop goes along its way then and it
+  /// doesn't swirl (`straight` in [sweptAt]), so it flies dead straight
+  /// along the line it was flung and passes the basket where the finger
+  /// pointed, at any angle.
   static const windup = 0.12, windupBack = 3.0;
   static const sweepSpeed = 220.0, sweepPull = 820.0, sweepPop = 70.0;
   static const swirl = 5.0, swirlRate = 16.0, spinEvery = 0.05;
@@ -691,7 +694,9 @@ class DebrisSprite extends PositionComponent with DepthSorted {
   }
 
   /// Where the swept piece is [t] seconds into its flight (after the
-  /// wait), from where it lay.
+  /// wait), from where it lay. [straight], out the window, its pop goes
+  /// along its way rather than up and it doesn't swirl, so its path never
+  /// leaves its line.
   static ui.Offset sweptAt(
     ui.Offset from,
     ui.Offset way,
@@ -699,6 +704,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     double pace = 1,
     double phase = 0,
     double fan = 0,
+    bool straight = false,
   }) {
     if (t <= 0) return from;
     if (t < windup) {
@@ -708,11 +714,14 @@ class DebrisSprite extends PositionComponent with DepthSorted {
     final f = (t - windup) * pace;
     final across = ui.Offset(-way.dy, way.dx);
     final dir = way + across * fan;
-    final v0 = dir * sweepSpeed + const ui.Offset(0, -sweepPop);
+    final v0 =
+        dir * sweepSpeed +
+        (straight ? way * sweepPop : const ui.Offset(0, -sweepPop));
     final a = dir * sweepPull;
     final side = ui.Offset.fromDirection(v0.direction + math.pi / 2);
-    final wobble =
-        swirl * math.min(1.0, f * 3) * math.sin(f * swirlRate + phase);
+    final wobble = straight
+        ? 0.0
+        : swirl * math.min(1.0, f * 3) * math.sin(f * swirlRate + phase);
     return from - way * windupBack + v0 * f + a * (f * f / 2) + side * wobble;
   }
 
@@ -784,6 +793,7 @@ class DebrisSprite extends PositionComponent with DepthSorted {
       pace: s.pace,
       phase: s.phase,
       fan: s.fan,
+      straight: s.window,
     );
     final flown = s.t - windup;
     _flipped = flown > 0 && (flown / spinEvery).floor().isOdd;

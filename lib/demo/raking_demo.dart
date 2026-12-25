@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/animation.dart';
 
 import '../art/terrarium_art.dart';
@@ -161,19 +159,18 @@ Offset aimAt(Offset mid, RopeBasket basket) {
   // The rake's head reaches the pile this far into the finger's stroke.
   const toPile = (_runUp + Rake.lift - Litter.pileReach) / _flingReach;
   final target = basket.mouthIn(_flingFor * toPile + _flightTo(mid, basket));
-  // It hops as it's flung, so it crosses the sill sooner, and less far
-  // aside, than its way alone would take it.
-  final up = mid.dy - target.dy;
-  final hop = DebrisSprite.sweepPop * _flightTo(mid, basket);
-  final d = Offset((target.dx - mid.dx) / math.max(1, up - hop), -1);
-  return d / d.distance;
+  // It flies dead straight, so straight at where the mouth will be.
+  final d = target - mid;
+  return d.distance == 0 ? const Offset(0, -1) : d / d.distance;
 }
 
 /// How long a pile flung from [mid] flies till it's by the basket's mouth.
 double _flightTo(Offset mid, RopeBasket basket) {
   final sill = TerrariumArt.windowPanes.first.bottom;
   var t = 0.0;
-  while (t < 2 && DebrisSprite.sweptAt(mid, const Offset(0, -1), t).dy > sill) {
+  while (t < 2 &&
+      DebrisSprite.sweptAt(mid, const Offset(0, -1), t, straight: true).dy >
+          sill) {
     t += 1 / 120;
   }
   return t + 0.08;

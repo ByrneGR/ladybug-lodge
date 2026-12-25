@@ -290,6 +290,40 @@ void main() {
     }
   });
 
+  test('flung at an angle, a pile passes the basket\'s height on the line '
+      'it was flung', () {
+    final sill = DebrisSprite.opening.bottom;
+    const mouthAbove = 45.0, from = ui.Offset(120, 450);
+    for (final degrees in const [-8.0, 0.0, 10.0, 20.0, 28.0]) {
+      final a = degrees * math.pi / 180;
+      final fling = ui.Offset(math.sin(a), -math.cos(a));
+      final gate = DebrisSprite.windowGate(from, fling)!;
+      final way = (gate - from) / (gate - from).distance;
+      expect(way.dx, closeTo(fling.dx, 1e-6), reason: 'not bent to the edge');
+      // To the sill, then on out as [PileBundle] takes it.
+      const dt = 1 / 120;
+      var t = 0.0;
+      var was = from, p = from;
+      while (p.dy >= sill) {
+        was = p;
+        t += dt;
+        p = DebrisSprite.sweptAt(from, way, t, straight: true);
+      }
+      final out = (p - was) / (p - was).distance;
+      final speed = (p - was).distance / dt;
+      var at = p;
+      for (var o = 0.0; at.dy > sill - mouthAbove; o += dt) {
+        at = DebrisSprite.outsideAt(p, out, o, speed: speed).at;
+      }
+      final aimed = from.dx + fling.dx / -fling.dy * (from.dy - at.dy);
+      expect(
+        at.dx,
+        closeTo(aimed, 2),
+        reason: 'flung $degrees° off straight up',
+      );
+    }
+  });
+
   test('out the window, a piece sails off into the view, shrinking to a '
       'speck and fading', () {
     final opening = DebrisSprite.opening;

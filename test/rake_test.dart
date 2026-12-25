@@ -560,6 +560,35 @@ void main() {
       expect(swept.way!.dy, closeTo(way.dy, 0.01));
     });
 
+    test('a wobbly flick corner to corner still reads true, and a turn '
+        'is followed', () {
+      // Up and to the right, between the rake's ways, each touch report
+      // a pixel and a half off to one side then the other.
+      final way = const Offset(1, 3) / const Offset(1, 3).distance;
+      final across = Offset(-way.dy, way.dx);
+      const from = Offset(150, 500);
+      rake.start(from, now);
+      for (var i = 1; i <= 12; i++) {
+        now += 1 / 60;
+        rake.move(
+          from - way * (i * 4.0) + across * (i.isEven ? 0.75 : -0.75),
+          now,
+        );
+        if (i < 8) continue;
+        final off = rake.flingWay.dx * across.dx + rake.flingWay.dy * across.dy;
+        expect(off.abs(), lessThan(0.06), reason: 'within a few degrees');
+      }
+      // Swinging round to straight up, it's read as up once the finger
+      // has gone [Rake.flingOver] that way.
+      final turn = from - way * 48;
+      for (var d = 4.0; d <= Rake.flingOver + 4; d += 4) {
+        now += 1 / 60;
+        rake.move(turn - Offset(0, d), now);
+      }
+      expect(rake.flingWay.dx, closeTo(0, 0.01));
+      expect(rake.flingWay.dy, closeTo(-1, 0.01));
+    });
+
     test('a few pieces apart are no pile', () {
       litter = scattered();
       expect(litter.pile, isNull);

@@ -355,11 +355,33 @@ class Rake {
   double _back = 0, _sinceTick = 0;
   Offset _unset = Offset.zero;
 
-  /// The finger's recent moves, the older fading by [flingKeep] a move:
-  /// which way it's going just now, at any angle, so a sweep flings the
-  /// pile the way the finger flicks ([flingWay]).
-  Offset _motion = Offset.zero;
-  static const flingKeep = 0.6;
+  /// The finger's path over its last [flingOver] art pixels, oldest
+  /// first: from its start to where the finger is now is which way it's
+  /// going just now, at any angle, so a sweep flings the pile the way the
+  /// finger flicks ([flingWay]). A stretch that long (a few millimeters of
+  /// thumb) steadies it: a touch report or two alone wobble by degrees,
+  /// which a diagonal flick shows and a straight one hides.
+  final _trail = <Offset>[];
+  static const flingOver = 28.0;
+
+  Offset get _motion =>
+      _trail.length < 2 ? Offset.zero : _trail.last - _trail.first;
+
+  /// The finger went on to [to]: its trail, cut to [flingOver] long.
+  void _trailTo(Offset to) {
+    _trail.add(to);
+    var left = flingOver;
+    for (var i = _trail.length - 1; i > 0; i--) {
+      final back = _trail[i - 1] - _trail[i];
+      final step = back.distance;
+      if (step >= left) {
+        _trail[i - 1] = _trail[i] + back * (left / step);
+        _trail.removeRange(0, i - 1);
+        return;
+      }
+      left -= step;
+    }
+  }
 
   /// The way the finger is going just now, a unit step, or the rake's way
   /// if it's hardly moved.
@@ -391,7 +413,9 @@ class Rake {
     _back = _sinceTick = _speed = _drag = 0;
     _sweeps = litter.ready != null;
     _unset = Offset.zero;
-    _motion = Offset.zero;
+    _trail
+      ..clear()
+      ..add(at);
     _off = Offset.zero;
     _offRun = 0;
     _movedAt = now;
@@ -406,7 +430,7 @@ class Rake {
     final dt = now - (_movedAt ?? now);
     _movedAt = now;
     _sinceMove = 0;
-    _motion = _motion * flingKeep + (to - from);
+    _trailTo(to);
     if (!_facingSet) {
       // Its way is the first couple of pixels it goes, however slowly,
       // snapped to the nearest of its eight.

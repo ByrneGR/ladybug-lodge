@@ -50,7 +50,8 @@ class PileBundle extends Component {
       v.distance == 0 ? const ui.Offset(0, -1) : v / v.distance;
 
   /// Where the pile lay (its middle), and the way it was flung: toward
-  /// where it crosses the sill ([DebrisSprite.windowGate]).
+  /// where it crosses the sill ([DebrisSprite.windowGate]), dead straight,
+  /// so it passes the basket's height on the line the finger flicked.
   final ui.Offset from, way;
 
   /// The basket it may drop into.
@@ -156,7 +157,7 @@ class PileBundle extends Component {
         }
       }
     } else {
-      _at = DebrisSprite.sweptAt(from, way, _t);
+      _at = DebrisSprite.sweptAt(from, way, _t, straight: true);
       if (_t > DebrisSprite.windup) _spin += dt * spinRate;
       if (_at.dy < RopeBasket.opening.bottom) {
         final went = _at - was;
