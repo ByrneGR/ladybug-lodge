@@ -265,6 +265,42 @@ void main() {
     );
 
     testWithGame<TerrariumGame>(
+      'played, a bug out on a walk turns off it and dashes over',
+      () => jar(things: [Thing('boombox', plot: 'r3c1')]),
+      (game) async {
+        await game.ready();
+        final w = game.critterSprites.single.wander;
+        // Off on a walk to the node farthest from the boombox.
+        final foot = game.boombox!.foot;
+        final far = game.map.nodes
+            .where((n) => game.map.route(w.node, n.id) != null)
+            .reduce(
+              (a, b) => (a.at - foot).distance > (b.at - foot).distance ? a : b,
+            );
+        w.walkTo(far.id, pauses: false);
+        for (var i = 0; i < 30; i++) {
+          game.update(1 / 30);
+        }
+        expect(w.walking, isTrue);
+        final strolling = w.arrivesIn;
+        game.playCd(bundled);
+        for (var i = 0; i < 12 && !w.dancer; i++) {
+          game.update(1 / 30);
+        }
+        expect(w.dancer, isTrue, reason: 'it comes at once');
+        expect(w.goal, isNot(far.id));
+        var took = 0.0;
+        while (w.dancing == null && took < 30) {
+          game.update(1 / 30);
+          took += 1 / 30;
+        }
+        expect(w.dancing, isNotNull);
+        // Quicker back than the stroll out would have taken.
+        expect(took, lessThan(strolling));
+      },
+    );
+
+    testWithGame<TerrariumGame>(
       'stopped, the dancers stop where they are, and fill nothing',
       () => jar(things: [Thing('boombox', plot: 'r3c1')]),
       (game) async {

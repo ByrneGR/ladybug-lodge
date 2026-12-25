@@ -2502,21 +2502,24 @@ class Wander {
   /// Goes to dance by the boombox whose foot is [boombox]: walks to the
   /// free path node nearest it (of [prefer], if one's free), faces it and
   /// dances ([Dance], made by [start] from where it stands and the way it
-  /// faces), then rests. Only from rest, on the ground and not busy, like
-  /// [jumpOn]. Returns whether it went.
+  /// faces), then rests. It comes at once, [hurry] times its pace: it
+  /// turns off a walk it's on and leaves whatever it's looking at or
+  /// beaming about, but finishes a flight, a hop or a bite first. Returns
+  /// whether it went.
   bool danceBy(
     Offset boombox,
     Dance Function(Offset from, Facing facing) start, {
     List<String> prefer = const [],
+    double hurry = 1,
   }) {
-    if (travelling ||
+    endCheer();
+    if (_justSetOff ||
         _onAThing ||
         grazing ||
         flying ||
         _flutter != null ||
         _cheer != null ||
         _turnLeft > 0 ||
-        _visitLeft > 0 ||
         holding ||
         inviting) {
       return false;
@@ -2525,22 +2528,21 @@ class Wander {
     final node =
         prefer.where((id) => !taken.contains(id)).firstOrNull ??
         _nearestFreeNode(boombox);
-    _endGlance();
+    dropEverything();
     _visit = null;
-    _noticeLeft = 0;
     _danceTo = start;
     _danceSide = boombox.dx < map.node(node).at.dx ? Facing.left : Facing.right;
-    if (node == _node) {
+    if (node == _node && !travelling) {
       _startDance(start);
       return true;
     }
     final route = map.route(_node, node);
-    if (route == null || route.length < 2) {
+    if (route == null || (route.length < 2 && !travelling)) {
       _danceTo = null;
       _danceSide = null;
       return false;
     }
-    walkTo(node, pauses: false);
+    walkTo(node, pauses: false, hurry: hurry);
     return true;
   }
 

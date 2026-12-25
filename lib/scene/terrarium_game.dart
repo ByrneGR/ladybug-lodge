@@ -3001,8 +3001,10 @@ class TerrariumGame extends FlameGame {
   double _sinceRecruit = 0;
   MusicNotes? _notes;
 
-  /// How often the boombox calls bugs over to dance while it plays.
-  static const recruitEvery = 0.5;
+  /// How often the boombox calls bugs over to dance while it plays, and
+  /// how much faster than a walk they come: a dash, so the dance starts
+  /// soon.
+  static const recruitEvery = 0.2, danceHurry = 3.0;
 
   /// Called when the music starts (its CD) or stops (null).
   void Function(CdKind? cd)? onMusic;
@@ -3036,9 +3038,6 @@ class TerrariumGame extends FlameGame {
       ),
     );
     async.unawaited(Sounds.instance.playSong(cd.song));
-    for (final c in critterSprites) {
-      c.wander.notice(b.foot);
-    }
     onMusic?.call(cd);
     return true;
   }
@@ -3077,8 +3076,8 @@ class TerrariumGame extends FlameGame {
   }
 
   /// Each frame while the music plays: the song moves on, the boombox
-  /// pumps on the beat, bugs that are free come over to dance (now and
-  /// then, [recruitEvery]), and one that's danced a song through fills a
+  /// pumps on the beat, bugs that are free dash over to dance (checked
+  /// every [recruitEvery], at [danceHurry]), and one that's danced a song through fills a
   /// block of the stat the boombox fills, once it's rested ([_danced]).
   /// At the song's end the music stops.
   void _updateParty(double dt) {
@@ -3129,6 +3128,7 @@ class TerrariumGame extends FlameGame {
           gentle: reduceMotion,
         ),
         prefer: spots,
+        hurry: reduceMotion ? 1 : danceHurry,
       )) {
         _partyDancers++;
       }
