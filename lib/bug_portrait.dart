@@ -10,13 +10,15 @@ import 'pixel_sprite.dart';
 import 'world/critters.dart';
 
 /// A bug up close, at the top of its card: standing on a rise of the jar's
-/// own moss with the window's sea and lighthouse behind it. It breathes,
-/// blinks, flicks an antenna and beams now and then, specks drift in the
-/// sun, and it gives a joy hop with hearts as the card opens and each time
-/// it's tapped, all in its own many-framed sheet ([BugCloseup], posed by
-/// `art/source/draw_ladybug_closeup.py`). [asleep], it breathes slow and
-/// deep with its eyes shut and Zs float up. With Reduce Motion it stands
-/// still, and just beams for a moment when tapped.
+/// own moss with the window's sea and lighthouse behind it. It blinks,
+/// flicks an antenna and beams now and then, specks drift in the sun, and
+/// it gives a joy hop with hearts as the card opens and each time it's
+/// tapped, all in its own many-framed sheet ([BugCloseup], posed by
+/// `art/source/draw_ladybug_closeup.py`). Its breath isn't in the sheet:
+/// the whole picture swells from its feet a physical pixel at a time
+/// ([breathAt]), since a whole art pixel is a jerk this close. [asleep],
+/// it breathes slow with its eyes shut and Zs float up. With Reduce Motion
+/// it stands still, and just beams for a moment when tapped.
 class BugPortrait extends StatefulWidget {
   const BugPortrait({
     required this.stage,
@@ -43,8 +45,25 @@ class BugPortrait extends StatefulWidget {
       math.max(62, stage.foot.dy.round() + hop + 1);
   static const foreground = 4;
 
-  /// The light's loop, and its idle's: six breaths.
+  /// The light's loop, and its idle's: six breaths, or three asleep.
   static const loop = Duration(milliseconds: 14400);
+  static const breaths = 6, napBreaths = 3;
+
+  /// How much taller and wider a full breath makes it, as a share.
+  static const breathTall = 0.035, breathWide = 0.018;
+
+  /// How long a hop takes to let its breath out, in seconds.
+  static const breathOut = 0.15;
+
+  /// How full its breath is, 0 to 1, a [share] of the way through one: in
+  /// a little quicker than out, with a rest between.
+  static double breathAt(double share) {
+    final u = share % 1;
+    if (u < 0.42) return Curves.easeInOut.transform(u / 0.42);
+    if (u < 0.5) return 1;
+    if (u < 0.96) return 1 - Curves.easeInOut.transform((u - 0.5) / 0.46);
+    return 0;
+  }
 
   /// How long a joy hop takes, from standing to standing.
   static const cheer = Duration(milliseconds: 1300);
@@ -89,6 +108,10 @@ class _BugPortraitState extends State<BugPortrait>
   /// idle's first frame, so it carries on from there.
   double _idleFrom = 0;
 
+  /// How full its breath was as its hop began: it lets it out as it
+  /// crouches.
+  double _held = 0;
+
   @override
   void initState() {
     super.initState();
@@ -128,7 +151,22 @@ class _BugPortraitState extends State<BugPortrait>
     HapticFeedback.lightImpact();
     // Up in the air it finishes its hop, rather than snapping down.
     if (!_still && _cheer.isAnimating && _cheerFor < BugCloseup.airTo) return;
+    _held = _breath;
     _cheer.forward(from: 0);
+  }
+
+  /// How full its breath is, 0 to 1.
+  double get _breath {
+    if (_still) return 0;
+    if (widget.asleep) {
+      return BugPortrait.breathAt(_idle.value * BugPortrait.napBreaths);
+    }
+    if (_cheer.isAnimating) {
+      return _held * math.max(0, 1 - _cheerFor / BugPortrait.breathOut);
+    }
+    return BugPortrait.breathAt(
+      (_idle.value - _idleFrom) % 1 * BugPortrait.breaths,
+    );
   }
 
   /// How far into a joy hop it is, in seconds.
@@ -234,6 +272,12 @@ class _BugPortraitState extends State<BugPortrait>
     final mid = wide / 2;
     // About its face.
     final face = top + stage.size.height * 0.45;
+    final breath = _breath;
+    double swell(double side, double by) {
+      final full = side * p * ratio;
+      return (full * (1 + by * breath)).roundToDouble() / full;
+    }
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -256,13 +300,26 @@ class _BugPortraitState extends State<BugPortrait>
         Positioned(
           left: left * p,
           top: (top * p * ratio).roundToDouble() / ratio,
-          child: PixelSprite(
-            asset: 'assets/images/critters/${sheet}_closeup.png',
-            size: stage.size,
-            frames: closeup.frames,
-            columns: BugCloseup.columns,
-            frame: frame,
-            zoom: widget.zoom,
+          child: Transform(
+            // Its breath: taller and a little wider from its feet, by
+            // whole physical pixels so its edges stay crisp.
+            transform: Matrix4.diagonal3Values(
+              swell(stage.size.width, BugPortrait.breathWide),
+              swell(stage.size.height, BugPortrait.breathTall),
+              1,
+            ),
+            alignment: Alignment(
+              stage.foot.dx / stage.size.width * 2 - 1,
+              stage.foot.dy / stage.size.height * 2 - 1,
+            ),
+            child: PixelSprite(
+              asset: 'assets/images/critters/${sheet}_closeup.png',
+              size: stage.size,
+              frames: closeup.frames,
+              columns: BugCloseup.columns,
+              frame: frame,
+              zoom: widget.zoom,
+            ),
           ),
         ),
         if (_cheer.isAnimating && !_still)

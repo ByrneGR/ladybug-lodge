@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/bug_closeups.dart';
 import 'package:little_critters/bug_card.dart';
 import 'package:little_critters/bug_portrait.dart';
+import 'package:little_critters/pixel_sprite.dart';
 import 'package:little_critters/scene/bug_note.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/nursery.dart';
@@ -123,15 +124,16 @@ void main() {
       // A hop starts and ends standing, as the idle begins.
       expect(closeup.cheer.first, closeup.idle.first);
       expect(closeup.cheer.last, closeup.idle.first);
-      // A breath moves in a few whole steps and holds still between them:
-      // posed by fractions, stray pixels shimmer on every frame.
-      final breath = closeup.idle.take(72).toList();
-      var steps = 0;
-      for (var i = 1; i < breath.length; i++) {
-        if (breath[i] != breath[i - 1]) steps++;
-      }
-      expect(steps, inInclusiveRange(4, 24), reason: sheet);
+      // Its breath isn't drawn (the card swells the picture), so till its
+      // first blink the art holds still: no pixels shimmer or step.
+      expect(closeup.idle.take(72).toSet(), hasLength(1), reason: sheet);
     }
+    // A breath: in, held, out and a rest, round and round.
+    expect(BugPortrait.breathAt(0), 0);
+    expect(BugPortrait.breathAt(0.2), inExclusiveRange(0, 1));
+    expect(BugPortrait.breathAt(0.45), 1);
+    expect(BugPortrait.breathAt(0.98), 0);
+    expect(BugPortrait.breathAt(1.45), 1);
     expect(BugPortrait.liftAt(0), 0);
     expect(BugPortrait.liftAt(seconds(BugPortrait.cheer)), 0);
     expect(
@@ -254,8 +256,24 @@ void main() {
 
     testWidgets('tapped up close, it gives a hop; still, with Reduce '
         'Motion, nothing moves', (tester) async {
+      // How much taller its breath has it, as a share.
+      double swell() {
+        final sprite = find.descendant(
+          of: find.byType(BugPortrait),
+          matching: find.byType(PixelSprite),
+        );
+        final around = find.ancestor(
+          of: sprite,
+          matching: find.byType(Transform),
+        );
+        return tester.widget<Transform>(around.first).transform.storage[5];
+      }
+
       await show(tester, stage: grown);
       expect(tester.hasRunningAnimations, isTrue);
+      // Its hop over, it's breathing in.
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(swell(), greaterThan(1.01));
       await tester.tap(find.byType(BugPortrait));
       await tester.pump(const Duration(milliseconds: 200));
       expect(tester.takeException(), isNull);
@@ -264,6 +282,7 @@ void main() {
       await show(tester, stage: grown, still: true);
       await tester.pumpAndSettle();
       expect(tester.hasRunningAnimations, isFalse);
+      expect(swell(), 1);
     });
   });
 }

@@ -8,18 +8,17 @@ poses would jerk. So here each stage's own drawing (`draw_ladybug.py`,
 `draw_ladybug_adolescent.py`, `draw_ladybug_baby.py`,
 `draw_roly_poly.py`) is posed by curves instead of picked poses, [FPS] times a second:
 
-- [idle], a loop: it breathes (its head up a row and then another, its
-  body a pixel wider between, its antennae trailing behind), blinks,
-  flicks an antenna, beams;
+- [idle], a loop: it blinks, flicks an antenna, beams (its breath isn't
+  drawn: the card swells the whole picture, `BugPortrait.breathAt`);
 - [cheer], a joy hop: down, up, over, down and a wobble, ending on the
   idle's first frame. How high it is comes from the game, between
   [AIR]'s seconds;
-- [nap], a loop: slow deep breaths, its eyes shut.
+- [nap]: its eyes shut.
 
-Every pixel stays whole and on the palette, and a breath moves in whole
-pixels too ([breathing], [whole]): posed by a fraction, its rows and
-columns would shift one by one between the steps, a shimmer on a still
-bug. Only different frames are kept,
+Every pixel stays whole and on the palette, and its antennae move in
+whole pixels ([whole]). A breath is too slow and small for that: posed
+here, its rows and columns shift one at a time and the bug shimmers, or
+it steps a whole row and jerks. Only different frames are kept,
 in rows of [COLUMNS], in `assets/images/critters/<sheet>_closeup.png` (no
 light maps: a card isn't lit), and which one shows when is written to
 `lib/art/bug_closeups.dart`. `--gif` also writes each one moving. Rerun it
@@ -37,7 +36,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 FPS = 30
 COLUMNS = 16
-BREATH, LOOP = 2.4, 14.4
+LOOP = 14.4
 NAP = 4.8
 CHEER = 1.3
 AIR = (0.22, 0.60)
@@ -94,12 +93,6 @@ def keyed(t, *keys):
     return keys[-1][1]
 
 
-def breath_at(t, period):
-    """How full its breath is, 0 to 1: in a little quicker than out."""
-    u = (t / period) % 1
-    return keyed(u, (0, 0), (0.42, 1), (0.5, 1), (0.96, 0), (1, 0))
-
-
 def ring(t, length, cycles):
     """A flick [t] seconds in: swinging back and forth, dying away."""
     if not 0 <= t < length:
@@ -113,29 +106,15 @@ def pose(**k):
     head is up, and [low], its shell's bottom; [wide], columns its shell
     swells each side; [splay], its antennae's tips out, and [lean], both to
     the right, [flick] the right one alone; [arms], 0 tucked, 1 out, 2 up;
-    [hang], 0 standing to 1, its legs dangling; [breath], 0 to 1, and
-    [ripple], the same behind it by a share down its body, for a larva;
+    [hang], 0 standing to 1, its legs dangling; [ripple], how far a
+    larva's body is raised a share of the way down it;
     [tail], how far a larva's is curled up."""
     return {**dict(lid=0, top=0.0, low=0.0, wide=0.0, splay=0.0, lean=0.0,
                    flick=0.0, arms=0.0, hang=0.0, ripple=lambda s: 0.0, tail=0.0), **k}
 
 
-def breathing(t, period, deep=1.0):
-    """A breath's pose, in whole pixels: each part steps when its curve is
-    halfway to the next one, and holds still between."""
-    b = breath_at(t, period)
-    return dict(
-        top=float(round(2.2 * b * deep - 0.1)),
-        # wider halfway, between its head's two steps
-        wide=float(round(1.2 * b * deep - 0.1)),
-        # the tips trail the head: down as it rises, up as it falls
-        splay=float(round(1.1 * (breath_at(t - 0.05, period) - breath_at(t - 0.35, period)) * 2)),
-        ripple=lambda s: float(round(breath_at(t - 0.5 * s, period) * deep)),
-    )
-
-
 def whole(p):
-    """[p] with its antennae on whole pixels, as its breath is."""
+    """[p] with its antennae on whole pixels."""
     return {**p, **{k: float(round(p[k])) for k in ("splay", "lean", "flick")}}
 
 
@@ -146,20 +125,15 @@ def idle(t):
     beam = keyed(t, (10.8, 0), (11.15, 1), (12.4, 1), (12.75, 0))
     if beam:
         lid = beam * HAPPY
-    p = breathing(t, BREATH)
-    p["splay"] += beam * 1.4
     # a little wiggle as it beams, there and gone with it
     wiggle = math.sin((t - 11.0) * TAU / 0.7) * beam
-    return whole(pose(**p, lid=lid, arms=beam + 0.0, tail=beam * (0.22 + 0.1 * wiggle),
-                      lean=0.8 * math.sin(t * TAU / (2 * BREATH)) + 0.9 * wiggle,
+    return whole(pose(lid=lid, arms=beam + 0.0, tail=beam * (0.22 + 0.1 * wiggle),
+                      splay=beam * 1.4, lean=0.9 * wiggle,
                       flick=3.2 * ring(t - 5.4, 1.1, 2.5)))
 
 
 def cheer(t):
     up, down = AIR
-    # it starts and ends just as the idle begins, its breath mid-roll
-    start = breathing(0, BREATH)
-    near = keyed(t, (0, 1), (0.15, 0), (1.0, 0), (CHEER - 1 / FPS, 1))
     top = keyed(t, (0, 0), (0.15, -3), (up + 0.02, 2), ((up + down) / 2, 1), (down - 0.03, 2),
                 (down + 0.08, -3.2), (0.84, 1.4), (0.99, -0.8), (1.12, 0.4), (1.24, 0))
     low = keyed(t, (0, 0), (0.15, -2), (up, 0), (down, 0), (down + 0.08, -2.2), (0.82, 0))
@@ -171,16 +145,15 @@ def cheer(t):
     arms = keyed(t, (0.02, 0), (0.15, 1), (0.27, 2), (0.5, 2), (0.7, 1), (1.0, 1), (1.22, 0))
     lid = keyed(t, (0, 0), (0.15, HAPPY), (1.04, HAPPY), (1.27, 0))
     hang = keyed(t, (up - 0.01, 0), (up + 0.08, 1), (down - 0.08, 1), (down, 0))
-    return pose(top=top + near * start["top"], low=low, wide=wide + near * start["wide"],
-                splay=splay + near * start["splay"], arms=arms, lid=lid, hang=hang,
-                ripple=lambda s: near * start["ripple"](s) + keyed(t - 0.09 * s, (0.15, 0), (0.3, 1), (0.5, 1), (0.66, -0.4),
+    return pose(top=top, low=low, wide=wide, splay=splay, arms=arms, lid=lid, hang=hang,
+                ripple=lambda s: keyed(t - 0.09 * s, (0.15, 0), (0.3, 1), (0.5, 1), (0.66, -0.4),
                                        (0.86, 0.7), (1.05, 0)),
                 tail=keyed(t, (0, 0), (0.16, -0.05), (0.36, 0.5), (0.62, 0.3), (0.72, 0.05),
                            (0.9, 0.25), (1.2, 0)))
 
 
 def nap(t):
-    return whole(pose(**breathing(t, NAP), lid=SHUT, lean=0.5 * math.sin(t * TAU / NAP)))
+    return pose(lid=SHUT)
 
 
 # --- Drawing a pose.
@@ -243,7 +216,7 @@ def upright(dl):
 
 
 def larva(p):
-    """Draws a pose of the baby: its breath rolls back down its segments,
+    """Draws a pose of the baby: a hop rolls back down its segments,
     its tail curls up as it's glad."""
     n = len(baby.SEGMENTS)
     ripple = [p["ripple"](i / (n - 1)) for i in range(n)]
