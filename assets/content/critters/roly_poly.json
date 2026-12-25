@@ -2,6 +2,7 @@
   "id": "roly_poly",
   "name": "Roly Poly",
   "eats": ["fern", "fittonia"],
+  "shy": true,
   "names": [
     "Pebble",
     "Marble",
@@ -42,7 +43,7 @@
     "Bun",
     "Juniper"
   ],
-  "about": "A shy little roly-poly standing upright, as tall as the ladybug: a big round slate hood sunk into its shell with no neck, a warm face with small round violet eyes, low and wide apart, under worried brows, a tiny smile and rosy cheeks, thick drooping antennae, a stack of curved front plates, three plates round each side and two small feet. It has no arms and doesn't fly: glad, its side plates puff out; shy or counting, it pulls its shell up over its face. Drawn facing both ways (leftSource, leftParts), so its light stays on the sun's side. It comes in a slate egg with its plates' seams and hatches all grown: its baby isn't drawn yet.",
+  "about": "A shy little roly-poly standing upright, nearly as tall as the ladybug: a round slate hood the size of the ladybug's head, sunk into its shell with no neck, a warm face with small round violet eyes, low and wide apart, under worried brows, a tiny smile and rosy cheeks, thick drooping antennae, a stack of four curved front plates, three plates round each side and two small feet. It has no arms and doesn't fly: glad, its side plates puff out; shy or counting, it pulls its shell up over its face, and now and then it curls into a ball and rolls where it's going (curl0, curl1, then roll0 to roll15, a turn). Drawn facing both ways (leftSource, leftParts), so its light stays on the sun's side. It comes in a slate egg with its plates' seams and hatches all grown: its baby isn't drawn yet.",
   "stages": [
     {
       "name": "egg",
@@ -65,10 +66,10 @@
       "leftParts": "roly_poly_left_parts.png",
       "size": [76, 70],
       "foot": [38, 70],
-      "mouth": [39, 39],
-      "chin": 45,
+      "mouth": [39, 37],
+      "chin": 40,
       "front": 18,
-      "head": [38, 14],
+      "head": [38, 16],
       "shadow": { "halfWidth": 17, "halfHeight": 5, "offset": [2, 0] },
       "poses": [
         "rest", "breatheHalf", "breathe", "blinkHalf", "blink", "twitchHalf", "twitch",
@@ -77,7 +78,10 @@
         "gulp", "munch", "munchDown", "yum",
         "reach", "chomp", "tug",
         "kickWindup", "kick", "kickFollow",
-        "hide", "peek", "giggle0", "giggle1", "coverEyes0", "coverEyes1", "lying"
+        "hide", "peek", "giggle0", "giggle1", "coverEyes0", "coverEyes1", "lying",
+        "curl0", "curl1",
+        "roll0", "roll1", "roll2", "roll3", "roll4", "roll5", "roll6", "roll7",
+        "roll8", "roll9", "roll10", "roll11", "roll12", "roll13", "roll14", "roll15"
       ],
       "ball": [
         {

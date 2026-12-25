@@ -4,9 +4,9 @@
     .venv/bin/python art/source/draw_roly_poly.py [--big <file>]
 
 After its mockup (`roly_poly_reference.webp`; the look was settled in
-`art/studies/roly_poly/`), at the ladybug's height and made a shy little
-kid: a big round head sunk into its shell with no neck, a short body, and on
-a broad face small round eyes, low and wide apart, under worried brows, with
+`art/studies/roly_poly/`), nearly the ladybug's height and made a shy little
+kid: a round head the ladybug's size sunk into its shell with no neck, a
+stack of plates, and on a broad face small round eyes, low and wide apart, under worried brows, with
 a tiny smile.
 
 It's ovals ([oval]), one over the next: side plates, body, head, face, with
@@ -15,7 +15,8 @@ drawn by hand ([ANTENNA], [FOOT]). Each part is lit as its own round form
 from the upper left ([glow]) in the five flat steps of the palette's slate.
 [figure] poses it: it has no arms, so it acts with its face, its head, its
 antennae, its feet and its shell, which puffs out when it's glad and comes
-up over its face when it's shy or counting.
+up over its face when it's shy or counting. Rolled up ([rolled]) it's a
+ball, turning as it rolls ([ball]).
 
 It's drawn both ways, not mirrored, so the light stays on the sun's side:
 `roly_poly.png` facing right and `roly_poly_left.png` facing left, each with
@@ -46,16 +47,17 @@ MID = (W - 1) / 2
 # Each oval's middle and half its size, and how round they are (2 is an
 # ellipse; more is fuller in the cheeks).
 ROUND = 2.2
-HEAD = (MID, 26), (16.8, 16.2)
-FACE = (MID, 29.5), (12.8, 10.1)
-BODY = (MID, 49.5), (13.8, 11.4)
+# Its head is the ladybug's size (34 by 26 with its outline).
+HEAD = (MID, 24.5), (15.5, 12.4)
+FACE = (MID, 27.2), (11.8, 8.6)
+BODY = (MID, 47.5), (13.8, 13.4)
 # The plates round its side, the lowest first, each tucked under the next.
 SIDES = {"u": ((9.8, 52.6), (7.8, 5.4)), "t": ((8.4, 46.8), (7.9, 5.2)), "s": ((9.2, 40), (7.9, 4.8))}
 # Where its front plates meet: the row at its sides, and how far each curve
 # sags by its middle.
-SEAMS = [(47.4, 3), (54, 3)]
+SEAMS = [(42.5, 3), (48.5, 3), (54.5, 3)]
 # Its collar up over its face: its top plate, drawn over its head.
-COLLAR = (MID, 45), (15.4, 13.2)
+COLLAR = (MID, 43), (15.4, 13.2)
 
 # Its left antenna (the right is its mirror): K outline, 0 to 4 its shade,
 # from the light side; [ANTENNA_FAR] is the mirrored one's, on the far side.
@@ -97,8 +99,11 @@ FOOT = [
 STEP = [(2, 0), (0, 0), (-2, 0), (-4, 0), (-4, 1), (-2, 2), (0, 2), (2, 1)]
 WOBBLE = [1, 1, 0, -1, -1, -1, 0, 1]
 
-# --- Its face. Eyes are 7 wide and hang from their top row, 26.
-EYES = [(9, 26), (24, 26)]
+# How far down its antennae sit, to meet its head.
+ANTENNA_DROP = 2
+
+# --- Its face. Eyes are 7 wide and hang from their top row, 24.
+EYES = [(10, 24), (23, 24)]
 EYE = ["..KKK..",
        ".KKKKK.",
        "KKwwKKK",
@@ -136,16 +141,17 @@ EYE_WIDE = ["..KKK..",
             ".KV2VK.",
             "..KKK.."]
 # Its left brow, worried: up toward its middle (the right is its mirror).
-BROW = [(11, 24), (12, 24), (13, 23), (14, 23)]
-BLUSH = (["BBbB", "BbBB"], [(11, 35), (25, 35)])
-BLUSH_GLAD = (["BBBBB", "BbBbB", ".BBB."], [(10, 34), (25, 34)])
-SMILE = (["K..K", ".KK."], (18, 34))
-MOUTH_GLAD = (["KKKK", "KmmK", ".KK."], (18, 34))
-MOUTH_O = ([".KK.", "KmmK", ".KK."], (18, 34))
-MOUTH_WIDE = ([".KKKK.", "KkmmkK", "KmmmmK", ".KKKK."], (17, 34))
-MOUTH_MUNCH = (["K.K.K", ".K.K."], (18, 35))
-MOUTH_YUM = (["K...K", ".KKK.", "..mm."], (17, 34))
-MOUTH_WOBBLY = ([".K..K", "K.KK."], (17, 35))
+BROW = [(12, 22), (13, 22), (14, 21), (15, 21)]
+# Rosy cheeks, under its eyes either side of its mouth.
+BLUSH = (["BBbB", "BbBB"], [(12, 32), (24, 32)])
+BLUSH_GLAD = (["BBBBB", "BbBbB", ".BBB."], [(11, 31), (24, 31)])
+SMILE = (["K..K", ".KK."], (18, 32))
+MOUTH_GLAD = (["KKKK", "KmmK", ".KK."], (18, 32))
+MOUTH_O = ([".KK.", "KmmK", ".KK."], (18, 32))
+MOUTH_WIDE = ([".KKKK.", "KkmmkK", "KmmmmK", ".KKKK."], (17, 32))
+MOUTH_MUNCH = (["K.K.K", ".K.K."], (18, 33))
+MOUTH_YUM = (["K...K", ".KKK.", "..mm."], (17, 32))
+MOUTH_WOBBLY = ([".K..K", "K.KK."], (17, 33))
 FACES = {
     "rest": {},
     "half": {"eyes": EYE_HALF},
@@ -181,8 +187,11 @@ class Grid:
         if 0 <= x + OX < CW and 0 <= y + OY < CH:
             self.cells[(x, y)] = (ch, part, mark)
 
-    def oval(self, shape, part, shade):
-        """Fills [shape], outlined, each pixel's step from [shade]."""
+    def oval(self, shape, part, shade, round=None):
+        """Fills [shape], outlined, each pixel's step from [shade]; [round]
+        as [ROUND], if it's not that."""
+        def inside(shape, x, y, r=round or ROUND):
+            return within(shape, x, y, r)
         (cx, cy), (rx, ry) = shape
         rows = range(math.floor(cy - ry) - 1, math.ceil(cy + ry) + 2)
         for y in rows:
@@ -194,9 +203,13 @@ class Grid:
                     self.put(x, y, "K", "outline")
 
 
-def inside(shape, x, y):
+def within(shape, x, y, round):
     (cx, cy), (rx, ry) = shape
-    return (abs(x - cx) / rx) ** ROUND + (abs(y - cy) / ry) ** ROUND <= 1
+    return (abs(x - cx) / rx) ** round + (abs(y - cy) / ry) ** round <= 1
+
+
+def inside(shape, x, y):
+    return within(shape, x, y, ROUND)
 
 
 def moved(shape, dx=0, dy=0, grow=0, tall=0):
@@ -226,7 +239,7 @@ def plate(shape, i, top, low):
     column): lit as the body is, and falling off under the one above."""
     def shade(x, y):
         t = (y - top(x)) / max(1, low(x) - top(x))
-        return step(0.8 * glow(shape, x, y) + (0.27, 0.12, -0.06)[i] - 0.22 * t, shine=i == 0)
+        return step(0.8 * glow(shape, x, y) + (0.27, 0.15, 0.03, -0.08)[i] - 0.22 * t, shine=i == 0)
     return shade
 
 
@@ -241,13 +254,14 @@ def draw_body(g, body):
             d = min(1, abs(x - cx) / rx)
             return round(cy + (side + sag * (1 - d ** 2.2) - BODY[0][1]) * k)
         return row
-    a, b = seam(0), seam(1)
-    plates = [plate(body, 0, lambda x: cy - 7.5, a), plate(body, 1, a, b), plate(body, 2, b, lambda x: cy + ry)]
+    rows = [lambda x: cy - 7.5, *(seam(i) for i in range(len(SEAMS))), lambda x: cy + ry]
+    plates = [plate(body, i, rows[i], rows[i + 1]) for i in range(len(SEAMS) + 1)]
 
     def shade(x, y):
-        if y in (a(x), b(x)):
+        at = [row(x) for row in rows[1:-1]]
+        if y in at:
             return "K"
-        return plates[0 if y < a(x) else 1 if y < b(x) else 2](x, y)
+        return plates[sum(y > r for r in at)](x, y)
     g.oval(body, "dome", shade)
 
 
@@ -264,8 +278,8 @@ def draw_head(g, way, face, sway, tip):
     over and their tips [tip] rows lower (left, right)."""
     def hood(x, y):
         # its shine is a slanted streak, as the ladybug's is
-        along = x - 10.5
-        if (along / 4.4) ** 2 + ((y - 14.5 + 0.75 * along) / 1.5) ** 2 <= 1:
+        along = x - 11
+        if (along / 4) ** 2 + ((y - 16.2 + 0.7 * along) / 1.4) ** 2 <= 1:
             return "4"
         return step(glow(HEAD, x, y), shine=False)
     g.oval(HEAD, "round_dome", hood)
@@ -280,7 +294,7 @@ def draw_head(g, way, face, sway, tip):
             dx = round(sway[i] * max(0, 9 - y) / 9)
             for x, ch in enumerate(row):
                 if ch != ".":
-                    g.put(x + 20 * i + dx, y, ch, "outline" if ch == "K" else "small_dome")
+                    g.put(x + 20 * i + dx, y + ANTENNA_DROP, ch, "outline" if ch == "K" else "small_dome")
     features(g, way, face)
 
 
@@ -296,7 +310,9 @@ def bent(g, i, sway, tip):
     (x0, y0), (x1, y1), (x2, y2), (x3, y3) = ANTENNA_CURVE
     side = 1 if i == 0 else -1
     sway *= side
-    ends = [(x0, y0), (x1 + sway * 0.8, y1), (x2 + sway, y2 + tip * 0.45), (x3 + sway + abs(tip) * 0.25, y3 + tip)]
+    drop, root = ANTENNA_DROP, 11 + ANTENNA_DROP
+    ends = [(x0, y0 + drop), (x1 + sway * 0.8, y1 + drop), (x2 + sway, y2 + drop + tip * 0.45),
+            (x3 + sway + abs(tip) * 0.25, y3 + drop + tip)]
     path = []
     for n in range(41):
         t = n / 40
@@ -304,14 +320,14 @@ def bent(g, i, sway, tip):
         x, y = (sum(a * p[k] for a, p in zip(w, ends)) for k in (0, 1))
         path.append((x if i == 0 else W - 1 - x, y, ANTENNA_THICK[0] + (ANTENNA_THICK[1] - ANTENNA_THICK[0]) * min(1, t * 1.6), t))
     fill = {}
-    for y in range(-OY, 11):
+    for y in range(-OY, root):
         for x in range(W):
             d, px, py, t = min((math.hypot(x - a, y - b) - r, a, b, t) for a, b, r, t in path)
             if d <= 0:
                 fill[(x, y)] = -0.3 * (x - px) - 0.45 * (y - py) + (0.25 if i == 0 else -0.1) + min(0, t - 0.4) * 2.4
     for (x, y), v in fill.items():
         for p in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if p not in fill and p[1] < 11:
+            if p not in fill and p[1] < root:
                 g.put(*p, "K", "outline")
     for (x, y), v in fill.items():
         g.put(x, y, "4" if v > 0.95 else "3" if v > 0.05 else "2" if v > -0.6 else "1", "small_dome")
@@ -457,13 +473,18 @@ def frames(way):
         fig(face="shut", settle=2, tip=(2, 2), collar=-1),
         fig(face="shut", settle=3, tip=(3, 3), collar=0),
         lying(),
+        # rolling up: its shell pulled right up over its face, drawn into an
+        # oval, then a ball, turning as it rolls
+        fig(face="shut", settle=4, tip=(4, 4), collar=-3),
+        curling(way),
+        *[ball(1 if way >= 0 else -1, i) for i in range(ROLLS)],
     ]
 
 
 # Lying in bed on its back (`CritterPose.lying`), seen from above its head:
 # its plates foreshortened into a low mound, [LYING_ROWS] from its chin (the
 # game draws its head over it, and the covers over that).
-CHIN = 41
+CHIN = 36
 LYING_ROWS = 12
 LYING_HALF = 16.5
 
@@ -486,6 +507,64 @@ def lying():
                 g.put(x, y, "K", "outline")
             else:
                 g.put(x, y, step(glow(((middle, cy), (LYING_HALF, ry)), x, y) + 0.08, shine=False), "dome")
+    return g.cells
+
+
+# --- Rolled up. Its ball, sitting on the ground, and the oval it's drawn up
+# into on the way ([curling]); [ROLLS] frames to a turn.
+BALL = (MID, 48.5), (16.4, 16.4)
+TUCK = (MID, 46.5), (15.4, 18.4)
+ROLLS = 16
+# Its plates run out from a hub a little off its middle, each curving as it
+# goes: its hood is the wide one ([HOOD] degrees), the rest [PLATE] each.
+HUB = 3.5
+HOOD, PLATE = 110, 50
+SPIRAL = 1.1
+
+
+def rolled(shape, turn):
+    """Its shell curled into [shape], turned [turn] degrees clockwise from
+    its hood on top: lit where it is, whichever way it's turned."""
+    (cx, cy), (rx, ry) = shape
+    r = BALL[1][0]
+    top = math.radians(turn - 90)
+    hx, hy = -HUB * math.cos(top), -HUB * math.sin(top)
+
+    def plate(x, y):
+        # as on the round ball, however the shape's stretched
+        dx, dy = (x - cx) * r / rx - hx, (y - cy) * r / ry - hy
+        d = math.hypot(dx, dy)
+        a = (math.degrees(math.atan2(dy, dx) - top) + SPIRAL * d + 180) % 360 - 180
+        if abs(a) <= HOOD / 2:
+            return 0, 0.5
+        along = (a - HOOD / 2 if a > 0 else a + 360 - HOOD / 2) / PLATE
+        return 1 + int(along), along % 1
+
+    def shade(x, y):
+        i, t = plate(x, y)
+        if math.hypot((x - cx) * r / rx - hx, (y - cy) * r / ry - hy) < 1.6:
+            return "K"
+        if any(plate(x + a, y + b)[0] != i for a, b in ((1, 0), (0, 1))):
+            return "K"
+        v = glow(shape, x, y)
+        return step(v + 0.06 if i == 0 else 0.86 * v + 0.12 - 0.26 * t, shine=i == 0)
+    g = Grid()
+    g.oval(shape, "dome", shade, round=2 if rx == ry else 2.1)
+    return g
+
+
+def ball(way, i):
+    """Frame [i] of its roll, going [way]: it turns the way it goes."""
+    return rolled(BALL, way * i * 360 / ROLLS).cells
+
+
+def curling(way):
+    """Halfway into its ball: drawn up tall over its feet, its plates closing
+    round it."""
+    g = Grid()
+    for side in ("left", "right"):
+        draw_foot(g, side)
+    g.cells.update(rolled(TUCK, 0).cells)
     return g.cells
 
 

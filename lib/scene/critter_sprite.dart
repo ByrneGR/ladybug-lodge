@@ -58,6 +58,8 @@ class CritterSprite extends PositionComponent
          windowX: TerrariumArt.windowMiddleX,
          canFly: critter.stageOf(type).flies,
          canFlutter: critter.stageOf(type).flutters,
+         canRoll: critter.stageOf(type).rolls,
+         shy: type.shy,
        ) {
     if (stage.isEgg) egg = EggRock(random: random);
     size = Vector2(stage.size.width, stage.size.height);
@@ -328,7 +330,8 @@ class CritterSprite extends PositionComponent
     egg = next.isEgg ? EggRock() : null;
     wander
       ..canFly = next.flies
-      ..canFlutter = next.flutters;
+      ..canFlutter = next.flutters
+      ..canRoll = next.rolls;
     _popTime = animate ? 0 : null;
     _place();
     _light();

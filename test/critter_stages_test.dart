@@ -191,11 +191,14 @@ void main() {
     test('is grown, with every pose', () {
       expect(ladybug.grown.name, 'grown');
       // All but the landings from trying its wings (it never flutters), a
-      // tail smack (it has no tail) and an egg's.
+      // tail smack (it has no tail), rolling up (the Roly Poly's) and an
+      // egg's.
       expect(ladybug.grown.poses, [
         for (final p in CritterPose.values)
           if (!CritterPose.tryingWings.contains(p) &&
               !CritterPose.tailSmack.contains(p) &&
+              !CritterPose.curling.contains(p) &&
+              !CritterPose.roll.contains(p) &&
               !CritterPose.egg.contains(p))
             p,
       ]);

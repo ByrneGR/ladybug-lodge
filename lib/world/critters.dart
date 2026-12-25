@@ -216,6 +216,31 @@ enum CritterPose {
   /// above; its head is drawn from the face it's making.
   lying,
 
+  /// Rolling up into a ball (a Roly Poly's way of getting about, and back
+  /// out of it, backwards): its shell pulled up over its face, then drawn
+  /// up into an oval over its feet.
+  curl0,
+  curl1,
+
+  /// Rolled up in a ball, turning as it rolls: sixteen frames to a turn,
+  /// its hood on top in the first.
+  roll0,
+  roll1,
+  roll2,
+  roll3,
+  roll4,
+  roll5,
+  roll6,
+  roll7,
+  roll8,
+  roll9,
+  roll10,
+  roll11,
+  roll12,
+  roll13,
+  roll14,
+  roll15,
+
   /// An egg rocked onto its left side, about the point it stands on.
   wobbleLeft,
 
@@ -310,6 +335,28 @@ enum CritterPose {
 
   /// Hide and seek's: hiding, peeking, giggling, covering its eyes.
   static const seeking = [hide, peek, giggle0, giggle1, coverEyes0, coverEyes1];
+
+  /// Rolling up, in order (unrolling is the same, backwards), and the ball's
+  /// turn.
+  static const curling = [curl0, curl1];
+  static const roll = [
+    roll0,
+    roll1,
+    roll2,
+    roll3,
+    roll4,
+    roll5,
+    roll6,
+    roll7,
+    roll8,
+    roll9,
+    roll10,
+    roll11,
+    roll12,
+    roll13,
+    roll14,
+    roll15,
+  ];
 
   /// An egg's frames: rocking, then hatching.
   static const egg = [wobbleLeft, wobbleRight, crack, burst];
@@ -507,6 +554,7 @@ class CritterStage {
       ('kick', CritterPose.flyKick),
       ('reach', CritterPose.flyReach),
       ('happy flight', CritterPose.flyHappy),
+      ('roll', [...CritterPose.curling, ...CritterPose.roll]),
     ]) {
       final has = set.where(poses.contains).length;
       if (has != 0 && has != set.length) {
@@ -681,6 +729,10 @@ class CritterStage {
   /// Whether it gets about on foot (it has a walk cycle).
   bool get walks => poses.contains(CritterPose.walk0);
 
+  /// Whether it can curl into a ball and roll where it's going (its sheet
+  /// has the frames, [CritterPose.roll]).
+  bool get rolls => walks && poses.contains(CritterPose.roll0);
+
   /// Whether it flies from node to node.
   bool get flies => flight == CritterFlight.fly;
 
@@ -733,7 +785,13 @@ class CritterType {
     this.eats = const [],
     this.price,
     this.names = const [],
+    this.shy = false,
   }) : name = name ?? id;
+
+  /// Whether it's shy (the manifest's `shy`): tapped, it ducks into its
+  /// shell and peeks out before it smiles, and it hides from a bug passing
+  /// close (`Wander.shy`).
+  final bool shy;
 
   /// Names offered for one as it hatches (the manifest's `names`;
   /// `critter_names.dart`), each leaning on what the bug is like.
@@ -775,6 +833,7 @@ class CritterType {
       stages: stages,
       eats: [for (final e in map['eats'] as List? ?? const []) e! as String],
       names: [for (final n in map['names'] as List? ?? const []) n! as String],
+      shy: map['shy'] as bool? ?? false,
       price: switch (map['price']) {
         final int p when p >= 0 => p,
         null => null,

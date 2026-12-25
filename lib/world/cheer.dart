@@ -15,6 +15,12 @@ import 'critters.dart';
 /// beaming ([CritterPose.wink]). With Reduce Motion ([hop] false) it's
 /// just the face.
 ///
+/// A shy one ([shy]) doesn't hop the first time: startled, it ducks into
+/// its shell ([CritterPose.hide], till [shyHideUntil]), peeks out
+/// ([CritterPose.peek], till [shyPeekUntil]), then smiles, over [shyFor].
+/// Tapped again soon after ([wink]) it's warmed to you, and hops like any
+/// other.
+///
 /// Fed nectar ([Cheer.sip]), it eats first: it looks out at you
 /// ([CritterPose.front]), opens wide as the drop falls in
 /// ([CritterPose.gulp], [dropFrom] to [dropIn]), chews, bobbing
@@ -24,11 +30,16 @@ import 'critters.dart';
 /// [sipFor]. With Reduce Motion there's no hop, falling drop or hearts:
 /// just the faces.
 class Cheer {
-  Cheer({this.hop = true, this.wink = false, this.height = hopHeight})
-    : sipping = false,
-      move = null,
-      length = happyFor,
-      hopAt = crouchTime;
+  Cheer({
+    this.hop = true,
+    this.wink = false,
+    this.height = hopHeight,
+    bool shy = false,
+  }) : sipping = false,
+       shy = shy && !wink,
+       move = null,
+       length = shy && !wink ? shyFor : happyFor,
+       hopAt = crouchTime;
 
   /// Playing the ball back with [move] ([BallMove]): its frames, timed so
   /// it meets the ball on its strike frame at [BallMove.contactAt]; a hop
@@ -37,6 +48,7 @@ class Cheer {
   /// leap).
   Cheer.strike(BallMove this.move, {this.hop = true})
     : sipping = false,
+      shy = false,
       wink = false,
       height = move.hopHeight,
       length = move.steps.isEmpty ? happyFor : move.length,
@@ -45,6 +57,7 @@ class Cheer {
   /// Fed nectar: it eats, then hops for joy (if [hop]).
   Cheer.sip({this.hop = true})
     : sipping = true,
+      shy = false,
       wink = false,
       height = hopHeight,
       length = sipFor,
@@ -76,6 +89,11 @@ class Cheer {
   /// How long it beams, hop and all, before it goes back to what it was
   /// doing.
   static const happyFor = 1.5;
+
+  /// A shy one's: how long it takes, and until when it's startled, hidden
+  /// in its shell and peeking out of it, before it smiles.
+  static const shyFor = 2.3;
+  static const shyStartUntil = 0.12, shyHideUntil = 0.9, shyPeekUntil = 1.4;
 
   /// How long eating and its joy last, in seconds.
   static const sipFor = 2.8;
@@ -109,6 +127,9 @@ class Cheer {
   /// Whether it winks rather than beams (tapped again soon after a cheer).
   final bool wink;
 
+  /// Whether it's being shy about it: no hop, hiding in its shell first.
+  final bool shy;
+
   /// Whether it's eating nectar rather than just hopping for joy.
   final bool sipping;
 
@@ -133,7 +154,8 @@ class Cheer {
   bool get done => _t >= length;
 
   /// Whether it's in the air.
-  bool get hopping => hop && !_frames && _t > hopAt && _t < hopAt + hopTime;
+  bool get hopping =>
+      hop && !shy && !_frames && _t > hopAt && _t < hopAt + hopTime;
 
   /// How high it is off the ground, in art pixels: a half sine over
   /// [hopTime] after its crouch, then 0.
@@ -165,6 +187,12 @@ class Cheer {
     if (_frames) return move!.poseAt(_t) ?? CritterPose.happy;
     if (_t >= length - blinkTime) return CritterPose.blinkHalf;
     if (sipping) return _sipPose;
+    if (shy) {
+      if (_t < shyStartUntil) return CritterPose.surprised;
+      if (_t < shyHideUntil) return CritterPose.hide;
+      if (_t < shyPeekUntil) return CritterPose.peek;
+      return CritterPose.happy;
+    }
     final face = wink ? CritterPose.wink : CritterPose.happy;
     if (!hop) return face;
     if (_t < crouchTime) return CritterPose.crouch;

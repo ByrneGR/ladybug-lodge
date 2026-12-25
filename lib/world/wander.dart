@@ -66,6 +66,8 @@ class Wander {
     this.windowX,
     this.canFly = true,
     this.canFlutter = false,
+    this.canRoll = false,
+    this.shy = false,
   }) : _random = random ?? math.Random(),
        _node = node,
        _at = map.node(node).at {
@@ -93,6 +95,23 @@ class Wander {
   /// a buzz on its spot or a short wobbly hop along ([HopFlutter],
   /// `CritterStage.flutters`).
   bool canFlutter;
+
+  /// Whether it can curl into a ball and roll where it's going
+  /// (`CritterStage.rolls`): now and then, setting off on a walk of
+  /// [rollLeast] or more, it does ([rollChance]; not with Reduce Motion).
+  /// It curls up on its spot ([curlFrame] a frame, [CritterPose.curling]),
+  /// rolls there without stopping or turning round, up to [rollSpeed]
+  /// (a frame of its turn per [rollStride]), slows to a stop, uncurls and
+  /// peeks out over its shell ([peekFor]) before it stands up. Anything
+  /// that stops its walk (a tap, a plant it notices, being sent somewhere)
+  /// has it up on its feet at once, to go on walking.
+  bool canRoll;
+
+  /// Whether it's shy (`CritterType.shy`): tapped, it hides in its shell
+  /// and peeks out before it smiles (`Cheer.shy`), and it hides from a bug
+  /// passing close rather than glance at it ([shyGlanceChance], peeking out
+  /// for the last [shyPeek] of the glance).
+  bool shy;
 
   /// Whether it's holding still, hoping for nectar (the jar is feeding and
   /// it can eat): on the ground it stops where it is and looks up with its
@@ -252,6 +271,79 @@ class Wander {
 
   /// How long it rests on a node between walks (a random time between).
   static const restFor = (6.0, 16.0);
+
+  /// Rolling ([canRoll]): how often a walk of [rollLeast] art pixels or
+  /// more is a roll, how fast it goes and gets going (art pixels a second,
+  /// and a second squared), and how far it rolls per frame of its turn
+  /// (its ball's way round, over [CritterPose.roll]'s frames).
+  static const rollChance = 0.35;
+  static const rollLeast = 48.0;
+  static const rollSpeed = 46.0;
+  static const rollAccel = 70.0;
+  static const rollStride = 6.7;
+
+  /// How long each frame of curling up (and uncurling) shows, and how long
+  /// it peeks out over its shell once it's stopped.
+  static const curlFrame = 0.1;
+  static const peekFor = 0.5;
+  static const curlTime = curlFrame * 2;
+
+  /// A shy one's ([shy]): how often it hides from a bug passing close, and
+  /// how long before the end of that it peeks out.
+  static const shyGlanceChance = 0.85;
+  static const shyPeek = 0.5;
+
+  /// Whether it's rolled up (curling, rolling or uncurling).
+  bool get rolling => _rolling && walking;
+  bool _rolling = false;
+  bool _rollOn = false;
+  double _curled = 0;
+  double? _uncurl;
+  int _rollFrame = 0;
+  double _sinceRoll = 0;
+
+  CritterPose get _rollPose {
+    const curl = CritterPose.curling;
+    if (_uncurl case final t?) {
+      final i = (t / curlFrame).floor();
+      return i < curl.length ? curl[curl.length - 1 - i] : CritterPose.hide;
+    }
+    if (_curled < curlTime) return curl[(_curled / curlFrame).floor()];
+    return CritterPose.roll[_rollFrame];
+  }
+
+  /// Curls up and rolls to node [goal].
+  void _rollTo(String goal) {
+    walkTo(goal, pauses: false);
+    if (!walking) return;
+    _rolling = true;
+    _rollOn = true;
+    _curled = 0;
+    _uncurl = null;
+    _rollFrame = 0;
+    _sinceRoll = 0;
+    _pace = rollSpeed / speed;
+  }
+
+  /// Up out of its ball at once, to walk the rest of its way.
+  void _endRoll() {
+    if (!_rolling) return;
+    _rolling = false;
+    _uncurl = null;
+    _pace = _between(paceRange);
+    _turns = [];
+    if (_goal case final goal? when walking) walkTo(goal);
+  }
+
+  /// At its walk's end: a roller uncurls first.
+  void _endWalk() {
+    if (_rolling) {
+      _uncurl = 0;
+      _v = 0;
+      return;
+    }
+    _arrive();
+  }
 
   /// Its walking speed, in art pixels a second, and how quickly it gets
   /// up to it and slows down again, in art pixels a second, a second.
@@ -1016,6 +1108,7 @@ class Wander {
     if (_flight case final f?) return f.pose;
     if (holding) return _blinkOr(CritterPose.curious);
     if (inviting) return peekaboo(_inviteTime, still: reduceMotion);
+    if (rolling && _noticeLeft <= 0) return _rollPose;
     if (_swivelLeft > 0 && !(walking && !pausing)) return CritterPose.front;
     if (_noticeLeft > 0) {
       return _noticeTotal - _noticeLeft < surprisedFor
@@ -1023,6 +1116,9 @@ class Wander {
           : _blinkOr(CritterPose.curious);
     }
     if (walking && !pausing) return CritterPose.walk[_frame];
+    if (lookingAtCritter && shy) {
+      return _glanceLeft > shyPeek ? CritterPose.hide : CritterPose.peek;
+    }
     if (lookingAtCritter && _glanceWink) return CritterPose.wink;
     if (lookingAtPlant || lookingAtWindow || lookingAtCritter) {
       return _blinkOr(CritterPose.curious);
@@ -1146,6 +1242,14 @@ class Wander {
 
   /// Moves on by [dt] seconds.
   void update(double dt) {
+    // A roll lasts only while it's free to go on its way.
+    final rolled = _rolling;
+    _rollOn = false;
+    _update(dt);
+    if (rolled && _rolling && !_rollOn) _endRoll();
+  }
+
+  void _update(double dt) {
     _untilVisit -= dt;
     if (_cheer == null) _sinceCheer += dt;
     _untilCritterGlance -= dt;
@@ -1326,6 +1430,13 @@ class Wander {
       }
       return;
     }
+    _rollOn = true;
+    if (_rolling && _waitLeft > 0) {
+      // Waiting for someone to move on, it sits there in its ball.
+      _waitLeft -= dt;
+      _waited += dt;
+      return;
+    }
     if (_pauseLeft > 0) {
       _still(dt);
       _pauseLeft -= dt;
@@ -1374,7 +1485,7 @@ class Wander {
         seconds: _between(critterGlanceFor),
       );
       _glanceCritter = true;
-      _glanceWink = _random.nextDouble() < winkChance;
+      _glanceWink = !shy && _random.nextDouble() < winkChance;
     } else if (_untilWindow <= 0 && windowX != null) {
       _untilWindow = _between(windowGlanceEvery);
       _glance(
@@ -1461,7 +1572,7 @@ class Wander {
     _noticeVisit = false;
     _cheerFrom = _facing;
     _cheer = move == null
-        ? Cheer(hop: !reduceMotion, wink: _sinceCheer < winkWithin)
+        ? Cheer(hop: !reduceMotion, wink: _sinceCheer < winkWithin, shy: shy)
         : Cheer.strike(move, hop: !reduceMotion);
     idle.putOffSmile();
     _v = 0;
@@ -1581,7 +1692,8 @@ class Wander {
       if (!_decided.add(o)) continue;
       if (_lookedAt.remove(o)) continue;
       if (_untilCritterGlance <= 0 &&
-          _random.nextDouble() < critterGlanceChance) {
+          _random.nextDouble() <
+              (shy ? shyGlanceChance : critterGlanceChance)) {
         return o;
       }
     }
@@ -1868,6 +1980,11 @@ class Wander {
         !reduceMotion &&
         _random.nextDouble() < flyChanceFor(length)) {
       flyTo(goal);
+    } else if (canRoll &&
+        !reduceMotion &&
+        length >= rollLeast &&
+        _random.nextDouble() < rollChance) {
+      _rollTo(goal);
     } else {
       walkTo(goal);
     }
@@ -1929,6 +2046,8 @@ class Wander {
             (!travelling || (map.pathOf(route).first - _at).distance < 0.02))) {
       return;
     }
+    _rolling = false;
+    _uncurl = null;
     _endGlance();
     // Split the route where it'll stop on the way.
     final legs = <List<String>>[
@@ -2027,8 +2146,26 @@ class Wander {
   }
 
   void _walk(double dt) {
+    if (_rolling) {
+      if (_uncurl case final t?) {
+        _uncurl = t + dt;
+        if (t + dt >= curlTime + peekFor) {
+          _rolling = false;
+          _uncurl = null;
+          _arrive();
+        }
+        return;
+      }
+      if (_curled < curlTime) {
+        _curled += dt;
+        return;
+      }
+    }
     final legPath = _legs[_leg];
-    final turns = _turns ??= turnsAlong(legPath, _length, _facing);
+    // Rolling, it never stops to turn round.
+    final turns = _turns ??= _rolling
+        ? []
+        : turnsAlong(legPath, _length, _facing);
     // It stops at the next turn, or the leg's end.
     var stopAt = turns.isEmpty ? _length : turns.first.$1;
     if (_along >= stopAt && turns.isNotEmpty) {
@@ -2071,7 +2208,7 @@ class Wander {
             // short of them (unless they came down right in front of it,
             // closer than that: then it gets by them as usual).
             _node = _legEnds[_leg];
-            _arrive();
+            _endWalk();
             return;
           }
           if (!other._standing) {
@@ -2098,17 +2235,37 @@ class Wander {
     final left = stopAt - _along;
     // As fast as it can go and still slow down in time to stop.
     // Scampering, it gets going and stops quicker too.
-    final a = accelAt(_hurry);
+    final a = _rolling ? rollAccel : accelAt(_hurry);
     final stopping = math.sqrt(2 * a * math.max(0, left));
     final cap = _v > top ? math.max(top, _v - a * dt) : top;
     _v = math.max(minSpeed, math.min(cap, math.min(_v + a * dt, stopping)));
     // Slowest as a foot comes down (each half of the cycle's start), quickest
     // between.
     final cycle = (_frame + _sinceStep / stride) / CritterPose.walk.length;
-    final surge = 1 - stepSurge * math.cos(4 * math.pi * cycle);
+    final surge = _rolling ? 1 : 1 - stepSurge * math.cos(4 * math.pi * cycle);
     final moved = math.min(left, _v * surge * dt);
     _along += moved;
-    _sinceStep += moved;
+    if (_rolling) {
+      _sinceRoll += moved;
+      while (_sinceRoll >= rollStride) {
+        _sinceRoll -= rollStride;
+        _rollFrame = (_rollFrame + 1) % CritterPose.roll.length;
+      }
+      // It faces the way it's rolling, its ball turned as it was.
+      final ahead =
+          pointAlong(legPath, math.min(_length, _along + turnLook)) -
+          pointAlong(legPath, math.min(_length, _along));
+      if (ahead.dx.abs() > turnShare * ahead.distance) {
+        final way = ahead.dx > 0 ? Facing.right : Facing.left;
+        if (way != _facing) {
+          _facing = way;
+          _rollFrame =
+              (CritterPose.roll.length - _rollFrame) % CritterPose.roll.length;
+        }
+      }
+    } else {
+      _sinceStep += moved;
+    }
     while (_sinceStep >= stride) {
       _sinceStep -= stride;
       _frame = (_frame + 1) % CritterPose.walk.length;
@@ -2147,7 +2304,7 @@ class Wander {
       _pauseLeft = _between(pauseFor);
       return;
     }
-    _arrive();
+    _endWalk();
   }
 
   /// At the end of its walk: it rests (or looks at the plant it came to

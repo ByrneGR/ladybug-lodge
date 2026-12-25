@@ -31,7 +31,7 @@ void main() {
     // On the ground at its canvas's bottom, in the middle.
     expect(stage.foot, const ui.Offset(38, 68));
     // It walks and flies, and has every pose but the hop-flutter's
-    // landing (it never flutters).
+    // landing (it never flutters) and rolling up (the Roly Poly's).
     expect(stage.walks, isTrue);
     expect(stage.flies, isTrue);
     expect(stage.flutters, isFalse);
@@ -39,6 +39,8 @@ void main() {
       for (final p in CritterPose.values)
         if (!CritterPose.tryingWings.contains(p) &&
             !CritterPose.tailSmack.contains(p) &&
+            !CritterPose.curling.contains(p) &&
+            !CritterPose.roll.contains(p) &&
             !CritterPose.egg.contains(p))
           p,
     ]);
