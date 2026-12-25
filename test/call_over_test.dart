@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/thing_sprite.dart';
 import 'package:little_critters/thing_button.dart';
+import 'package:little_critters/world/ball.dart';
 import 'package:little_critters/world/bounce.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/nursery.dart';
@@ -106,6 +107,31 @@ void main() {
       expect(until(game, () => !c.wander.jumping), isTrue);
       game.update(1 / 30);
       expect(game.nurslingOf(c)!.stats.blocks(Stat.happy), 3);
+    },
+  );
+
+  testWithGame<TerrariumGame>(
+    'called from far off, it sprints so the player isn\'t kept waiting',
+    () => jar('trampoline'),
+    (game) async {
+      await game.ready();
+      final c = game.critterSprites.single, w = c.wander;
+      final t = thingOf(game);
+      final far = game.map.nodes.reduce(
+        (a, b) => (a.at - t.foot).distance >= (b.at - t.foot).distance ? a : b,
+      );
+      w.walkTo(far.id, pauses: false, hurry: 6);
+      expect(until(game, () => !w.travelling), isTrue);
+      expect(game.callTo(t).bug, c);
+      expect(until(game, () => w.walking, seconds: 5), isTrue);
+      expect(w.hurry, greaterThan(BallGame.scamper));
+      expect(w.hurry, lessThanOrEqualTo(TerrariumGame.callSprint));
+      var took = 0.0;
+      while (w.bouncing == null && took < 30) {
+        game.update(1 / 30);
+        took += 1 / 30;
+      }
+      expect(took, lessThan(TerrariumGame.callWithin + 2.5));
     },
   );
 

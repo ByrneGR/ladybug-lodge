@@ -721,6 +721,24 @@ class Wander {
     _waitLeft = 0;
   }
 
+  /// How fast to walk to [goal]: [hurry] times its pace, or with a [rush]
+  /// on, the least from there up to its `most` that gets it there within
+  /// its `within` seconds (its `most`, if none does), so a long way off
+  /// it sprints rather than keeps the player waiting.
+  double _rushTo(
+    String goal,
+    double hurry,
+    ({double within, double most})? rush,
+  ) {
+    final way = wayTo(goal);
+    if (rush == null || way == null || way.length < 2) return hurry;
+    final path = smooth(way);
+    for (var h = hurry; h < rush.most; h += 0.25) {
+      if (walkTime(path, _facing, h) <= rush.within) return h;
+    }
+    return math.max(hurry, rush.most);
+  }
+
   /// Walks [by] times as fast from here on, up to [most] times its usual
   /// pace.
   void hurryUp(double by, {required double most}) {
@@ -1236,6 +1254,7 @@ class Wander {
 
   /// How much quicker than a walk this one is (scampering after the ball).
   double _hurry = 1;
+  double get hurry => _hurry;
 
   double _between((double, double) range) =>
       range.$1 + (range.$2 - range.$1) * _random.nextDouble();
@@ -2400,14 +2419,16 @@ class Wander {
   /// (of [prefer], if one's free), hops on and bounces ([Bounce]), then
   /// hops back off and rests. Only from rest, on the ground and not busy
   /// (cheering, looking at something, held for feeding); [called] over by
-  /// the player, it turns off a walk it's on too, [hurry] times its pace.
-  /// Returns whether it went.
+  /// the player, it turns off a walk it's on too, [hurry] times its pace
+  /// (quicker with a [rush] on, from far off: [_rushTo]). Returns whether
+  /// it went.
   bool jumpOn(
     Offset onto,
     double surface, {
     List<String> prefer = const [],
     bool called = false,
     double hurry = 1,
+    ({double within, double most})? rush,
   }) {
     if ((travelling && !called) ||
         _justSetOff ||
@@ -2439,7 +2460,7 @@ class Wander {
       _jumpTo = null;
       return false;
     }
-    walkTo(node, pauses: false, hurry: hurry);
+    walkTo(node, pauses: false, hurry: _rushTo(node, hurry, rush));
     return true;
   }
 
@@ -2454,6 +2475,7 @@ class Wander {
     List<String> prefer = const [],
     bool called = false,
     double hurry = 1,
+    ({double within, double most})? rush,
   }) {
     if ((travelling && !called) ||
         _justSetOff ||
@@ -2486,7 +2508,7 @@ class Wander {
       _tuckTo = null;
       return false;
     }
-    walkTo(node, pauses: false, hurry: hurry);
+    walkTo(node, pauses: false, hurry: _rushTo(node, hurry, rush));
     return true;
   }
 

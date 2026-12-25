@@ -3320,9 +3320,16 @@ class TerrariumGame extends FlameGame {
     return map.spotNode(side == PlantSide.left ? on.first : on.last, side);
   }
 
-  /// How much faster a bug the player [called] comes.
+  /// How much faster a bug the player [called] comes, at least: a scamper.
   double _callHurry(bool called) =>
       called && !reduceMotion ? BallGame.scamper : 1;
+
+  /// A bug the player [called] is there within [callWithin] seconds if it
+  /// can be, sprinting up to [callSprint] times its pace from far off, so
+  /// the player isn't left waiting on it (`Wander.jumpOn`'s `rush`).
+  ({double within, double most})? _callRush(bool called) =>
+      called && !reduceMotion ? (within: callWithin, most: callSprint) : null;
+  static const callWithin = 2.5, callSprint = BallGame.headerSprint;
 
   /// Sends the critter at [i] for a go on [t] (`Wander.jumpOn`). Returns
   /// whether it went.
@@ -3334,6 +3341,7 @@ class TerrariumGame extends FlameGame {
       prefer: _besides(t),
       called: called,
       hurry: _callHurry(called),
+      rush: _callRush(called),
     );
     if (went) _forFun.remove(c);
     return went;
@@ -3349,6 +3357,7 @@ class TerrariumGame extends FlameGame {
       prefer: _besides(b),
       called: called,
       hurry: _callHurry(called),
+      rush: _callRush(called),
     );
     if (went) _forFun.remove(c);
     return went;
