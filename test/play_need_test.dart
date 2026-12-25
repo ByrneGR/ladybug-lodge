@@ -415,7 +415,7 @@ void main() {
           lanes.add(b.lane);
           landedAt.add(t);
           expect(b.at.dx, closeTo(20 + b.lane * Bounce.laneGap, 0.01));
-          expect(b.want, -b.lane, reason: 'back toward the middle');
+          expect(b.want, b.lane, reason: 'the button on its side');
           // The right button twice, then a wrong one, then none.
           if (pressed < 2) {
             expect(b.hit(b.want), isTrue);

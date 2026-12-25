@@ -25,6 +25,11 @@ void main() {
       await finger.up();
     }
     expect(hits, [-1, 0, 1]);
+    // The side buttons' arrows point in, at the middle.
+    expect(
+      tester.getCenter(find.byIcon(Icons.arrow_forward_rounded)).dx,
+      lessThan(tester.getCenter(find.byIcon(Icons.arrow_back_rounded)).dx),
+    );
     await tester.pumpAndSettle();
   });
 

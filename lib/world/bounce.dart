@@ -16,8 +16,8 @@ import 'critters.dart';
 /// It's a game of keeping it in the middle of the leaf. Each bounce
 /// carries it to the left, the middle or the right of it ([lane],
 /// [laneGap] apart, picked by [random]; none without one), seen as it
-/// flies ([drift]), and the button that steers it back ([want]: right
-/// for the left, middle for the middle, left for the right) pressed
+/// flies ([drift]), and the button on its side, which nudges it back ([want]: left
+/// for the left, middle for the middle, right for the right) pressed
 /// ([hit]) while it's coming down or on the leaf sends the next bounce
 /// higher ([boostHeight]); right as it touches down ([perfectWithin])
 /// it's perfect: a little higher still ([perfectLift]). The wrong button,
@@ -265,9 +265,9 @@ class Bounce {
   }
 
   /// The button that's right for a press now (-1 left, 0 middle, 1
-  /// right): the one that steers it back to the middle from the landing
-  /// the press would count for.
-  int get want => -(_late ? _laneFrom : _laneTo);
+  /// right): the one on the side of the landing the press would count
+  /// for, which nudges it back to the middle.
+  int get want => _late ? _laneFrom : _laneTo;
 
   /// Whether a press now would be a late one, for the landing it's just
   /// left.
@@ -360,7 +360,7 @@ class Bounce {
   bool tap() => hit(want);
 
   /// A press of [button] (-1 left, 0 middle, 1 right): good if it's the
-  /// one that steers it back to the middle ([want]) and on the beat
+  /// one on its side, which nudges it back to the middle ([want]), and on the beat
   /// ([goodFrom] of the way down, on the leaf, or within [lateGrace] of
   /// leaving a landing that wasn't pressed for). It sends the next bounce
   /// higher (or a late one, this one), a trick every [streakForFlip] in a

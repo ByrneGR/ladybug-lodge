@@ -341,8 +341,8 @@ enum Milestone {
       ],
       flip => [
         'Tap the trampoline, then Bounce. $who comes right over.',
-        'As $who comes down, press the button that steers it back to the '
-            'middle. Three in a row and it flips.',
+        'As $who comes down, press the button on its side to nudge it back to '
+            'the middle. Three in a row and it flips.',
       ],
       nap => [
         'Tap Shop (or the dewdrops up top) to open the shop, and get '

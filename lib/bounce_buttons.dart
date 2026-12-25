@@ -29,9 +29,9 @@ class BounceFlash {
 }
 
 /// The trampoline's buttons, up in the tool bar's place while a bug is on
-/// it (`TerrariumGame.bounceLive`): Left, Middle and Right, to steer the
-/// bug back to the middle of the leaf as it comes down
-/// (`TerrariumGame.bounceHit`). A press counts as the finger comes down
+/// it (`TerrariumGame.bounceLive`): Left, Middle and Right, the one under the
+/// bug nudging it back to the middle of the leaf as it comes down
+/// (`TerrariumGame.bounceHit`), so the side ones' arrows point in. A press counts as the finger comes down
 /// ([onHit]), so its timing is the finger's. Over them, the last press's
 /// word pops and fades ([call]: "Perfect!", "Good!", "Miss").
 ///
@@ -122,7 +122,7 @@ class BounceButtons extends StatelessWidget {
           children: [
             _Button(
               label: 'Left',
-              icon: Icons.arrow_back_rounded,
+              icon: Icons.arrow_forward_rounded,
               tier: tier,
               flash: flash?.button == -1 ? flash : null,
               onDown: () => onHit(-1),
@@ -139,7 +139,7 @@ class BounceButtons extends StatelessWidget {
             const SizedBox(width: gap),
             _Button(
               label: 'Right',
-              icon: Icons.arrow_forward_rounded,
+              icon: Icons.arrow_back_rounded,
               tier: tier,
               flash: flash?.button == 1 ? flash : null,
               onDown: () => onHit(1),
