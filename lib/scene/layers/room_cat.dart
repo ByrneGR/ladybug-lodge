@@ -149,7 +149,7 @@ class CatNap {
 }
 
 /// The cat's frames on its feet, facing right, in the sheet's order
-/// (`art/source/draw_cat_moves.py`): eight of walking, then these.
+/// (`art/source/draw_cat_moves.py`): sixteen of walking, then these.
 enum CatMove {
   walk0,
   walk1,
@@ -159,6 +159,14 @@ enum CatMove {
   walk5,
   walk6,
   walk7,
+  walk8,
+  walk9,
+  walk10,
+  walk11,
+  walk12,
+  walk13,
+  walk14,
+  walk15,
   stand,
   standBlink,
 
@@ -180,6 +188,21 @@ enum CatMove {
   /// Sat washing its face, a paw to its mouth, then its cheek.
   wash,
   washCheek,
+
+  /// From standing down to the crouch.
+  lower1,
+  lower2,
+  lower3,
+
+  /// From the crouch to curled up, its tail swinging down over the edge.
+  curl1,
+  curl2,
+  curl3,
+  curl4,
+  curl5,
+
+  /// Curled up as it sleeps, its head still lifted.
+  curled,
 }
 
 /// One thing the cat does on its way in or out: stands in a pose, walks
@@ -244,8 +267,21 @@ class CatVisit {
   /// How fast it walks, pixels a second, and how far it goes on with each
   /// frame (`draw_cat_moves.py`'s `STEP`: its planted feet don't slide).
   static const speed = 22.0;
-  static const step = 2.0;
-  static const walkFrames = 8;
+  static const step = 1.0;
+  static const walkFrames = 16;
+
+  /// The frames from standing down to the crouch and from the crouch to
+  /// curled up, and how long it's in each, seconds.
+  static const lowering = [CatMove.lower1, CatMove.lower2, CatMove.lower3];
+  static const curling = [
+    CatMove.curl1,
+    CatMove.curl2,
+    CatMove.curl3,
+    CatMove.curl4,
+    CatMove.curl5,
+  ];
+  static const lowerEach = 0.08;
+  static const curlEach = 0.13;
 
   /// Seconds a jump takes.
   static const jumpFor = 0.9;
@@ -281,6 +317,7 @@ class CatVisit {
     final beats = <CatBeat>[
       const CatJump(landX, arriving: true),
       const CatHold(CatMove.crouch, landX, 0.3),
+      ..._rise(landX),
       ..._look(landX),
     ];
     // Now and then it does something before it sets off, and something else
@@ -297,12 +334,16 @@ class CatVisit {
     }
     beats.add(CatWalk(x, bedX));
     if (random.nextDouble() < stopChance) beats.addAll(things[1](bedX));
-    return beats..addAll(const [
-      CatHold(CatMove.stand, bedX, 0.7),
-      CatHold(CatMove.crouch, bedX, 0.6),
-      CatHold(CatMove.crouchBlink, bedX, 0.4),
-      CatCurl(1.2, CatPose.peek),
-      CatCurl(0.6, CatPose.blink),
+    return beats..addAll([
+      const CatHold(CatMove.stand, bedX, 0.7),
+      for (final m in lowering) CatHold(m, bedX, lowerEach),
+      const CatHold(CatMove.crouch, bedX, 0.5),
+      const CatHold(CatMove.crouchBlink, bedX, 0.3),
+      const CatHold(CatMove.crouch, bedX, 0.2),
+      for (final m in curling) CatHold(m, bedX, curlEach),
+      const CatHold(CatMove.curled, bedX, curlEach),
+      const CatCurl(1.2, CatPose.peek),
+      const CatCurl(0.6, CatPose.blink),
     ]);
   }
 
@@ -311,14 +352,27 @@ class CatVisit {
     const CatCurl(1.6, CatPose.peek),
     const CatCurl(0.4, CatPose.blink),
     const CatCurl(0.8, CatPose.peek),
-    const CatHold(CatMove.crouch, bedX, 0.4),
+    const CatHold(CatMove.curled, bedX, curlEach),
+    for (final m in curling.reversed) CatHold(m, bedX, curlEach),
+    const CatHold(CatMove.crouch, bedX, 0.3),
+    ..._rise(bedX),
     const CatHold(CatMove.stand, bedX, 0.5),
     ..._stretch(bedX),
     ..._look(bedX),
     CatWalk(bedX, edgeX),
     const CatHold(CatMove.stand, edgeX, 0.5),
+    ..._lower(edgeX),
     const CatHold(CatMove.crouch, edgeX, 0.7),
     const CatJump(edgeX, arriving: false),
+  ];
+
+  /// Down from standing to the crouch, and back up.
+  static List<CatBeat> _lower(double x) => [
+    for (final m in lowering) CatHold(m, x, lowerEach),
+  ];
+
+  static List<CatBeat> _rise(double x) => [
+    for (final m in lowering.reversed) CatHold(m, x, lowerEach),
   ];
 
   /// Stands a moment, swishes its tail and slow-blinks.
@@ -395,9 +449,11 @@ class RoomCat extends Component with HasGameReference<TerrariumGame> {
   static const tailSize = ui.Size(32, 23);
   static const tailIn = 4.0;
 
-  /// The moves' cells (`draw_cat_moves.py`'s `CW` and `CH`), its feet on
-  /// their bottom row, and the columns of them its feet stand between.
-  static const moveSize = ui.Size(80, 50);
+  /// The moves' cells (`draw_cat_moves.py`'s `CW` and `CH`), its feet
+  /// [moveBelow] rows above their bottom one (`BELOW`: where its tail hangs
+  /// as it curls up), and the columns of them its feet stand between.
+  static const moveSize = ui.Size(80, 73);
+  static const moveBelow = 23.0;
   static const feet = (18.0, 62.0);
 
   /// Where its body's cell sits, in the game's pixels: its bottom row on the
@@ -521,7 +577,7 @@ class RoomCat extends Component with HasGameReference<TerrariumGame> {
   ) {
     if (doing == null) return null;
     final (beat, into) = doing;
-    final top = frameTop + 1 - moveSize.height;
+    final top = frameTop + 1 - moveSize.height + moveBelow;
     switch (beat) {
       case CatCurl():
         return null;

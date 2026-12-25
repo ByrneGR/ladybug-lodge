@@ -176,7 +176,7 @@ void main() {
             }
             last = at;
             if (doing!.$1 is CatJump) continue;
-            expect(at.dy + RoomCat.moveSize.height, top);
+            expect(at.dy + RoomCat.moveSize.height - RoomCat.moveBelow, top);
             expect(
               at.dx + RoomCat.feet.$1,
               greaterThanOrEqualTo(RoomCat.frameFlatFrom),
@@ -206,7 +206,7 @@ void main() {
         expect(palette, contains(px[i] << 16 | px[i + 1] << 8 | px[i + 2]));
       }
       final w = RoomCat.moveSize.width.toInt();
-      final h = RoomCat.moveSize.height.toInt();
+      final h = (RoomCat.moveSize.height - RoomCat.moveBelow).toInt();
       for (final m in CatMove.values) {
         final feet = [
           for (var x = 0; x < w; x++)
@@ -214,10 +214,55 @@ void main() {
         ];
         if (m == CatMove.leap || m == CatMove.fall) continue;
         expect(feet, isNotEmpty, reason: '$m');
-        expect(feet.first, greaterThanOrEqualTo(RoomCat.feet.$1));
+        // Curling up, its tail swings down past this row behind it.
+        if (!CatVisit.curling.contains(m)) {
+          expect(feet.first, greaterThanOrEqualTo(RoomCat.feet.$1));
+        }
         expect(feet.last, lessThanOrEqualTo(RoomCat.feet.$2));
       }
       image.dispose();
+    });
+
+    test('lies down and gets up a frame at a time, and walks a frame a '
+        'pixel', () {
+      final v = CatVisit(DateTime(2027));
+      List<CatMove> held(List<CatBeat> beats) => [
+        for (final b in beats)
+          if (b is CatHold) b.move,
+      ];
+      // Down through every frame between, in order, to curled up, then
+      // the sleeping cat; and back the same way.
+      final down = held(v.coming);
+      final settle = [
+        CatMove.stand,
+        ...CatVisit.lowering,
+        CatMove.crouch,
+        CatMove.crouchBlink,
+        CatMove.crouch,
+        ...CatVisit.curling,
+        CatMove.curled,
+      ];
+      expect(down.sublist(down.length - settle.length), settle);
+      expect(v.coming[v.coming.length - 2], isA<CatCurl>());
+      final up = held(v.going);
+      expect(up.sublist(0, 11), [
+        CatMove.curled,
+        ...CatVisit.curling.reversed,
+        CatMove.crouch,
+        ...CatVisit.lowering.reversed,
+        CatMove.stand,
+      ]);
+      // Walking, each pixel on is the next frame, so its feet stay put.
+      final walk = v.coming.whereType<CatWalk>().last;
+      const screen = ui.Rect.fromLTRB(-25, -80, 377, 794);
+      for (var px = 0; px < 40; px++) {
+        final (move, at) = RoomCat.standing((
+          walk,
+          (px + 0.5) / CatVisit.speed,
+        ), screen)!;
+        expect(at.dx, walk.from + px);
+        expect(move.index, px % CatVisit.walkFrames);
+      }
     });
 
     testWithGame<TerrariumGame>(

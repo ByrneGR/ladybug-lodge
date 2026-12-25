@@ -6,11 +6,15 @@ The calico of `draw_cat.py` on its feet, facing right: its head is that
 one's own ([HEAD], held level, [LEVEL]), its body, legs and banded tail are
 drawn here as soft tubes ([Pose]) in its patches, each part outlined and
 shaded as the sleeping cat is. Writes `assets/images/room_cat_moves.png`:
-[FRAMES] in a row, each [CW] x [CH], feet on the bottom row. The game reads
-it as `CatMove` (`lib/scene/layers/room_cat.dart`): keep its order and
+[FRAMES] in a row, each [CW] x [CH], feet [BELOW] rows above the bottom one
+(room for its tail to hang over the frame's edge as it curls up). The game
+reads it as `CatMove` (`lib/scene/layers/room_cat.dart`): keep its order and
 layout in step. The planted feet slide back [STEP] pixels a walk frame, so
-it doesn't skate if it goes on as much. Rerun it (and `draw_cat.py`) after
-changing the cat.
+it doesn't skate if it goes on as much. The frames between two poses are
+drawn from poses part way from one to the other ([between]): [LOWER] from
+standing down to a crouch, [CURL] from the crouch to curled up ([CURLED]),
+whose head and outline are the sleeping cat's, so it changes to that one
+without a jump. Rerun it (and `draw_cat.py`) after changing the cat.
 """
 
 import math
@@ -21,11 +25,15 @@ from PIL import Image
 
 import draw_cat as cat
 
-CW, CH = 80, 50
+BELOW = 23  # rows under its feet, for its tail hanging down
+CW, CH = 80, 50 + BELOW
+FEET = CH - 1 - BELOW  # the row its feet stand on
 X0 = 7  # clear columns left of the poses' own, for the tail
-STEP = 2
-WALK = 8
-STANCE = 5  # walk frames of each foot's 8 it spends on the ground
+STEP = 1
+WALK = 16
+STANCE = 10  # walk frames of each foot's 16 it spends on the ground
+LOWER = 3  # frames between standing and the crouch
+CURL = 5  # frames between the crouch and curled up
 
 # How much the head's right side is lifted, rows a column, to hold level the
 # head the sleeping cat rests tilted.
@@ -46,7 +54,9 @@ class Pose:
     # each foot, off its hip or shoulder: near back, near front, far back, far front
     feet: tuple = ((0, 0), (0, 0), (0, 0), (0, 0))
     tail: tuple = ((11, 19), (4, 22), (1, 30), (4, 38), (9, 41))
+    tail_r: tuple = (3.6, 3.4)  # how thick its tail is, root and tip
     eyes: str = "open"
+    level: float = LEVEL  # how level its head is held: 0 as it sleeps
     paw: tuple = None  # where its near front paw is, held up to wash
 
 
@@ -73,7 +83,7 @@ def fill(circles, family):
     how far along)."""
     cells = {}
     for y in range(CH):
-        up = CH - 1 - y
+        up = FEET - y
         for x in range(-X0, CW - X0):
             best = None
             for cx, cu, r, t in circles:
@@ -88,9 +98,9 @@ def fill(circles, family):
 def head_cells(pose):
     # the sleeping cat's head, leveled; its cheeks closed under the paws
     src = {p: c for p, c in cat.grid().items() if cat.inside(cat.HEAD, *p) and p[1] < 27}
-    lift = lambda x: round((x - HEAD_MID) * LEVEL)
-    x0, bottom = pose.head
-    dx, dy = x0 - HEAD_AT[0], (CH - 1 - bottom) - 25
+    lift = lambda x: round((x - HEAD_MID) * pose.level)
+    x0, bottom = round(pose.head[0]), pose.head[1]
+    dx, dy = x0 - HEAD_AT[0], (FEET - round(bottom)) - 25
     move = lambda x, y: (x + dx, y - lift(x) + dy)
     cells = {move(*p): c for p, c in src.items()}
     # each eye, and the nose with the mouth, lifts as one so it keeps its shape
@@ -133,13 +143,13 @@ def frame(pose):
         fam = lambda x, up, t: ("b" if t < 0.45 else "w") if back else "w"
         cells = fill(circles, fam)
         # joins the body with no line across it
-        top = CH - 1 - (hu - 3)
+        top = FEET - (hu - 3)
         lay(cells, keep=[lambda x, y: y <= top] if not dim else (), dim=dim)
 
     leg(2, True)
     leg(3, True)
     stripes = lambda x, up, t: "b" if t > 0.8 else "w" if t > 0.62 or 0.28 < t <= 0.45 else "o"
-    lay(fill(tube(pose.tail, 3.6, 3.4), stripes))
+    lay(fill(tube(pose.tail, *pose.tail_r), stripes))
 
     def patches(x, up, t):
         # an orange saddle over its back, brown over its rump
@@ -167,7 +177,7 @@ def walking(i):
     sliding back [STEP] a frame, then lifts and swings forward; one foot
     after another (near back, near front, far back, far front)."""
     feet = []
-    for lead in (0, 6, 4, 2):
+    for lead in (0, 12, 8, 4):
         k = (i + lead) % WALK
         front = STEP * (STANCE - 1) / 2
         if k < STANCE:
@@ -175,13 +185,13 @@ def walking(i):
         else:
             u = (k - STANCE + 1) / (WALK - STANCE + 1)
             feet.append((-front + 2 * front * u, 3 * math.sin(math.pi * u)))
-    bob = 1 if i % 4 in (1, 2) else 0
+    bob = 1 if i % 8 in (2, 3, 4, 5) else 0
     sway = math.sin(2 * math.pi * i / WALK)
     s = Pose()
     return replace(
         s, feet=tuple(feet),
         rump=(s.rump[0], s.rump[1] + bob), chest=(s.chest[0], s.chest[1] + bob),
-        head=(s.head[0], s.head[1] + (1 if i % 4 in (2, 3) else 0)),
+        head=(s.head[0], s.head[1] + (1 if i % 8 in (4, 5, 6, 7) else 0)),
         tail=tuple((x + sway * 1.6 * (j / 4) ** 1.3, u + bob) for j, (x, u) in enumerate(s.tail)))
 
 
@@ -203,6 +213,32 @@ BOW = Pose(rump=(16, 18), chest=(37, 9), rump_r=9, chest_r=8, head=(37, 4),
            feet=((-1, 0), (9, 0), (-1, 0), (9, 0)), eyes="shut",
            tail=((10, 23), (6, 29), (5, 35), (8, 40), (13, 41)))
 
+# Curled up as the sleeping cat is (its head lifted, as it lies down and
+# before it gets up): its head just where that one's is, its body a mound
+# behind it, its paws under its chin and its tail hanging over the edge.
+CURLED = Pose(rump=(19, 11), chest=(30, 15), rump_r=11, chest_r=13.5, head=(31, 4), level=0,
+              feet=((4, 0), (10, 0), (2, 0), (13, 0)),
+              tail=((19, 3), (19, -5), (19, -11), (20, -16), (23, -18)), tail_r=(5.4, 4.6))
+
+
+def between(a, b, t):
+    """The pose [t] of the way from [a] to [b], eased at both ends."""
+    t = t * t * (3 - 2 * t)
+
+    def mix(p, q):
+        if isinstance(p, tuple):
+            return tuple(mix(i, j) for i, j in zip(p, q))
+        return p + (q - p) * t
+
+    nums = {k: mix(getattr(a, k), getattr(b, k))
+            for k in ("rump", "chest", "rump_r", "chest_r", "head", "feet", "tail", "tail_r", "level")}
+    return replace(a if t < 0.5 else b, **nums)
+
+
+def steps(a, b, n):
+    return [between(a, b, (i + 1) / (n + 1)) for i in range(n)]
+
+
 FRAMES = [
     *[walking(i) for i in range(WALK)],
     STAND,
@@ -216,6 +252,9 @@ FRAMES = [
     SIT,
     replace(SIT, eyes="shut", paw=(42, 19)),
     replace(SIT, eyes="shut", paw=(43, 23), head=(27, 18)),
+    *steps(STAND, CROUCH, LOWER),
+    *steps(CROUCH, CURLED, CURL),
+    CURLED,
 ]
 
 
@@ -235,7 +274,7 @@ if __name__ == "__main__":
     img.save(cat.ROOT / "assets/images/room_cat_moves.png")
     if "--big" in sys.argv:
         out = sys.argv[sys.argv.index("--big") + 1]
-        cols = 5
+        cols = 8
         rows = math.ceil(len(FRAMES) / cols)
         big = Image.new("RGBA", (CW * cols, CH * rows), (208, 168, 117, 255))
         for i in range(len(FRAMES)):
