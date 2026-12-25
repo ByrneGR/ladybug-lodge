@@ -1,8 +1,14 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/art/bug_closeups.dart';
+import 'package:little_critters/art/terrarium_art.dart';
 import 'package:little_critters/bug_card.dart';
 import 'package:little_critters/bug_portrait.dart';
 import 'package:little_critters/pixel_sprite.dart';
+import 'package:little_critters/portrait_view.dart';
 import 'package:little_critters/scene/bug_note.dart';
 import 'package:little_critters/world/critters.dart';
 import 'package:little_critters/world/nursery.dart';
@@ -140,6 +146,82 @@ void main() {
       BugPortrait.liftAt((BugCloseup.airFrom + BugCloseup.airTo) / 2),
       closeTo(BugPortrait.hop, 0.01),
     );
+  });
+
+  group('the view behind it', () {
+    test('clouds drift round their strip, glints come and go, a boat '
+        'sails now and then', () {
+      final period = TerrariumArt.cloudBands.first.period;
+      expect(PortraitView.cloudShift(0, 3), 0);
+      expect(PortraitView.cloudShift(10, 3), closeTo(14, 0.2));
+      // To the nearest physical pixel, and round again.
+      expect(PortraitView.cloudShift(0.1, 3) * 3 % 1, 0);
+      final speed = TerrariumArt.cloudBands.first.speed;
+      expect(PortraitView.cloudShift(period / speed + 10, 3), closeTo(14, 0.5));
+
+      final water = [
+        for (var x = 0; x < 20; x++) (at: Offset(200.0 + 2 * x, 70), shore: 9),
+      ];
+      final seen = <Offset>{};
+      var most = 0;
+      for (var s = 0.0; s < 30; s += 0.05) {
+        final glints = PortraitView.glintsAt(s, water);
+        most = math.max(most, glints.length);
+        seen.addAll(glints.map((g) => g.at));
+        expect(glints.every((g) => !g.done), isTrue);
+      }
+      expect(most, inInclusiveRange(1, PortraitView.glintSlots));
+      expect(seen.length, greaterThan(5));
+      expect(PortraitView.glintsAt(3, const []), isEmpty);
+
+      final early = PortraitView.boatAt(5)!, later = PortraitView.boatAt(15)!;
+      expect(later.at.dx, greaterThan(early.at.dx));
+      expect(PortraitView.boatAt(PortraitView.boatEvery - 1), isNull);
+    });
+
+    testWidgets('moves over the painted view; still, only the clouds show', (
+      tester,
+    ) async {
+      final art = (await tester.runAsync(ViewArt.load))!;
+      addTearDown(art.dispose);
+      const size = Size(300, 150);
+      Future<Uint8List> shot(double s, {bool still = false}) async {
+        final recorder = ui.PictureRecorder();
+        PortraitView(
+          art: art,
+          seconds: () => s,
+          origin: const Offset(190, 38),
+          pixel: 3,
+          ratio: 1,
+          rows: 48,
+          still: still,
+        ).paint(Canvas(recorder), size);
+        final image = recorder.endRecording().toImageSync(300, 150);
+        final bytes = await tester.runAsync(image.toByteData);
+        image.dispose();
+        return bytes!.buffer.asUint8List();
+      }
+
+      int drawn(Uint8List rgba, {required bool sky}) {
+        // The horizon's row 64 of the art, 26 rows down at three each.
+        final rows = sky ? (0, 78) : (78, 150);
+        var n = 0;
+        for (var i = rows.$1 * 300; i < rows.$2 * 300; i++) {
+          if (rgba[i * 4 + 3] > 0) n++;
+        }
+        return n;
+      }
+
+      // A wave's up the island's rocks at ten seconds.
+      final a = await shot(10), b = await shot(12.2);
+      expect(drawn(a, sky: true), greaterThan(500));
+      expect(drawn(a, sky: false), greaterThan(0));
+      expect(a, isNot(b));
+      final held = await shot(2, still: true);
+      expect(held, await shot(40, still: true));
+      expect(drawn(held, sky: true), greaterThan(500));
+      expect(drawn(held, sky: false), 0);
+    });
   });
 
   group('the card', () {

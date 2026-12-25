@@ -6,6 +6,7 @@ import 'package:flame/components.dart';
 
 import '../../art/terrarium_art.dart';
 import '../depth.dart';
+import '../lighting.dart';
 import '../terrarium_game.dart';
 import '../window_days.dart';
 
@@ -47,6 +48,9 @@ List<SeaCell> seaCellsOf(
 /// and round the island rather than all of it at once.
 class ShoreLap {
   ShoreLap(math.Random random) : _seed = random.nextInt(1 << 20);
+
+  /// The same waves every time, [time] seconds in (the bug's card's).
+  ShoreLap.at(this.time) : _seed = 0;
 
   final int _seed;
 
@@ -219,12 +223,7 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
       for (final c in cells)
         if (c.shore >= TerrariumArt.sea.glintFrom) c,
     ];
-    _foamy = [
-      for (final c in fine)
-        if (c.shore <= TerrariumArt.sea.lapReach.$2 + 2 &&
-            !TerrariumArt.sea.foamKeepOut.any((k) => k.contains(c.at)))
-          c,
-    ];
+    _foamy = foamyOf(fine);
     _nextGlint = _between(TerrariumArt.sea.glintEvery);
     _wait = _between(TerrariumArt.sea.boatEvery);
   }
@@ -313,19 +312,50 @@ class SeaLayer extends Component with HasGameReference<TerrariumGame> {
     ..filterQuality = ui.FilterQuality.none
     ..isAntiAlias = false;
 
-  ui.Paint _fill(ui.Color c) => ui.Paint()
+  static ui.Paint _fill(ui.Color c) => ui.Paint()
     ..color = c
     ..isAntiAlias = false;
 
   @override
   void render(ui.Canvas canvas) {
     if (game.reduceMotion) return;
-    final colors = game.lighting.sea;
-    final area = TerrariumArt.sea.area;
+    draw(
+      canvas,
+      colors: game.lighting.sea,
+      sea: sea,
+      sky: sky,
+      lap: lap,
+      foamy: _foamy,
+      glints: glints,
+      boat: boat,
+    );
+  }
 
+  /// The pixels of [fine] a wave's foam may reach.
+  static List<SeaCell> foamyOf(List<SeaCell> fine) => [
+    for (final c in fine)
+      if (c.shore <= TerrariumArt.sea.lapReach.$2 + 2 &&
+          !TerrariumArt.sea.foamKeepOut.any((k) => k.contains(c.at)))
+        c,
+  ];
+
+  /// Draws the sea's motion in art pixels: [lap]'s foam on [foamy], the
+  /// [glints] and the [boat], masked to the [sea] and the [sky]. The
+  /// bug's card draws its view with this too (`PortraitView`).
+  static void draw(
+    ui.Canvas canvas, {
+    required SeaColors colors,
+    required ui.Image sea,
+    required ui.Image sky,
+    required ShoreLap lap,
+    required Iterable<SeaCell> foamy,
+    required Iterable<SeaGlint> glints,
+    Sailboat? boat,
+  }) {
+    final area = TerrariumArt.sea.area;
     canvas.saveLayer(area, ui.Paint());
     final foam = _fill(colors.foam), edge = _fill(colors.foamEdge);
-    for (final c in _foamy) {
+    for (final c in foamy) {
       final (on, lead) = lap.foamAt(c);
       if (on) canvas.drawRect(c.at & const ui.Size(1, 1), lead ? edge : foam);
     }
@@ -615,7 +645,12 @@ class LighthouseLamp extends Component with HasGameReference<TerrariumGame> {
       return;
     }
     if (game.reduceMotion) return;
-    final colors = game.lighting.sea;
+    drawFlash(canvas, game.lighting.sea);
+  }
+
+  /// Draws the day's flash as it is now, in art pixels (the bug's card
+  /// draws its lighthouse with this too, `PortraitView`).
+  void drawFlash(ui.Canvas canvas, SeaColors colors) {
     const px = TerrariumArt.coarse * 1.0;
     final lamp = ui.Paint()
       ..color = colors.lamp

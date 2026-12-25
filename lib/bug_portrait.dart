@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,18 +8,20 @@ import 'art/bug_closeups.dart';
 import 'art/palette.dart';
 import 'pixel_glyph.dart';
 import 'pixel_sprite.dart';
+import 'portrait_view.dart';
 import 'world/critters.dart';
 
 /// A bug up close, at the top of its card: standing on a rise of the jar's
-/// own moss with the window's sea and lighthouse behind it. It blinks,
-/// flicks an antenna and beams now and then, specks drift in the sun, and
+/// own moss with the window's sea and lighthouse behind it, moving as they
+/// do through the jar's window ([PortraitView]). It blinks, flicks an
+/// antenna and beams now and then, specks drift in the sun, and
 /// it gives a joy hop with hearts as the card opens and each time it's
 /// tapped, all in its own many-framed sheet ([BugCloseup], posed by
 /// `art/source/draw_ladybug_closeup.py`). Its breath isn't in the sheet:
 /// the whole picture swells from its feet a physical pixel at a time
 /// ([breathAt]), since a whole art pixel is a jerk this close. [asleep],
 /// it breathes slow with its eyes shut and Zs float up. With Reduce Motion
-/// it stands still, and just beams for a moment when tapped.
+/// it stands still, the view too, and just beams for a moment when tapped.
 class BugPortrait extends StatefulWidget {
   const BugPortrait({
     required this.stage,
@@ -104,6 +107,19 @@ class _BugPortraitState extends State<BugPortrait>
   );
   bool _still = false, _opened = false;
 
+  /// The view behind it, once it's read, and how long it has been moving,
+  /// in seconds: from anywhere in the hour, so each opening finds the
+  /// clouds and the boat somewhere new.
+  ViewArt? _view;
+  bool _gone = false;
+  final _viewFor = ValueNotifier(0.0);
+  late final double _viewFrom =
+      DateTime.now().millisecondsSinceEpoch % 3600000 / 1000;
+  late final Ticker _viewClock = createTicker((elapsed) {
+    _viewFor.value =
+        _viewFrom + elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+  });
+
   /// Where in the light's loop its idle last began: a hop ends on the
   /// idle's first frame, so it carries on from there.
   double _idleFrom = 0;
@@ -118,6 +134,13 @@ class _BugPortraitState extends State<BugPortrait>
     _cheer.addStatusListener((status) {
       if (status == AnimationStatus.completed) _idleFrom = _idle.value;
     });
+    ViewArt.load().then((art) {
+      if (_gone) {
+        art?.dispose();
+      } else if (art != null) {
+        setState(() => _view = art);
+      }
+    });
   }
 
   @override
@@ -130,8 +153,10 @@ class _BugPortraitState extends State<BugPortrait>
       _idle
         ..stop()
         ..value = 0;
+      _viewClock.stop();
     } else if (!_idle.isAnimating) {
       _idle.repeat();
+      _viewClock.start();
     }
     if (!_opened) {
       _opened = true;
@@ -141,6 +166,10 @@ class _BugPortraitState extends State<BugPortrait>
 
   @override
   void dispose() {
+    _gone = true;
+    _viewClock.dispose();
+    _viewFor.dispose();
+    _view?.dispose();
     _idle.dispose();
     _cheer.dispose();
     super.dispose();
@@ -244,11 +273,31 @@ class _BugPortraitState extends State<BugPortrait>
   );
 
   /// The view through the window, its lighthouse to the right of the bug,
-  /// and the rise of moss in front of it.
+  /// what moves in it, and the rise of moss in
+  /// front of it.
   List<Widget> _backdrop(double wide, double p, int ground) {
     final x = math.min(261 - wide * 0.82, 312 - wide).clamp(40.0, 312.0);
+    final view = _view;
     return [
       _jar(x.floorToDouble(), 38, p),
+      if (view != null)
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: PortraitView(
+                art: view,
+                seconds: () => _viewFor.value,
+                origin: Offset(x.floorToDouble(), 38),
+                pixel: p,
+                ratio: MediaQuery.devicePixelRatioOf(context),
+                // Down to where the moss's rise is lowest, at its sides.
+                rows: ground - 7,
+                still: _still,
+                repaint: _viewFor,
+              ),
+            ),
+          ),
+        ),
       Positioned.fill(
         child: ClipPath(
           clipper: _Rise(p, ground),
