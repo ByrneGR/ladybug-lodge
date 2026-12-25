@@ -33,6 +33,10 @@ class Deliveries {
   /// more bugs give a visit more to do. Past the list, the last.
   static const gaps = [0, 2, 4];
 
+  /// The kind in the second egg ([pick]), by id: the Roly Poly, so every
+  /// player's second bug is a new one.
+  static const second = 'roly_poly';
+
   /// How much likelier an egg holds a kind not raised yet ([pick]).
   static const newKindWeight = 3.0;
 
@@ -120,10 +124,11 @@ class Deliveries {
       _with(brought: brought + 1, promisedOn: () => null, grownOn: () => null);
 
   /// The kind inside the next egg, from [kinds]: only those that hatch from
-  /// an egg and are raised from there are in the draw. The second egg is
-  /// always a kind not in [raised] if there is one, so every player learns
-  /// there are other bugs to find; after that it's chance, a new kind
-  /// [newKindWeight] times as likely. Null if no kind can come by egg.
+  /// an egg are in the draw. The second egg is always the Roly Poly
+  /// ([second]; were it not among them, a kind not in [raised] if there is
+  /// one), so every player learns there are other bugs to find; after that
+  /// it's chance, a new kind [newKindWeight] times as likely. Null if no
+  /// kind can come by egg.
   CritterType? pick(
     Iterable<CritterType> kinds, {
     required Set<String> raised,
@@ -131,15 +136,18 @@ class Deliveries {
   }) {
     final ready = [
       for (final k in kinds)
-        if (k.hatches && k.stages.length > 2) k,
+        if (k.hatches) k,
     ];
     if (ready.isEmpty) return null;
     final fresh = [
       for (final k in ready)
         if (!raised.contains(k.id)) k,
     ];
-    if (brought == 0 && fresh.isNotEmpty) {
-      return fresh[random.nextInt(fresh.length)];
+    if (brought == 0) {
+      for (final k in ready) {
+        if (k.id == second) return k;
+      }
+      if (fresh.isNotEmpty) return fresh[random.nextInt(fresh.length)];
     }
     double weight(CritterType k) => raised.contains(k.id) ? 1 : newKindWeight;
     var roll = random.nextDouble() * ready.fold(0.0, (s, k) => s + weight(k));

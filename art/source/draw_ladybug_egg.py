@@ -49,6 +49,20 @@ CRACK = "chitin1"
 DOTS = [(-0.62, -0.02, 1.6), (0.38, -0.22, 1.9), (-0.12, 0.12, 2.1),
         (0.55, 0.42, 1.6), (-0.6, 0.5, 1.7), (0.12, 0.7, 1.4), (0.05, -0.75, 1.2)]
 DOT = ["shell1", "shell2", "shell3"]
+# Its glossy streak, and the crumbs of shell that fly as it bursts: (x, y)
+# on the canvas and a color.
+SHINE = "cream3"
+CRUMBS = [(7, 14, "cream2"), (8, 12, "cream3"), (24, 11, "cream2"),
+          (25, 14, "cream1"), (6, 9, "cream2")]
+# Seams across it (none on the ladybug's; the Roly Poly's egg has its
+# plates', `draw_roly_poly_egg.py`): each this share of its half height
+# below its middle at its sides, bowed [SEAM_BOW] pixels lower in the
+# middle, in [SEAM]'s colors.
+SEAMS = []
+SEAM_BOW = 2.0
+SEAM = []
+# What its sheets are called, in `art/source/`.
+NAME = "ladybug_egg"
 # The crack: a zigzag at this share of its half height above its middle,
 # its points this many pixels up and down.
 CRACK_AT = -0.18
@@ -140,7 +154,12 @@ def egg(tilt=0.0, crack=False, burst=False):
             # A glossy streak on its upper left.
             hx, hy = lx / (EGG_W / 2) + 0.42, ly / (EGG_H / 2) + 0.42
             if (hx / 0.17) ** 2 + (hy / 0.24) ** 2 <= 1 and name in CREAM:
-                name = "cream3"
+                name = SHINE
+            hw = max(half_width(ly / (EGG_H / 2)), 0.5)
+            for v in SEAMS:
+                row = v * EGG_H / 2 + SEAM_BOW * (1 - (lx / hw) ** 2)
+                if abs(ly - row) < 0.5:
+                    name = shade(lx, ly, SEAM)
             key = "dome"
             if crack and not burst and abs(ly - crack_y(lx)) < 0.55 and abs(lx) < half_width(ly / (EGG_H / 2)) - 0.8:
                 name, key = CRACK, "outline"
@@ -154,8 +173,7 @@ def egg(tilt=0.0, crack=False, burst=False):
             part[y][x] = "outline"
     if burst:
         # Crumbs of shell flying out either side of the gap.
-        for x, y, name in ((7, 14, "cream2"), (8, 12, "cream3"), (24, 11, "cream2"),
-                           (25, 14, "cream1"), (6, 9, "cream2")):
+        for x, y, name in CRUMBS:
             color[y][x] = name
             part[y][x] = "small_dome"
     return color, part
@@ -188,8 +206,8 @@ def main():
                 if color[y][x]:
                     sheet.putpixel((i * CW + x, y), rgb(color[y][x]))
                     parts.putpixel((i * CW + x, y), PART_KEY[part[y][x]])
-    sheet.save(ROOT / "art/source/ladybug_egg.png")
-    parts.save(ROOT / "art/source/ladybug_egg_parts.png")
+    sheet.save(ROOT / f"art/source/{NAME}.png")
+    parts.save(ROOT / f"art/source/{NAME}_parts.png")
     if "--big" in sys.argv:
         path = Path(sys.argv[sys.argv.index("--big") + 1])
         bg = Image.new("RGBA", sheet.size, rgb("cream3"))

@@ -53,6 +53,7 @@ GROUPS: dict[str, list[list[str]]] = {
         ["art/source/draw_ladybug_baby.py"],
         ["art/source/draw_ladybug_adolescent.py"],
         ["art/source/draw_roly_poly.py"],
+        ["art/source/draw_roly_poly_egg.py"],
         ["art/source/draw_ladybug_closeup.py"],
         ["art/pipeline/build_critters.py"],
     ],

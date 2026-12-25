@@ -5817,7 +5817,9 @@ class TerrariumGame extends FlameGame {
 
   /// [critter]'s egg has broken: it comes out as its kind's first stage
   /// after the egg, hungry ([Nursling.hatched]), pops, hops for joy, and
-  /// the critters near it turn to look. The nursery is saved.
+  /// the critters near it turn to look. The nursery is saved. One that
+  /// hatches all grown (the Roly Poly) counts as grown up from then, for
+  /// Scout's next note ([Deliveries.grewUp]).
   Future<void> _hatch(CritterSprite critter) async {
     final type = critter.type;
     final next = type.stages[type.firstAfterEgg];
@@ -5844,6 +5846,10 @@ class TerrariumGame extends FlameGame {
       if (!identical(c, critter)) c.wander.notice(critter.at);
     }
     if (nursery case final n?) onNurseryChanged?.call(n);
+    if (_nurslings[i] != null && identical(next, type.stages.last)) {
+      _sinceGrewUp = 0;
+      if (_deliveries case final d?) _deliver(d.grewUp());
+    }
     if (_nurslings[i] != null) onHatched?.call(critter);
   }
 

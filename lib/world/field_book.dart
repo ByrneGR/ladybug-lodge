@@ -116,10 +116,10 @@ class BookPage {
 
   /// What the moment as it's crossed off cheers: "Grown all the way up!",
   /// "Hatched!", "Grew up!".
-  String get headline => grown
-      ? 'Grown all the way up!'
-      : hatched
+  String get headline => hatched
       ? 'Hatched!'
+      : grown
+      ? 'Grown all the way up!'
       : 'Grew up!';
 
   /// What its entry says under its name once crossed off, before the day:

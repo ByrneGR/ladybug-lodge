@@ -42,8 +42,19 @@
     "Bun",
     "Juniper"
   ],
-  "about": "A shy little roly-poly standing upright, as tall as the ladybug: a big round slate hood sunk into its shell with no neck, a warm face with small round violet eyes, low and wide apart, under worried brows, a tiny smile and rosy cheeks, thick drooping antennae, a stack of curved front plates, three plates round each side and two small feet. It has no arms and doesn't fly: glad, its side plates puff out; shy or counting, it pulls its shell up over its face. Drawn facing both ways (leftSource, leftParts), so its light stays on the sun's side. Only its grown stage is drawn so far.",
+  "about": "A shy little roly-poly standing upright, as tall as the ladybug: a big round slate hood sunk into its shell with no neck, a warm face with small round violet eyes, low and wide apart, under worried brows, a tiny smile and rosy cheeks, thick drooping antennae, a stack of curved front plates, three plates round each side and two small feet. It has no arms and doesn't fly: glad, its side plates puff out; shy or counting, it pulls its shell up over its face. Drawn facing both ways (leftSource, leftParts), so its light stays on the sun's side. It comes in a slate egg with its plates' seams and hatches all grown: its baby isn't drawn yet.",
   "stages": [
+    {
+      "name": "egg",
+      "sheet": "roly_poly_egg",
+      "source": "roly_poly_egg.png",
+      "parts": "roly_poly_egg_parts.png",
+      "size": [32, 34],
+      "foot": [16, 34],
+      "shadow": { "halfWidth": 9, "halfHeight": 3, "offset": [1, 0] },
+      "poses": ["rest", "wobbleLeft", "wobbleRight", "crack", "burst"],
+      "growHours": 0.0083
+    },
     {
       "name": "grown",
       "fact": "A roly-poly isn't an insect at all. It's a cousin of shrimp and crabs, and it breathes with gills!",

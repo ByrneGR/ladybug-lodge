@@ -7,6 +7,7 @@ import 'package:little_critters/scene/depth.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/world/away_report.dart';
 import 'package:little_critters/world/deliveries.dart';
+import 'package:little_critters/world/egg_warmth.dart';
 import 'package:little_critters/world/field_book.dart';
 import 'package:little_critters/world/letters.dart';
 import 'package:little_critters/world/nursery.dart';
@@ -95,15 +96,22 @@ void main() {
       }
     });
 
-    test('an egg holds only a kind that is raised from an egg', () {
-      final kind = const Deliveries().pick(
-        testContent.critters,
-        raised: {'ladybug'},
-        random: math.Random(1),
-      );
-      expect(kind, isNotNull);
-      expect(kind!.hatches, isTrue);
-      expect(kind.stages.length, greaterThan(2));
+    test('the second egg is always the Roly Poly; later ones hold a kind '
+        'that hatches', () {
+      for (var seed = 0; seed < 8; seed++) {
+        final second = const Deliveries().pick(
+          testContent.critters,
+          raised: {'ladybug'},
+          random: math.Random(seed),
+        );
+        expect(second!.id, 'roly_poly');
+        final later = const Deliveries(brought: 1).pick(
+          testContent.critters,
+          raised: {'ladybug', 'roly_poly'},
+          random: math.Random(seed),
+        );
+        expect(later!.hatches, isTrue);
+      }
     });
 
     test('every letter has something to say', () {
@@ -127,6 +135,7 @@ void main() {
       Deliveries deliveries = const Deliveries(),
       DateTime? lastOpen,
       bool flies = false,
+      Nursling? also,
     }) {
       clock = FakeClock(morning);
       saved = [];
@@ -144,6 +153,7 @@ void main() {
               arrivedAt: morning.subtract(const Duration(days: 3)),
               name: 'Dotty',
             ),
+            ?also,
           ]),
           now: clock.call,
           random: math.Random(4),
@@ -195,6 +205,7 @@ void main() {
         expect(game.critterSprites, hasLength(2));
         final egg = game.critterSprites.last;
         expect(egg.egg, isNotNull);
+        expect(egg.type.id, 'roly_poly', reason: 'the second bug she brings');
         expect(game.letterOf(egg), Letters.found);
         expect(eggs, 1);
         expect(saved.last.brought, 1);
@@ -204,6 +215,42 @@ void main() {
         await tick(game);
         expect(game.noteWaiting, isFalse);
         expect(game.critterSprites, hasLength(2));
+      },
+    );
+
+    testWithGame<TerrariumGame>(
+      'the Roly Poly hatches all grown, named, and counts as grown up for '
+      'her next note',
+      () => jar(
+        stage: grown,
+        deliveries: Deliveries(
+          days: 2,
+          day: Deliveries.dayOf(morning),
+          brought: 1,
+        ),
+        also: Nursling(
+          'roly_poly',
+          checkedAt: morning,
+          arrivedAt: morning.subtract(const Duration(hours: 1)),
+          warmed: EggWarmth.warmingsToHatch,
+        ),
+      ),
+      (game) async {
+        await game.ready();
+        final roly = game.critterSprites.last;
+        expect(roly.egg, isNotNull);
+        expect(game.noteWaiting, isFalse, reason: 'one to raise at a time');
+        expect(game.tapEgg(roly), isTrue);
+        for (var t = 0.0; roly.egg != null && t < 5; t += 1 / 60) {
+          game.update(1 / 60);
+          await game.hatched;
+        }
+        expect(roly.egg, isNull);
+        expect(roly.stage, same(roly.type.grown));
+        expect(roly.type.names, contains(game.nameOf(roly)));
+        expect(book.crossed, contains(BookPage.bug(roly.type).id));
+        expect(BookPage.bug(roly.type).headline, 'Hatched!');
+        expect(saved.last.grownOn, 2);
       },
     );
 
@@ -292,7 +339,11 @@ void main() {
         await until('lift');
         final near = (bug.at - visit.restAt).distance;
         expect(near, lessThan(far));
-        expect(near, inInclusiveRange(16, 60));
+        // From far off it may still be on its last steps as she lifts off.
+        for (var i = 0; i < 40 && bug.wander.walking; i++) {
+          game.update(0.1);
+        }
+        expect((bug.at - visit.restAt).distance, inInclusiveRange(16, 60));
 
         await until('gone');
         game.update(0.1);
