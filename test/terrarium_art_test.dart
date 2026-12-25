@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:little_critters/scene/scout_visit.dart';
 import 'package:little_critters/art/bug_closeups.dart';
 import 'package:little_critters/art/palette.dart';
 import 'package:little_critters/art/terrarium_art.dart';
@@ -265,6 +266,15 @@ void main() {
         Ladder.size.height * 2,
       );
     }
+    // Scout's visit: every picture of her, in rows, as its track says.
+    final track = ScoutTrack.fromJson(File(ScoutTrack.file).readAsStringSync());
+    final cells = track.frames.map((f) => f.cell).reduce(math.max) + 1;
+    final visit = ui.Size(
+      track.cell.dx * track.columns,
+      track.cell.dy * (cells / track.columns).ceil(),
+    );
+    expect(visit.longestSide, lessThanOrEqualTo(4096));
+    want[ScoutTrack.sheetFile] = visit;
     // The boombox's CDs: a disc each, for the screens.
     for (final cd in testContent.cds) {
       want[cd.picture] = const ui.Size(20, 20);

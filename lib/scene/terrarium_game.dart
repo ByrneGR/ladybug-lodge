@@ -24,6 +24,7 @@ import '../world/egg_warmth.dart';
 import '../world/field_book.dart';
 import '../world/ball.dart';
 import '../world/ball_moves.dart';
+import '../world/deliveries.dart';
 import '../world/letters.dart';
 import '../world/gathering.dart';
 import '../world/ladder_trip.dart';
@@ -121,6 +122,7 @@ import 'plant_sprite.dart';
 import 'rake_marks.dart';
 import 'rake_sprite.dart';
 import 'scene_light.dart';
+import 'scout_visit.dart';
 import 'seek_puff.dart';
 import 'terrain_ground.dart';
 import 'sowing_sprite.dart';
@@ -171,6 +173,8 @@ class TerrariumGame extends FlameGame {
     this._book,
     this.onBookChanged,
     this.onCrossedOff,
+    this._deliveries,
+    this.onDeliveriesChanged,
     ui.Offset? ball,
     List<String> cds = const [],
     String? cd,
@@ -1895,6 +1899,7 @@ class TerrariumGame extends FlameGame {
     }
     if (nursery case final n?) onNurseryChanged?.call(n);
     _readyCritters(opened);
+    await _scout(opening: true);
     _welcomeBack = _report(lastOpen, opened);
     _revealHeld = holdsWelcome && _welcomeBack != null;
     if (!_revealHeld) _reveal(opened);
@@ -2541,6 +2546,8 @@ class TerrariumGame extends FlameGame {
       if (c.egg?.ready ?? false) eggs++;
     }
     if (eggs > 0) waiting.add(AwayReport.readyToHatch(eggs));
+    if (_scoutCame) waiting.add(AwayReport.scoutCame);
+    if (noteWaiting) waiting.add(AwayReport.scoutWrote);
     ({String id, String name}) of(PlantSprite s) =>
         (id: s.type.id, name: s.type.name);
     final thirsty = [
@@ -2895,6 +2902,10 @@ class TerrariumGame extends FlameGame {
       if (!identical(c, critter)) c.wander.notice(critter.at);
     }
     if (nursery case final n?) onNurseryChanged?.call(n);
+    if (identical(next, critter.type.stages.last)) {
+      _sinceGrewUp = 0;
+      if (_deliveries case final d?) _deliver(d.grewUp());
+    }
     onGrewUp?.call(critter);
   }
 
@@ -3464,7 +3475,7 @@ class TerrariumGame extends FlameGame {
         for (final l in eggLetters) {
           if (letterOf(l.critter) != null) return l.box.center;
         }
-        return null;
+        return noteWaiting ? _note?.box.center : null;
       case JarSpot.wantsBug:
         final bug = bugWantingAThing;
         return bug == null ? null : middle(bug);
@@ -6095,26 +6106,45 @@ class TerrariumGame extends FlameGame {
   bool get roomForCritter =>
       isLoaded && _givenNursery != null && critterSprites.length < mostCritters;
 
-  /// Buys an egg of [type] (its kind's `price`): it arrives on the free
-  /// path node on an open terrace ([eggMayRestOn]) furthest from every
-  /// other critter, waiting to hatch like
-  /// the first, and the nursery and bank are saved. Null when it's bought;
-  /// otherwise a few words for the player on why not.
+  /// Buys an egg of [type] (its kind's `price`): it arrives ([_arrive])
+  /// and the nursery and bank are saved. Null when it's bought; otherwise
+  /// a few words for the player on why not. Left from before Scout
+  /// brought them ([_scout]); nothing in the game sells one.
   Future<String?> buyEgg(CritterType type) async {
     if (!isLoaded || _givenNursery == null) return null;
     if (!roomForCritter) return 'No room for more bugs';
     if (!_spend(type.price)) {
       return Wallet.needMore(_wallet!.shortOf(type.price!));
     }
+    await _arrive(type);
+    return null;
+  }
+
+  /// An egg of [type] arrives, with [letter] tied to it if any
+  /// ([Letters]): on [at], or the free path node on an open terrace
+  /// ([eggMayRestOn]) furthest from every other critter, waiting to hatch
+  /// like the first, and the nursery is saved.
+  Future<CritterSprite> _arrive(
+    CritterType type, {
+    String? letter,
+    PathNode? at,
+  }) async {
     final now = gardenTime;
-    final nursling = Nursling(type.id, checkedAt: now, arrivedAt: now);
+    final nursling = Nursling(
+      type.id,
+      checkedAt: now,
+      arrivedAt: now,
+      letter: letter,
+    );
     double clearance(PathNode n) => critterSprites.fold(
       double.infinity,
       (d, c) => math.min(d, (c.at - n.at).distance),
     );
-    final node = walkMap.openNodes
-        .where(eggMayRestOn)
-        .reduce((a, b) => clearance(b) > clearance(a) ? b : a);
+    final node =
+        at ??
+        walkMap.openNodes
+            .where(eggMayRestOn)
+            .reduce((a, b) => clearance(b) > clearance(a) ? b : a);
     final critter = Critter(
       type.id,
       node: node.id,
@@ -6139,19 +6169,335 @@ class TerrariumGame extends FlameGame {
     final bubble = HungerBubble(critter: sprite);
     critterShadows.add(shadow);
     hungerBubbles.add(bubble);
+    final tied = letter == null ? null : EggLetter(critter: sprite);
+    if (tied != null) eggLetters.add(tied);
     world.addAll([
       sprite,
       shadow,
       bubble,
       NectarTreat(critter: sprite),
       if (sprite.egg != null) WarmRing(critter: sprite),
+      ?tied,
     ]);
     for (final c in critterSprites) {
       if (!identical(c, sprite)) c.wander.notice(sprite.at);
     }
     onNurseryChanged?.call(nursery!);
     _readyCritters(now);
-    return null;
+    return sprite;
+  }
+
+  /// Scout's later eggs ([Deliveries], `docs/features/critters.md`): the
+  /// play days, her note and the egg it promises. Null for a jar she
+  /// brings nothing to (the stress test's, most tests').
+  Deliveries? get deliveries => _deliveries;
+  Deliveries? _deliveries;
+
+  /// Called with the deliveries whenever they change, to save them.
+  final void Function(Deliveries deliveries)? onDeliveriesChanged;
+
+  /// Called as Scout's note drops into the open jar ([ScoutNote]).
+  void Function()? onScoutNote;
+
+  /// Called as an egg from Scout arrives in the open jar.
+  void Function(CritterSprite egg)? onScoutEgg;
+
+  void _deliver(Deliveries next) {
+    _deliveries = next;
+    onDeliveriesChanged?.call(next);
+  }
+
+  /// Scout's note in the jar ([Deliveries.note]), blowing in or lying
+  /// there, if it is.
+  ScoutNote? get scoutNote => _note;
+  ScoutNote? _note;
+
+  /// Whether her note is lying in the jar, unread.
+  bool get noteWaiting => _note?.waiting ?? false;
+
+  /// Whether Scout brought an egg as the jar opened, for [welcomeBack].
+  bool _scoutCame = false;
+
+  /// Seconds since a bug last grew all the way up with nothing over the
+  /// jar ([firstFlightWaits]); null if none has this visit. Her note
+  /// waits [noteAfter] of it, so it never lands on a first flight.
+  double? _sinceGrewUp;
+
+  /// Seconds after a bug's grown up (its screens done) before Scout's
+  /// note comes.
+  static const noteAfter = 20.0;
+
+  bool _scouting = false;
+
+  /// Whether every bug in the jar is grown all the way up.
+  bool get _allGrown {
+    for (final (i, c) in critterSprites.indexed) {
+      final n = _nurslings[i];
+      if (n == null) continue;
+      if (n.stageIn(c.type) < c.type.stages.length - 1) return false;
+    }
+    return true;
+  }
+
+  /// Brings Scout's deliveries up to now ([Deliveries]): counts a new play
+  /// day, brings the egg her read note promised on a later one, and lays
+  /// her note once it's due. Run as the jar opens ([opening]: what comes
+  /// is simply there, and the welcome-back card tells of it) and at each
+  /// grow check (so a jar left open, or back from the background, gets its
+  /// day too; what comes then drops in, [onScoutEgg], [onScoutNote]).
+  Future<void> _scout({bool opening = false}) async {
+    final was = _deliveries;
+    if (was == null || _givenNursery == null || _scouting) return;
+    // She's on her way or here: nothing more comes till her egg is down.
+    if (_visitDue != null || _visit != null) return;
+    _scouting = true;
+    try {
+      if (!opening && _sinceGrewUp != null) {
+        if (_firstFlightsDue.isEmpty && !firstFlightWaits()) {
+          _sinceGrewUp = _sinceGrewUp! + growCheckEvery;
+        }
+      }
+      var d = was.opened(calendarTime);
+      final room = critterSprites.length < mostCritters;
+      if (d.eggDue(room: room)) {
+        final type = d.pick(
+          content.critters,
+          raised: {for (final n in _nurslings) ?n?.kind},
+          random: random ?? math.Random(),
+        );
+        if (type != null && scoutFlies && !reduceMotion) {
+          // She brings it herself ([ScoutVisit]); it's counted as come
+          // once it's down on the moss, so a jar closed before then gets
+          // her visit again.
+          _visitDue ??= type;
+        } else if (type != null) {
+          // Counted before the wait, so a second check can't bring two.
+          _deliver(d = d.eggCame());
+          final egg = await _arrive(type, letter: Letters.found);
+          if (opening) {
+            _scoutCame = true;
+          } else {
+            onScoutEgg?.call(egg);
+          }
+        }
+      } else if (d.note) {
+        if (_note == null) _layNote(blowIn: false);
+      } else if (d.noteDue(
+            bugs: critterSprites.length,
+            room: room,
+            allGrown: _allGrown,
+          ) &&
+          (_sinceGrewUp == null || _sinceGrewUp! >= noteAfter)) {
+        d = d.noteCame();
+        _layNote(blowIn: !opening);
+        if (!opening) onScoutNote?.call();
+      }
+      if (!identical(d, _deliveries) && !identical(d, was)) _deliver(d);
+    } finally {
+      _scouting = false;
+    }
+  }
+
+  /// Whether Scout brings her egg herself ([ScoutVisit]); off, and with
+  /// Reduce Motion, it's simply there. Tests that aren't about her visit
+  /// turn it off.
+  bool scoutFlies = true;
+
+  /// Her visit, while she's in the jar or on her way through the window.
+  ScoutVisit? get scoutVisit => _visit;
+  ScoutVisit? _visit;
+
+  /// The kind of egg she's due to bring, till her visit starts.
+  CritterType? _visitDue;
+  bool _visitStarting = false;
+
+  /// Called as her visit starts.
+  void Function()? onScoutVisit;
+
+  /// Called once she's gone.
+  void Function()? onScoutLeft;
+
+  ScoutTrack? _track;
+
+  /// Starts her visit once nothing else has the player's eye (a first
+  /// flight, a card, the welcome back: [greetingWaits]).
+  void _updateVisit() {
+    final type = _visitDue;
+    if (type == null || _visit != null || _visitStarting) return;
+    if (_firstFlightsDue.isEmpty &&
+        !firstFlightWaits() &&
+        !(holdsWelcome && _welcomeBack != null) &&
+        !greetingWaits()) {
+      growing = Future.wait([growing, _startVisit(type)]);
+    }
+  }
+
+  /// The open spot an egg may rest on nearest [to].
+  PathNode _restNear(ui.Offset to) => walkMap.openNodes
+      .where(eggMayRestOn)
+      .reduce((a, b) => (b.at - to).distance < (a.at - to).distance ? b : a);
+
+  Future<void> _startVisit(CritterType type) async {
+    _visitStarting = true;
+    try {
+      final track = _track ??= ScoutTrack.fromJson(
+        await rootBundle.loadString(ScoutTrack.file),
+      );
+      final sheet = await images.load(ScoutTrack.sheetFile);
+      final stage = type.stages.first;
+      final eggArt = await images.load(stage.look.sprite);
+      await _critterBatch(stage);
+      final node = _restNear(track.rest);
+      late final ScoutVisit visit;
+      visit = ScoutVisit(
+        track: track,
+        sheet: sheet,
+        egg: eggArt,
+        eggSize: stage.size,
+        eggFoot: stage.foot,
+        move: node.at - track.rest,
+        onEvent: (event) => _visitEvent(visit, event, type, node),
+      );
+      _visitDue = null;
+      _visit = visit;
+      world.add(visit);
+      onScoutVisit?.call();
+    } finally {
+      _visitStarting = false;
+    }
+  }
+
+  /// How far from the egg's spot a bug come to see stands, and the most
+  /// that come.
+  static const seeFrom = 30.0;
+  static const seeMost = 3;
+
+  /// As she lands on the sill, the bugs that are free scamper over to stand
+  /// by where the egg will be set down ([egg]'s node): each on its own
+  /// open node, the nearest to a spot [seeFrom] from it on the side away
+  /// from her (she stands to its left), never the egg's own.
+  void _comeToSee(ScoutVisit visit, PathNode egg) {
+    final by = egg.at + const ui.Offset(seeFrom, 4);
+    final spots =
+        walkMap.openNodes
+            .where((n) => n.id != egg.id && (n.at - egg.at).distance >= 16)
+            .toList()
+          ..sort(
+            (a, b) => (a.at - by).distance.compareTo((b.at - by).distance),
+          );
+    var next = 0;
+    for (final c in critterSprites) {
+      if (next >= spots.length || next >= seeMost) break;
+      final w = c.wander;
+      if (c.egg != null || !w.canJoinGame || _feeding || _seek != null) {
+        continue;
+      }
+      w
+        ..dropEverything()
+        ..endCheer();
+      // At a scamper, or as much faster as gets it there by the time she
+      // has the egg in her hands (a flight would take the scenic way).
+      w.walkTo(spots[next++].id, pauses: false, hurry: BallGame.scamper);
+      final left = (visit.track.events['catch'] ?? 0) - visit.time;
+      if (left > 0 && w.arrivesIn > left) {
+        w.hurryUp(w.arrivesIn / left, most: BallGame.sprintMost);
+      }
+    }
+  }
+
+  /// What the jar does at each moment of her visit
+  /// ([ScoutTrack.events]): its bugs look up as she's near enough to see,
+  /// as she lands on the sill come over ([_comeToSee]; one that can't
+  /// cheers), cheer as she catches the egg and as she waves, and look to
+  /// the egg once it's down, when it becomes a real one ([_arrive]) and
+  /// is counted ([Deliveries.eggCame]).
+  Future<void> _visitEvent(
+    ScoutVisit visit,
+    String event,
+    CritterType type,
+    PathNode node,
+  ) async {
+    void cheer() {
+      for (final c in critterSprites) {
+        // One on its way over keeps running.
+        if (c.egg != null || c.wander.travelling) continue;
+        c.wander.cheer(
+          toward: visit.at.dx < c.at.dx ? Facing.left : Facing.right,
+        );
+      }
+    }
+
+    switch (event) {
+      case 'seen':
+        for (final c in critterSprites) {
+          c.wander.notice(visit.at);
+        }
+      case 'sill':
+        _comeToSee(visit, node);
+        cheer();
+      case 'catch' || 'wave':
+        cheer();
+      case 'moss':
+        for (final c in critterSprites) {
+          c.wander.notice(visit.at);
+        }
+      case 'rest':
+        if (_deliveries case final d?) _deliver(d.eggCame());
+        final egg = await _arrive(type, letter: Letters.found, at: node);
+        visit.eggArrived = true;
+        onScoutEgg?.call(egg);
+        for (final c in critterSprites) {
+          if (c.egg == null) c.wander.notice(egg.at);
+        }
+      case 'gone':
+        if (identical(_visit, visit)) _visit = null;
+        onScoutLeft?.call();
+    }
+  }
+
+  /// Lays Scout's note on the open path node furthest from every bug.
+  void _layNote({required bool blowIn}) {
+    double clearance(PathNode n) => critterSprites.fold(
+      double.infinity,
+      (d, c) => math.min(d, (c.at - n.at).distance),
+    );
+    final node = walkMap.openNodes
+        .where(eggMayRestOn)
+        .reduce((a, b) => clearance(b) > clearance(a) ? b : a);
+    final note = ScoutNote(at: node.at, blowIn: blowIn);
+    _note = note;
+    world.add(note);
+    // It rides in on a gust, as a drift's leaves do.
+    if (blowIn && !reduceMotion && breeze.front == null) breeze.gust();
+    for (final c in critterSprites) {
+      c.wander.notice(node.at);
+    }
+  }
+
+  /// Whether a finger at [at] (art pixels) is on Scout's unread note.
+  bool noteAt(ui.Offset at) =>
+      noteWaiting && _note!.box.inflate(letterReach).contains(at);
+
+  /// [noteAt] for a point on the game's widget.
+  bool noteAtScreen(ui.Offset screenPoint) {
+    final f = fit;
+    if (f == null || !isLoaded) return false;
+    return noteAt(f.toArt(screenPoint));
+  }
+
+  /// Scout's note read: it hops off and is kept in the book
+  /// ([FieldBook.keep]), and the egg it promises comes the next play day
+  /// ([Deliveries.noteRead]).
+  void readNote() {
+    final d = _deliveries;
+    if (d == null || !d.note) return;
+    _note?.read();
+    _note = null;
+    _deliver(d.noteRead());
+    if (_book case final b?) {
+      _book = b.keep(Keepsake(letter: Letters.coming, readAt: calendarTime));
+      onBookChanged?.call(_book!);
+    }
   }
 
   /// Whether the jar is feeding ([startFeeding]): every critter that
@@ -8447,6 +8793,7 @@ class TerrariumGame extends FlameGame {
       _updateSeek(dt);
       _updateInvite(dt);
       _updateFirstFlights();
+      _updateVisit();
       _updateGreetings(dt);
     }
     // After the plants' own update, so a pop starts on this frame.
@@ -8460,7 +8807,7 @@ class TerrariumGame extends FlameGame {
       // Kept with any redraw still pending, so waiting on [growing] waits
       // for the shadows too.
       final before = growing;
-      growing = Future.wait([before, grow()]).then((_) {});
+      growing = Future.wait([before, grow(), _scout()]).then((_) {});
     }
     relight(dt);
   }

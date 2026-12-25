@@ -158,7 +158,8 @@ class WelcomeBackCard extends StatelessWidget {
               fontWeight: switch (line.kind) {
                 AwayKind.grownUp ||
                 AwayKind.readyToGrow ||
-                AwayKind.readyToHatch => FontWeight.w700,
+                AwayKind.readyToHatch ||
+                AwayKind.scout => FontWeight.w700,
                 _ => FontWeight.w500,
               },
             ),
@@ -188,7 +189,8 @@ class WelcomeBackCard extends StatelessWidget {
       AwayKind.built => const _Glyph('✓', Palette.fern3),
       AwayKind.litter => const _Glyph('~', Palette.wood8),
       AwayKind.readyToGrow ||
-      AwayKind.readyToHatch => const _Glyph('★', Palette.glow2),
+      AwayKind.readyToHatch ||
+      AwayKind.scout => const _Glyph('★', Palette.glow2),
       _ => const _Glyph('•', Palette.wood8),
     };
   }

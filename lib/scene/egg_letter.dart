@@ -6,6 +6,7 @@ import 'package:flame/components.dart';
 import '../art/palette.dart';
 import '../art/terrarium_art.dart';
 import 'critter_sprite.dart';
+import 'debris_sprite.dart';
 import 'depth.dart';
 import 'terrarium_game.dart';
 
@@ -101,14 +102,23 @@ class EggLetter extends PositionComponent with HasGameReference<TerrariumGame> {
   void render(ui.Canvas canvas) {
     if (!showing) return;
     final leaving = _leaving;
-    final alpha = leaving == null ? 1.0 : 1 - leaving;
-    final paint = ui.Paint()..isAntiAlias = false;
-    // Its glow: a cream ring a pixel out, breathing.
-    if (leaving == null) {
-      final breath = game.reduceMotion
+    paint(
+      canvas,
+      alpha: leaving == null ? 1.0 : 1 - leaving,
+      glow: leaving != null
+          ? null
+          : game.reduceMotion
           ? 0.6
-          : 0.35 + 0.35 * (1 + math.sin(2 * math.pi * _time / glowEvery)) / 2;
-      paint.color = Palette.glow3.withValues(alpha: breath);
+          : 0.35 + 0.35 * (1 + math.sin(2 * math.pi * _time / glowEvery)) / 2,
+    );
+  }
+
+  /// Draws the letter at the canvas's origin, [alpha] strong, with its
+  /// glow (a cream ring a pixel out) [glow] strong, or none.
+  static void paint(ui.Canvas canvas, {double alpha = 1, double? glow}) {
+    final paint = ui.Paint()..isAntiAlias = false;
+    if (glow != null) {
+      paint.color = Palette.glow3.withValues(alpha: glow);
       for (var y = -1; y <= rows; y++) {
         for (var x = -1; x <= cols; x++) {
           if (_at(x, y) != null) continue;
@@ -136,5 +146,114 @@ class EggLetter extends PositionComponent with HasGameReference<TerrariumGame> {
   static ui.Color? _at(int x, int y) {
     if (y < 0 || y >= rows || x < 0 || x >= cols) return null;
     return colors[pixels[y][x]];
+  }
+}
+
+/// Scout's note that another egg is on its way (`Letters.coming`,
+/// `Deliveries.note`): the same folded letter as an egg's ([EggLetter]),
+/// lying by itself on the moss at [at] (its foot's middle, art pixels) and
+/// glowing to be read ([TerrariumGame.noteAt]). Come while the jar's open
+/// it blows in through the window as a drift's leaves do ([blowIn],
+/// [DebrisSprite.blownAt]): carried in from above the art's top, then let
+/// go to swing down like a falling leaf, over everything till it's low,
+/// and it settles with a pixel's hop. Read, it hops up and fades ([read]).
+/// With Reduce Motion it's just there, then gone.
+class ScoutNote extends PositionComponent with HasGameReference<TerrariumGame> {
+  ScoutNote({required this.at, bool blowIn = false}) : _blowing = blowIn {
+    size = Vector2(
+      EggLetter.cols * EggLetter.px,
+      EggLetter.rows * EggLetter.px,
+    );
+  }
+
+  final ui.Offset at;
+  final bool _blowing;
+
+  /// Where it blows in from: how far left of where it'll lie, and how far
+  /// above the art's top, in art pixels.
+  static const blowAside = 70.0, blowAbove = 30.0;
+
+  /// It swings [blowSwings] times each way out to [blowSway], floating up
+  /// [blowBob] at each end, and lands with a hop [settleHop] high over
+  /// [settleTime] seconds.
+  static const blowSwings = 3, blowSway = 11.0, blowBob = 4.0;
+  static const settleHop = 2.0, settleTime = 0.25;
+
+  /// Seconds its way in takes: a leaf's pace ([DebrisSprite.blowSpeed],
+  /// [DebrisSprite.blowSettle]).
+  double get blowTime =>
+      _start.distance / DebrisSprite.blowSpeed + DebrisSprite.blowSettle;
+
+  /// Its offset from where it lies as it starts in: across and up.
+  ui.Offset get _start => ui.Offset(-blowAside, at.dy + blowAbove);
+
+  double _time = 0;
+  double? _leftAt;
+
+  /// Read: it hops up and fades ([EggLetter.leaveTime]).
+  void read() => _leftAt ??= game.reduceMotion ? -EggLetter.leaveTime : _time;
+
+  double? get _leaving {
+    final left = _leftAt;
+    if (left == null) return null;
+    return ((_time - left) / EggLetter.leaveTime).clamp(0.0, 1.0);
+  }
+
+  /// Whether it has landed (or never blew in).
+  bool get landed => !_blowing || game.reduceMotion || _time >= blowTime;
+
+  /// Whether it's lying there to be read: landed and not read yet.
+  bool get waiting => _leftAt == null;
+
+  /// Its box in art pixels, for a finger.
+  ui.Rect get box => ui.Rect.fromLTWH(position.x, position.y, size.x, size.y);
+
+  /// Its offset from where it lies now: across (right is plus) and up.
+  ui.Offset get _off {
+    if (!landed) {
+      return DebrisSprite.blownAt(
+        _start,
+        _time / blowTime,
+        swings: blowSwings,
+        sway: blowSway,
+        bob: blowBob,
+      );
+    }
+    final since = _blowing && !game.reduceMotion ? _time - blowTime : null;
+    if (since != null && since < settleTime) {
+      return ui.Offset(0, settleHop * math.sin(math.pi * since / settleTime));
+    }
+    return ui.Offset(0, (_leaving ?? 0) * 10);
+  }
+
+  @override
+  void update(double dt) {
+    _time += dt;
+    final off = _off;
+    position = Vector2(
+      TerrariumArt.snapCoarse(at.dx + off.dx - size.x / 2),
+      TerrariumArt.snapCoarse(at.dy - size.y - off.dy),
+    );
+    priority = off.dy > DebrisSprite.blowOverFrom
+        ? Depth.guide
+        : Depth.of(at.dy);
+    if (_leaving == 1) removeFromParent();
+  }
+
+  @override
+  void render(ui.Canvas canvas) {
+    final leaving = _leaving;
+    EggLetter.paint(
+      canvas,
+      alpha: leaving == null ? 1 : 1 - leaving,
+      glow: leaving != null || !landed
+          ? null
+          : game.reduceMotion
+          ? 0.6
+          : 0.35 +
+                0.35 *
+                    (1 + math.sin(2 * math.pi * _time / EggLetter.glowEvery)) /
+                    2,
+    );
   }
 }

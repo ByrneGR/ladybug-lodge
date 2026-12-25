@@ -13,6 +13,7 @@ enum AwayKind {
   readyToHatch,
   water,
   trim,
+  scout,
 }
 
 /// One line of the summary: what it's about and what it says.
@@ -147,6 +148,18 @@ class AwayReport {
     count == 1
         ? 'An egg is ready to hatch!'
         : '$count eggs are ready to hatch!',
+  );
+
+  /// Scout brought an egg while the jar was closed (`Deliveries`).
+  static const scoutCame = AwayLine(
+    AwayKind.scout,
+    'Scout came by with an egg!',
+  );
+
+  /// Scout's note is lying in the jar, unread (`Deliveries.note`).
+  static const scoutWrote = AwayLine(
+    AwayKind.scout,
+    'A letter from Scout is waiting',
   );
 
   /// Plants that want water: one by name, more by count.

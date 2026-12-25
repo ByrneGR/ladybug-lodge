@@ -52,6 +52,7 @@ import 'world/cds.dart';
 import 'world/critters.dart';
 import 'world/egg_warmth.dart';
 import 'world/field_book.dart';
+import 'world/deliveries.dart';
 import 'world/letters.dart';
 import 'world/milestones.dart';
 import 'world/quest_queue.dart';
@@ -497,7 +498,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       context,
       letter: k.letter,
       food: food?.name ?? 'leaves',
-      onGetSeeds: food == null
+      onGetSeeds: food == null || !Letters.namesFood(k.letter)
           ? null
           : () {
               _closeBook();
@@ -517,6 +518,40 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     if (!mounted) return;
     game.readLetter(egg);
     _did(const [Milestone.letter]);
+  }
+
+  /// A tap on Scout's note lying in the jar ([TerrariumGame.noteAt]): it
+  /// unfolds; closed, it's read ([TerrariumGame.readNote]) and kept.
+  Future<void> _openNote() async {
+    HapticFeedback.lightImpact();
+    await LetterSheet.show(context, letter: Letters.coming, food: _firstFood);
+    if (!mounted) return;
+    game.readNote();
+    _showNote(scoutComingNote);
+  }
+
+  /// Said as Scout's note drops in, once it's read, and as her egg arrives.
+  static const scoutNoteNote = 'A letter from Scout!';
+  static const scoutComingNote = 'Scout will stop by soon';
+  static const scoutEggNote = 'Scout came by with an egg!';
+  static const scoutVisitNote = 'Look, it\'s Scout!';
+
+  void _scoutNote() {
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    _showNote(scoutNoteNote);
+  }
+
+  void _scoutVisit() {
+    if (!mounted) return;
+    HapticFeedback.lightImpact();
+    _showNote(scoutVisitNote);
+  }
+
+  void _scoutEgg(CritterSprite egg) {
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    _showNote(scoutEggNote);
   }
 
   /// The book's button, where a crossed-off moment flies to.
@@ -2452,7 +2487,9 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
     );
     final shown = tool != null && _shownTools.contains(tool) ? tool : null;
     final spot = spotToNudge(
-      letter: game.eggLetters.any((l) => game.letterOf(l.critter) != null),
+      letter:
+          game.noteWaiting ||
+          game.eggLetters.any((l) => game.letterOf(l.critter) != null),
       ball: game.ball?.catchable ?? false,
       quest: _keepsMilestones ? _milestones.current : null,
       cardSeen: _bugCardSeen,
@@ -2549,6 +2586,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       // An egg's letter, unread, unfolds.
       if (game.letterAtScreen(at) case final egg?) {
         _openLetter(egg);
+        return;
+      }
+      // So does Scout's note, lying by itself.
+      if (game.noteAtScreen(at)) {
+        _openNote();
         return;
       }
       // A bug cheers, and (once it's out of its egg) shows its card.
@@ -2772,6 +2814,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       ..onGreeting = _greeting
       ..onGreetBeat = _greetBeat
       ..onFirstFlight = _firstFlight
+      ..onScoutNote = _scoutNote
+      ..onScoutEgg = _scoutEgg
+      ..onScoutVisit = _scoutVisit
+      ..onScoutLeft = (() {
+        if (mounted) setState(() {});
+      })
       ..onThingBuilt = _thingBuilt
       ..onCrossedOff = _crossedOff
       ..onHatched = _hatched
@@ -2888,6 +2936,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
           store.write(Nursery.section, nursery.toJson()),
       book: FieldBook.fromJson(store.read(FieldBook.section)),
       onBookChanged: (book) => store.write(FieldBook.section, book.toJson()),
+      deliveries: Deliveries.fromJson(store.read(Deliveries.section)),
+      onDeliveriesChanged: (d) => store.write(Deliveries.section, d.toJson()),
     );
   }
 
@@ -3248,8 +3298,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                   ],
                 ),
               ),
+            // The quest steps aside for Scout: she comes in at the window
+            // behind it.
             if (_keepsMilestones &&
                 game.hideAndSeek == null &&
+                game.scoutVisit == null &&
                 !_trayOpen &&
                 !_cardOpen &&
                 !_bookOpen &&
