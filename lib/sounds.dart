@@ -140,7 +140,7 @@ class Sounds {
   /// with a sparkle over it if it was [perfect].
   void bounceHit(int streak, {bool perfect = false}) {
     if (!enabled || _hits.isEmpty) return;
-    _play(_hits[(streak - 1).clamp(0, _hits.length - 1)], 0.8);
+    _play(_hits[(streak - 1) % _hits.length], 0.8);
     if (perfect) shimmer(volume: 0.45);
   }
 
@@ -191,10 +191,27 @@ class Sounds {
       await player.setReleaseMode(ReleaseMode.loop);
       await player.setVolume(volume);
       await player.play(AssetSource('sounds/bounce_song.wav'));
+      _bounceSongRate = 1;
+      await player.setPlaybackRate(1);
     } catch (e) {
       debugPrint('[sounds] bounce song not played: $e');
     }
   }
+
+  /// The trampoline's song plays [rate] times as fast, to keep up with
+  /// the bounce as it quickens (`Bounce.tempo`).
+  Future<void> bounceSongRate(double rate) async {
+    final player = _bounceSong;
+    if (!enabled || player == null || rate == _bounceSongRate) return;
+    _bounceSongRate = rate;
+    try {
+      await player.setPlaybackRate(rate);
+    } catch (e) {
+      debugPrint('[sounds] bounce song not sped up: $e');
+    }
+  }
+
+  double _bounceSongRate = 1;
 
   /// The trampoline's song stops.
   Future<void> stopBounceSong() async {

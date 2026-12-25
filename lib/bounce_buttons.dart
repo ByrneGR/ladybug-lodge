@@ -41,7 +41,9 @@ class BounceFlash {
 /// ([streak]: "×5"), bigger and warmer each press ([countGrow],
 /// [countColors] by [tier], the tricks so far), and the word grows with it
 /// ([callGrow]); from the first trick the buttons' rims turn gold and
-/// glow, brighter a trick ([rimColors], [glowGrow]).
+/// glow, brighter a trick ([rimColors], [glowGrow]). Over it all is the
+/// jar's high score ([best]: "Best 23"), gold once this go has [beaten]
+/// the one before.
 class BounceButtons extends StatelessWidget {
   const BounceButtons({
     super.key,
@@ -50,7 +52,17 @@ class BounceButtons extends StatelessWidget {
     this.flash,
     this.streak = 0,
     this.tier = 0,
+    this.best = 0,
+    this.beaten = false,
   });
+
+  /// The most hits in a row there have ever been (0: none yet, and
+  /// nothing's shown), and whether this go has passed the best before it.
+  final int best;
+  final bool beaten;
+
+  /// The high score's row: how tall, and its text's size.
+  static const bestHeight = 18.0, bestSize = 14.0;
 
   /// A press of a button: -1 left, 0 middle, 1 right.
   final void Function(int button) onHit;
@@ -104,6 +116,24 @@ class BounceButtons extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        SizedBox(
+          height: bestHeight,
+          child: best < 1
+              ? null
+              : Text(
+                  'Best $best',
+                  style: TextStyle(
+                    color: beaten ? Palette.glow3 : Palette.cream3,
+                    fontSize: bestSize,
+                    height: 1,
+                    fontWeight: FontWeight.w800,
+                    shadows: const [
+                      Shadow(color: Palette.wood0, offset: Offset(0, 1)),
+                      Shadow(color: Palette.wood0, blurRadius: 4),
+                    ],
+                  ),
+                ),
+        ),
         SizedBox(
           height: countHeight,
           child: streak < 2

@@ -26,7 +26,12 @@ class Garden {
     this.cds = const [],
     this.cd,
     this.terrain = const {},
+    this.bounceBest = 0,
   });
+
+  /// The most hits in a row anyone's had on the trampoline (`Bounce.best`):
+  /// the jar's high score, saved under `bounceBest`.
+  final int bounceBest;
 
   /// The ground laid on each tile of moss that isn't moss (`TerrainKind`,
   /// `docs/terrain-plan.md`): a terrain's id by its tile's id
@@ -113,6 +118,10 @@ class Garden {
         },
         _ => const {},
       },
+      bounceBest: switch (json['bounceBest']) {
+        final int n when n > 0 => n,
+        _ => 0,
+      },
     );
   }
 
@@ -198,6 +207,7 @@ class Garden {
     if (cds.isNotEmpty) 'cds': cds,
     'cd': ?cd,
     if (terrain.isNotEmpty) 'terrain': terrain,
+    if (bounceBest > 0) 'bounceBest': bounceBest,
     'plants': [
       for (final p in plants)
         {
@@ -318,6 +328,7 @@ class Garden {
       ball: ball,
       cds: cds,
       cd: cd,
+      bounceBest: bounceBest,
       terrain: {
         for (final MapEntry(:key, :value) in terrain.entries)
           if (TerrainTile.known(key) && (terrainOf?.call(value) ?? true))

@@ -44,6 +44,8 @@ void main() {
               onHit: (_) {},
               streak: streak,
               tier: streak ~/ 3,
+              best: streak > 1 ? 23 : 0,
+              beaten: streak > 1,
               flash: flash,
             ),
           ),
@@ -52,10 +54,12 @@ void main() {
     );
     await tester.pumpWidget(buttons(1));
     expect(find.textContaining('×'), findsNothing);
+    expect(find.textContaining('Best'), findsNothing, reason: 'none yet');
     await tester.pumpWidget(
       buttons(5, flash: const BounceFlash(0, 1, good: true)),
     );
     expect(find.text('×5'), findsOneWidget);
+    expect(find.text('Best 23'), findsOneWidget, reason: 'the high score');
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpWidget(
       buttons(0, flash: const BounceFlash(1, -1, good: false)),

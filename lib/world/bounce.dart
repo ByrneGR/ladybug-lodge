@@ -28,12 +28,18 @@ import 'critters.dart';
 /// back down on the leaf, and the streak carries on. Each trick is a tier
 /// up: higher, longer and with another turn ([trickLift], [trickAir],
 /// [spinMore]), and the bounces between them a little higher too
-/// ([tierLift]). The [topTier]th is the finale, a spin off the leaf that
-/// carries it over to [from], where it sticks the landing in a hero's
-/// crouch ([landing], [stickTime]) and the go's over. A streak lost once
-/// it's done a trick ends the run too: its next bounce is a flip off, and
-/// taps do nothing more. A streak still going keeps the go going past its
-/// [bounces].
+/// ([tierLift]), up to the [topTier]th; the tricks after are as big.
+///
+/// The run goes on till a mistake, and its score is the hits in a row
+/// ([streak]; [best], the most this go). It warms up first: a miss in its
+/// first [warmUp] landings only costs the streak, and it bounces on.
+/// After them a miss ends the run ([ending]): its next bounce is a flip
+/// off the leaf that carries it over to [from], where it sticks the
+/// landing in a hero's crouch ([landing], [stickTime]), or a plain hop
+/// off if it never did a trick, and taps do nothing more. A streak still
+/// going keeps the go going past its [bounces]; left alone, it hops off
+/// after them. It gets faster as it goes: each hit in a row past
+/// [steadyFor] quickens the beat ([tempo], [speedUp], up to [topTempo]).
 ///
 /// A tap a moment late, just after it's left the leaf ([lateGrace]), still
 /// counts: the bounce it's already on eases up into the higher one. Each
@@ -97,9 +103,21 @@ class Bounce {
   /// Good taps in a row for a flip, and for each trick after it.
   static const streakForFlip = 3;
 
-  /// The trick that's the finale, off the leaf: [streakForFlip] times this
-  /// many good taps in a row.
+  /// The biggest trick: the tricks after it are as big.
   static const topTier = 4;
+
+  /// The warm-up: a miss before this many landings only costs the streak;
+  /// from then on it ends the run.
+  static const warmUp = 10;
+
+  /// The beat quickens by [speedUp] of its pace for each hit in a row
+  /// past [steadyFor], up to [topTempo] times as fast.
+  static const steadyFor = 3, speedUp = 0.015, topTempo = 2.0;
+
+  /// How many times as fast as [beat] it bounces after [streak] hits in a
+  /// row.
+  static double tempoAt(int streak) =>
+      math.min(topTempo, 1 + speedUp * math.max(0, streak - steadyFor));
 
   /// Each trick after the first: how much higher and how many more half
   /// turns. The bounces between tricks go [tierLift] higher a trick done.
@@ -147,15 +165,19 @@ class Bounce {
   _Hop _was = _plain;
   double? _raisedAt;
 
-  int _streak = 0;
+  int _streak = 0, _best = 0;
+
+  /// How many times as fast as [beat] it's bouncing: set by the streak as
+  /// it lands ([tempoAt]).
+  double _tempo = 1;
 
   /// The side of the leaf it left and the one it's coming down on (or is
   /// on): -1 left, 0 the middle, 1 right. [_same] is how many landings
   /// running have been on [_laneTo].
   int _laneFrom = 0, _laneTo = 0, _same = 1;
 
-  /// Tricks earned this go, and whether its run is over (a streak lost
-  /// after a trick): the next bounce is its flip off.
+  /// The biggest trick earned this go, and whether its run is over (a
+  /// miss after the warm-up): the next bounce is its flip off.
   int _tricks = 0;
   bool _ending = false;
 
@@ -169,11 +191,20 @@ class Bounce {
   /// Good taps in a row (every [streakForFlip] makes a trick).
   int get streak => _streak;
 
-  /// Tricks earned this go (the first a flip).
+  /// The most good taps in a row this go: its score.
+  int get best => _best;
+
+  /// How many times as fast as [beat] it's bouncing.
+  double get tempo => _tempo;
+
+  /// Whether it's still warming up: a miss only costs the streak.
+  bool get warmingUp => _bounce < warmUp;
+
+  /// The biggest trick earned this go (the first a flip), up to [topTier].
   int get tricks => _tricks;
 
-  /// Whether its run is over: it's lost its streak after a trick, so it
-  /// flips off next and taps do nothing.
+  /// Whether its run is over: a miss after the warm-up, so it comes off
+  /// next and taps do nothing.
   bool get ending => _ending;
 
   /// Whether a trick is on its way: the last good tap made one, or it's
@@ -230,7 +261,7 @@ class Bounce {
   double get _blend {
     final at = _raisedAt;
     if (at == null) return 1;
-    final k = ((_time - at) / blendTime).clamp(0.0, 1.0);
+    final k = ((_time - at) / (blendTime * _tempo)).clamp(0.0, 1.0);
     return k * k * (3 - 2 * k);
   }
 
@@ -269,12 +300,16 @@ class Bounce {
   /// for, which nudges it back to the middle.
   int get want => _late ? _laneFrom : _laneTo;
 
+  /// [lateGrace] on its own clock, which runs [tempo] times as fast: the
+  /// grace is as long for the finger however fast it bounces.
+  double get _grace => lateGrace * _tempo;
+
   /// Whether a press now would be a late one, for the landing it's just
   /// left.
   bool get _late =>
       _phase == _Phase.air &&
       _bounce > 0 &&
-      _time < lateGrace &&
+      _time < _grace &&
       !_landingTapped &&
       _raisedAt == null;
 
@@ -372,7 +407,7 @@ class Bounce {
   bool hit(int button) {
     if (!onIt || _tappedThis || gentle || _ending || flyingOff) return false;
     final air = _phase == _Phase.air;
-    final soon = air && _bounce > 0 && _time < lateGrace;
+    final soon = air && _bounce > 0 && _time < _grace;
     // A landing pressed for in time and again just after: one press.
     if (soon && _landingTapped) return false;
     final late = soon && _raisedAt == null;
@@ -387,20 +422,16 @@ class Bounce {
       _next = _plain;
       return false;
     }
+    final within = perfectWithin * _tempo;
     final perfect =
-        !late &&
-        (air ? _airTime - _time <= perfectWithin : _time <= perfectWithin);
+        !late && (air ? _airTime - _time <= within : _time <= within);
     _streak++;
+    _best = math.max(_best, _streak);
     final step = (_streak - 1) % streakForFlip + 1;
-    final tier = _streak ~/ streakForFlip;
+    final tier = math.min(_streak ~/ streakForFlip, topTier);
     final trick = step == streakForFlip;
-    if (trick) _tricks = tier;
-    final _Hop hop = (
-      step: step,
-      tier: tier,
-      perfect: perfect,
-      off: trick && tier >= topTier,
-    );
+    if (trick) _tricks = math.max(_tricks, tier);
+    final _Hop hop = (step: step, tier: tier, perfect: perfect, off: false);
     if (late) {
       _tappedLate = true;
       _was = _now;
@@ -421,13 +452,13 @@ class Bounce {
     return true;
   }
 
-  /// The streak's over; after a trick, so is its run.
+  /// The streak's over; after the warm-up, so is its run.
   void _lose() {
     if (_streak > 0) {
       _events.add(BounceEvent(BounceEventKind.lost, _streak, tier: _tricks));
     }
     _streak = 0;
-    if (_tricks > 0) _ending = true;
+    if (!warmingUp) _ending = true;
   }
 
   /// The side the next bounce comes down on: any of the three, but not
@@ -460,7 +491,8 @@ class Bounce {
 
   /// Moves on by [dt] seconds.
   void update(double dt) {
-    _time += dt;
+    // On the leaf its clock runs faster as the streak grows.
+    _time += dt * (onIt ? _tempo : 1);
     while (true) {
       switch (_phase) {
         case _Phase.hopOn when _time >= hopTime:
@@ -469,12 +501,12 @@ class Bounce {
           _events.add(const BounceEvent(BounceEventKind.beat, 0));
         case _Phase.contact when _time >= contactTime:
           _time -= contactTime;
-          if (_ending) {
+          if (_ending && _tricks > 0) {
             // Its run's over: a flip off the leaf.
             _landingTapped = false;
             _pendingLoss = false;
             _launch(_dismount);
-          } else if (_bounce >= bounces && _streak == 0) {
+          } else if (_ending || (_bounce >= bounces && _streak == 0)) {
             _phase = _Phase.hopOff;
           } else {
             // A bounce with no tap on its way down or landing ends the
@@ -485,8 +517,7 @@ class Bounce {
             }
             _launch(_next);
           }
-        case _Phase.air
-            when _pendingLoss && (_time >= lateGrace || _tappedThis):
+        case _Phase.air when _pendingLoss && (_time >= _grace || _tappedThis):
           // The landing went untapped and no late tap came for it.
           _pendingLoss = false;
           if (!_tappedLate) {
@@ -508,6 +539,7 @@ class Bounce {
             _next = _plain;
           } else {
             _phase = _Phase.contact;
+            _tempo = gentle ? 1 : tempoAt(_streak);
             _events.add(const BounceEvent(BounceEventKind.beat, 0));
           }
         case _Phase.stick when _time >= stickTime:
@@ -543,8 +575,8 @@ const _Hop _dismount = (step: 3, tier: 1, perfect: false, off: true);
 /// beat), a good press (its [level], 1 up to
 /// [Bounce.streakForFlip], a trick; [perfect] if it came right as it
 /// touched down), a miss (the wrong button, one off the beat, or a
-/// landing let go by mid-streak), a streak of [level] lost, or its finale
-/// landed. [tier]
+/// landing let go by mid-streak), a streak of [level] lost, or its flip
+/// off landed. [tier]
 /// is the tricks earned by then: for a trick's tap, which trick it is.
 class BounceEvent {
   const BounceEvent(

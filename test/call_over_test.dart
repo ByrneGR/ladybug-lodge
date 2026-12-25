@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:little_critters/scene/terrarium_game.dart';
 import 'package:little_critters/scene/thing_sprite.dart';
 import 'package:little_critters/thing_button.dart';
+import 'package:little_critters/world/bounce.dart';
 import 'package:little_critters/world/garden.dart';
 import 'package:little_critters/world/nursery.dart';
 import 'package:little_critters/world/stats.dart';
@@ -71,12 +72,21 @@ void main() {
       expect(game.callTo(t).why, isNotNull, reason: 'one at a time');
       var flipped = false;
       game.onFlip = (_) => flipped = true;
+      // A hit each landing till it's warmed up and flipped, then none:
+      // the miss ends its run.
       until(game, () {
         final b = c.wander.bouncing;
-        if (b != null && b.sag) game.bounceHit(b.want);
+        if (b != null && b.sag && b.landed < Bounce.warmUp + 2) {
+          game.bounceHit(b.want);
+        }
         return !c.wander.jumping;
-      });
+      }, seconds: 60);
       expect(flipped, isTrue);
+      // Its hits in a row are the jar's high score, saved with the garden.
+      expect(game.bounceBest, Bounce.warmUp + 1);
+      final saved = Garden.fromJson(game.gardenNow.toJson())!;
+      expect(saved.bounceBest, Bounce.warmUp + 1);
+      expect(Garden.fromJson({'plants': [], 'bounceBest': 'x'})!.bounceBest, 0);
       expect(game.nurslingOf(c)!.stats.blocks(Stat.happy), 2);
       expect(game.nurslingOf(c)!.jumpedAt, justNow);
     },

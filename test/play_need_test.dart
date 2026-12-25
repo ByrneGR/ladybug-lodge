@@ -245,7 +245,7 @@ void main() {
       var wasSag = false;
       double? offAt;
       final events = <BounceEvent>[];
-      for (var t = 0.0; !b.done && t < 60; t += dt) {
+      for (var t = 0.0; !b.done && t < 12; t += dt) {
         b.update(dt);
         spun |= b.spinning;
         top = math.max(top, b.lift);
@@ -271,7 +271,8 @@ void main() {
       expect(jump, lessThan(3.5));
     });
 
-    test('the flip carries it off the leaf to stick the landing beside it', () {
+    test('a miss once it has warmed up ends the run: a flip off the leaf to '
+        'stick the landing beside it', () {
       final b = go();
       var wasSag = false, flipped = false, stuck = false;
       var top = 0.0;
@@ -279,7 +280,9 @@ void main() {
       var step = 0.0;
       for (var t = 0.0; !b.done && t < 60; t += dt) {
         b.update(dt);
-        if (b.sag && !wasSag) b.tap();
+        // A hit each landing through the warm-up, then none.
+        if (b.sag && !wasSag && b.warmingUp) b.tap();
+        if (b.ending) expect(b.tap(), isFalse, reason: 'its run is over');
         wasSag = b.sag;
         if (b.spinning) {
           flipped = true;
@@ -296,29 +299,62 @@ void main() {
       }
       expect(flipped && stuck, isTrue);
       expect(b.done, isTrue);
+      expect(b.best, Bounce.warmUp - 1, reason: 'its score: hits in a row');
       expect(top, greaterThan(10 + Bounce.superHeight));
       expect(step, lessThan(2), reason: 'it flies over, never jumps');
     });
 
-    test('a streak still going keeps the go going past its bounces', () {
+    test('a miss while it warms up only costs the streak', () {
+      final b = go();
+      var wasSag = false;
+      final events = <BounceEvent>[];
+      for (var t = 0.0; !b.done && t < 60; t += dt) {
+        b.update(dt);
+        // Four hits (a flip and one more), one let go by, then two more.
+        if (b.sag && !wasSag && b.landed != 5 && b.landed < 8) b.tap();
+        wasSag = b.sag;
+        if (b.landed == 6) expect(b.ending, isFalse, reason: 'it bounces on');
+        events.addAll(b.takeEvents());
+      }
+      expect(
+        events.where((e) => e.kind == BounceEventKind.lost).map((e) => e.level),
+        [4, 2],
+      );
+      expect(b.best, 4);
+      expect(b.done, isTrue, reason: 'left alone, it comes off');
+    });
+
+    test('it goes on as long as the hits do, quicker and quicker', () {
       final b = Bounce(
         from: const Offset(0, 100),
         onto: const Offset(20, 100),
         surface: 10,
         bounces: 3,
       );
-      var wasSag = false, stuck = false;
-      for (var t = 0.0; !b.done && t < 60; t += dt) {
+      var wasSag = false;
+      final landedAt = <double>[];
+      for (var t = 0.0; t < 60; t += dt) {
         b.update(dt);
-        if (b.sag && !wasSag) b.tap();
+        if (b.sag && !wasSag) {
+          landedAt.add(t);
+          expect(b.tap(), isTrue);
+        }
         wasSag = b.sag;
-        stuck |= b.landing;
       }
-      expect(stuck, isTrue);
-      expect(b.landed, greaterThan(3));
+      expect(b.done || b.ending, isFalse);
+      expect(b.landed, greaterThan(Bounce.defaultBounces * 2));
+      expect(b.streak, b.landed);
+      expect(b.best, b.streak);
+      // The first landings keep the beat; by the end they come faster.
+      expect(landedAt[1] - landedAt[0], closeTo(Bounce.beat, 0.02));
+      expect(b.tempo, greaterThan(1.4));
+      expect(b.tempo, lessThanOrEqualTo(Bounce.topTempo));
+      expect(Bounce.tempoAt(1000), Bounce.topTempo);
+      final n = landedAt.length;
+      expect(landedAt[n - 1] - landedAt[n - 2], lessThan(Bounce.beat * 0.75));
     });
 
-    test('every three in a row is a bigger trick, the fourth the finale', () {
+    test('every three in a row is a bigger trick, up to the fourth', () {
       final b = go();
       var wasSag = false;
       final events = <BounceEvent>[];
@@ -326,10 +362,10 @@ void main() {
       final tops = <int, double>{};
       final onLeaf = <int>{};
       var turns = 0;
-      for (var t = 0.0; !b.done && t < 60; t += dt) {
+      for (var t = 0.0; b.streak < 18 && t < 60; t += dt) {
         b.update(dt);
         if (b.sag && !wasSag) {
-          if (b.tricks > 0 && b.tricks < Bounce.topTier) onLeaf.add(b.tricks);
+          if (b.tricks > 0) onLeaf.add(b.tricks);
           b.tap();
         }
         wasSag = b.sag;
@@ -343,57 +379,24 @@ void main() {
         for (final e in events)
           if (e.kind == BounceEventKind.good && e.level == 3) e.tier,
       ];
-      expect(tricks, [1, 2, 3, 4]);
+      expect(tricks, [1, 2, 3, 4, 4, 4], reason: 'as big from the fourth');
       expect(
         [
           for (final e in events)
             if (e.kind == BounceEventKind.good) e.streak,
         ],
-        [for (var i = 1; i <= 12; i++) i],
+        [for (var i = 1; i <= 18; i++) i],
         reason: 'each hit says how many in a row',
       );
-      expect(onLeaf, {1, 2, 3}, reason: 'it lands them and bounces on');
+      expect(onLeaf, {1, 2, 3, 4}, reason: 'it lands them and bounces on');
       expect(tops[2]!, greaterThan(tops[1]! + 3));
       expect(tops[3]!, greaterThan(tops[2]! + 3));
-      // (The finale comes down onto the moss, so it peaks a little lower.)
-      expect(tops[4]!, greaterThan(tops[2]!));
+      expect(tops[4]!, greaterThan(tops[3]! + 3));
       expect(tops[4]!, lessThanOrEqualTo(10 + Bounce.topHeight));
       // Its second trick is on its last half turn as it comes down.
       expect(turns, Bounce.spinHalves + Bounce.spinMore - 1);
-      final landed = events.where((e) => e.kind == BounceEventKind.landed);
-      expect(landed.single.tier, Bounce.topTier);
+      expect(events.where((e) => e.kind == BounceEventKind.landed), isEmpty);
       expect(events.where((e) => e.kind == BounceEventKind.lost), isEmpty);
-    });
-
-    test('a streak lost after a trick ends the run with a flip off', () {
-      final b = go();
-      var wasSag = false, stuck = false;
-      var taps = 0;
-      final events = <BounceEvent>[];
-      for (var t = 0.0; !b.done && t < 60; t += dt) {
-        b.update(dt);
-        // Four good taps (a flip and one more), then none.
-        if (b.sag && !wasSag && taps < 4) {
-          b.tap();
-          taps++;
-        }
-        wasSag = b.sag;
-        if (b.ending) {
-          expect(b.tap(), isFalse, reason: 'its run is over');
-        }
-        stuck |= b.landing;
-        events.addAll(b.takeEvents());
-      }
-      expect(stuck, isTrue);
-      expect(b.landed, lessThan(Bounce.defaultBounces));
-      expect(
-        events.where((e) => e.kind == BounceEventKind.lost).map((e) => e.level),
-        [4],
-      );
-      expect(
-        events.where((e) => e.kind == BounceEventKind.landed).single.tier,
-        1,
-      );
     });
 
     test('it drifts side to side on a steady beat, and the button that '
@@ -497,7 +500,7 @@ void main() {
       var wasSag = false;
       double? tappedAt;
       final events = <BounceEvent>[];
-      for (var t = 0.0; !b.done && t < 60; t += dt) {
+      for (var t = 0.0; !b.done && t < 12; t += dt) {
         b.update(dt);
         if (b.sag && !wasSag) {
           b.tap();
@@ -511,10 +514,10 @@ void main() {
         events.addAll(b.takeEvents());
       }
       expect(events.where((e) => e.kind == BounceEventKind.lost), isEmpty);
-      expect(events.where((e) => e.kind == BounceEventKind.landed), isNotEmpty);
+      expect(b.streak, greaterThan(8));
     });
 
-    test('the combo counts up, flips, lands, and a missed bounce loses it', () {
+    test('the combo counts up and flips, and a missed bounce loses it', () {
       final b = go();
       final events = tapEach(b);
       final goods = [
@@ -522,7 +525,6 @@ void main() {
           if (e.kind == BounceEventKind.good) e.level,
       ];
       expect(goods.take(3), [1, 2, 3]);
-      expect(events.any((e) => e.kind == BounceEventKind.landed), isTrue);
 
       // Two in a row, then a bounce let go by: the streak's lost.
       final c = go();

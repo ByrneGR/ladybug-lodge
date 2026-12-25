@@ -180,6 +180,7 @@ class TerrariumGame extends FlameGame {
     List<String> cds = const [],
     String? cd,
     Map<String, String> terrain = const {},
+    this._bounceBest = 0,
   }) : _givenBall = ball,
        _terrain = {...terrain},
        _cdsBought = [...cds],
@@ -311,6 +312,7 @@ class TerrariumGame extends FlameGame {
     cds: [..._cdsBought],
     cd: _cdIn,
     terrain: {..._terrain},
+    bounceBest: _bounceBest,
   );
 
   /// Lays the litter due by now ([Litter.drift], on the calendar): off the
@@ -3543,11 +3545,12 @@ class TerrariumGame extends FlameGame {
 
   /// The trampoline's combo ([BounceCombo]): it follows the bug on the
   /// leaf and plays what its bounce reports. A trick's tap thumps the
-  /// view; landing its finale, the bugs nearby cheer. The screen hears of each
+  /// view; landing its flip off, the bugs nearby cheer. The screen hears of each
   /// ([onBounceCombo]) for its haptics.
   void _updateCombo(ThingSprite t) {
     final bouncer = this.bouncer;
     bounceLive.value = bouncer != null && !reduceMotion;
+    if (bouncer == null) _bounceBeaten = false;
     bounceCombo
       ..bouncer = bouncer
       ..leaf = t.foot - ui.Offset(0, t.kind.bounceHeight);
@@ -3558,7 +3561,17 @@ class TerrariumGame extends FlameGame {
         if (!reduceMotion) {
           bounceCombo.play(e, at: ui.Offset(c.at.dx, c.physicalAt.dy));
         }
+        if (e.kind == BounceEventKind.good && e.streak > _bounceBest) {
+          _bounceBest = e.streak;
+          _bounceBeaten = true;
+          _bounceBestSaved = false;
+        }
         onBounceCombo?.call(c, e);
+        if (e.kind == BounceEventKind.lost && !_bounceBestSaved) {
+          // A new high score is saved as its streak ends.
+          _bounceBestSaved = true;
+          onGardenChanged?.call(gardenNow);
+        }
         if (e.kind == BounceEventKind.good) {
           // A trick thumps the view, a later one harder; once a streak's
           // had one, so does each perfect press, lightly.
@@ -3587,6 +3600,14 @@ class TerrariumGame extends FlameGame {
       }
     }
   }
+
+  /// The jar's high score on the trampoline: the most hits in a row
+  /// anyone's had ([Bounce.best]), saved with the garden. [bounceBeaten]
+  /// is whether the go that's on has beaten the one before it.
+  int get bounceBest => _bounceBest;
+  int _bounceBest;
+  bool get bounceBeaten => _bounceBeaten;
+  bool _bounceBeaten = false, _bounceBestSaved = true;
 
   /// The trampoline's combo effects.
   late final bounceCombo = BounceCombo(ambientRandom(29));

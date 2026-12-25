@@ -1903,7 +1903,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
 
   /// A bouncing bug's combo moved on: each good tap bumps firmer (a
   /// perfect one as firm as can be), a trick's rolls heavy into lighter
-  /// ones, as does landing its finale.
+  /// ones, as does landing its flip off.
   void _bounceCombo(CritterSprite bug, BounceEvent e) {
     switch (e.kind) {
       case BounceEventKind.beat:
@@ -1913,6 +1913,11 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
         if (!_bounceSong && _bounceUp && game.party == null) {
           _bounceSong = true;
           unawaited(Sounds.instance.playBounceSong());
+        } else if (_bounceSong) {
+          // The song keeps up as the bounce quickens.
+          unawaited(
+            Sounds.instance.bounceSongRate(bug.wander.bouncing?.tempo ?? 1),
+          );
         }
         if (_bounceTier > 0) setState(() => _bounceBeats++);
       case BounceEventKind.good when e.level >= Bounce.streakForFlip:
@@ -1946,6 +1951,12 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
           _bounceStreak = 0;
           _bounceTier = 0;
         });
+        // How long the streak was, over the "Miss"; a high score says so.
+        if (e.level >= Bounce.streakForFlip) {
+          game.bounceBeaten && e.level == game.bounceBest
+              ? _call('New best! ${e.level}', BounceCallHow.perfect)
+              : _call('${e.level} in a row', BounceCallHow.good);
+        }
       case BounceEventKind.landed:
         _rollHaptics();
         Sounds.instance.bounceTrick();
@@ -2903,6 +2914,7 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
       cds: garden?.cds ?? const [],
       cd: garden?.cd,
       terrain: garden?.terrain ?? const {},
+      bounceBest: garden?.bounceBest ?? 0,
       // A first jar's first drift waits for its "tidy up" step to call it
       // in (`_breezeForTidying`).
       litter: garden?.litter ?? LitterState(next: now().add(Litter.firstWait)),
@@ -3363,6 +3375,8 @@ class _TerrariumScreenState extends ConsumerState<TerrariumScreen>
                         flash: _bounceFlash,
                         streak: _bounceStreak,
                         tier: _bounceTier,
+                        best: game.bounceBest,
+                        beaten: game.bounceBeaten,
                       )
                     else if (_toolHint case final text?) ...[
                       _Note(key: const ValueKey('toolHint'), text: text),
