@@ -123,6 +123,14 @@ void main() {
       // A hop starts and ends standing, as the idle begins.
       expect(closeup.cheer.first, closeup.idle.first);
       expect(closeup.cheer.last, closeup.idle.first);
+      // A breath moves in a few whole steps and holds still between them:
+      // posed by fractions, stray pixels shimmer on every frame.
+      final breath = closeup.idle.take(72).toList();
+      var steps = 0;
+      for (var i = 1; i < breath.length; i++) {
+        if (breath[i] != breath[i - 1]) steps++;
+      }
+      expect(steps, inInclusiveRange(4, 24), reason: sheet);
     }
     expect(BugPortrait.liftAt(0), 0);
     expect(BugPortrait.liftAt(seconds(BugPortrait.cheer)), 0);

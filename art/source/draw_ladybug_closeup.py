@@ -8,14 +8,18 @@ poses would jerk. So here each stage's own drawing (`draw_ladybug.py`,
 `draw_ladybug_adolescent.py`, `draw_ladybug_baby.py`,
 `draw_roly_poly.py`) is posed by curves instead of picked poses, [FPS] times a second:
 
-- [idle], a loop: it breathes (its body swells a row at a time up to its
-  head, its antennae trailing behind), blinks, flicks an antenna, beams;
+- [idle], a loop: it breathes (its head up a row and then another, its
+  body a pixel wider between, its antennae trailing behind), blinks,
+  flicks an antenna, beams;
 - [cheer], a joy hop: down, up, over, down and a wobble, ending on the
   idle's first frame. How high it is comes from the game, between
   [AIR]'s seconds;
 - [nap], a loop: slow deep breaths, its eyes shut.
 
-Every pixel stays whole and on the palette. Only different frames are kept,
+Every pixel stays whole and on the palette, and a breath moves in whole
+pixels too ([breathing], [whole]): posed by a fraction, its rows and
+columns would shift one by one between the steps, a shimmer on a still
+bug. Only different frames are kept,
 in rows of [COLUMNS], in `assets/images/critters/<sheet>_closeup.png` (no
 light maps: a card isn't lit), and which one shows when is written to
 `lib/art/bug_closeups.dart`. `--gif` also writes each one moving. Rerun it
@@ -117,14 +121,22 @@ def pose(**k):
 
 
 def breathing(t, period, deep=1.0):
+    """A breath's pose, in whole pixels: each part steps when its curve is
+    halfway to the next one, and holds still between."""
     b = breath_at(t, period)
     return dict(
-        top=2.2 * b * deep - 0.1,
-        wide=1.2 * breath_at(t - 0.1, period) * deep - 0.1,
+        top=float(round(2.2 * b * deep - 0.1)),
+        # wider halfway, between its head's two steps
+        wide=float(round(1.2 * b * deep - 0.1)),
         # the tips trail the head: down as it rises, up as it falls
-        splay=1.1 * (breath_at(t - 0.05, period) - breath_at(t - 0.35, period)) * 2,
-        ripple=lambda s: breath_at(t - 0.5 * s, period) * deep,
+        splay=float(round(1.1 * (breath_at(t - 0.05, period) - breath_at(t - 0.35, period)) * 2)),
+        ripple=lambda s: float(round(breath_at(t - 0.5 * s, period) * deep)),
     )
+
+
+def whole(p):
+    """[p] with its antennae on whole pixels, as its breath is."""
+    return {**p, **{k: float(round(p[k])) for k in ("splay", "lean", "flick")}}
 
 
 def idle(t):
@@ -138,9 +150,9 @@ def idle(t):
     p["splay"] += beam * 1.4
     # a little wiggle as it beams, there and gone with it
     wiggle = math.sin((t - 11.0) * TAU / 0.7) * beam
-    return pose(**p, lid=lid, arms=beam + 0.0, tail=beam * (0.22 + 0.1 * wiggle),
-                lean=0.8 * math.sin(t * TAU / (2 * BREATH)) + 0.9 * wiggle,
-                flick=3.2 * ring(t - 5.4, 1.1, 2.5))
+    return whole(pose(**p, lid=lid, arms=beam + 0.0, tail=beam * (0.22 + 0.1 * wiggle),
+                      lean=0.8 * math.sin(t * TAU / (2 * BREATH)) + 0.9 * wiggle,
+                      flick=3.2 * ring(t - 5.4, 1.1, 2.5)))
 
 
 def cheer(t):
@@ -168,7 +180,7 @@ def cheer(t):
 
 
 def nap(t):
-    return pose(**breathing(t, NAP), lid=SHUT, lean=0.5 * math.sin(t * TAU / NAP))
+    return whole(pose(**breathing(t, NAP), lid=SHUT, lean=0.5 * math.sin(t * TAU / NAP)))
 
 
 # --- Drawing a pose.
